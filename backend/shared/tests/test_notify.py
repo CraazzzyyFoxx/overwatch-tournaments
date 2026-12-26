@@ -356,6 +356,19 @@ class DeliveryEventTests(IsolatedAsyncioTestCase):
         self.assertEqual(1, len(session.notifications()))
         self.assertEqual([], session.outbox())
 
+    async def test_a_bell_only_kind_signals_the_inbox_and_enqueues_nothing(self) -> None:
+        session = _Session()
+
+        await notify(
+            session,
+            kind="registration.opened",
+            payload={"tournament_id": 3, "tournament_name": "OWT Season 5"},
+            recipient_auth_user_id=7,
+        )
+
+        self.assertIn(_STAGED_KEY, session.info)
+        self.assertEqual([], session.outbox())
+
 
 class DedupeKeyTests(IsolatedAsyncioTestCase):
     async def test_a_repeat_returns_the_existing_row_and_writes_nothing(self) -> None:
@@ -476,15 +489,22 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
 
     def test_groups_default_on_and_honour_an_opt_out(self) -> None:
         self.assertEqual(
-            {"tournament": True, "matches": True, "team": True, "staff": True, "favorites": False},
+            {
+                "tournament": True,
+                "matches": True,
+                "team": True,
+                "staff": True,
+                "favorites": False,
+                "invites": True,
+                "platform": True,
+            },
             effective_discord_dm({}),
         )
         self.assertTrue(wants_discord_dm({}, "encounter.scheduled", workspace_id=1))
         self.assertFalse(wants_discord_dm({"matches": False}, "encounter.scheduled", workspace_id=1))
         self.assertTrue(wants_discord_dm({"matches": False}, "check_in.opened", workspace_id=1))
-        # Not personal: never DMed, whatever is stored.
-        self.assertFalse(wants_discord_dm({}, "registration.opened", workspace_id=1))
         # Personal but in-app only: no group, so never DMed.
+        self.assertFalse(wants_discord_dm({}, "registration.opened", workspace_id=1))
         self.assertFalse(wants_discord_dm({}, "recap.ready", workspace_id=None))
         # Garbage in the JSONB is not an opt-out.
         self.assertTrue(wants_discord_dm({"team": "no"}, "team.kicked", workspace_id=1))
@@ -496,6 +516,16 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
             self.assertFalse(wants_discord_dm({}, kind, workspace_id=1))
             self.assertFalse(wants_discord_dm({"favorites": "yes"}, kind, workspace_id=1))
             self.assertTrue(wants_discord_dm({"favorites": True}, kind, workspace_id=1))
+
+    def test_an_invite_dm_needs_the_group_and_its_workspace(self) -> None:
+        muted_one = {"invite_workspaces": {"1": False}}
+        self.assertFalse(wants_discord_dm(muted_one, "registration.invite", workspace_id=1))
+        self.assertTrue(wants_discord_dm(muted_one, "registration.invite", workspace_id=2))
+        self.assertFalse(wants_discord_dm({"invites": False}, "registration.invite", workspace_id=2))
+        # The two kinds of workspace switches do not touch each other, nor anything else.
+        self.assertTrue(wants_discord_dm(muted_one, "encounter.dispute_review", workspace_id=1))
+        self.assertTrue(wants_discord_dm({"staff_workspaces": {"1": False}}, "registration.invite", workspace_id=1))
+        self.assertTrue(wants_discord_dm(muted_one, "check_in.opened", workspace_id=1))
 
     def test_a_staff_dm_needs_the_group_and_its_workspace(self) -> None:
         muted_one = {"staff_workspaces": {"1": False}}

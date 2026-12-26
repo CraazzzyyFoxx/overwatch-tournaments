@@ -101,9 +101,10 @@ function starButton(container: HTMLElement): HTMLButtonElement {
 }
 
 const dms = (favorites: boolean, discord_linked = true) => ({
-  discord_dm: { tournament: true, matches: true, team: true, favorites, staff: true },
+  discord_dm: { tournament: true, matches: true, team: true, favorites, invites: true, staff: true, platform: true },
   discord_linked,
   staff_workspaces: [],
+  invite_workspaces: [],
 });
 
 /** Clicks the star of a freshly mounted button and lets the offer settle. */

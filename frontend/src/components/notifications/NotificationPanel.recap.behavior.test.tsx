@@ -203,6 +203,34 @@ describe("reminders and favourite players in the bell", () => {
     );
   });
 
+  it("names the community of an opened registration, and reads well for an old row without one", async () => {
+    const link = async (locale: "en" | "ru", kind: string, payload: Record<string, unknown>) => {
+      const item = { ...recap({ tournament_id: 42, tournament_name: "Cup", ...payload }, true), kind };
+      return (await render(locale, item)).querySelector('li a[href="/tournaments/42"]');
+    };
+    const names = (row: Element | null) => [...(row?.querySelectorAll("b") ?? [])].map((name) => name.textContent);
+    const full = { workspace_id: 5, workspace_name: "Rivals", node_name: "Solo", closes_at: "2026-12-31T18:00:00Z" };
+    // The backend sends `null`, not an absent key, for what it does not know.
+    const bare = { workspace_id: 5, workspace_name: "Rivals", node_name: null, closes_at: null };
+
+    for (const locale of ["ru", "en"] as const) {
+      const old = await link(locale, "registration.opened", {});
+      expect(names(old)).toEqual(["Cup"]);
+      expect(old?.textContent).not.toMatch(/none|null|undefined|[{}]/);
+
+      for (const kind of ["registration.opened", "registration.invite"]) {
+        const known = await link(locale, kind, full);
+        expect(names(known).sort()).toEqual(["Cup", "Rivals"]);
+        expect(known?.textContent).toContain("(Solo)");
+        expect(known?.textContent).toContain("2026");
+
+        const unknown = await link(locale, kind, bare);
+        expect(names(unknown).sort()).toEqual(["Cup", "Rivals"]);
+        expect(unknown?.textContent).not.toMatch(/\d|none|null|[(){}]/);
+      }
+    }
+  });
+
   it("puts each place beside its player", async () => {
     const placed = { ...players(["Ann#1", "Bob#2"]), places: [1, 3] };
     expect(await text("ru", "favorite.placed", placed)).toBe("Итоги турнира Cup: Ann (1-е место) и Bob (3-е место)");

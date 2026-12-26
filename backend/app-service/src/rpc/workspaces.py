@@ -37,11 +37,13 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.pagination import Paginated
 from shared.disciplines import DISCIPLINES
 from shared.repository import AuthUserRepository
+from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.rpc.identity import ensure_workspace_permission, rehydrate_user_optional
 from shared.rpc.query import parse_id_list
 from shared.schemas.team_format import TeamFormatWrite
 from shared.services.audit import record_admin_audit
 from shared.services.discord_client import DiscordClient
+from shared.services.notifications import PersonalNotification, notify_users
 from shared.services.team_format import save_workspace_format, team_format_read, workspace_format
 from shared.tenancy.hostnames import normalize_custom_domain, subdomain_from_host
 from src import schemas
@@ -54,6 +56,7 @@ from src.services.workspace.service import workspaces as workspace_service
 
 _SF = db.async_session_maker
 _auth_user_repo = AuthUserRepository()
+_recipient_repo = NotificationRecipientRepository()
 # The three shapes `workspaces.list` serves; anything else is a 422 rather
 # than a silent fallback to the widest one (see `_list`).
 _LIST_SCOPES = ("public", "admin", "all")
@@ -296,6 +299,23 @@ def register(broker: Any, logger: Any) -> None:
                 entity_id=workspace.id,
                 entity_label=workspace.name,
                 after={"name": body.name, "slug": body.slug},
+            )
+            # A new workspace is unverified until a superuser looks at it, so they have to hear that it exists.
+            created = {
+                "workspace_id": workspace.id,
+                "workspace_name": workspace.name,
+                "workspace_slug": workspace.slug,
+                "owner_name": user.username,
+            }
+            await notify_users(
+                session,
+                kind="workspace.created",
+                notifications=[
+                    PersonalNotification(superuser_id, created, f"workspace:{workspace.id}")
+                    for superuser_id in await _recipient_repo.superuser_auth_user_ids(session)
+                    if superuser_id != user.id
+                ],
+                actor_auth_user_id=user.id,
             )
             await session.commit()
             return schemas.WorkspaceRead.model_validate(workspace, from_attributes=True)

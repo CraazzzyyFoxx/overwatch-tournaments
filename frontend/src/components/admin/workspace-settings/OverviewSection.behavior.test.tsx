@@ -6,7 +6,8 @@
 //  2. every "Set up" link stays inside the shell the reader is in:
 //     `/admin/settings/<section>` for the current workspace,
 //     `/admin/workspaces/8/<section>` for a superuser looking at another one;
-//  3. the overview is read-only: it never mounts a save bar.
+//  3. the overview is read-only: it never mounts a save bar;
+//  4. "First tournament" is claimed missing only once the count is known.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, forwardRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,6 +27,14 @@ const getById = vi.fn();
 vi.mock("@/services/workspace.service", () => ({
   default: { getById: (...args: unknown[]) => getById(...args), update: vi.fn() }
 }));
+
+const listTournaments = vi.fn();
+vi.mock("@/services/tournament.service", () => ({
+  default: { listTournaments: (...args: unknown[]) => listTournaments(...args) }
+}));
+
+const setCurrentWorkspace = vi.fn();
+const canAccessPermission = vi.fn();
 
 let pathname = "/admin/settings";
 vi.mock("next/navigation", () => ({
@@ -59,14 +68,23 @@ vi.mock("@/hooks/usePermissions", () => ({
     isLoaded: true,
     isSuperuser: true,
     isWorkspaceAdmin: () => true,
-    canAccessPermission: () => true
+    canAccessPermission: (...args: unknown[]) => canAccessPermission(...args)
   })
 }));
 
 vi.mock("@/stores/workspace.store", () => ({
   useWorkspaceStore: (
-    selector: (state: { currentWorkspaceId: number; fetchWorkspaces: () => void }) => unknown
-  ) => selector({ currentWorkspaceId: 8, fetchWorkspaces: vi.fn() })
+    selector: (state: {
+      currentWorkspaceId: number;
+      fetchWorkspaces: () => void;
+      setCurrentWorkspace: (id: number) => void;
+    }) => unknown
+  ) =>
+    selector({
+      currentWorkspaceId: 8,
+      fetchWorkspaces: vi.fn(),
+      setCurrentWorkspace: (id) => setCurrentWorkspace(id)
+    })
 }));
 
 vi.mock("@craazzzyyfoxx/admin-kit/kit/SaveBar", () => ({
@@ -146,7 +164,7 @@ function rows() {
     [...container.querySelectorAll('[aria-label="Setup checklist"] > li')].map((row) => [
       row.querySelector("p")?.textContent,
       {
-        done: row.querySelector(".sr-only")?.textContent === "Done",
+        state: row.querySelector(".sr-only")?.textContent ?? null,
         href: row.querySelector("a")?.getAttribute("href") ?? null
       }
     ])
@@ -156,6 +174,9 @@ function rows() {
 beforeEach(() => {
   pathname = "/admin/settings";
   getById.mockReset().mockResolvedValue(WORKSPACE);
+  listTournaments.mockReset().mockResolvedValue({ results: [], total: 0 });
+  setCurrentWorkspace.mockReset();
+  canAccessPermission.mockReset().mockReturnValue(true);
 });
 
 afterEach(async () => {
@@ -172,10 +193,44 @@ describe("Workspace settings overview", () => {
     expect(container.textContent).toContain("Rivals Cup");
     expect(container.textContent).toContain("/workspace/rivals");
     const done = Object.entries(rows())
-      .filter(([, row]) => row.done)
+      .filter(([, row]) => row.state === "Done")
       .map(([title]) => title);
     expect(done).toEqual(["Icon", "Discord server"]);
-    expect(Object.keys(rows())).toHaveLength(8);
+    expect(Object.keys(rows())).toHaveLength(9);
+    expect(Object.keys(rows())[0]).toBe("First tournament");
+  });
+
+  it("sends a community without tournaments to create one there, wherever the admin is now", async () => {
+    pathname = "/admin/workspaces/8";
+    await render(WorkspaceRootPage);
+
+    expect(rows()["First tournament"]).toEqual({
+      state: "Not yet",
+      href: "/admin/tournaments?create=1"
+    });
+    await act(async () => {
+      container.querySelector<HTMLAnchorElement>('a[href="/admin/tournaments?create=1"]')?.click();
+    });
+    expect(setCurrentWorkspace).toHaveBeenCalledWith(8);
+  });
+
+  it("marks the first tournament done, and claims nothing while the count is unknown", async () => {
+    listTournaments.mockResolvedValue({ results: [], total: 3 });
+    await render(SettingsRootPage);
+    expect(rows()["First tournament"]).toEqual({ state: "Done", href: null });
+
+    await act(async () => root.unmount());
+    container.remove();
+    listTournaments.mockRejectedValue(new Error("offline"));
+    await render(SettingsRootPage);
+    expect(rows()["First tournament"]).toEqual({ state: null, href: null });
+  });
+
+  it("claims nothing missing to staff who may not create tournaments: hidden ones are not in their count", async () => {
+    canAccessPermission.mockImplementation((permission: string) => permission !== "tournament.create");
+    await render(SettingsRootPage);
+
+    expect(rows()["First tournament"]).toEqual({ state: null, href: null });
   });
 
   it.each([

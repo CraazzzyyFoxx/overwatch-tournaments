@@ -21,6 +21,7 @@ import { getApiErrorMessage } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import { SLUG_MAX_LENGTH } from "@/lib/workspace/slug";
 import workspaceService from "@/services/workspace.service";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { BasicsStep, type BasicsValue } from "./steps/BasicsStep";
@@ -133,6 +134,8 @@ export default function NewWorkspacePage() {
           description: value.description.trim() || undefined
         });
         workspaceId = created.id;
+        // The signed-in profile lists rights per workspace and does not know this one yet.
+        void useAuthProfileStore.getState().fetchMe({ force: true });
       }
       // The icon has its own endpoint, so it can only follow the workspace. A
       // failed upload must not fail the step: the workspace already exists,

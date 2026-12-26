@@ -253,7 +253,7 @@ export function PersonAccountTab({
             {detail ? <AccountPermissions permissions={detail.effective_permissions} /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <AccountNotifications userId={linked.id} canEdit={canUpdateAccount} />
+            <AccountNotifications userId={linked.id} isSuperuser={linked.is_superuser} canEdit={canUpdateAccount} />
           </div>
         </div>
       </AccountBlocksAsCards>

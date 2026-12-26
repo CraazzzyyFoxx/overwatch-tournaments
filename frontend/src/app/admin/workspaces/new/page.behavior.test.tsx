@@ -12,6 +12,7 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { Workspace } from "@/types/workspace.types";
 import NewWorkspacePage from "./page";
 
@@ -52,6 +53,7 @@ const created = {
 
 const create = vi.fn();
 const getById = vi.fn();
+const fetchMe = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/workspaces/new",
@@ -150,6 +152,8 @@ beforeEach(() => {
   navigate.mockClear();
   create.mockReset().mockResolvedValue(created);
   getById.mockReset().mockResolvedValue(created);
+  fetchMe.mockReset().mockResolvedValue(undefined);
+  useAuthProfileStore.setState({ fetchMe });
 });
 
 afterEach(async () => {
@@ -180,6 +184,8 @@ describe("NewWorkspacePage", () => {
     await settle();
 
     expect(create).toHaveBeenCalledWith({ slug: "vesyolyy-kubok", name: "Весёлый Кубок" });
+    // Without the new community's rights the last step offers its owner no tournament to create.
+    expect(fetchMe).toHaveBeenCalledWith({ force: true });
     const params = new URLSearchParams(currentSearch);
     expect(params.get("id")).toBe("8");
     expect(params.get("step")).toBe("profile");

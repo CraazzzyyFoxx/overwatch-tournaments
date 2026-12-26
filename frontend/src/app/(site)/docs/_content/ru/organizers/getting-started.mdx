@@ -9,7 +9,7 @@
 
 Один аккаунт может владеть одним воркспейсом. Если создание воркспейсов отключено для вашего аккаунта, вместо формы появится пояснение — в этом случае напишите команде платформы.
 
-Новый воркспейс работает сразу: можно проводить турниры, приглашать участников и делиться ссылкой. В публичном списке на странице **Сообщества** он появляется только после того, как команда платформы его проверит.
+Новый воркспейс работает сразу: можно проводить турниры, приглашать участников и делиться ссылкой. В публичном списке на странице **Сообщества** он появляется только после того, как команда платформы его проверит. О новом сообществе она узнаёт сама, писать ей не нужно.
 
 ## Что даёт воркспейс
 
@@ -50,15 +50,17 @@
 
 ## Рекомендуемый порядок настройки
 
-1. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.general" />** — название, описание, часовой пояс и иконка. Часовой пояс важен: в нём вводится и показывается расписание турниров.
-2. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.branding" />** и **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.visibility" />** — оформление публичного сайта и то, виден ли воркспейс посторонним.
-3. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.domain" />** — поддомен и, если нужно, собственный домен.
-4. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.discord" />** — сервер сообщества, каналы, в которых бот объявляет события турниров и публикует миксы (общие или свои у каждой игры), и голосовые каналы миксов.
-5. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.divisions" />** — дивизионы, по которым раскладываются ранги игроков; подробнее — в статье [Дивизионы](/docs/organizers/divisions).
-6. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.statuses" />** и **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.subRoles" />** — они общие для всех турниров воркспейса.
-7. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.registrationForms" />** — анкеты регистрации; подробнее — в статье [Регистрация](/docs/organizers/registration).
-8. **<Ui k="adminShell.nav.members" />** — выдайте роли своей команде организаторов; подробнее — в статье [Роли и права](/docs/organizers/roles).
-9. Создайте первый турнир — по шагам это разобрано в статье [Первый турнир](/docs/organizers/first-tournament).
+Что уже готово, показывает **<Ui k="adminWorkspace.workspaceSettings.setup.title" />** на первой странице раздела **<Ui k="adminShell.nav.settings" />**. Первым в нём стоит **<Ui k="adminWorkspace.workspaceSettings.setup.items.tournament" />**.
+
+1. Создайте первый турнир. Он скрыт, пока вы его не опубликуете, поэтому остальное можно настроить и после. По шагам это разобрано в статье [Первый турнир](/docs/organizers/first-tournament).
+2. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.general" />** — название, описание, часовой пояс и иконка. Часовой пояс важен: в нём вводится и показывается расписание турниров.
+3. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.branding" />** и **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.visibility" />** — оформление публичного сайта и то, виден ли воркспейс посторонним.
+4. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.domain" />** — поддомен и, если нужно, собственный домен.
+5. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.discord" />** — сервер сообщества, каналы, в которых бот объявляет события турниров и публикует миксы (общие или свои у каждой игры), и голосовые каналы миксов.
+6. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.divisions" />** — дивизионы, по которым раскладываются ранги игроков; подробнее — в статье [Дивизионы](/docs/organizers/divisions).
+7. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.statuses" />** и **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.subRoles" />** — они общие для всех турниров воркспейса.
+8. **<Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.registrationForms" />** — анкеты регистрации; подробнее — в статье [Регистрация](/docs/organizers/registration).
+9. **<Ui k="adminShell.nav.members" />** — выдайте роли своей команде организаторов; подробнее — в статье [Роли и права](/docs/organizers/roles).
 
 Все настройки воркспейса разобраны по страницам в статье [Настройки воркспейса](/docs/organizers/workspace).
 
