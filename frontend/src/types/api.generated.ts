@@ -12549,7 +12549,7 @@ export interface paths {
         };
         /**
          * List my favorite players
-         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.
+         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.
          *
          *     RPC subject: `rpc.app.users.me_favorites_list`
          */
@@ -25378,8 +25378,13 @@ export interface components {
              */
             slug: string | null;
         };
-        /** LookupItem */
-        "app.LookupItem": {
+        /** FavoritePlayerItem */
+        "app.FavoritePlayerItem": {
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url: string | null;
             /** Id */
             id: number;
             /** Name */
@@ -86091,7 +86096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app.LookupItem"][];
+                    "application/json": components["schemas"]["app.FavoritePlayerItem"][];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */

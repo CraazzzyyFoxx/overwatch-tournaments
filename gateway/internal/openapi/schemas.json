@@ -1627,10 +1627,10 @@
       "summary": "Unfavorite a player"
     },
     "rpc.app.users.me_favorites_list": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
       "response": {
         "array": true,
-        "ref": "app.LookupItem"
+        "ref": "app.FavoritePlayerItem"
       },
       "summary": "List my favorite players"
     },
@@ -16351,6 +16351,36 @@
       "title": "EventTypeRead",
       "type": "object"
     },
+    "app.FavoritePlayerItem": {
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avatar Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "FavoritePlayerItem",
+      "type": "object"
+    },
     "app.FormatDimensionWire": {
       "properties": {
         "dimension": {
@@ -16509,24 +16539,6 @@
         "default_region"
       ],
       "title": "LobbyBotRead",
-      "type": "object"
-    },
-    "app.LookupItem": {
-      "properties": {
-        "id": {
-          "title": "Id",
-          "type": "integer"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ],
-      "title": "LookupItem",
       "type": "object"
     },
     "app.NativeTierRead": {
