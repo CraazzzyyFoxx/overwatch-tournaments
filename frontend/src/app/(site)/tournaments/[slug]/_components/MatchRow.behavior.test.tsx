@@ -227,6 +227,7 @@ describe("MatchRow", () => {
     const links = container.querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe(`/encounters/${ENCOUNTER_ID}`);
-    expect(links[0].getAttribute("aria-label")).toBe(en.bracket.viewMatch);
+    // Named by the match, so a list of thirty such rows is not thirty equal links.
+    expect(links[0].getAttribute("aria-label")).toBe("Alpha 2–1 Bravo");
   });
 });

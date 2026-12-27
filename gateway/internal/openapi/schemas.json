@@ -9693,6 +9693,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -10000,6 +10009,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -10833,6 +10851,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -52082,6 +52109,18 @@
           "title": "Count",
           "type": "integer"
         },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Path"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -53192,6 +53231,11 @@
           ],
           "default": null,
           "title": "Is Upset"
+        },
+        "known_only": {
+          "default": false,
+          "title": "Known Only",
+          "type": "boolean"
         },
         "only_count": {
           "default": false,

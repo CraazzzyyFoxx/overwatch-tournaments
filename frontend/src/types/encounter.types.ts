@@ -266,10 +266,12 @@ export interface EncounterFilters {
   sort?: string | null;
   /** One installed game's encounters; absent is every game. */
   discipline?: string | null;
+  /** Without the unplayed series no team is known for yet, or left over in a finished tournament. */
+  known_only?: boolean;
 }
 
 /** A saved view's filter set (`EncounterFiltersRead`): `sort` is the page's own key, not a column. */
-export interface EncounterSavedFilters extends Omit<EncounterFilters, "sort" | "discipline"> {
+export interface EncounterSavedFilters extends Omit<EncounterFilters, "sort" | "discipline" | "known_only"> {
   query?: string | null;
   sort?: "date" | "closeness" | null;
 }
@@ -321,7 +323,7 @@ export interface EncounterInsights {
   /** Count desc; a kind with none is left out. */
   stage_kinds: { kind: EncounterStageKind; count: number }[];
   /** Top 6 played maps. */
-  hot_maps: { name: string; count: number }[];
+  hot_maps: { name: string; count: number; image_path?: string | null }[];
   /** Top 4 completed by closeness. */
   closest: Encounter[];
   avg_series_seconds?: number | null;

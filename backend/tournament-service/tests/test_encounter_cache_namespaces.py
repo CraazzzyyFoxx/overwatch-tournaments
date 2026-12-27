@@ -88,7 +88,7 @@ class EncounterCacheNamespaceTests(IsolatedAsyncioTestCase):
             (
                 flows.ENCOUNTERS_INSIGHTS_CACHE_KEY,
                 flows.EncounterFlowsService.insights_page,
-                "native_encounters_insights:v4",
+                "native_encounters_insights:v5",
             ),
         ):
             key = _key(template, function, workspace_id=5, tournament_id=7)

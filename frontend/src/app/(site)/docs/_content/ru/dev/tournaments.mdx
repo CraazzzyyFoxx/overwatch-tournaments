@@ -135,12 +135,13 @@ Host: owt.craazzzyyfoxx.me
 
 Публичные чтения — `/api/v1/tournaments`, `/api/v1/tournaments/{id}`, `/api/v1/tournaments/{id}/stages`, `/api/v1/tournaments/{id}/standings`, `/api/v1/encounters`, `/api/v1/encounters/{id}`. Список турниров фильтруется по `workspace_id` и `status`.
 
-Список встреч фильтруется по `tournament_id`, `stage_id`, `stage_item_id`, `best_of`, `discipline`, `status`, `has_logs`, `is_final`, `is_upset`, `closeness_min`/`closeness_max` и `scope` (`all` или `my_team`), а ищет по `query`:
+Список встреч фильтруется по `tournament_id`, `stage_id`, `stage_item_id`, `best_of`, `discipline`, `status`, `has_logs`, `is_final`, `is_upset`, `closeness_min`/`closeness_max`, `scope` (`all` или `my_team`) и `known_only`, а ищет по `query`:
 
 - `status` — сохранённый статус (`open`, `pending`, `completed`) или производный: `live` (идёт сейчас) и `upcoming` (открыта или ожидает и ещё не идёт). Любое другое значение — 400.
 - `is_final=true` оставляет последний положительный раунд стадии с одиночным или двойным выбыванием (в двойном — гранд-финал); `false` его исключает. Каждая встреча несёт и поле `is_final`.
 - `is_upset=true` оставляет завершённые дуэли, которые выиграла команда, стоящая ниже (с большим `position`) в том же элементе стадии; `false` их исключает.
 - Напряжённость — полуинтервал `[closeness_min, closeness_max)`; при `closeness_max`, равном 1, он замкнут.
+- `known_only=true` убирает несыгранные встречи, где ещё не известна ни одна команда, и несыгранные встречи завершённых и архивных турниров.
 - `query` с `fields=name` ищет по названию встречи (в любом порядке команд), по названиям участвующих команд и по именам игроков в их составах.
 - `sort` — одно из `id`, `name`, `best_of`, `status`, `scheduled_at`, `closeness`, `has_logs`, `discipline` и `played_at` (иначе 400). `NULL` в любом направлении идут последними, равенство разрешает id; `played_at` упорядочивает по дате игры, затем по расписанию, затем по датам турнира.
 

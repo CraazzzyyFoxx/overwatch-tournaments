@@ -21591,6 +21591,11 @@ export interface components {
         "tournament.EncounterMapMetricRead": {
             /** Count */
             count: number;
+            /**
+             * Image Path
+             * @default null
+             */
+            image_path: string | null;
             /** Name */
             name: string;
         };
@@ -43307,6 +43312,7 @@ export interface operations {
                 scope?: PathsApiV1EncountersGetParametersQueryScope;
                 slot_count?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -43387,6 +43393,7 @@ export interface operations {
                 scope?: PathsApiV1EncountersInsightsGetParametersQueryScope;
                 slot_count?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -43467,6 +43474,7 @@ export interface operations {
                 scope?: PathsApiV1EncountersOverviewGetParametersQueryScope;
                 slot_count?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;

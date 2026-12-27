@@ -10,8 +10,10 @@ import { disclosureChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import Image from "@/components/ui/image";
 import { withReturnTo } from "@/lib/auth/return-to";
 import { encounterSeatScore } from "@/lib/encounter/detail";
+import { useFormatter } from "@/lib/datetime/client";
 import { seatAt, seatTeam } from "@/lib/encounter/seats";
 import { getEncounterWinner, isEncounterCompleted } from "@/lib/encounter/status";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Encounter } from "@/types/encounter.types";
 
@@ -22,6 +24,8 @@ import type { Encounter } from "@/types/encounter.types";
  */
 const LINE =
   "grid grid-cols-[minmax(0,1fr)_1.25rem_0.75rem_1.25rem_minmax(0,1fr)_1rem] items-center gap-x-2 px-3.5 sm:grid-cols-[6rem_minmax(0,1fr)_1.75rem_1rem_1.75rem_minmax(0,1fr)_3.25rem] sm:gap-x-3";
+/** `LINE` with a track for `context` before the actions; below `lg` the context takes a line of its own. */
+const CONTEXT_LINE = "lg:grid-cols-[6rem_minmax(0,1fr)_1.75rem_1rem_1.75rem_minmax(0,1fr)_15rem_1rem]";
 const ROW_HOVER = "transition-colors hover:bg-[color:var(--aqt-overlay-2)]";
 const LINK = "text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-teal)]";
 
@@ -34,6 +38,8 @@ export type MatchRowProps = {
   leading?: ReactNode;
   /** Trailing cell: "Group B · Bo2", "LB Final · Bo3". */
   trailing?: string;
+  /** Where the match was played, for a list that mixes tournaments. */
+  context?: ReactNode;
   /** Bracket node for this match; renders a labelled "open in bracket" link when given. */
   bracketHref?: string;
   /** This page's own location, so the pre-game room can send viewers back. */
@@ -50,10 +56,13 @@ export function MatchRow({
   encounter,
   leading,
   trailing,
+  context,
   bracketHref,
   returnTo
 }: Readonly<MatchRowProps>) {
   const t = useTranslations();
+  const format = useFormatter();
+  const line = cn(LINE, context && CONTEXT_LINE);
   const completed = isEncounterCompleted(encounter);
   const winner = getEncounterWinner(encounter);
   const one = seatAt(encounter.teams, 1);
@@ -63,6 +72,7 @@ export function MatchRow({
     // Maps without a position go by their logs' time, which the log's name carries.
     (a, b) => (a.map_index ?? 0) - (b.map_index ?? 0) || (a.log_name ?? "").localeCompare(b.log_name ?? "")
   );
+  const names = { one: seatTeam(one)?.name ?? t("common.tbd"), two: seatTeam(two)?.name ?? t("common.tbd") };
   const won = "font-semibold text-[color:var(--aqt-fg)]";
   const lost = winner === null ? undefined : "text-[color:var(--aqt-fg-dim)]";
   const score = (value: number, lead: boolean) => (
@@ -78,12 +88,16 @@ export function MatchRow({
   );
 
   const summary = (
-    <div className={cn(LINE, "relative py-2.5 text-ui")}>
+    <div className={cn(line, "relative py-2.5 text-ui")}>
       {maps.length === 0 ? (
         <HoverPrefetchLink
           href={`/encounters/${encounter.id}`}
           className="absolute inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)]"
-          aria-label={t("bracket.viewMatch")}
+          aria-label={
+            hasScore
+              ? t("encounters.table.linkScore", { ...names, scoreOne: one?.score ?? 0, scoreTwo: two?.score ?? 0 })
+              : t("encounters.table.linkVs", names)
+          }
         />
       ) : null}
       <span className="min-w-0 truncate text-label text-[color:var(--aqt-fg-faint)] max-sm:hidden">
@@ -107,6 +121,11 @@ export function MatchRow({
         size="sm"
         className={winner === 2 ? won : lost}
       />
+      {context ? (
+        <span className="min-w-0 text-caption text-[color:var(--aqt-fg-muted)] max-lg:order-last max-lg:col-span-full lg:text-right">
+          {context}
+        </span>
+      ) : null}
       <span className="flex items-center justify-end gap-2 text-label text-[color:var(--aqt-fg-faint)]">
         {trailing ? <span className="hidden whitespace-nowrap xl:inline">{trailing}</span> : null}
         {bracketHref ? (
@@ -151,7 +170,7 @@ export function MatchRow({
               : null;
           const mode = map.mode ?? map.map?.parent ?? null;
           return (
-            <div key={map.id} className={cn(LINE, "py-1.5")}>
+            <div key={map.id} className={cn(line, "py-1.5")}>
               <span className="truncate text-label text-[color:var(--aqt-fg-faint)] max-sm:hidden">
                 {map.map_index == null ? null : t("tournamentDetail.matchRow.map", { n: map.map_index })}
               </span>
@@ -228,12 +247,17 @@ export function MatchRow({
           );
         })}
         {/* On the same grid, so the links start where the map names do. */}
-        <div className={cn(LINE, "mt-1 pt-1.5 text-label")}>
+        <div className={cn(line, "mt-1 pt-1.5 text-label")}>
           <span className="max-sm:hidden" />
           <span className="col-span-5 flex gap-4 max-sm:col-span-6">
             <HoverPrefetchLink href={`/encounters/${encounter.id}`} className={LINK}>
               {t("tournamentDetail.matchRow.matchPage")}
             </HoverPrefetchLink>
+            {encounter.closeness == null ? null : (
+              <span className="aqt-tnum text-[color:var(--aqt-fg-dim)]">
+                {t("encounters.table.closenessValue", { value: formatPercent(format, encounter.closeness) })}
+              </span>
+            )}
             {completed ? null : (
               <HoverPrefetchLink
                 href={withReturnTo(

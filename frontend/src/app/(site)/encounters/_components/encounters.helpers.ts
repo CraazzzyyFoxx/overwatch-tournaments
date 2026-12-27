@@ -6,7 +6,7 @@ import type {
   EncounterStatusFilter
 } from "@/types/encounter.types";
 
-export const ENCOUNTERS_PAGE_SIZE = 15;
+export const ENCOUNTERS_PAGE_SIZE = 30;
 
 /** A status segment; `null` is «Все». */
 export type EncounterStatus = Extract<EncounterStatusFilter, "live" | "upcoming" | "completed">;
@@ -183,6 +183,8 @@ export function filtersToApiFilters(
     closeness_min: filters.closeness_min,
     closeness_max: filters.closeness_max,
     scope: filters.scope,
+    // "TBD vs TBD" and the leftovers of a finished tournament are the bracket's business, not this list's.
+    known_only: true,
     // «Предстоят» always reads soonest first; the sort select speaks for the other segments.
     ...(filters.status === "upcoming" ? { sort: "scheduled_at", order: "asc" } : API_SORT[filters.sort])
   };
