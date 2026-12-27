@@ -163,8 +163,11 @@ export function parseImportedBalancePayload(
 
   const payload: InternalBalancePayload = {
     teams: raw.teams.map((team, index) => parseTeam(team, index, slotCodes, t)),
+    // Every figure is a number: one written as text is left out and computed again, not drawn.
     statistics: isRecord(raw.statistics)
-      ? (raw.statistics as InternalBalancePayload["statistics"])
+      ? (Object.fromEntries(
+          Object.entries(raw.statistics).filter(([, value]) => typeof value !== "string")
+        ) as InternalBalancePayload["statistics"])
       : undefined,
     benched_players: Array.isArray(raw.benched_players)
       ? raw.benched_players.map((player, index) =>

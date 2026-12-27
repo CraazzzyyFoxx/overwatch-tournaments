@@ -33,38 +33,39 @@ Once a draft session exists for the tournament, the roster shape is locked and t
 ## Running the balancer
 
 1. Open the tournament, go to **Teams → Roster** and press **Open balancer**.
-2. Build the pool on the left: only the players in it are considered at all. Players outside it are on the **Excluded** filter, and changing a player's **Balancer status** brings them in. **Players** above the list shows everyone in the workspace with their shared ranks instead of the pool.
-3. Clear the **Need Fix** filter: it holds the players with no rank or no role. **Fix** in the row opens their roles and ranks. The **Skip N invalid** switch at the top leaves them out instead.
-4. Pick a preset — **Standard**, **Preference Focused**, **Combined**, **High Quality** or **Custom**. **Settings** opens the **Balancer settings** panel; values are saved for this tournament, **Reset** restores the preset and **Save settings** keeps your edits.
+2. Build the pool on the left: only the players in it are considered at all. Players outside it are on the **Excluded** filter, and changing a player's **Balancer status** brings them in. The **Players** panel on the right holds everyone in the workspace with their shared ranks.
+3. Clear the **Need Fix** filter: it holds the players with no rank or no role. The red mark in a player's row (for example **No rank**) opens their roles and ranks. The switch with the number of such players at the top leaves them out instead.
+4. Pick a preset — **Standard**, **Preferred roles**, **Standard, thorough**, **Even teams** or **Custom**. **Settings** opens the **Balancer settings** panel: every setting there is described in plain words, and **Restore** beside a changed one puts the default back. **Save** keeps the settings for this tournament, **Cancel** returns what there was before the panel opened.
 5. Press **Run balance**.
 
-Click a player, in the pool or in a team, and their card opens beside the rosters: the team they are in, roles and ranks, past tournaments with win rate and heroes, form answers and the organizers' notes. The pool and the rosters stay on screen, so you can go through players one after another; on a phone or a tablet the card opens over them. **Edit** opens their roles and ranks, `Esc` closes the card.
+Click a player, in the pool or in a team, and their card opens in the right panel: the team they are in, roles and ranks, past tournaments with win rate and heroes, form answers and the organizers' notes. The pool and the rosters stay on screen, so you can go through players one after another; on a phone or a tablet the card opens over them. **Edit**, or a double click on the player, opens their roles and ranks, **Back to the players** returns the list, `Esc` closes the card.
 
 ## What the balancer weighs
 
 In plain words, with no numbers:
 
 - **Even team strength.** The main goal is the smallest possible difference in average team strength.
-- **Role weights.** Each role has its own weight in the balance. By default the tank line counts for more than the others: one team with a much stronger tank ruins the match. The **Role weights** table in the balancer settings changes how much each role of the roster counts.
+- **Role weights.** Each role has its own weight in the balance. By default the tank line counts for more than the others: one team with a much stronger tank ruins the match. The **Importance of roles** section in the balancer settings changes how much each role of the roster counts.
 - **Preferred roles.** Players are seated on the role they declared where possible. A player marked as flex takes any role without penalty, and a role someone does not play at all is never used.
 - **Similar specialisations.** Where players list a narrow specialisation, the balancer avoids stacking identical ones on the same team.
-- **Captains.** With **Use captains** on, the strongest players are marked as captains and teams are built around them.
+- **Captains.** With **Spread captains out** on, the strongest players are marked as captains and teams are built around them.
 
 Hard rules apply on top. A player with no playable ranked role is left out of the split. Every role in the roster shape needs at least one player who can play it, or the run does not happen. The number of teams is however many full teams the pool makes; whoever does not fit is left out and listed as benched. It is therefore worth trimming the pool to a multiple of the roster size before running.
 
 ## Reviewing and editing the result
 
-One run returns several options. The buttons above the rosters switch between them, and **Compare** opens a table with all of them: how evenly the ranks split, how many players sit off their preferred role and how many are spare. Less is better in every column. The figures of the option on screen stand below the buttons: **Spread** shows where each team stands among the others, **Pool** which roles the pool is short of.
+One run returns several options, shown as cards above the rosters; **Show all** opens **All balances** with all of them. A card says how evenly the ranks split, how many players sit off their preferred role and how many are spare. The arrow in the **Team distribution** row opens a chart of where each team stands among the others; teams close in strength share one group. The figures of the option on screen stay at the bottom; **Pool** among them says which roles the pool is short of.
 
 The split is editable: drag a player between teams and slots with the mouse, or lift them with Space and move them with the arrow keys. You cannot place someone on a role they do not play. If several organizers have the tournament open, you see each other's drags live.
 
-The buttons above the split:
+The buttons below the split:
 
+- **Regenerate** — run the balance again.
 - **Save** — store the current option as the tournament's balance.
 - **Export to tournament** — turn it into the tournament's teams.
-- **More actions** (the three dots) — refresh the ranks of already exported players without touching rosters or the bracket (**Re-export ranks**), copy the team names (**Copy names**), save the rosters as a picture (**Save as image**) or as a file (**Download JSON**).
+- **Advanced** — refresh the ranks of already exported players without touching rosters or the bracket (**Re-export ranks**), copy the team names (**Copy names**), save the rosters as a picture (**Save as image**) or as a file (**Download JSON**).
 
-To run the balance again, press the same **Run balance** at the top. The **Files and ranks** menu next to it holds rank autofill, loading a split from a file and exporting the players.
+Rank autofill, loading a split from a file and exporting the players are the icon buttons at the top right; on a narrow screen they share one menu. The team formation phase is changed there too, beside the tournament's name.
 
 <Callout type="warning">
 **Export to tournament** writes the split into the tournament's teams and replaces their current players. If the bracket is already built and matches are running, a repeat export rewrites the rosters — make sure that is what you want.

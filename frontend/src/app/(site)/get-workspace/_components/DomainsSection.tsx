@@ -1,101 +1,111 @@
-import { Section } from "@/components/site/open-layout";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { PLATFORM_ZONE } from "@/lib/site/host";
-import { getPublicCommunities, type PublicCommunity } from "@/lib/site/public-data";
-import { deriveWorkspacePalette } from "@/lib/workspace/theme";
-import tournamentService from "@/services/tournament.service";
-import type { WorkspaceListItem } from "@/types/workspace.types";
-import { DomainSteps, type DomainExample } from "./DomainSteps";
+import type { ReactNode } from "react";
+import { getTranslations } from "next-intl/server";
 
-/** The example community the mock walks through, when the directory has one. */
+import { communityEntries, type CommunityEntry } from "@/app/(site)/communities/_components/Catalogue";
+import { Section } from "@/components/site/open-layout";
+import { formatDateRange } from "@/lib/datetime";
+import { getFormatter } from "@/lib/datetime/server";
+import { PLATFORM_ZONE } from "@/lib/site/host";
+import { pictureOf } from "@/lib/tournament/picture";
+import { displayStatus, getTournamentStatusMeta } from "@/lib/tournament/status";
+import { suggestSlug } from "@/lib/workspace/slug";
+import { deriveWorkspacePalette } from "@/lib/workspace/theme";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+
+import { DomainAddresses, type DomainExample } from "./DomainAddresses";
+import { firstTournament } from "./first-tournament";
+import { RailMarks } from "./RailMarks";
+
+const TITLE_ID = "gw-dom-title";
+/** The community the section is told with while it still has every address. */
 const PREFERRED_SLUG = "jaristo-squad";
 
-function isExample(
-  community: PublicCommunity
-): community is PublicCommunity & { workspace: WorkspaceListItem & { subdomain: string; custom_domain: string } } {
-  const { workspace } = community;
-  return Boolean(
+const hasEveryAddress = ({ workspace }: CommunityEntry) =>
+  Boolean(
     workspace.subdomain &&
       workspace.custom_domain &&
       workspace.custom_domain_verified_at &&
       deriveWorkspacePalette(workspace)
   );
-}
 
-/**
- * A real community running the whole path: platform page → subdomain and
- * palette → verified custom domain. Its totals come with the directory read
- * the community row already made (`getPublicCommunities` is cached per
- * render). Without one the steps still read — they just lose the addresses
- * and the preview.
- */
-async function loadExample(): Promise<DomainExample | null> {
-  const directory = await getPublicCommunities().catch(() => [] as PublicCommunity[]);
-  const candidates = directory.filter(isExample);
-  const example = candidates.find((item) => item.workspace.slug === PREFERRED_SLUG) ?? candidates[0];
-  if (!example) return null;
-  const { workspace } = example;
+/** A real community with a subdomain, a verified domain and its own colours, else the form's example. */
+async function loadExample(): Promise<DomainExample> {
+  const [t, format, entries] = await Promise.all([
+    getTranslations(),
+    getFormatter(),
+    communityEntries().catch((): CommunityEntry[] => [])
+  ]);
+  const candidates = entries.filter(hasEveryAddress);
+  const entry = candidates.find(({ workspace }) => workspace.slug === PREFERRED_SLUG) ?? candidates[0];
+  if (!entry) {
+    const name = t("getWorkspace.create.exampleName");
+    const slug = suggestSlug(name);
+    return {
+      workspace: { id: 0, name, icon_url: null },
+      slug,
+      subdomain: slug,
+      customDomain: `${slug}.com`,
+      event: firstTournament(t)
+    };
+  }
 
-  const firstTournaments = await tournamentService
-    .listTournaments({ workspaceId: workspace.id, sort: "start_date", order: "asc", perPage: 1 })
-    .catch(() => null);
-
-  // The year only — read off the ISO date so no timezone is assumed.
-  const firstStart = firstTournaments?.results[0]?.start_date;
-  const firstYear = firstStart ? String(firstStart).slice(0, 4) : null;
-
+  const { workspace } = entry;
+  const shown = entry.active ?? entry.last?.tournament;
+  const status = shown ? displayStatus(shown) : null;
   return {
     workspace: { id: workspace.id, name: workspace.name, icon_url: workspace.icon_url },
     slug: workspace.slug,
-    subdomain: workspace.subdomain,
-    customDomain: workspace.custom_domain,
-    palette: deriveWorkspacePalette(workspace) ?? {},
-    swatches: (
-      [
-        ["brand_primary", workspace.brand_primary],
-        ["brand_secondary", workspace.brand_secondary],
-        ["brand_background", workspace.brand_background],
-        ["brand_surface", workspace.brand_surface]
-      ] as const
-    ).flatMap(([key, color]) => (color ? [{ key, color }] : [])),
-    tournaments: example.tournaments,
-    players: example.players,
-    firstYear
+    subdomain: workspace.subdomain ?? "",
+    customDomain: workspace.custom_domain ?? "",
+    palette: deriveWorkspacePalette(workspace) ?? undefined,
+    event:
+      shown && status
+        ? {
+            picture: await pictureOf(shown),
+            status: getTournamentStatusMeta(status).variant,
+            statusLabel: t(`common.statusBadge.${status}`),
+            title: shown.name,
+            line: formatDateRange(format, shown.start_date, shown.end_date)
+          }
+        : firstTournament(t)
   };
 }
 
-export async function DomainsSection() {
-  const example = await loadExample();
+const bold = (chunks: ReactNode) => (
+  <b className="font-semibold text-[color:var(--aqt-fg)]">{chunks}</b>
+);
 
+/** Where a community's site can live, and what stays the same wherever it does. */
+export async function DomainsSection() {
+  const [t, example] = await Promise.all([getTranslations("getWorkspace.facts"), loadExample()]);
   return (
-    <Section labelledBy="gw-dom-title">
-      <DomainSteps example={example} zone={PLATFORM_ZONE} />
+    <Section labelledBy={TITLE_ID}>
+      <DomainAddresses example={example} zone={PLATFORM_ZONE} marks={<RailMarks except={example.slug} />} titleId={TITLE_ID} />
+      <div className="mt-6 grid gap-x-8 gap-y-4 border-t border-[color:var(--aqt-border)] pt-5 text-body text-[color:var(--aqt-fg-muted)] lg:grid-cols-3">
+        {(["auth", "profile", "api"] as const).map((key) => (
+          <p key={key}>{t.rich(key, { b: bold })}</p>
+        ))}
+      </div>
     </Section>
   );
 }
 
-/** Same boxes as the loaded section: the head and four steps beside one browser frame. */
 export function DomainsSkeleton() {
   return (
-    <div aria-hidden className="grid items-start gap-x-14 gap-y-8 min-[1024px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+    <div
+      aria-hidden
+      className="grid items-start gap-x-[clamp(24px,3.5vw,48px)] gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]"
+    >
       <div>
-        <Skeleton className="h-7 w-[22rem] max-w-full" />
-        <Skeleton className="mt-2.5 h-4 w-[26rem] max-w-full" />
-        <Skeleton className="mt-8 h-4 w-32" />
-        <div className="mt-3 border-l-2 border-[color:var(--aqt-border-2)]">
-          {[0, 1, 2, 3].map((step) => (
-            <div key={step} className="py-3 pl-4">
-              <Skeleton className="h-5 w-56 max-w-full" />
-              <Skeleton className="mt-2 h-3.5 w-64 max-w-full" />
-              <Skeleton className="mt-2 h-4 w-72 max-w-full" />
-            </div>
+        <Skeleton className="h-6 w-80 max-w-full" />
+        <Skeleton className="mt-2.5 h-4 w-96 max-w-full" />
+        <div className="mt-5 grid gap-2.5">
+          {[0, 1, 2].map((option) => (
+            <Skeleton key={option} className="h-22 rounded-lg" />
           ))}
         </div>
       </div>
-      <div>
-        <Skeleton className="h-[300px] w-full rounded-xl" />
-        <Skeleton className="mt-4 h-[150px] w-full rounded-lg" />
-      </div>
+      <Skeleton className="h-[23.25rem] rounded-xl" />
     </div>
   );
 }

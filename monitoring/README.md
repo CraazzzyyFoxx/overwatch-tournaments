@@ -115,11 +115,15 @@ down:
 | `ProdHttpDown` | the blackbox probe of `https://owt.craazzzyyfoxx.me/health` fails for 2 minutes |
 | `ProdSshUnresponsive` | the production host's `:22` sends no `SSH-2.0-` banner for 2 minutes — TCP accepting while userspace is stalled |
 
-The monitoring host itself is watched from GitHub:
-[`watch.yml`](../.github/workflows/watch.yml) opens the site and the ingest endpoint about every ten
-minutes and opens an issue labelled `watch` (GitHub mails it) when one of them stops answering, closes it when it
-answers again, and posts both to Discord once the repository secret `DISCORD_ALERT_WEBHOOK` exists. It does not
-see a dead Alertmanager on a live host.
+The monitoring host itself is watched from production:
+[`ops/monitoring/watch-home.sh`](../ops/monitoring/watch-home.sh), a copy in `/root/watch-home` run by cron every
+five minutes, opens the ingest endpoint and posts to Discord when it stops answering and when it answers again. It
+does not see a dead Prometheus or Alertmanager on a live host.
+
+[`watch.yml`](../.github/workflows/watch.yml) is the spare for when both hosts are down: it opens the site and the
+ingest endpoint from GitHub, opens an issue labelled `watch` (GitHub mails it) when one of them stops answering,
+closes it when it answers again, and posts both to Discord once the repository secret `DISCORD_ALERT_WEBHOOK`
+exists. Do not count on its ten minutes: GitHub starts scheduled runs hours late, or skips them.
 
 `HostIOPressureHigh` (`infrastructure.yml`) is the early warning: tasks fully stalled on I/O
 more than 30% of the time.

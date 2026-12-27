@@ -1,4 +1,4 @@
-import { formatCompact, formatDecimal, type NumberFormatter } from "@/lib/format";
+import { formatDecimal, type NumberFormatter } from "@/lib/format";
 import type { CharacterLeaderboardEntry } from "@/types/statistics.types";
 
 export type StatKey = string;
@@ -42,7 +42,7 @@ const _k =
 
 const _fmt = {
   count: (format: NumberFormatter, v: number) => formatDecimal(format, v),
-  large: (format: NumberFormatter, v: number) => (v >= 1000 ? formatCompact(format, v) : formatDecimal(format, v, 0)),
+  large: (format: NumberFormatter, v: number) => formatDecimal(format, v, 0),
   /** The API reports accuracy as a fraction (0.32), not as percent points. */
   pct: (format: NumberFormatter, v: number) =>
     format.number(v, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }),
@@ -102,7 +102,22 @@ export function getDefaultColumnKeys(role?: string | null): StatKey[] {
   return [...fixed, DEFAULT_CUSTOM_BY_ROLE[key] ?? DEFAULT_CUSTOM_KEY];
 }
 
-/** The stat a class is judged by first: the board's default order and the headline's "top" figure. */
+/** What steps in for a default column nobody has a value in, in this order. */
+const SPARE_COLUMNS: StatKey[] = ["kd", "per10_solo_kills", "per10_final_blows"];
+
+/**
+ * The class's columns, less those empty for this character: Sombra is a support who heals nobody, Roadhog a tank who
+ * blocks nothing, and a column of zeros ranks no one.
+ */
+export function getLiveColumnKeys(role: string | null | undefined, rows: readonly CharacterLeaderboardEntry[]): StatKey[] {
+  const keys = getDefaultColumnKeys(role);
+  const live = [...new Set([...keys, ...SPARE_COLUMNS])]
+    .filter((key) => rows.some((row) => COL[key].getValue(row) > 0))
+    .slice(0, NUM_COLUMNS);
+  return live.length === NUM_COLUMNS ? live : keys;
+}
+
+/** The stat a class is judged by first: the board's default order. */
 const SIGNATURE_BY_ROLE: Record<string, StatKey> = {
   support: "per10_healing",
   tank: "per10_damage_blocked",

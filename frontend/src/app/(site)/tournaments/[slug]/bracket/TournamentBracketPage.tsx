@@ -34,6 +34,7 @@ import {
   buildBracketTabs,
   buildGroupStagePanels,
   embeddablePanelKey,
+  tabNamesStage,
   selectBracketStages
 } from "./bracketStages.model";
 import { EliminationStagePanel } from "./EliminationStagePanel";
@@ -278,6 +279,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       canReport={actions.canReport}
                       onSwapSlots={actions.handleSwapSlots}
                       bracketTabs={index === 0 ? bracketTabs : undefined}
+                      showStageName={!tabNamesStage(bracketTabs, panel.stage)}
                       action={panel.key === embedPanelKey ? embed : undefined}
                       liveTeamStreams={liveTeamStreams}
                       air={air}

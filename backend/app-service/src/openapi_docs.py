@@ -421,9 +421,9 @@ DOCS: dict[str, dict] = {
         "summary": "List my favorite players",
         "description": (
             "Permission: authenticated (active) user with the allow-by-default `account.social` capability;"
-            " self-service — the caller acts on their own account only. Returns the caller's own favorited players (id +"
-            " name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even"
-            " without one."
+            " self-service — the caller acts on their own account only. Returns the caller's own favorited players (id,"
+            " name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it"
+            " works even without one."
         ),
     },
     "rpc.app.users.me_favorite_add": {

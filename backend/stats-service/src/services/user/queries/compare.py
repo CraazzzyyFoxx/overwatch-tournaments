@@ -16,7 +16,7 @@ from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from src.services.discipline_queries import DisciplineQueries
-from src.services.encounter_seats import Seat
+from src.services.encounter_seats import Seat, user_live_seat_ids
 
 from ._scope import _compare_user_scope_exists, canonical_division_predicates, player_role_filter
 
@@ -49,6 +49,15 @@ def _per_10(lines: sa.CTE, stat: str) -> sa.ColumnElement[float]:
 
 class UserCompareQueries(DisciplineQueries):
     """Compare-tab queries: cohort metrics, hero-vs-hero stats and their catalogs."""
+
+    def _average(self, lines: sa.CTE, stat: str) -> sa.ColumnElement[float]:
+        """A summed stat per 10 minutes; a share or a ratio (accuracy, K/D) as its mean over the maps, a best as the
+        best: scaled by time, neither would mean anything."""
+        aggregation = next((d.aggregation for d in DISCIPLINES[self.discipline].stat_defs if d.code == stat), "sum")
+        if aggregation not in ("avg", "max"):
+            return _per_10(lines, stat)
+        order = (lines.c.match_id, lines.c.workspace_member_id, lines.c.entity_id)
+        return getattr(sa.func, aggregation)(aggregate_order_by(lines.c[stat], *order))
 
     @property
     def comparable_stats(self) -> tuple[enums.LogStatsName, ...]:
@@ -204,39 +213,14 @@ class UserCompareQueries(DisciplineQueries):
         # filter handles via Encounter instead, hence the two separate flags.
         has_roster_filter = role is not None or div_min is not None or div_max is not None or workspace_id is not None
 
-        # The cohort, expressed once as something pushable into a subquery. Everything
-        # downstream that would otherwise scan a whole table and only meet the cohort at
-        # the final join takes this instead.
-        cohort_scope: typing.Any | None = None
-        if user_ids is not None:
-            cohort_scope = user_ids
-        elif has_scope_filter or workspace_id is not None:
-            cohort_scope = sa.select(scoped_players.c.user_id).distinct()
-
-        candidates_query = sa.select(
-            models.User.id.label("id"),
-            models.User.name.label("name"),
-        )
-        if cohort_scope is not None:
-            candidates_query = candidates_query.where(models.User.id.in_(cohort_scope))
-        candidates = candidates_query.cte("compare_candidates")
-
-        tournament_counts = (
-            sa.select(
-                scoped_players.c.user_id,
-                sa.func.count(sa.distinct(scoped_players.c.tournament_id)).label("tournaments_count"),
-            )
-            .group_by(scoped_players.c.user_id)
-            .cte("compare_tournament_counts")
-        )
-
         encounter_tournament = aliased(models.Tournament)
 
         map_seat = Seat(name="map_seat")
-        map_sides = (
+        team_map_sides = (
             map_seat.join(
                 sa.select(
                     scoped_players.c.user_id,
+                    scoped_players.c.tournament_id,
                     map_seat.maps_won.label("maps_won"),
                     map_seat.maps_lost.label("maps_lost"),
                 )
@@ -249,8 +233,28 @@ class UserCompareQueries(DisciplineQueries):
                 encounter_tournament.is_finished.is_(True),
                 *([models.Encounter.tournament_id == tournament_id] if tournament_id is not None else []),
             )
-            .subquery("compare_map_sides")
         )
+        map_side_reads = [team_map_sides]
+        if role is None and div_min is None and div_max is None:
+            # A team-less seat (an individual Swiss lobby) has no roster row, so no role or division to filter by.
+            loose = Seat(name="compare_loose_seat")
+            map_side_reads.append(
+                loose.teamless_sides(
+                    models.WorkspaceMember.player_id,
+                    models.Encounter.tournament_id,
+                    loose.maps_won,
+                    loose.maps_lost,
+                )
+                .join(encounter_tournament, encounter_tournament.id == models.Encounter.tournament_id)
+                .where(
+                    encounter_tournament.is_finished.is_(True),
+                    encounter_tournament.discipline == self.discipline,
+                    *([encounter_tournament.id == tournament_id] if tournament_id is not None else []),
+                    *([encounter_tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+                    *([models.WorkspaceMember.player_id.in_(user_ids)] if user_ids is not None else []),
+                )
+            )
+        map_sides = sa.union_all(*map_side_reads).cte("compare_map_sides")
         map_totals = (
             sa.select(
                 map_sides.c.user_id,
@@ -261,11 +265,39 @@ class UserCompareQueries(DisciplineQueries):
             .cte("compare_map_totals")
         )
 
-        team_positions = (
+        # The cohort, expressed once as something pushable into a subquery. Everything
+        # downstream that would otherwise scan a whole table and only meet the cohort at
+        # the final join takes this instead.
+        # A baseline is the people who played a map: a bare account or roster row has nothing to average.
+        cohort_scope: typing.Any = (
+            user_ids
+            if user_ids is not None
+            else sa.select(map_totals.c.user_id).where(map_totals.c.maps_won + map_totals.c.maps_lost > 0)
+        )
+        candidates = (
+            sa.select(models.User.id.label("id"), models.User.name.label("name"))
+            .where(models.User.id.in_(cohort_scope))
+            .cte("compare_candidates")
+        )
+
+        # Rostered, or seated without a team.
+        entered = sa.union(
+            sa.select(scoped_players.c.user_id, scoped_players.c.tournament_id),
+            sa.select(map_sides.c.user_id, map_sides.c.tournament_id),
+        ).subquery("compare_entered_tournaments")
+        tournament_counts = (
+            sa.select(entered.c.user_id, sa.func.count().label("tournaments_count"))
+            .group_by(entered.c.user_id)
+            .cte("compare_tournament_counts")
+        )
+
+        # Placements count a tournament once, by the member's final team: a league re-drafts teams every week.
+        final_teams = (
             sa.select(
                 scoped_players.c.user_id,
                 scoped_players.c.tournament_id,
-                sa.func.min(models.ParticipantResult.placement).label("overall_position"),
+                scoped_players.c.team_id,
+                models.ParticipantResult.placement,
             )
             .select_from(scoped_players)
             .join(models.WorkspaceMember, models.WorkspaceMember.player_id == scoped_players.c.user_id)
@@ -275,9 +307,17 @@ class UserCompareQueries(DisciplineQueries):
                     models.ParticipantResult.tournament_id == scoped_players.c.tournament_id,
                     models.ParticipantResult.final_team_id == scoped_players.c.team_id,
                     models.ParticipantResult.workspace_member_id == models.WorkspaceMember.id,
+                    models.ParticipantResult.placement.is_not(None),
                 ),
             )
-            .group_by(scoped_players.c.user_id, scoped_players.c.tournament_id)
+            .cte("compare_final_teams")
+        )
+        team_positions = (
+            sa.select(
+                final_teams.c.user_id,
+                sa.func.min(final_teams.c.placement).label("overall_position"),
+            )
+            .group_by(final_teams.c.user_id, final_teams.c.tournament_id)
             .cte("compare_team_positions")
         )
         average_placements = (
@@ -290,7 +330,7 @@ class UserCompareQueries(DisciplineQueries):
         )
         phase_placements = (
             sa.select(
-                scoped_players.c.user_id,
+                final_teams.c.user_id,
                 sa.func.avg(models.Standing.position)
                 .filter(models.Standing.buchholz.is_(None))
                 .label("avg_playoff_placement"),
@@ -298,15 +338,15 @@ class UserCompareQueries(DisciplineQueries):
                 .filter(models.Standing.buchholz.isnot(None))
                 .label("avg_group_placement"),
             )
-            .select_from(scoped_players)
+            .select_from(final_teams)
             .join(
                 models.Standing,
                 sa.and_(
-                    models.Standing.team_id == scoped_players.c.team_id,
-                    models.Standing.tournament_id == scoped_players.c.tournament_id,
+                    models.Standing.team_id == final_teams.c.team_id,
+                    models.Standing.tournament_id == final_teams.c.tournament_id,
                 ),
             )
-            .group_by(scoped_players.c.user_id)
+            .group_by(final_teams.c.user_id)
             .cte("compare_phase_placements")
         )
 
@@ -451,7 +491,7 @@ class UserCompareQueries(DisciplineQueries):
                 sa.func.coalesce(achievements.c.achievements_count, 0).label("achievements_count"),
                 maps_won.label("maps_won"),
                 maps_total.label("maps_total"),
-                sa.func.coalesce(maps_won / sa.func.nullif(maps_total, 0), 0).label("maps_winrate"),
+                (maps_won / sa.func.nullif(maps_total, 0)).label("maps_winrate"),
                 average_placements.c.avg_placement,
                 phase_placements.c.avg_playoff_placement,
                 phase_placements.c.avg_group_placement,
@@ -521,6 +561,41 @@ class UserCompareQueries(DisciplineQueries):
             payload.append(item)
 
         return payload
+
+    async def get_head_to_head(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: int,
+        rival_id: int,
+        tournament_id: int | None = None,
+        workspace_id: int | None = None,
+    ) -> tuple[int, int, int]:
+        """``(wins, losses, draws)`` of the decided encounters the two played from different seats: the better place wins,
+        so a lobby of more than two seats scores the pair too."""
+        seat = aliased(models.EncounterTeam, name="h2h_seat")
+        rival = aliased(models.EncounterTeam, name="h2h_rival")
+        query = (
+            sa.select(
+                sa.func.count().filter(seat.placement < rival.placement),
+                sa.func.count().filter(seat.placement > rival.placement),
+                sa.func.count().filter(seat.placement == rival.placement),
+            )
+            .select_from(seat)
+            .join(rival, sa.and_(rival.encounter_id == seat.encounter_id, rival.id != seat.id))
+            .join(models.Encounter, models.Encounter.id == seat.encounter_id)
+            .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .where(
+                seat.id.in_(user_live_seat_ids(user_id)),
+                rival.id.in_(user_live_seat_ids(rival_id)),
+                models.Tournament.discipline == self.discipline,
+                models.Tournament.is_hidden.is_(False),
+                *([models.Tournament.id == tournament_id] if tournament_id is not None else []),
+                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+            )
+        )
+        wins, losses, draws = (await session.execute(query)).one()
+        return wins, losses, draws
 
     async def compare_population_exists(
         self,
@@ -610,7 +685,7 @@ class UserCompareQueries(DisciplineQueries):
         workspace_id: int | None = None,
         grid: DivisionGrid,
     ) -> sa.Select:
-        """One row per candidate: the playtime, then one per-10-minutes average for each of ``stats``, in that order.
+        """One row per candidate: the playtime, then one average (``_average``) for each of ``stats``, in that order.
 
         ``user_ids=None`` means "the whole baseline population", resolved HERE as a
         subquery; the list form is for callers that genuinely hold a few ids. The
@@ -700,7 +775,7 @@ class UserCompareQueries(DisciplineQueries):
                         played.c.playtime, played.c.match_id, played.c.workspace_member_id, played.c.entity_id
                     )
                 ).label("playtime_seconds"),
-                *[_per_10(played, stat.value).label(stat.value) for stat in stats],
+                *[self._average(played, stat.value).label(stat.value) for stat in stats],
             )
             .group_by(played.c.player_id)
             .cte("compare_hero_stats")

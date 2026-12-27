@@ -41,15 +41,17 @@ vi.mock("next/link", () => ({
 vi.mock("@/services/encounter.service", () => ({ default: mocks }));
 vi.mock("@/services/tournament.service", () => ({ default: { lookup: mocks.lookup } }));
 vi.mock("@/services/discipline.service", () => ({ default: { list: mocks.list } }));
-// The rows are the table suite's subject; here only which page is on screen.
-vi.mock("@/components/EncountersTable", () => ({
-  EncountersDataTable: ({ rows }: { rows: Encounter[] }) => (
+// The rows are the list suite's subject; here only which page is on screen.
+vi.mock("./EncountersList", () => ({
+  EncountersList: ({ rows }: { rows: Encounter[] }) => (
     <ul>
       {rows.map((row) => (
         <li key={row.id} data-row={row.id} />
       ))}
     </ul>
-  )
+  ),
+  EncountersListSkeleton: () => null,
+  LiveEncounters: () => null
 }));
 
 const GAMES = [
@@ -99,12 +101,12 @@ const INSIGHTS: EncounterInsights = {
 
 type ListArgs = [number, string, null, number, string, string, unknown, Record<string, unknown>, unknown];
 
-/** 40 rows, 15 a page. */
+/** 80 rows, 30 a page. */
 const pageOf = (page: number): PaginatedResponse<Encounter> => ({
   page,
-  per_page: 15,
-  total: 40,
-  results: Array.from({ length: page < 3 ? 15 : 10 }, (_, index) => ({ id: page * 100 + index }) as Encounter)
+  per_page: 30,
+  total: 80,
+  results: Array.from({ length: page < 3 ? 30 : 20 }, (_, index) => ({ id: page * 100 + index }) as Encounter)
 });
 
 let root: Root;
@@ -151,23 +153,24 @@ async function press(element: Element | null | undefined) {
 
 const byText = (selector: string, text: string) =>
   [...document.querySelectorAll(selector)].find((element) => element.textContent?.trim().startsWith(text));
-const segments = () =>
-  [...container.querySelectorAll(`[role="radiogroup"][aria-label="${en.common.status}"] [role="radio"]`)].map(
-    (radio) => [radio.textContent, radio.getAttribute("aria-checked")]
-  );
+const statusChips = () => [...container.querySelectorAll(`[role="group"][aria-label="${en.common.status}"] button`)];
+const segments = () => statusChips().map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")]);
+const pickStatus = (label: string) => press(statusChips().find((chip) => chip.textContent?.startsWith(label)));
 const lastRead = () => mocks.getAll.mock.lastCall as ListArgs;
 const chips = () =>
   [...container.querySelectorAll(`[role="group"][aria-label="${en.encounters.chips.label}"] button`)].map(
     (button) => button.getAttribute("aria-label") ?? button.textContent
   );
-const openPresets = () => press(byText("button", en.encounters.presets.trigger));
+const openFilters = () => press(byText("button", en.encounters.toolbar.filters));
+const quickFilter = (label: string) => byText(`[role="group"][aria-label="${en.encounters.presets.quick}"] label`, label);
 
 beforeEach(() => {
   mocks.getAll.mockReset().mockImplementation(async (...args: ListArgs) => pageOf(args[0]));
   mocks.getOverview
     .mockReset()
     .mockImplementation(async (query: string, filters: Record<string, unknown>) =>
-      query || Object.keys(filters).length > 1 ? FILTERED : GLOBAL
+      // The game and `known_only` are in every read.
+      query || Object.keys(filters).length > 2 ? FILTERED : GLOBAL
     );
   mocks.getInsights.mockReset().mockResolvedValue(INSIGHTS);
   mocks.getSavedViews.mockReset().mockResolvedValue([]);
@@ -206,7 +209,7 @@ describe("the encounters toolbar", () => {
       ["Completed36", "false"]
     ]);
 
-    await press(byText('[role="radio"]', en.encounters.toolbar.status.upcoming));
+    await pickStatus(en.encounters.toolbar.status.upcoming);
 
     // «Предстоят» reads soonest first, whatever the sort select says.
     expect(lastRead()[4]).toBe("scheduled_at");
@@ -215,15 +218,36 @@ describe("the encounters toolbar", () => {
     expect(window.location.search).toBe("?best_of=5&status=upcoming");
   });
 
+  it("offers only the statuses that narrow, and the chosen one whatever its count", async () => {
+    mocks.getOverview.mockResolvedValue(overview({ all: 36, live: 0, upcoming: 0, completed: 36 }));
+    await mount("/encounters");
+    expect(segments()).toEqual([["All36", "true"]]);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount("/encounters?status=live");
+    expect(segments()).toEqual([
+      ["All36", "false"],
+      ["Live0", "true"]
+    ]);
+  });
+
+  it("asks for a game in the tournament's place while the page spans every game", async () => {
+    await mount("/encounters");
+    await openFilters();
+    expect(byText("button", en.encounters.toolbar.tournamentNeedsGame)).toBeTruthy();
+  });
+
   it("a quick filter narrows the filters already set, and its chip takes it off again", async () => {
     await mount("/encounters?best_of=5");
-    await openPresets();
+    expect(byText("button", en.encounters.toolbar.filters)?.textContent).toBe(`${en.encounters.toolbar.filters}1`);
+    await openFilters();
 
     // Anonymous: no «Моя команда».
-    expect(byText('[role="menuitemcheckbox"]', en.encounters.presets.myTeam)).toBeUndefined();
-    const finals = byText('[role="menuitemcheckbox"]', en.encounters.presets.finals);
+    expect(quickFilter(en.encounters.presets.myTeam)).toBeUndefined();
+    const finals = quickFilter(en.encounters.presets.finals);
     expect(finals?.textContent).toBe(`${en.encounters.presets.finals}7`);
-    await press(finals);
+    await press(finals?.querySelector('[role="checkbox"]'));
 
     expect(lastRead()[7]).toMatchObject({ best_of: 5, is_final: true });
     expect(window.location.search).toBe("?best_of=5&is_final=true");
@@ -238,7 +262,7 @@ describe("the encounters toolbar", () => {
 
     // Back to the landing filters: the read already made for them, from the cache.
     expect(mocks.getAll.mock.calls.length).toBe(reads);
-    expect(container.querySelectorAll("[data-row]")).toHaveLength(15);
+    expect(container.querySelectorAll("[data-row]")).toHaveLength(30);
     expect(window.location.search).toBe("?best_of=5");
     expect(chips()).toEqual(["Remove filter: Bo5", en.common.reset]);
   });
@@ -250,15 +274,15 @@ describe("the encounters toolbar", () => {
       { id: 8, workspace_id: 1, name: "Upsets Bo3", filters: { best_of: 3, is_upset: true }, sort_order: 1 }
     ]);
     await mount("/encounters?is_final=true");
-    await openPresets();
-    await press(byText('[role="menuitemcheckbox"]', "Stage five"));
+    await openFilters();
+    await press(byText("button", "Stage five"));
 
     expect(lastRead()[7]).toMatchObject({ is_final: null, best_of: 3, is_upset: true, stage_id: null });
     expect(window.location.search).toBe("?best_of=3&is_upset=true");
 
-    await openPresets();
-    expect(byText('[role="menuitemcheckbox"]', "Upsets Bo3")?.getAttribute("aria-checked")).toBe("true");
-    expect(byText('[role="menuitemcheckbox"]', "Stage five")?.getAttribute("aria-checked")).toBe("false");
+    await openFilters();
+    expect(byText("button", "Upsets Bo3")?.getAttribute("aria-pressed")).toBe("true");
+    expect(byText("button", "Stage five")?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("a refused save says why inside the dialog, which stays open", async () => {
@@ -267,8 +291,8 @@ describe("the encounters toolbar", () => {
       new ApiError(409, [{ msg: "A view with this name exists", code: "saved_view_exists" }])
     );
     await mount("/encounters?best_of=5");
-    await openPresets();
-    await press(byText('[role="menuitem"]', en.encounters.presets.save));
+    await openFilters();
+    await press(byText("button", en.encounters.presets.save));
 
     const form = document.querySelector('[role="dialog"] form');
     await act(async () => {
@@ -289,9 +313,11 @@ describe("the encounters views", () => {
 
     await press(byText('[role="radio"]', en.encounters.toolbar.view.insights));
 
-    expect(mocks.getInsights).toHaveBeenCalledWith("", { discipline: null }, "all", { signal: expect.any(AbortSignal) });
+    expect(mocks.getInsights).toHaveBeenCalledWith("", { known_only: true, discipline: null }, "all", {
+      signal: expect.any(AbortSignal)
+    });
     expect(window.location.search).toBe("?view=insights");
-    expect(container.textContent).toContain("All time · 12 completed encounters");
+    expect(container.textContent).toContain("Encounters played12All time");
     expect(container.textContent).toContain("42 min");
     // Sweeps over the multi-map duels, not over every completed one.
     expect(container.textContent).toContain("50%5 sweeps · 4 went the distance · Bo1 excluded");
@@ -307,7 +333,7 @@ describe("the encounters views", () => {
     expect(mocks.getAll.mock.calls.length).toBe(calls + 1);
     expect(lastRead()[7]).toMatchObject({ closeness_min: 0.4, closeness_max: 0.5 });
     expect(window.location.search).toBe("?closeness_min=0.4&closeness_max=0.5");
-    expect(container.querySelectorAll("[data-row]")).toHaveLength(15);
+    expect(container.querySelectorAll("[data-row]")).toHaveLength(30);
   });
 
   it("another page is a history entry of its own, Back returns to the page before, and a filter only replaces", async () => {
@@ -315,7 +341,7 @@ describe("the encounters views", () => {
     Element.prototype.scrollIntoView = scroll;
     const push = vi.spyOn(window.history, "pushState");
     await mount("/encounters");
-    expect(container.textContent).toContain("Showing 1–15 of 40");
+    expect(container.textContent).toContain("Showing 1–30 of 80");
 
     await press(container.querySelector('[aria-label="Go to page 2"]'));
 
@@ -323,7 +349,7 @@ describe("the encounters views", () => {
     expect(push).toHaveBeenLastCalledWith(null, "", "/encounters?page=2");
     expect(scroll).toHaveBeenCalled();
     expect(lastRead()[0]).toBe(2);
-    expect(container.textContent).toContain("Showing 16–30 of 40");
+    expect(container.textContent).toContain("Showing 31–60 of 80");
 
     // Back: the browser shows the previous entry and says so.
     window.history.replaceState(null, "", "/encounters");
@@ -333,7 +359,7 @@ describe("the encounters views", () => {
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("1");
     expect(window.location.search).toBe("");
 
-    await press(byText('[role="radio"]', en.encounters.toolbar.status.live));
+    await pickStatus(en.encounters.toolbar.status.live);
     expect(push).toHaveBeenCalledTimes(1);
     expect(window.location.search).toBe("?status=live");
   });

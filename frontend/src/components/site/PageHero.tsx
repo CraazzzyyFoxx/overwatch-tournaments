@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-import { cn } from "@/lib/utils";
 
 /**
  * The page's head: what the page is, how much of it there is, what to do here. Not a card: it stands on the page's
@@ -73,43 +72,19 @@ export function HeroStamp({ label, value }: Readonly<{ label: ReactNode; value: 
   );
 }
 
-/**
- * A framed band: a marketing section, a draft with nothing to show yet, the admin's draft controls. A teal hairline
- * and one soft glow in `tint`; `plain` drops both.
- */
-export function HeroFrame({
-  children,
-  className,
-  plain = false,
-  tint = "var(--aqt-teal)"
-}: Readonly<{
-  children: ReactNode;
-  className?: string;
-  plain?: boolean;
-  /** Colour of the corner glow (any CSS colour). */
-  tint?: string;
-}>) {
+/** A framed band: a draft with nothing to show yet, the admin's draft controls. A teal hairline and one soft glow. */
+export function HeroFrame({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <section
-      className={cn(
-        "relative isolate overflow-hidden rounded-2xl border border-[color:var(--aqt-border)]",
-        plain ? "bg-[color:var(--aqt-bg-2)]" : "bg-[color:var(--aqt-bg)]",
-        className
-      )}
-    >
-      {plain ? null : (
-        <>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 bg-[color:var(--aqt-teal)]"
-          />
-          <span
-            aria-hidden
-            className="aqt-hero-tint pointer-events-none absolute inset-0"
-            style={{ "--aqt-hero-tint": tint } as CSSProperties}
-          />
-        </>
-      )}
+    <section className="relative isolate overflow-hidden rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)]">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 bg-[color:var(--aqt-teal)]"
+      />
+      <span
+        aria-hidden
+        className="aqt-hero-tint pointer-events-none absolute inset-0"
+        style={{ "--aqt-hero-tint": "var(--aqt-teal)" } as CSSProperties}
+      />
       <div className="relative z-[1]">{children}</div>
     </section>
   );

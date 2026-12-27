@@ -20,6 +20,7 @@ import balancerAdminService from "@/services/balancer-admin.service";
 import { DivisionGridNormalizer } from "@/lib/divisions/grid-normalizer";
 import { answerFlag, answerList, answerText } from "@/lib/forms/answers";
 import { identityKey } from "@/lib/forms/builtin-keys";
+import { ApiError } from "@/lib/api/error";
 import { splitHandle } from "@/lib/player";
 import { normalizeSocialHandle } from "@/lib/social/providers";
 
@@ -542,7 +543,7 @@ export function downloadPlayersExport(
  *    for roles not found in step 1.
  *
  * Division numbers are normalized to the target grid version when provided. Returns null if
- * the user cannot be found or has no history.
+ * the user cannot be found or has no history; a read that failed is thrown, never taken for an empty history.
  */
 export async function fetchPlayerRankHistoryPreview(
   identity: string,
@@ -557,118 +558,122 @@ export async function fetchPlayerRankHistoryPreview(
   /** The game's rated role dimension: a history row of any other dimension is not one of this game's roles. */
   ratedDimension: string
 ): Promise<PlayerRankHistoryPreview | null> {
-  try {
-    const lookupName = identity.replace("#", "-");
-    const user = await userService.getUserByName(lookupName);
-    if (!user?.id) return null;
+  const lookupName = identity.replace("#", "-");
+  const user = await userService.getUserByName(lookupName).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  });
+  if (!user?.id) return null;
 
-    const latestPerRole = new Map<BalancerRoleCode, PlayerRankHistoryPreviewEntry>();
+  const latestPerRole = new Map<BalancerRoleCode, PlayerRankHistoryPreviewEntry>();
 
-    // Step 1: Balancer history — ranks from past balancer registrations (newest first).
-    // Scoped to a concrete workspace (the chosen one, else the current workspace).
-    const balancerWorkspaceId =
-      typeof workspaceId === "number" ? workspaceId : currentWorkspaceId ?? null;
-    if (balancerWorkspaceId != null) {
-      try {
-        const balancerHistory = await balancerAdminService.getUserBalancerRankHistory(
-          user.id,
-          balancerWorkspaceId,
-          discipline
+  // Step 1: Balancer history — ranks from past balancer registrations (newest first).
+  // Scoped to a concrete workspace (the chosen one, else the current workspace).
+  const balancerWorkspaceId =
+    typeof workspaceId === "number" ? workspaceId : currentWorkspaceId ?? null;
+  if (balancerWorkspaceId != null) {
+    try {
+      const balancerHistory = await balancerAdminService.getUserBalancerRankHistory(
+        user.id,
+        balancerWorkspaceId,
+        discipline
+      );
+      for (const entry of balancerHistory) {
+        // The receiver already reads this game's registrations only; the dimension check keeps a role of another
+        // game from ever standing in for one of this game's under an identical code.
+        if (entry.role.dimension !== ratedDimension) continue;
+        const code = normalizeApplicationRole(roleOf(entry.role));
+        if (!code || latestPerRole.has(code)) continue; // newest already kept
+        latestPerRole.set(code, {
+          role: code,
+          rank_value: entry.rank_value,
+          division_number: resolveDivisionFromRank(grid, entry.rank_value),
+          original_division_number: null,
+          tournament_id: entry.tournament_id,
+          tournament_name: entry.tournament_name,
+          source_role: null,
+          tournament_grid_version: null,
+          source: "balancer"
+        });
+      }
+    } catch {
+      // Non-fatal: fall through to the analytics step.
+    }
+  }
+
+  // Step 2: Analytics fallback — past tournament ranks for roles not found in step 1,
+  // most recent tournaments first.
+  const missingRoles = roleCodes.filter((role) => !latestPerRole.has(role));
+  if (missingRoles.length > 0) {
+    // The read is this game's tournaments only, so every grid version it names is this game's.
+    const { results, division_grid_versions } = await userService.getUserTournaments(
+      user.id,
+      discipline,
+      // `null` is the picker's "every workspace"; the read takes that by name and refuses to be left without one.
+      workspaceId === null ? "all" : workspaceId
+    );
+    if (results.length) {
+      let normalizer: DivisionGridNormalizer | null = null;
+      if (targetGridVersion) {
+        normalizer = await DivisionGridNormalizer.build(
+          { ...targetGridVersion, discipline },
+          division_grid_versions.map((version) => ({ ...version, discipline }))
         );
-        for (const entry of balancerHistory) {
-          // The receiver already reads this game's registrations only; the dimension check keeps a role of another
-          // game from ever standing in for one of this game's under an identical code.
-          if (entry.role.dimension !== ratedDimension) continue;
-          const code = normalizeApplicationRole(roleOf(entry.role));
-          if (!code || latestPerRole.has(code)) continue; // newest already kept
-          latestPerRole.set(code, {
-            role: code,
-            rank_value: entry.rank_value,
-            division_number: resolveDivisionFromRank(grid, entry.rank_value),
-            original_division_number: null,
-            tournament_id: entry.tournament_id,
-            tournament_name: entry.tournament_name,
-            source_role: null,
-            tournament_grid_version: null,
-            source: "balancer"
+      }
+
+      // The read lists them newest event first (by date: ids follow creation, not play).
+      for (const tournament of results) {
+        // A flex participation (or none) carries ONE rank that stands for no particular role (the player's
+        // maximum), so attributing it to a role would invent per-role history the tournament never recorded —
+        // the same call the backend makes in `registration/rank_sources.py::canonical_to_registration_role`.
+        const roleCode = tournament.role ? normalizeApplicationRole(roleOf(tournament.role)) : null;
+        if (!roleCode) continue;
+        if (latestPerRole.has(roleCode)) continue;
+        const playerRecord = tournament.players.find((p) => p.user_id === user.id);
+        // An unranked participation says nothing about the role: an older event's rank stands.
+        const rankValue = playerRecord?.rank ?? null;
+        if (rankValue !== null) {
+          const sourceVersion =
+            division_grid_versions.find((version) => version.id === tournament.division_grid_version_id) ?? null;
+          const originalDivisionNumber = resolveDivisionFromRank(sourceVersion ?? grid, rankValue);
+
+          let divisionNumber: number | null;
+          if (normalizer && sourceVersion) {
+            divisionNumber = normalizer.safeNormalize(sourceVersion.id, rankValue);
+          } else {
+            divisionNumber = originalDivisionNumber;
+          }
+
+          latestPerRole.set(roleCode, {
+            role: roleCode,
+            rank_value: rankValue,
+            division_number: divisionNumber,
+            original_division_number: originalDivisionNumber,
+            tournament_id: tournament.id,
+            tournament_name: tournament.name,
+            source_role: roleCode,
+            tournament_grid_version: sourceVersion,
+            source: "analytics"
           });
         }
-      } catch {
-        // Non-fatal: fall through to the analytics step.
       }
     }
+  }
 
-    // Step 2: Analytics fallback — past tournament ranks for roles not found in step 1,
-    // most recent tournaments first.
-    const missingRoles = roleCodes.filter((role) => !latestPerRole.has(role));
-    if (missingRoles.length > 0) {
-      // The read is this game's tournaments only, so every grid version it names is this game's.
-      const { results, division_grid_versions } = await userService.getUserTournaments(user.id, discipline, workspaceId);
-      if (results.length) {
-        let normalizer: DivisionGridNormalizer | null = null;
-        if (targetGridVersion) {
-          normalizer = await DivisionGridNormalizer.build(
-            { ...targetGridVersion, discipline },
-            division_grid_versions.map((version) => ({ ...version, discipline }))
-          );
-        }
-
-        // The read lists them newest event first (by date: ids follow creation, not play).
-        for (const tournament of results) {
-          // A flex participation (or none) carries ONE rank that stands for no particular role (the player's
-          // maximum), so attributing it to a role would invent per-role history the tournament never recorded —
-          // the same call the backend makes in `registration/rank_sources.py::canonical_to_registration_role`.
-          const roleCode = tournament.role ? normalizeApplicationRole(roleOf(tournament.role)) : null;
-          if (!roleCode) continue;
-          if (latestPerRole.has(roleCode)) continue;
-          const playerRecord = tournament.players.find((p) => p.user_id === user.id);
-          // An unranked participation says nothing about the role: an older event's rank stands.
-          const rankValue = playerRecord?.rank ?? null;
-          if (rankValue !== null) {
-            const sourceVersion =
-              division_grid_versions.find((version) => version.id === tournament.division_grid_version_id) ?? null;
-            const originalDivisionNumber = resolveDivisionFromRank(sourceVersion ?? grid, rankValue);
-
-            let divisionNumber: number | null;
-            if (normalizer && sourceVersion) {
-              divisionNumber = normalizer.safeNormalize(sourceVersion.id, rankValue);
-            } else {
-              divisionNumber = originalDivisionNumber;
-            }
-
-            latestPerRole.set(roleCode, {
-              role: roleCode,
-              rank_value: rankValue,
-              division_number: divisionNumber,
-              original_division_number: originalDivisionNumber,
-              tournament_id: tournament.id,
-              tournament_name: tournament.name,
-              source_role: roleCode,
-              tournament_grid_version: sourceVersion,
-              source: "analytics"
-            });
-          }
-        }
-      }
-    }
-
-    const entries = roleCodes
-      .map((role) => latestPerRole.get(role))
-      .filter((entry): entry is PlayerRankHistoryPreviewEntry => entry !== undefined);
-    if (entries.length === 0) {
-      return null;
-    }
-
-    const average_rank_value = Math.round(
-      entries.reduce((sum, entry) => sum + entry.rank_value, 0) / entries.length
-    );
-
-    return {
-      user_id: user.id,
-      entries,
-      average_rank_value
-    };
-  } catch {
+  const entries = roleCodes
+    .map((role) => latestPerRole.get(role))
+    .filter((entry): entry is PlayerRankHistoryPreviewEntry => entry !== undefined);
+  if (entries.length === 0) {
     return null;
   }
+
+  const average_rank_value = Math.round(
+    entries.reduce((sum, entry) => sum + entry.rank_value, 0) / entries.length
+  );
+
+  return {
+    user_id: user.id,
+    entries,
+    average_rank_value
+  };
 }

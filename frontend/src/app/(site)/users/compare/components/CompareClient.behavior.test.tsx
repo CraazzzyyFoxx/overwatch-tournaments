@@ -15,6 +15,7 @@ import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import type { GameScopeInit } from "@/lib/site/discipline-scope";
 import type { StatsScope } from "@/lib/site/stats-scope";
 import { useScopePillOpen } from "@/components/workspace/scope-pill-store";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { catalogEntity } from "@/test/catalog";
 import { navigation } from "@/test/url-navigation";
@@ -35,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   listEntities: vi.fn(),
   heroCompare: vi.fn(),
   compare: vi.fn(),
+  profile: vi.fn(),
   games: [
     { code: "overwatch", name: "Overwatch", short_name: "OW", icon: null, enabled: true, kinds: { character: "Hero", map: "Map", mode: "Mode" } },
     { code: "lol", name: "League of Legends", short_name: "LoL", icon: null, enabled: true, kinds: { character: "Champion", map: "Map" } }
@@ -69,7 +71,9 @@ vi.mock("@/services/user.service", () => ({
   default: {
     getUserCharacterCompare: (...args: unknown[]) => mocks.heroCompare(...args),
     getUserCompare: (...args: unknown[]) => mocks.compare(...args),
-    search: async () => ({ results: [], total: 0 })
+    getUserProfile: async (id: number) => mocks.profile(id),
+    getUserByName: async (name: string) => ({ id: 1, name, avatar_url: null, social_accounts: [] }),
+    searchUsers: async () => []
   }
 }));
 vi.mock("@/services/tournament.service", () => ({
@@ -130,8 +134,17 @@ beforeEach(() => {
   useWorkspaceStore.setState({ gameScope: "all", lastGame: null, hostLockedWorkspaceId: null, currentWorkspaceId: null });
   mocks.getEntity.mockReset();
   mocks.listEntities.mockReset().mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 });
-  mocks.heroCompare.mockReset().mockResolvedValue({ metrics: [], subject: { name: "A" }, baseline: { sample_size: 0 } });
+  mocks.heroCompare
+    .mockReset()
+    .mockResolvedValue({ metrics: [], subject: { id: 5, name: "A" }, baseline: { sample_size: 0 } });
   mocks.compare.mockReset();
+  mocks.profile.mockReset().mockImplementation(async (id: number) => ({
+    tournaments_count: id,
+    maps_total: id * 10,
+    roles: [],
+    most_played_character: null
+  }));
+  useAuthProfileStore.setState({ status: "anonymous", user: undefined });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -172,7 +185,7 @@ describe("compare selection", () => {
   describe("another game's cached results", () => {
     const OW_RESULT = {
       metrics: [{ stat: "eliminations", left_value: 1, right_value: 2, delta: -1, delta_percent: -50, better_worse: "worse", higher_is_better: true }],
-      subject: { name: "OWSUBJECT" },
+      subject: { id: 5, name: "OWSUBJECT" },
       baseline: { sample_size: 5 },
       target: null
     };
@@ -268,6 +281,125 @@ describe("the game of the comparison", () => {
     expect(url.searchParams.get("user_id")).toBe("5");
     for (const param of ["left_hero_id", "map_id", "role"]) expect(url.searchParams.has(param), param).toBe(false);
     expect(useWorkspaceStore.getState().gameScope).toBe("lol");
+  });
+});
+
+const metric = (key: string, subject: number | null, baseline: number | null, better_worse: string | null, percentile: number | null = null) => ({
+  key,
+  label: key,
+  subject_value: subject,
+  baseline_value: baseline,
+  delta: 0,
+  delta_percent: 0,
+  better_worse,
+  higher_is_better: true,
+  subject_rank: null,
+  subject_percentile: percentile
+});
+const PAIR = {
+  subject: { id: 5, name: "Ana#1111" },
+  baseline: { mode: "target_user", sample_size: 1, target_user: { id: 9, name: "Bob#2222" }, head_to_head: { wins: 2, losses: 7, draws: 2 } },
+  metrics: [
+    metric("maps_total", 100, 50, "better"),
+    metric("maps_won", 50, 30, "better"),
+    metric("maps_winrate", 0.5, 0.6, "worse"),
+    metric("achievements_count", 87, 91, "worse"),
+    metric("mvp_score_avg", null, null, null)
+  ]
+};
+const button = (label: string) =>
+  [...container.querySelectorAll<HTMLElement>("button")].find((node) => node.getAttribute("aria-label")?.startsWith(label));
+const rowOf = (label: string) => [...container.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes(label));
+
+describe("two players", () => {
+  beforeEach(() => mocks.compare.mockResolvedValue(PAIR));
+
+  it("sets them side by side with the score of their matches, their names in the tab, and only the filters that work", async () => {
+    document.title = "Compare players | Kacheli";
+    await mount("/users/compare?user_id=5&target_user_id=9&role=tank&discipline=overwatch");
+
+    expect(container.querySelector("h1")?.textContent).toBe("Ana and Bob, comparison");
+    expect(document.title).toBe("Ana and Bob, comparison | Kacheli");
+    expect(container.textContent).toContain("5 tournaments, 50 maps");
+    expect(container.textContent).toContain("9 tournaments, 90 maps");
+    expect(container.querySelector("header")?.textContent).toContain("2:7matches against each other, 2 more drawn");
+    // The role narrows both players; a division has nothing to narrow in a pair.
+    expect(mocks.compare.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ baseline: "target_user", role: { dimension: "player_role", role: "tank" } })
+    );
+    expect(button(messages.users.compare.filters.roleFilter)).toBeTruthy();
+    expect(button(messages.users.compare.filters.divisions)).toBeUndefined();
+    expect(button(messages.users.compare.filters.mapFilter)).toBeUndefined();
+  });
+
+  it("names the better side, never of the experience, and leaves out what neither has", async () => {
+    await mount("/users/compare?user_id=5&target_user_id=9&discipline=overwatch");
+
+    expect(rowOf("Winrate")?.textContent).toBe("50%50 of 100Winrate60% (better)30 of 50");
+    expect(rowOf("Achievements")?.textContent).toBe("87Achievements91");
+    expect(rowOf("Place on a map")).toBeUndefined();
+  });
+});
+
+describe("one player and the average", () => {
+  const average = (maps: number) => ({
+    subject: { id: 5, name: "Ana#1111" },
+    baseline: { mode: "global", sample_size: 1516, target_user: null, head_to_head: null },
+    metrics: [metric("maps_total", maps, 80, "better", 60), metric("maps_winrate", 0.5, 0.45, "better", 61.12)]
+  });
+
+  it("tells the place among all players, and withholds it under ten maps", async () => {
+    mocks.compare.mockResolvedValue(average(100));
+    await mount("/users/compare?user_id=5&discipline=overwatch");
+    expect(container.textContent).toContain("1,516 players");
+    expect(rowOf("Winrate")?.textContent).toContain("better than 61% of players");
+    expect(button(messages.users.compare.filters.divisions)).toBeTruthy();
+
+    mocks.compare.mockResolvedValue(average(9));
+    await mount("/users/compare?user_id=5&discipline=overwatch&tournament_id=3");
+    expect(rowOf("Winrate")?.textContent).not.toContain("better than");
+    expect(container.textContent).toContain("Fewer than 10 maps");
+  });
+
+  it("opens a signed-in player on themselves, and puts them into the link with the first change", async () => {
+    useAuthProfileStore.setState({
+      status: "authenticated",
+      user: { primaryLinkedPlayer: { playerId: 5, playerName: "Ana#1111" }, linkedPlayers: [] } as never
+    });
+    mocks.compare.mockResolvedValue(average(100));
+    await mount("/users/compare?discipline=overwatch");
+    expect(mocks.compare.mock.calls[0]?.[0]).toBe(5);
+
+    const hero = [...container.querySelectorAll<HTMLElement>("button")].find((node) => node.textContent === "By hero");
+    await act(async () => hero!.click());
+    await settle();
+    const params = new URL(navigation.replaces.at(-1)!, "http://x").searchParams;
+    expect([params.get("user_id"), params.get("scope")]).toEqual(["5", "hero"]);
+  });
+
+  it("asks a guest for a player", async () => {
+    await mount("/users/compare?discipline=overwatch");
+    expect(button("Find a player")).toBeTruthy();
+    expect(mocks.compare).not.toHaveBeenCalled();
+  });
+});
+
+describe("a character played too little", () => {
+  it("shows a dash and says why, instead of a lost row of zeros", async () => {
+    mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: {} }));
+    mocks.heroCompare.mockResolvedValue({
+      metrics: [{ stat: "eliminations", left_value: null, right_value: 12, delta: null, delta_percent: null, better_worse: null, higher_is_better: true }],
+      subject: { id: 5, name: "Ana#1111" },
+      baseline: { sample_size: 40, target_user: null, head_to_head: null },
+      left_playtime_seconds: 300,
+      right_playtime_seconds: 4000
+    });
+    await mount(`/users/compare?${HERO_QUERY}&discipline=overwatch`);
+
+    expect(container.textContent).toContain("less than 10 minutes on the hero");
+    expect(rowOf("Eliminations")?.textContent).toBe("—Eliminations12");
+    // A character names its role: no role filter beside it.
+    expect(button(messages.users.compare.filters.roleFilter)).toBeUndefined();
   });
 });
 

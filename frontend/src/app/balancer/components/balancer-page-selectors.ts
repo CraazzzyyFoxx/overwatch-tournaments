@@ -27,6 +27,7 @@ export type BalancerPageCollections = {
   playerValidationStates: PlayerValidationState[];
   readyPlayers: BalancerPlayerRecord[];
   invalidPlayerStates: PlayerValidationState[];
+  flexPoolCount: number;
 };
 
 export function buildBalancerPageCollections(
@@ -76,6 +77,7 @@ export function buildBalancerPageCollections(
     .filter((state) => state.issues.length === 0)
     .map((state) => state.player);
   const invalidPlayerStates = playerValidationStates.filter((state) => state.issues.length > 0);
+  const flexPoolCount = poolPlayers.filter((player) => player.is_flex).length;
 
   return {
     registrationsById,
@@ -88,6 +90,7 @@ export function buildBalancerPageCollections(
     playerValidationStates,
     readyPlayers,
     invalidPlayerStates,
+    flexPoolCount,
   };
 }
 

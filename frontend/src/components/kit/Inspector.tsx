@@ -25,8 +25,10 @@ export interface InspectorProps {
   onNext?: () => void;
   /** Route for this entity, when it has one. Renders "Open page". */
   openHref?: string;
-  /** Classes for the docked panel; a screen whose shell does not scroll turns its sticky fit off here. */
-  className?: string;
+  /** A way back to what the panel showed before, over the title. */
+  back?: ReactNode;
+  /** The screen's own resizable panel holds it: it takes all of that and brings no width or grip of its own. */
+  fill?: boolean;
 }
 
 /** `lg` in `globals.css`'s `@theme` — the width at which the panel fits beside a table. */
@@ -65,7 +67,8 @@ export function Inspector({
   onPrev,
   onNext,
   openHref,
-  className
+  back,
+  fill = false
 }: Readonly<InspectorProps>) {
   const t = useTranslations("kit.actions");
   const isWide = useMediaQuery(PANEL_MEDIA_QUERY);
@@ -166,6 +169,7 @@ export function Inspector({
       )}
     >
       <div className="min-w-0 flex-1">
+        {back}
         <h2
           ref={headingRef}
           tabIndex={-1}
@@ -240,35 +244,37 @@ export function Inspector({
     <Card
       asChild
       className={cn(
-        "sticky top-16 flex min-h-80 max-h-[calc(100dvh-6rem)] max-w-[50vw] flex-col self-stretch overflow-hidden [contain:size]",
-        className
+        "flex min-h-80 flex-col self-stretch overflow-hidden [contain:size]",
+        fill ? "relative w-full" : "sticky top-16 max-h-[calc(100dvh-6rem)] max-w-[50vw]"
       )}
-      style={{ width }}
+      style={fill ? undefined : { width }}
     >
       <aside aria-label={t("rowInspector")} data-inspector-mode="panel">
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t("resizeInspector")}
-          aria-valuemin={PANEL_WIDTH.min}
-          aria-valuemax={PANEL_WIDTH.max}
-          aria-valuenow={width}
-          tabIndex={0}
-          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none outline-hidden transition-colors hover:bg-primary/40 focus-visible:bg-primary/60"
-          onKeyDown={handleResizeKey}
-          onDoubleClick={() => setSavedWidth(PANEL_WIDTH.initial)}
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = { x: event.clientX, width, last: width };
-          }}
-          onPointerMove={(event) => {
-            if (!drag.current) return;
-            drag.current.last = clampWidth(drag.current.width + drag.current.x - event.clientX);
-            setDragWidth(drag.current.last);
-          }}
-          onPointerUp={() => endDrag(true)}
-          onPointerCancel={() => endDrag(false)}
-        />
+        {fill ? null : (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("resizeInspector")}
+            aria-valuemin={PANEL_WIDTH.min}
+            aria-valuemax={PANEL_WIDTH.max}
+            aria-valuenow={width}
+            tabIndex={0}
+            className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none outline-hidden transition-colors hover:bg-primary/40 focus-visible:bg-primary/60"
+            onKeyDown={handleResizeKey}
+            onDoubleClick={() => setSavedWidth(PANEL_WIDTH.initial)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              drag.current = { x: event.clientX, width, last: width };
+            }}
+            onPointerMove={(event) => {
+              if (!drag.current) return;
+              drag.current.last = clampWidth(drag.current.width + drag.current.x - event.clientX);
+              setDragWidth(drag.current.last);
+            }}
+            onPointerUp={() => endDrag(true)}
+            onPointerCancel={() => endDrag(false)}
+          />
+        )}
         {renderHeader(true)}
         {body}
       </aside>

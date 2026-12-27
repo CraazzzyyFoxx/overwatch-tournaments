@@ -67,6 +67,7 @@ const PlayerName = ({
   link = true,
   tag,
   showCanonical,
+  profileTab,
   className
 }: {
   display: PersonDisplay;
@@ -75,6 +76,8 @@ const PlayerName = ({
   link?: boolean;
   tag?: TagMode;
   showCanonical?: boolean;
+  /** The profile tab the link opens; the overview by default. */
+  profileTab?: string;
   className?: string;
 }) => {
   const label = <PersonLabel display={display} tag={tag} showCanonical={showCanonical} className="block font-semibold" />;
@@ -84,7 +87,7 @@ const PlayerName = ({
         // Hover/focus prefetch: a roster or a player index renders dozens of these at once. The target reaches 3px past
         // the line on both sides: 24px over the smallest text a name is set in.
         <HoverPrefetchLink
-          href={`/users/${getPlayerSlug(display.canonical)}`}
+          href={`/users/${getPlayerSlug(display.canonical)}${profileTab ? `?tab=${profileTab}` : ""}`}
           className="-my-0.75 block min-w-0 py-0.75 transition-colors hover:text-[color:var(--aqt-teal)]"
         >
           {label}

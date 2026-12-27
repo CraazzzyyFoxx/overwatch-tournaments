@@ -12747,7 +12747,7 @@ export interface paths {
         };
         /**
          * List my favorite players
-         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.
+         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.
          *
          *     RPC subject: `rpc.app.users.me_favorites_list`
          */
@@ -14385,6 +14385,8 @@ export interface components {
             analytics: boolean;
             /** Catalog Sync */
             catalog_sync: boolean;
+            /** Character Leaderboard */
+            character_leaderboard: boolean;
             /** Discord Logs */
             discord_logs: boolean;
             /** Ingest Status */
@@ -19842,15 +19844,15 @@ export interface components {
             /** Better Worse */
             better_worse: StatsUserCharacterCompareMetricBetter_worseAnyOf0 | null;
             /** Delta */
-            delta: number;
+            delta: number | null;
             /** Delta Percent */
             delta_percent: number | null;
             /** Higher Is Better */
             higher_is_better: boolean;
             /** Left Value */
-            left_value: number;
+            left_value: number | null;
             /** Right Value */
-            right_value: number;
+            right_value: number | null;
             /** Stat */
             stat: string;
         };
@@ -19875,6 +19877,8 @@ export interface components {
             div_max: number | null;
             /** Div Min */
             div_min: number | null;
+            /** @default null */
+            head_to_head: components["schemas"]["stats.UserHeadToHead"] | null;
             /**
              * Mode
              * @enum {string}
@@ -20119,6 +20123,18 @@ export interface components {
             tournaments_count: number;
             /** Tournaments Won */
             tournaments_won: number;
+        };
+        /**
+         * UserHeadToHead
+         * @description Decided encounters the subject played against the target user.
+         */
+        "stats.UserHeadToHead": {
+            /** Draws */
+            draws: number;
+            /** Losses */
+            losses: number;
+            /** Wins */
+            wins: number;
         };
         /** UserMap */
         "stats.UserMap": {
@@ -22670,6 +22686,11 @@ export interface components {
         "tournament.EncounterMapMetricRead": {
             /** Count */
             count: number;
+            /**
+             * Image Path
+             * @default null
+             */
+            image_path: string | null;
             /** Name */
             name: string;
         };
@@ -26491,8 +26512,13 @@ export interface components {
              */
             slug: string | null;
         };
-        /** LookupItem */
-        "app.LookupItem": {
+        /** FavoritePlayerItem */
+        "app.FavoritePlayerItem": {
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url: string | null;
             /** Id */
             id: number;
             /** Name */
@@ -44665,6 +44691,7 @@ export interface operations {
                 slot_count?: number | null;
                 player_id?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -44746,6 +44773,7 @@ export interface operations {
                 slot_count?: number | null;
                 player_id?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -44827,6 +44855,7 @@ export interface operations {
                 slot_count?: number | null;
                 player_id?: number | null;
                 discipline?: string | null;
+                known_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -88098,7 +88127,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app.LookupItem"][];
+                    "application/json": components["schemas"]["app.FavoritePlayerItem"][];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */

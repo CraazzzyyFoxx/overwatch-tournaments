@@ -50,6 +50,7 @@ class EncounterCacheKeyTests(IsolatedAsyncioTestCase):
             encounter_schemas.EncounterSearchParams(is_final=False),
             encounter_schemas.EncounterSearchParams(is_upset=True),
             encounter_schemas.EncounterSearchParams(player_id=8),
+            encounter_schemas.EncounterSearchParams(known_only=True),
         ]
         for template, function in (
             (encounter_flows.ENCOUNTERS_CACHE_KEY, encounter_flows.EncounterFlowsService.encounters_page),

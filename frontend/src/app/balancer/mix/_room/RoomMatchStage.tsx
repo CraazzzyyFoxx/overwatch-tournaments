@@ -8,7 +8,7 @@ import { BotLobbyControl } from "@/app/balancer/mix/_components/BotLobbyControl"
 import { MatchHistoryList } from "@/app/balancer/mix/_components/MatchHistoryList";
 import type { BotLobbyOptions } from "@/app/balancer/mix/pickup-bot-lobby";
 import type { MixLogUpload } from "@/app/balancer/mix/useMixLogUpload";
-import { NextMapRoll } from "@/app/balancer/mix/_components/NextMap";
+import { MapRollControls } from "@/app/balancer/mix/_components/NextMap";
 import { soleMap } from "@/app/balancer/mix/pickup-map-roll";
 import { StartMatchButton } from "@/app/balancer/mix/_components/StartMatchButton";
 import { PickupResultControls } from "@/app/balancer/mix/PickupResultControls";
@@ -178,17 +178,16 @@ export function RoomMatchStage({
     <Card className="flex flex-1 flex-col gap-0 overflow-hidden">
       <MapBanner map={map} label={phase === "ready" ? tRoom("nextMapLabel") : t("map")} emptyName={t("noMap")}>
         {voiceButton}
+        {phase === "ready" && canWrite && fixedMap == null ? (
+          <MapRollControls
+            nextMapId={lobby.next_map_id}
+            maps={maps}
+            matches={mixMatches}
+            saving={actions.settingNextMap}
+            onNextMapChange={actions.onNextMapChange}
+          />
+        ) : null}
       </MapBanner>
-      {phase === "ready" && canWrite && fixedMap == null ? (
-        <NextMapRoll
-          nextMapId={lobby.next_map_id}
-          maps={maps}
-          matches={mixMatches}
-          saving={actions.settingNextMap}
-          onNextMapChange={actions.onNextMapChange}
-          className="border-t border-[color:var(--aqt-border)] px-5 py-3"
-        />
-      ) : null}
       {history.length > 0 ? (
         <MatchHistoryList
           matches={history}

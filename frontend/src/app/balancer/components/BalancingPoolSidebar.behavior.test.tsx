@@ -162,7 +162,7 @@ describe("BalancingPoolSidebar", () => {
     await click(scope.querySelector("[aria-label='Select Aria#1111']"));
 
     expect(scope.textContent).toContain("1 selected");
-    expect(scope.textContent).toContain("Select all 3");
+    expect(scope.textContent).toContain("All 3");
   });
 
   it("opens the player's card from a keyboard-reachable control", async () => {
@@ -244,6 +244,6 @@ describe("BalancingPoolSidebar", () => {
   it("sends nobody to the Excluded filter while no registration is approved", async () => {
     const scope = await mount({ allPlayerValidationStates: [] });
     expect(scope.textContent).toContain("No approved registrations yet");
-    expect(scope.textContent).not.toContain("Excluded");
+    expect(scope.textContent).not.toContain("Open the Excluded filter");
   });
 });

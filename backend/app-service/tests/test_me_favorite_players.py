@@ -104,12 +104,23 @@ def _compiled(statement: Any) -> str:
 
 class FavoritePlayerListTests(IsolatedAsyncioTestCase):
     async def test_list_scopes_to_the_caller_and_orders_newest_first(self) -> None:
-        session = _FakeSession(_Result(rows=[SimpleNamespace(id=2, name="Bravo"), SimpleNamespace(id=1, name="Alpha")]))
+        session = _FakeSession(
+            _Result(
+                rows=[
+                    SimpleNamespace(id=2, name="Bravo", avatar_url="https://cdn/bravo.png"),
+                    SimpleNamespace(id=1, name="Alpha", avatar_url=None),
+                ]
+            )
+        )
 
         result = await favorites.list_for(session, 42)
 
-        assert result == [schemas.LookupItem(id=2, name="Bravo"), schemas.LookupItem(id=1, name="Alpha")]
+        assert result == [
+            schemas.FavoritePlayerItem(id=2, name="Bravo", avatar_url="https://cdn/bravo.png"),
+            schemas.FavoritePlayerItem(id=1, name="Alpha", avatar_url=None),
+        ]
         compiled = _compiled(session.statements[0])
+        assert "avatar_url" in compiled
         assert "favorite_player.auth_user_id = 42" in compiled
         assert "ORDER BY players.favorite_player.created_at DESC" in compiled
 

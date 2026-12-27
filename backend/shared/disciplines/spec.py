@@ -293,6 +293,8 @@ class DisciplineSpec:
     achievement_conditions: AchievementConditions | None = field(default=None, compare=False)
     achievement_catalog: AchievementCatalog | None = field(default=None, compare=False)
     achievement_eligible_keys: AchievementEligibleKeys | None = field(default=None, compare=False)
+    #: The site has a board of a character's best players: the character leaderboard read reports this game's stats.
+    character_leaderboard: bool = False
     #: The analytics module: ``None`` for a game with no features or models (LoL), which is unsupported by
     #: analytics - never served another game's module.
     analytics: AnalyticsModule | None = field(default=None, compare=False)

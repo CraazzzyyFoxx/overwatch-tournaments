@@ -29,6 +29,7 @@ from sqlalchemy.sql.selectable import CTE
 
 from shared import models
 from shared.core import enums
+from shared.disciplines import DISCIPLINES
 from shared.division_grid import DEFAULT_GRID, ladder_grid
 from shared.models.stats import StatDef, StatsMatch, StatsMatchPlayer
 from shared.models.stats.match import fact_rows
@@ -56,6 +57,10 @@ def _fold(values):
     for value in values:
         result += value
     return result
+
+
+#: ``{code: aggregation}`` of the stats a compare does not scale to 10 minutes.
+_NOT_PER_10 = {d.code: d.aggregation for d in DISCIPLINES["overwatch"].stat_defs if d.aggregation != "sum"}
 
 
 def _cte(statement, name):
@@ -316,6 +321,7 @@ async def assert_app_golden(session, ids, actual):
                     *(
                         node.label(f"proof_{part}_{stat.value}")
                         for stat in stats
+                        if stat.value not in _NOT_PER_10
                         for part, node in _per_10_terms(aggregate, lines, stat.value).items()
                     )
                 )
@@ -323,8 +329,8 @@ async def assert_app_golden(session, ids, actual):
         ).mappings()
         reductions = {
             (row["player_id"], stat.value): (
-                row[f"proof_sum_{stat.value}"],
-                row[f"proof_time_{stat.value}"],
+                row.get(f"proof_sum_{stat.value}"),
+                row.get(f"proof_time_{stat.value}"),
                 row[stat.value],
             )
             for row in totals
@@ -339,7 +345,12 @@ async def assert_app_golden(session, ids, actual):
             reduction, old, new = reductions[key], old_rows[key], new_rows[key]
             assert _bits(old[2]) == group[5]
             assert _bits(new[2]) == _bits(reduction[-1])
-            _prove(group, pool, *reduction)
+            if group[1] in _NOT_PER_10:
+                values = [float.fromhex(pool[index][5]) for index in group[2]]
+                plain = max(values) if _NOT_PER_10[group[1]] == "max" else sum(values) / len(values)
+                assert abs(new[2] - plain) < 1e-9, key
+            else:
+                _prove(group, pool, *reduction)
             old[2] = new[2]
 
     profiles = (
@@ -437,6 +448,7 @@ async def assert_app_golden(session, ids, actual):
     _accept_p6_achievement_wire(actual)
     _accept_earned_ids_from_links(actual)
     _accept_canonical_all_workspaces_divisions(expected, actual)
+    _accept_compare_of_people_who_played(expected, actual)
     _strict(expected, actual)
 
 
@@ -454,6 +466,43 @@ def _accept_observed_history_of_the_event_only_player(ids, expected, actual):
     assert frozen["results"] == [] and frozen["total"] == 0
     assert [row["id"] for row in native["results"]] == [ids["encounter"]] and native["total"] == 1
     frozen["results"], frozen["total"] = native["results"], native["total"]
+
+
+def _accept_compare_of_people_who_played(expected, actual):
+    """The compare reads changed in three ways, each proven here; the golden stays untouched on disk.
+
+    A pair carries its ``head_to_head``. A baseline is the people who played a map, not every account. A side
+    under 10 minutes on the character has null averages where it had zeros. A share or a ratio is a plain mean (its raw
+    values are proven above), no longer scaled to 10 minutes.
+    """
+    for scope in ("all", "workspace", "workspace_other"):
+        frozen, native = expected[scope], actual[scope]
+        frozen["compare_population"] = [row for row in frozen["compare_population"] if row["maps_total"]]
+        for label, response in native["compare"].items():
+            assert (response["baseline"].pop("head_to_head") is None) == (label != "target"), (scope, label)
+        for label, response in native["hero_compare"].items():
+            assert (response["baseline"].pop("head_to_head") is None) == ("target" not in label), (scope, label)
+            for old, new in zip(frozen["hero_compare"][label]["metrics"], response["metrics"], strict=True):
+                for side in ("left", "right"):
+                    if response[f"{side}_playtime_seconds"] < 600:
+                        assert old[f"{side}_value"] == 0 and new[f"{side}_value"] is None, (scope, label, new)
+                        assert new["delta"] is new["delta_percent"] is new["better_worse"] is None
+                        old.update(new)
+                if new["stat"] in _NOT_PER_10:
+                    assert (old["stat"], old["higher_is_better"]) == (new["stat"], new["higher_is_better"])
+                    old.update(new)
+
+        old, new = frozen["compare"]["global"], native["compare"]["global"]
+        population = native["compare_population"]
+        assert new["baseline"]["sample_size"] == len(population), scope
+        old["baseline"]["sample_size"] = len(population)
+        for old_metric, metric in zip(old["metrics"], new["metrics"], strict=True):
+            if old_metric["baseline_value"] == metric["baseline_value"]:
+                continue
+            values = [row[metric["key"]] for row in population if row[metric["key"]] is not None]
+            assert abs(metric["baseline_value"] - sum(values) / len(values)) < 1e-9, (scope, metric["key"])
+            for field in ("baseline_value", "delta", "delta_percent"):
+                old_metric[field] = metric[field]
 
 
 def _accept_canonical_all_workspaces_divisions(expected, actual):

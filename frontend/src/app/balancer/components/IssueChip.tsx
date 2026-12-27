@@ -39,7 +39,7 @@ export function useIssueMessage(): (issue: PlayerValidationIssue) => string {
   };
 }
 
-/** The two or three words a pool row has room for; the full sentence is `useIssueMessage`'s. */
+/** The chip's two or three words; the full sentence is `useIssueMessage`'s. */
 export function useIssueLabel(): (issue: PlayerValidationIssue) => string {
   const t = useTranslations("balancerTool.pool.issues");
 
