@@ -19342,6 +19342,8 @@ export interface components {
         };
         /** PlayerLeaderboardRow */
         "stats.PlayerLeaderboardRow": {
+            /** Avatar Url */
+            avatar_url: string | null;
             display: components["schemas"]["stats.PersonDisplayRead"];
             /** Id */
             id: number;
@@ -19492,6 +19494,8 @@ export interface components {
         };
         /** SeasonRow */
         "stats.SeasonRow": {
+            /** Avatar Url */
+            avatar_url: string | null;
             /** Counted */
             counted: components["schemas"]["stats.SeasonCountedTournament"][];
             display: components["schemas"]["stats.PersonDisplayRead"];

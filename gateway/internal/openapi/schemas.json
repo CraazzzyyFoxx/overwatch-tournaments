@@ -38360,6 +38360,17 @@
     },
     "stats.PlayerLeaderboardRow": {
       "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
         "display": {
           "$ref": "#/components/schemas/stats.PersonDisplayRead"
         },
@@ -38407,6 +38418,7 @@
         "rank",
         "id",
         "display",
+        "avatar_url",
         "titles",
         "tournaments",
         "maps_won",
@@ -39058,6 +39070,17 @@
     },
     "stats.SeasonRow": {
       "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
         "counted": {
           "items": {
             "$ref": "#/components/schemas/stats.SeasonCountedTournament"
@@ -39097,6 +39120,7 @@
         "rank",
         "id",
         "display",
+        "avatar_url",
         "points",
         "tournaments",
         "titles",

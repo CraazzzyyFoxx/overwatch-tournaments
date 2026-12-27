@@ -49,6 +49,7 @@ class PlayerLeaderboardRow(BaseModel):
     #: How the page's game names the player (``display.canonical`` builds the profile link); every game's
     #: board carries the canonical name.
     display: PersonDisplayRead
+    avatar_url: str | None
     titles: int
     tournaments: int
     maps_won: int
@@ -82,6 +83,7 @@ class SeasonRow(BaseModel):
     rank: int
     id: int
     display: PersonDisplayRead
+    avatar_url: str | None
     #: The sum over ``counted``.
     points: int
     #: Every tournament of the season the table may count, ``titles`` and ``podiums`` among them.
