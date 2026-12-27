@@ -44,6 +44,8 @@ export function useCharacterLeaderboard({ character, tournamentId, axis, metadat
     rows: character ? (query.data?.rows ?? []) : [],
     grids: character ? (query.data?.grids ?? []) : [],
     divisionGrid,
-    isLoading: query.isLoading
+    isLoading: query.isLoading,
+    error: query.error,
+    refetch: () => void query.refetch()
   };
 }

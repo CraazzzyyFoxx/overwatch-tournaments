@@ -110,6 +110,7 @@ def _descriptor(spec: DisciplineSpec, *, enabled: bool) -> DisciplineDescriptor:
             log_upload="upload" in spec.ingestors,
             discord_logs="discord" in spec.ingestors,
             achievement_conditions=spec.achievement_conditions is not None,
+            character_leaderboard=spec.character_leaderboard,
             analytics=spec.analytics is not None,
         ),
     )

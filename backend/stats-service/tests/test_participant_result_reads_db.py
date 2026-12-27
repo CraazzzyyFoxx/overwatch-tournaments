@@ -130,6 +130,8 @@ class TwoTeamMemberReadsTests(EncounterWriterCase):
         self.assertEqual((1.0, 1), (float(averages[self.users[0]][0]), averages[self.users[0]][4]))
         # A team-grain average would be (2 + 3) / 2 = 2.5 with best 2.
         self.assertEqual((3.0, 3), (float(averages[self.users[3]][0]), averages[self.users[3]][4]))
+        # The stage position follows the final team too.
+        self.assertEqual(3.0, float(averages[self.users[3]][1]))
 
     async def test_compare_average_placement_counts_the_tournament_once(self) -> None:
         query = UserCompareQueries.of(OW)._compare_metrics_query_v2(
@@ -137,7 +139,9 @@ class TwoTeamMemberReadsTests(EncounterWriterCase):
         )
         async with self.Session() as s:
             row = (await s.execute(query)).mappings().one()
-        self.assertEqual(3.0, float(row["avg_placement"]))
+        self.assertEqual((3.0, 3.0), (float(row["avg_placement"]), float(row["avg_playoff_placement"])))
+        # No maps played is no winrate, not a zero one.
+        self.assertEqual((0, None), (row["maps_total"], row["maps_winrate"]))
 
     async def test_a_title_counts_once(self) -> None:
         params = pagination.PaginationSortParams(per_page=100, sort="value", order="desc")

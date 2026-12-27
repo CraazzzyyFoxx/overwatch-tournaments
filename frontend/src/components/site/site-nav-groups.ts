@@ -61,7 +61,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { key: "users", href: "/users", icon: Users },
       { key: "compare", href: "/users/compare", icon: Scale },
-      { key: "heroesLeaderboard", href: "/users/heroes-compare", icon: ListOrdered },
+      {
+        key: "heroesLeaderboard",
+        href: "/users/heroes-compare",
+        icon: ListOrdered,
+        requires: "character_leaderboard"
+      },
       { key: "achievements", href: "/achievements", icon: Medal }
     ]
   },

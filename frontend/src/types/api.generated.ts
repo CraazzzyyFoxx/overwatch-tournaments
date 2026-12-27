@@ -14385,6 +14385,8 @@ export interface components {
             analytics: boolean;
             /** Catalog Sync */
             catalog_sync: boolean;
+            /** Character Leaderboard */
+            character_leaderboard: boolean;
             /** Discord Logs */
             discord_logs: boolean;
             /** Ingest Status */
@@ -19842,15 +19844,15 @@ export interface components {
             /** Better Worse */
             better_worse: StatsUserCharacterCompareMetricBetter_worseAnyOf0 | null;
             /** Delta */
-            delta: number;
+            delta: number | null;
             /** Delta Percent */
             delta_percent: number | null;
             /** Higher Is Better */
             higher_is_better: boolean;
             /** Left Value */
-            left_value: number;
+            left_value: number | null;
             /** Right Value */
-            right_value: number;
+            right_value: number | null;
             /** Stat */
             stat: string;
         };
@@ -19875,6 +19877,8 @@ export interface components {
             div_max: number | null;
             /** Div Min */
             div_min: number | null;
+            /** @default null */
+            head_to_head: components["schemas"]["stats.UserHeadToHead"] | null;
             /**
              * Mode
              * @enum {string}
@@ -20119,6 +20123,18 @@ export interface components {
             tournaments_count: number;
             /** Tournaments Won */
             tournaments_won: number;
+        };
+        /**
+         * UserHeadToHead
+         * @description Decided encounters the subject played against the target user.
+         */
+        "stats.UserHeadToHead": {
+            /** Draws */
+            draws: number;
+            /** Losses */
+            losses: number;
+            /** Wins */
+            wins: number;
         };
         /** UserMap */
         "stats.UserMap": {

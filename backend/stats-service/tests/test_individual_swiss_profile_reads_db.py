@@ -27,6 +27,8 @@ from src import schemas
 from src.services.map.service import maps
 from src.services.match_logs.flows import enqueue_match_scores_changed
 from src.services.statistics.queries import StatisticsQueries
+from src.services.user.queries.compare import UserCompareQueries
+from src.services.user.queries.overview import UserOverviewQueries
 from src.services.user.queries.profile import UserProfileQueries
 from src.services.user.service import UserService
 from tests.encounter_seed import add_observed_game
@@ -146,6 +148,71 @@ class IndividualSwissProfileReadsTests(EncounterWriterCase):
         self.assertEqual((1, 2, 2), (profile.tournaments_count, profile.maps_total, profile.maps_won))
         self.assertEqual([self.ids["t"]], [tournament.id for tournament in profile.tournaments])
         self.assertEqual([("tank", 1, 2)], [(r.role.role, r.tournaments, r.maps) for r in profile.roles])
+
+    async def test_compare_and_the_players_list_count_the_same_maps(self) -> None:
+        winner, loser = self.users[0], self.users[1]
+        compare, overview = UserCompareQueries.of(OW), UserOverviewQueries.of(OW)
+        async with self.Session() as s:
+            await s.execute(sa.update(Tournament).where(Tournament.id == self.ids["t"]).values(is_finished=True))
+            rows = await compare.get_compare_population(
+                s, user_ids=[winner, loser], workspace_id=self.ids["ws"], grid=DEFAULT_GRID
+            )
+            records = await overview.get_overview_map_records(s, [winner, loser], self.ids["ws"])
+            sample = overview._overview_winrate_sample(workspace_id=self.ids["ws"])
+            rates = {row.user_id: float(row.winrate) for row in await s.execute(sa.select(sample))}
+            await s.rollback()
+        self.assertEqual({winner: (2, 2), loser: (0, 2)}, {r["id"]: (r["maps_won"], r["maps_total"]) for r in rows})
+        self.assertEqual({winner: (2, 0, 1), loser: (0, 2, 1)}, records)
+        self.assertEqual((1.0, 0.0), (rates[winner], rates[loser]))
+
+    async def test_a_baseline_is_the_people_who_played_a_map(self) -> None:
+        """The lobby's team-less players are in it; m2, rostered on a team that never played, is not."""
+        compare, ws = UserCompareQueries.of(OW), self.ids["ws"]
+        async with self.Session() as s:
+            await s.execute(sa.update(Tournament).where(Tournament.id == self.ids["t"]).values(is_finished=True))
+            s.add(
+                models.Player(
+                    tournament_id=self.ids["t"],
+                    team_id=self.ids["team0"],
+                    workspace_member_id=self.ids["m2"],
+                    name="benched",
+                    rank=3000,
+                    is_substitution=False,
+                )
+            )
+            await s.flush()
+            everyone = await compare.get_compare_population(s, workspace_id=ws, grid=DEFAULT_GRID)
+            named = await compare.get_compare_population(
+                s, user_ids=[self.users[2]], workspace_id=ws, grid=DEFAULT_GRID
+            )
+            await s.rollback()
+        self.assertEqual(
+            {self.users[i]: (1, 2) for i in (0, 1, 3)},
+            {row["id"]: (row["tournaments_count"], row["maps_total"]) for row in everyone},
+        )
+        # Compared by name, the same player is still answered for.
+        self.assertEqual([(1, 0, None)], [(r["tournaments_count"], r["maps_total"], r["maps_winrate"]) for r in named])
+
+    async def test_head_to_head_counts_opponents_and_never_teammates(self) -> None:
+        queries = UserCompareQueries.of(OW)
+
+        async def score(user: int, rival: int, **scope: int) -> tuple[int, int, int]:
+            async with self.Session() as s:
+                return await queries.get_head_to_head(
+                    s, user_id=self.users[user], rival_id=self.users[rival], workspace_id=self.ids["ws"], **scope
+                )
+
+        self.assertEqual((1, 0, 0), await score(0, 1))
+        self.assertEqual((0, 1, 0), await score(1, 0))
+        self.assertEqual((0, 0, 0), await score(1, 3))  # one seat
+        self.assertEqual((0, 0, 0), await score(2, 1))  # m2 only substitutes
+        self.assertEqual((0, 0, 0), await score(0, 1, tournament_id=self.ids["t"] + 10**6))
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(EncounterTeam).where(EncounterTeam.encounter_id == self.ids["e"]).values(placement=1)
+            )
+            await s.commit()
+        self.assertEqual((0, 0, 1), await score(0, 1))
 
     async def test_the_card_of_an_all_loss_run_counts_its_maps(self) -> None:
         async with self.Session() as s:

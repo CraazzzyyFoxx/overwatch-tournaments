@@ -165,7 +165,11 @@ per-user maps read filters by `mode_id` and expands `parent` / `character_stats`
 home/away means slots 1/2, never ingestion source order or today's active seats. `map_index` is the game's position.
 Hidden-tournament policies, strict >60-second character qualification, the 600-second leaderboard threshold, rank
 ties and null handling are preserved. Profile/comparison per-10 denominators are match duration; character
-leaderboards use character playtime. MVP placement is `ImpactRank` (absent for an unscored player, never 0). See
+leaderboards use character playtime. A character comparison scales only summed stats to 10 minutes: accuracy and K/D
+are a mean over the maps. A side under 600 seconds on the character has null averages. A comparison baseline is the
+players with a map in a finished tournament, not every account; a pair carries `baseline.head_to_head`. Comparison and overview
+placements count a tournament once, by the member's final team, and their map records include team-less seats.
+MVP placement is `ImpactRank` (absent for an unscored player, never 0). See
 [player statistics semantics](../../docs/users-identity.md#93-public-player-app-service-identity-stats-service-statistics).
 Native floating-point reductions have a fixed observation order: match and historical workspace member, then
 character/stat identity when a group spans them; rolled-up character totals use character identity order. A last-bit

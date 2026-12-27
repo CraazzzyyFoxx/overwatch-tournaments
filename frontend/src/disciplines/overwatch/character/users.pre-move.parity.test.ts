@@ -143,7 +143,17 @@ describe("users/heroes-compare/config/stat-columns.ts → disciplines/overwatch/
       }
       return copy;
     };
-    const comparable = (value: Parity) => withoutColours(withoutAccuracyText(value));
+    // Changed after the move: thousands are written out ("12,453"), where the pre-move board shortened them to "12.5k".
+    const withoutShortened = (value: Parity) => {
+      const copy = norm(value) as Parity;
+      for (const row of Object.values(copy.per_response).flat()) {
+        for (const column of Object.values(row.columns)) {
+          if ((column as { value?: number }).value! >= 1000) delete column.formatted;
+        }
+      }
+      return copy;
+    };
+    const comparable = (value: Parity) => withoutColours(withoutAccuracyText(withoutShortened(value)));
     expect(comparable(actual)).toEqual(comparable(expected));
   });
 });
