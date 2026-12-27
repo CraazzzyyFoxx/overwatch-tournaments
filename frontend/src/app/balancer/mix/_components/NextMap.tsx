@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { ChevronDown, Dices } from "lucide-react";
 
-import { rollNextMap, rollableModes, soleMap } from "@/app/balancer/mix/pickup-map-roll";
+import { inPool, rollNextMap, rollableModes, soleMap } from "@/app/balancer/mix/pickup-map-roll";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
+import Image from "@/components/ui/image";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
-import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
-import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -27,37 +26,7 @@ type RollProps = {
   onNextMapChange: (mapId: number | null) => void;
 };
 
-type MapRoll = {
-  /** The mode to roll inside; `null` for any. */
-  modeId: number | null;
-  setModeId: (modeId: number | null) => void;
-  roll: () => void;
-};
-
-/**
- * The roll: inside one mode, or mode-first across all of them (`rollNextMap`), past the maps already played. Only the
- * mode filter is local: it is a preference of whoever is rolling, not a fact about the mix.
- */
-function useMapRoll({
-  maps,
-  matches,
-  onNextMapChange
-}: Pick<RollProps, "maps" | "matches" | "onNextMapChange">): MapRoll {
-  const t = useTranslations("mixes.room");
-  const [modeId, setModeId] = useState<number | null>(null);
-  const roll = () => {
-    const rolled = rollNextMap(maps, {
-      gamemodeId: modeId,
-      playedMapIds: matches.flatMap((match) => (match.map_id == null ? [] : [match.map_id]))
-    });
-    if (rolled == null) {
-      notify.error(t("noMapsToRoll"));
-      return;
-    }
-    onNextMapChange(rolled.id);
-  };
-  return { modeId, setModeId, roll };
-}
+type Tab = "all" | "other" | `${number}`;
 
 /**
  * The map a lobby's next match is on: its picture, its name and mode, and for a host the roll and the list to pick
@@ -72,8 +41,7 @@ export function LobbyMap({
   ...roll
 }: Readonly<RollProps & { canWrite: boolean; capturing: boolean }>) {
   const t = useTranslations("mixes.room");
-  const { nextMapId, maps, saving } = roll;
-  const mapRoll = useMapRoll(roll);
+  const { nextMapId, maps } = roll;
   const nextMap = nextMapId == null ? null : (maps.find((map) => map.id === nextMapId) ?? null);
   const editable = canWrite && !capturing;
   if (soleMap(maps) != null || (nextMap == null && !editable)) return null;
@@ -99,101 +67,212 @@ export function LobbyMap({
           {nextMap?.name ?? t("notRolled")}
         </p>
       </div>
-      {editable ? (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={saving || maps.length === 0}
-            aria-label={t(nextMap == null ? "roll" : "rollAnother")}
-            onClick={mapRoll.roll}
-            className="@max-xl/lobby:px-2"
-          >
-            {saving ? <Spinner /> : <Dices aria-hidden="true" />}
-            <span className="@max-xl/lobby:hidden">{t(nextMap == null ? "roll" : "rollAnother")}</span>
-          </Button>
-          <Popover>
-            <IconTooltip control label={t("pickMap")}>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="icon-toolbar" aria-label={t("pickMap")}>
-                  <ChevronDown aria-hidden="true" />
-                </Button>
-              </PopoverTrigger>
-            </IconTooltip>
-            <PopoverContent align="end" className="w-[22rem] p-3">
-              <MapRollControls {...roll} {...mapRoll} />
-            </PopoverContent>
-          </Popover>
-        </div>
-      ) : null}
+      {editable ? <MapRollControls {...roll} /> : null}
     </div>
   );
 }
 
-/** A host's ways to the next map, spelled out in a row: the room's match stage has the width for it. */
-export function NextMapRoll({ className, ...roll }: Readonly<RollProps & { className?: string }>) {
-  return <MapRollControls {...roll} {...useMapRoll(roll)} className={className} />;
-}
-
-function MapRollControls({
-  nextMapId,
-  maps,
-  saving,
-  onNextMapChange,
-  modeId,
-  setModeId,
-  roll,
-  className
-}: Readonly<RollProps & MapRoll & { className?: string }>) {
+/**
+ * A host's ways to the next map: the roll across every mode, past the maps already played (`rollNextMap`), and the
+ * panel to pick one from or to roll inside one mode. The lobby card and the room's banner show the same pair.
+ */
+export function MapRollControls({ nextMapId, maps, matches, saving, onNextMapChange }: Readonly<RollProps>) {
   const t = useTranslations("mixes.room");
-  const tCommon = useTranslations("common");
-  const [mapPickerOpen, setMapPickerOpen] = useState(false);
-  const modes = rollableModes(maps);
-  const nextMap = nextMapId == null ? null : (maps.find((map) => map.id === nextMapId) ?? null);
+  const [open, setOpen] = useState(false);
+  const playedMapIds = new Set(matches.flatMap((match) => (match.map_id == null ? [] : [match.map_id])));
+  const rollLabel = t(nextMapId == null ? "roll" : "rollAnother");
 
-  const pickMap = (mapId: number | null) => {
+  const pick = (mapId: number | null) => {
     onNextMapChange(mapId);
-    setMapPickerOpen(false);
+    setOpen(false);
+  };
+  const roll = (gamemodeId: number | null) => {
+    const rolled = rollNextMap(maps, { gamemodeId, playedMapIds });
+    if (rolled == null) notify.error(t("noMapsToRoll"));
+    else pick(rolled.id);
   };
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      <FilterChipGroup label={t("rollMode")} className="gap-1">
-        <FilterChip active={modeId == null} onClick={() => setModeId(null)}>
-          {tCommon("any")}
-        </FilterChip>
-        {modes.map((mode) => (
-          <FilterChip key={mode.id} active={modeId === mode.id} onClick={() => setModeId(mode.id)}>
-            {mode.name}
-          </FilterChip>
-        ))}
-      </FilterChipGroup>
-      <Button type="button" variant="outline" size="sm" disabled={saving || maps.length === 0} onClick={roll}>
-        {saving ? <Spinner className="mr-1.5 size-3.5" /> : <Dices className="mr-1.5 size-3.5" aria-hidden="true" />}
-        {t("roll")}
-      </Button>
-      <Combobox
-        open={mapPickerOpen}
-        onOpenChange={setMapPickerOpen}
-        label={nextMap?.name}
-        placeholder={t("noMap")}
-        variant="surface"
+    <div className="flex shrink-0 items-center gap-1.5">
+      <Button
+        type="button"
+        variant="outline"
         size="sm"
-        triggerClassName="w-40"
-        searchPlaceholder={t("searchMaps")}
-        emptyMessage={t("noMapsMatch")}
-        clear={{ label: t("noMap"), value: t("noMap"), onSelect: () => pickMap(null), selected: nextMapId == null }}
+        disabled={saving || maps.length === 0}
+        aria-label={rollLabel}
+        onClick={() => roll(null)}
+        className="@max-xl/lobby:px-2"
       >
-        <CommandGroup>
-          {maps.map((map) => (
-            <CommandItem key={map.id} value={map.name} onSelect={() => pickMap(map.id)}>
-              <span className="min-w-0 flex-1 truncate">{map.name}</span>
-              <ComboboxCheck selected={nextMapId === map.id} />
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </Combobox>
+        {saving ? <Spinner /> : <Dices aria-hidden="true" />}
+        <span className="@max-xl/lobby:hidden">{rollLabel}</span>
+      </Button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <IconTooltip control label={t("pickMap")}>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="icon-toolbar" disabled={saving} aria-label={t("pickMap")}>
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+        </IconTooltip>
+        <PopoverContent
+          align="end"
+          collisionPadding={8}
+          aria-label={t("pickMap")}
+          // The panel itself takes the focus: on its first tab it would draw a ring nobody asked for.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+          className="flex max-h-[min(31rem,var(--radix-popover-content-available-height))] w-[31.25rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0"
+        >
+          <MapPicker nextMapId={nextMapId} maps={maps} playedMapIds={playedMapIds} onPick={pick} onRoll={roll} />
+        </PopoverContent>
+      </Popover>
     </div>
+  );
+}
+
+/** The maps as pictures, by mode; the ones outside the competitive pool are never rolled and keep to the last tab. */
+function MapPicker({
+  nextMapId,
+  maps,
+  playedMapIds,
+  onPick,
+  onRoll
+}: Readonly<{
+  nextMapId: number | null;
+  maps: CatalogEntityRead[];
+  playedMapIds: ReadonlySet<number>;
+  onPick: (mapId: number | null) => void;
+  onRoll: (gamemodeId: number) => void;
+}>) {
+  const t = useTranslations("mixes.room");
+  const tCommon = useTranslations("common");
+  const [tab, setTab] = useState<Tab>("all");
+  const modes = rollableModes(maps);
+  const pool = maps.filter(inPool);
+  const others = maps.filter((map) => !inPool(map));
+
+  const tiles = (rows: CatalogEntityRead[]) =>
+    rows
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .map((map) => (
+        <MapTile
+          key={map.id}
+          map={map}
+          selected={map.id === nextMapId}
+          played={playedMapIds.has(map.id)}
+          onPick={() => onPick(map.id)}
+        />
+      ));
+
+  return (
+    <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className="flex min-h-0 flex-col">
+      {modes.length > 1 || others.length > 0 ? (
+        <div className="shrink-0 border-b border-[color:var(--aqt-border-2)] p-2">
+          <TabsList variant="pill" aria-label={t("mapModes")} className="flex border-0 bg-transparent p-0">
+            <TabsTrigger value="all" className="h-8 grow px-2.5">
+              {tCommon("all")}
+            </TabsTrigger>
+            {modes.map((mode) => (
+              <TabsTrigger key={mode.id} value={`${mode.id}`} className="h-8 grow px-2.5">
+                {mode.name}
+              </TabsTrigger>
+            ))}
+            {others.length > 0 ? (
+              <TabsTrigger value="other" className="h-8 grow px-2.5">
+                {t("otherMaps")}
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+        </div>
+      ) : null}
+      <TabsContent
+        // Keyed so another tab starts from its top.
+        key={tab}
+        value={tab}
+        className="mt-0 min-h-0 overflow-y-auto p-2.5 [scrollbar-width:thin] focus-visible:ring-inset focus-visible:ring-offset-0"
+      >
+        {/* Its own box: a scroller that is itself the grid squeezes its rows to its height. */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {tab === "other" ? tiles(others) : null}
+          {modes
+            .filter((mode) => tab === "all" || tab === `${mode.id}`)
+            .map((mode) => (
+              <Fragment key={mode.id}>
+                {tab === "all" ? (
+                  <p className="col-span-full flex items-center gap-1.5 text-caption font-semibold text-[color:var(--aqt-fg-muted)] not-first:mt-1.5">
+                    {mode.image_path ? <Image src={mode.image_path} alt="" width={16} height={16} aria-hidden /> : null}
+                    {mode.name}
+                  </p>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="inline"
+                  onClick={() => onRoll(mode.id)}
+                  className="aspect-video min-w-0 flex-col gap-1.5 rounded-lg px-1.5 text-center text-caption font-semibold leading-tight whitespace-normal"
+                >
+                  <Dices aria-hidden="true" className="size-5 text-[color:var(--aqt-teal)]" />
+                  {t("rollInMode", { mode: mode.name })}
+                </Button>
+                {tiles(pool.filter((map) => map.parent?.id === mode.id))}
+              </Fragment>
+            ))}
+          {tab === "all" ? tiles(pool.filter((map) => map.parent == null)) : null}
+        </div>
+      </TabsContent>
+      {nextMapId != null ? (
+        <div className="shrink-0 border-t border-[color:var(--aqt-border-2)] p-1.5">
+          <Button type="button" variant="ghost" size="sm" onClick={() => onPick(null)}>
+            {t("clearMap")}
+          </Button>
+        </div>
+      ) : null}
+    </Tabs>
+  );
+}
+
+/** One map to pick. A played one is dimmed, since the roll skips it, and still there to pick by hand. */
+function MapTile({
+  map,
+  selected,
+  played,
+  onPick
+}: Readonly<{ map: CatalogEntityRead; selected: boolean; played: boolean; onPick: () => void }>) {
+  const t = useTranslations("mixes.room");
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="inline"
+      aria-pressed={selected}
+      onClick={onPick}
+      className={cn(
+        "relative aspect-video min-w-0 overflow-hidden rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)] hover:border-[color:var(--aqt-fg-muted)]",
+        selected && "border-[color:var(--aqt-teal)] ring-1 ring-[color:var(--aqt-teal)]"
+      )}
+    >
+      {map.image_path ? (
+        <Image
+          src={map.image_path}
+          alt=""
+          fill
+          sizes="(min-width: 640px) 160px, 45vw"
+          className={cn("object-cover", played && "brightness-50 grayscale")}
+        />
+      ) : null}
+      <span
+        className={cn(
+          "absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-[color-mix(in_srgb,var(--aqt-bg)_88%,transparent)] to-60% px-2 pb-1.5 pt-6 text-left text-caption font-semibold leading-tight whitespace-normal",
+          played ? "text-[color:var(--aqt-fg-muted)]" : "text-[color:var(--aqt-fg)]"
+        )}
+      >
+        {map.name}
+      </span>
+      {played ? (
+        <span className="absolute left-2 top-1.5 text-label text-[color:var(--aqt-fg)]">{t("mapPlayed")}</span>
+      ) : null}
+    </Button>
   );
 }
