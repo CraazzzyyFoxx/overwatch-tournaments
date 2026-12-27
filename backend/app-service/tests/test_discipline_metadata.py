@@ -529,6 +529,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
             achievement_conditions=None,
             analytics=None,
             native_ladder=(),
+            character_leaderboard=False,
             collection_handlers={"impact.recompute_baselines": lambda *_: None},
             ingestors={"discord": lambda *_: None},  # another source is not a file upload
         )
