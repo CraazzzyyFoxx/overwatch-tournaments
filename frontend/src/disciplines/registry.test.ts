@@ -38,6 +38,7 @@ describe("slot-family loaders", () => {
       "careerOverview",
       "careerTab",
       "characterCompare",
+      "characterFacts",
       "characterPopover",
       "characterStats",
       "lobbyRankTiles",

@@ -7313,51 +7313,48 @@
       "meta": {
         "description": "Лучшие игроки на каждом герое на {siteName}."
       },
-      "selectHeroPrompt": "Выберите героя выше, чтобы ранжировать всех игроков, кто на нём играл.",
+      "selectHeroPrompt": "Герой выбирается в строке портретов или по имени.",
       "stat": {
-        "elims": "Убийства / 10",
-        "healing": "Исцеление / 10",
-        "damage": "Урон / 10",
-        "deaths": "Смерти / 10",
+        "elims": "Убийства",
+        "healing": "Исцеление",
+        "damage": "Урон",
+        "deaths": "Смерти",
         "kd": "K/D",
-        "kda": "KDA (Уб/См)",
-        "finalBlows": "Добивания / 10",
-        "blocked": "Блок / 10",
-        "soloKills": "Соло-убийства / 10",
-        "objKills": "Убийства на точке / 10",
-        "defAssists": "Помощь в защите / 10",
-        "offAssists": "Помощь в атаке / 10",
-        "allDmg": "Весь урон / 10",
-        "dmgTaken": "Полученный урон / 10",
-        "selfHeal": "Самоисцеление / 10",
-        "ults": "Ульты / 10",
-        "multikills": "Мультиубийства / 10",
-        "envKills": "Убийства окружением / 10",
-        "crits": "Криты / 10",
-        "weaponAcc": "Точность оружия %",
-        "critAcc": "Точность по криту %"
+        "kda": "KDA",
+        "finalBlows": "Добивания",
+        "blocked": "Блок",
+        "soloKills": "Соло-убийства",
+        "objKills": "Убийства на точке",
+        "defAssists": "Помощь в защите",
+        "offAssists": "Помощь в атаке",
+        "allDmg": "Весь урон",
+        "dmgTaken": "Полученный урон",
+        "selfHeal": "Самоисцеление",
+        "ults": "Ульты",
+        "multikills": "Мультиубийства",
+        "envKills": "Убийства окружением",
+        "crits": "Криты",
+        "weaponAcc": "Точность оружия",
+        "critAcc": "Точность критов"
       },
       "filters": {
-        "heroLabel": "Герой",
         "selectHero": "Выберите героя",
         "searchHeroes": "Поиск героев…",
         "tournamentScope": "Область турнира",
         "minGames": "Минимум игр на герое",
-        "minGamesValue": "Мин. игр: {value}",
         "minGamesHint": "Игроки с меньшим числом игр не попадают в таблицу: одна-две игры сильно раскачивают среднее за 10 минут.",
         "searchPlayer": "Найти игрока",
         "resetColumnsTitle": "Сбросить колонки к значениям по роли",
-        "resetColumns": "Сбросить колонки"
+        "resetColumns": "Сбросить колонки",
+        "stat": "Показатель",
+        "minGamesValue": "От {value, plural, one {# игры} other {# игр}}"
       },
       "rail": {
         "label": "Герои",
-        "noClass": "Без класса"
+        "noClass": "Без класса",
+        "classes": "Роль героя"
       },
       "table": {
-        "allPlayers": "Все игроки",
-        "rankedCount": "{count} в рейтинге",
-        "legendLead": "Лучше, чем",
-        "legendTail": "игроков в рейтинге",
         "noData": "Нет данных по этому герою.",
         "noDataInTournament": "Нет данных по этому герою в этом турнире.",
         "noMatches": "Нет игроков в рейтинге по запросу «{query}».",
@@ -7367,34 +7364,41 @@
         "games": "Игры",
         "lowerIsBetter": "чем меньше, тем лучше",
         "beats": "Лучше, чем {value, number, percent} игроков в рейтинге",
-        "belowFloor": "Меньше {min} игр: {count, plural, one {# игрок скрыт} few {# игрока скрыты} many {# игроков скрыто} other {# игрока скрыто}}.",
-        "showBelowFloor": "Показать всех",
+        "belowFloor": "Ещё {count, plural, one {# игрок сыграл} few {# игрока сыграли} many {# игроков сыграли} other {# игрока сыграли}} меньше {min, plural, one {# игры} other {# игр}}.",
+        "showBelowFloor": "Показать",
         "showing": "Показано {shown} из {total}",
         "showMore": "Показать ещё {count}",
-        "selectStat": "Изменить статистику столбца: {stat}"
-      },
-      "top": {
-        "title": "Топ-10: {stat}",
-        "floor": "от {min} игр у каждого",
-        "games": "{count, plural, one {# игра} few {# игры} many {# игр} other {# игры}}"
+        "selectStat": "Изменить статистику столбца: {stat}",
+        "label": "Рейтинг игроков на {name}",
+        "per10": "Среднее за 10 минут.",
+        "topTenth": "Цветом лучшие 10 %.",
+        "you": "это вы",
+        "toRank": "это вы, до рейтинга ещё {count, plural, one {# игра} few {# игры} many {# игр} other {# игры}}",
+        "compare": "Сравнить со мной",
+        "compareWithMe": "Сравнить {name} со мной",
+        "gamesCount": "{count, plural, one {# игра} few {# игры} many {# игр} other {# игры}}"
       },
       "hero": {
-        "playersRanked": "Игроков в рейтинге",
-        "rankedOf": "от {min} игр, из {total}",
-        "withLoggedTime": "с записанным временем на {name}",
-        "timeOn": "Время на {name}",
-        "hours": "{hours} ч",
-        "playersTotal": "всего {count, plural, one {# игрок} few {# игрока} many {# игроков} other {# игрока}}",
-        "typicalSample": "Обычная выборка",
-        "medianGames": "игр, медиана",
-        "bestKd": "Лучший K/D",
-        "rankBy": "Ранжировать по",
         "title": "Рейтинг героев"
       },
       "invalidHero": {
         "title": "Этого героя нет в этой игре",
         "description": "Героя из ссылки нет в игре {game}. Выберите другого героя или переключитесь на игру, для которой сделана ссылка.",
         "checkFailed": "Не удалось проверить этого героя по каталогу игры"
+      },
+      "facts": {
+        "players": "{count, plural, one {# игрок} few {# игрока} many {# игроков} other {# игрока}}",
+        "hours": "{count, plural, one {# час} few {# часа} many {# часов} other {# часа}}",
+        "median": "обычно {count, plural, one {# игра} few {# игры} many {# игр} other {# игры}} на человека"
+      },
+      "noBoard": {
+        "title": "В {game} рейтинга героев пока нет",
+        "description": "Для этой игры сайт ещё не считает статистику героев.",
+        "open": "Открыть {game}"
+      },
+      "nobodyPlayed": {
+        "title": "Здесь ещё никто не играл",
+        "description": "Рейтинг появится после первого матча с логами."
       }
     },
     "career": {

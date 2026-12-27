@@ -78,10 +78,6 @@ export interface CharacterCompareProps {
   tournamentId: number | undefined;
   axis: WorkspaceAxis;
   metadata: DisciplineMetadata;
-  /** The sample floor: a player with fewer games on the character is left off the board and its figures. */
-  minGames: number;
-  /** Moves the floor (the board's way back to the players it leaves off). */
-  onMinGamesChange: (value: number) => void;
 }
 
 /** What a game's analytics board hands back to the host's tournament hero (slice 9 amendment). */
@@ -154,12 +150,14 @@ export type SlotProps = {
   };
   /**
    * The character comparison (`/users/heroes-compare`), 8b fix amendment: the host owns the browsed game, the
-   * checked character (`undefined` until one is picked and found in that game), the tournament scope and the sample
-   * floor; the module reads that character's leaderboard itself (its wire and column catalog are the module's) and
-   * draws everything under the picker: the hero card, the top chart and the board. A game without a renderer gets
-   * the host's explicit "not available" state and no read.
+   * checked character (`undefined` until one is picked and found in that game) and the tournament scope, whose picker
+   * it passes as `filterSlot`; the module reads that character's leaderboard itself (its wire and column catalog are
+   * the module's) and draws the board, sample floor included. A game without a renderer gets the host's explicit
+   * "not available" state and no read.
    */
-  characterCompare: CharacterCompareProps;
+  characterCompare: CharacterCompareProps & { filterSlot?: ReactNode };
+  /** The line under the character's name on the same page: how many play it, off the read the board is drawn from. */
+  characterFacts: CharacterCompareProps;
   /**
    * The profile's game-career tab (a game that collects its players' career from the game itself): the host passes the
    * player and the stats scope of the tournament side; the module reads and draws the rest.
@@ -241,6 +239,7 @@ export type ProfileSlot =
   | "tournamentSummary"
   | "lobbyRankTiles"
   | "characterCompare"
+  | "characterFacts"
   | "careerTab"
   | "sessionsTab"
   | "careerOverview";
