@@ -17,7 +17,7 @@ import { registrationRoles, showsRoles, type RoleOntology } from "@/lib/roster/o
 import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 import type { UserOverviewStats } from "@/types/user.types";
 
-import { ThresholdPopover } from "@/app/(site)/users/components/shared/ThresholdPopover";
+import { ThresholdPopover } from "@/components/ui/threshold-popover";
 
 import { DEFAULT_MIN_ENCOUNTERS, MIN_ENCOUNTERS_OPTIONS, type ViewMode } from "./users-index.model";
 import type { UsersIndexParamControls } from "./useUsersIndexParams";

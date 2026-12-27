@@ -61,7 +61,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { key: "users", href: "/users", icon: Users },
       { key: "compare", href: "/users/compare", icon: Scale },
-      { key: "heroesLeaderboard", href: "/users/heroes-compare", icon: ListOrdered },
+      {
+        key: "heroesLeaderboard",
+        href: "/users/heroes-compare",
+        icon: ListOrdered,
+        requires: "character_leaderboard"
+      },
       { key: "achievements", href: "/achievements", icon: Medal }
     ]
   },
@@ -109,8 +114,8 @@ export const isRoom = (pathname: string): boolean =>
  * resolves to its list page.
  */
 export function currentNavHref(pathname: string): string | undefined {
-  // A community's own page lives at its older address, outside the list it belongs to.
-  if (pathname.startsWith("/workspace/")) return COMMUNITIES.href;
+  // A community's own page and the page that starts one live outside the list they belong to.
+  if (pathname.startsWith("/workspace/") || pathname === "/get-workspace") return COMMUNITIES.href;
   // A draft room is its tournament's.
   if (pathname.startsWith("/draft/")) return "/tournaments";
   // One map of a series: its series is under the encounters.

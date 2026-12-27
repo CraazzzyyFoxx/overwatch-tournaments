@@ -40,7 +40,8 @@ from src.services.tournament.flows import flows_service as tournament_flows_serv
 # a wire change to those models needs a new namespace (``native_``, then ``:v2``, ``:v3`` for ``played_at`` and
 # ``is_live``, ``:v4`` for ``is_final`` and the overview's counts, ``:v5``/insights ``:v2`` for storing the wire dict
 # instead of the pickled model, ``:v6``/insights ``:v3`` for roster ``display``, ``:v7``/insights ``:v4`` for
-# bronze, then ``:v8``/insights ``:v5`` for ``is_live`` by the room and a live series' ``games``), not a TTL wait.
+# bronze, ``:v8``/insights ``:v5`` for ``is_live`` by the room and a live series' ``games``, then insights ``:v6`` for
+# the maps' pictures), not a TTL wait.
 # ``native_match_stats`` nests the read too and moves with it. The key names EVERY query param that changes the SQL:
 # one without the game served the first game's page to every other game for the whole TTL. The viewer is in it for
 # ``scope=my_team`` only: every other scope is passed ``None`` (``scope_viewer``), so logged-in readers share one entry.
@@ -50,11 +51,12 @@ _ENCOUNTER_QUERY_KEY = (
     "{workspace_id}:{params.tournament_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}:"
     "{params.entities}:{params.only_count}:{params.query}:{params.fields}:{params.stage_id}:{params.stage_item_id}:"
     "{params.best_of}:{params.status}:{params.has_logs}:{params.is_final}:{params.is_upset}:{params.closeness_min}:"
-    "{params.closeness_max}:{params.scope}:{params.discipline}:{params.slot_count}:{params.player_id}:{viewer_auth_user_id}"
+    "{params.closeness_max}:{params.scope}:{params.discipline}:{params.slot_count}:{params.player_id}:"
+    "{params.known_only}:{viewer_auth_user_id}"
 )
 ENCOUNTERS_CACHE_KEY = f"native_encounters:v8:{_ENCOUNTER_QUERY_KEY}"
 ENCOUNTERS_OVERVIEW_CACHE_KEY = f"native_encounters_overview:v8:{_ENCOUNTER_QUERY_KEY}"
-ENCOUNTERS_INSIGHTS_CACHE_KEY = f"native_encounters_insights:v5:{_ENCOUNTER_QUERY_KEY}"
+ENCOUNTERS_INSIGHTS_CACHE_KEY = f"native_encounters_insights:v6:{_ENCOUNTER_QUERY_KEY}"
 
 #: The entities an encounter read honours: all a cached read's key keeps of the client's list (``canonical_entities``).
 READ_ENTITIES = frozenset({"tournament", "teams", "matches", "stage", "stage_item"})
@@ -581,7 +583,10 @@ class EncounterFlowsService:
                 for winner, loser, count in data["score_lines"]
             ],
             stage_kinds=[schemas.EncounterStageKindRead(kind=kind, count=count) for kind, count in data["stage_kinds"]],
-            hot_maps=[schemas.EncounterMapMetricRead(name=name, count=count) for name, count in data["hot_maps"]],
+            hot_maps=[
+                schemas.EncounterMapMetricRead(name=name, count=count, image_path=image_path)
+                for name, count, image_path in data["hot_maps"]
+            ],
             closest=await self._reads(session, data["closest"], STRIP_ENTITIES, page=True),
             avg_series_seconds=data["avg_series_seconds"],
             multi_map=data["multi_map"],

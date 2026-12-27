@@ -95,6 +95,7 @@ function TriagePlayerCard({
   return (
     <PoolPlayerCard
       ref={setNodeRef}
+      variant="card"
       player={state.player}
       issues={state.issues}
       registration={registration}

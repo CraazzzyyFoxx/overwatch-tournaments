@@ -162,13 +162,19 @@ export function RoleRankControls({
   return (
     <>
       <div className="space-y-1">
-        {/* The number itself is in the field below. Said here too, it pushed "Clear" over the next column. */}
+        {/* Wraps only where a column is too narrow for the line: "Clear" never runs over the next one. */}
         <div className="flex flex-wrap items-center justify-between gap-x-2">
           <Eyebrow tone="dim">{t("skillRating")}</Eyebrow>
           {rankValue == null ? (
             <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("noRank")}</span>
           ) : (
             <span className="flex items-center gap-1 text-label">
+              <span
+                className="font-semibold tabular-nums"
+                style={active ? accentTextStyle(accent) : { color: "var(--aqt-fg-dim)" }}
+              >
+                {rankValue}
+              </span>
               {sourceLabel ? (
                 <AccentBadge accent={accent} className="uppercase">
                   {sourceLabel}

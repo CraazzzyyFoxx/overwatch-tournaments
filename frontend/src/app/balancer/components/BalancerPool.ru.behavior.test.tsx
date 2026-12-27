@@ -109,10 +109,10 @@ describe("the balancer pool in Russian", () => {
 
     expect(text).toContain("Пул балансировки");
     expect(text).toContain("Нужна правка");
-    expect(text).toContain("Нет ролей с рангом");
+    expect(text).toContain("Нет ранга");
     expect(scope.querySelector("[aria-label='Выбрать Aria#1111']")).not.toBeNull();
     expect(scope.querySelector("[title='Открыть карточку Aria#1111']")).not.toBeNull();
-    expect(text).not.toMatch(/Balancing Pool|Need Fix|No ranked roles/);
+    expect(text).not.toMatch(/Balancing Pool|Need Fix|No rank/);
     expect(scope.querySelector("[aria-label='Select Aria#1111']")).toBeNull();
   });
 

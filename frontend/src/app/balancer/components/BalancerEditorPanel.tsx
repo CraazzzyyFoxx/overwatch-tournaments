@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import type { InternalBalancePayload } from "@/types/balancer-admin.types";
@@ -21,8 +20,6 @@ type BalancerEditorPanelProps = {
   onRetry?: () => void;
   /** Why it could not be read. */
   error?: unknown;
-  /** What the organizer has to know first. It scrolls away with the teams: pinned, it took their room on a laptop. */
-  notices?: ReactNode;
   divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
   selectedPlayerId: number | null;
@@ -45,7 +42,6 @@ export function BalancerEditorPanel({
   isLoading,
   onRetry,
   error,
-  notices,
   divisionGrid,
   ontology,
   selectedPlayerId,
@@ -71,33 +67,27 @@ export function BalancerEditorPanel({
         error={error}
         actionLabel={tCommon("retry")}
         onAction={onRetry}
-        className="flex-1"
+        className="shrink-0 grow"
       />
     );
   }
-  if (!activeVariant && isLoading) return <Skeleton className="min-h-80 flex-1 rounded-xl" />;
+  if (!activeVariant && isLoading) return <Skeleton className="min-h-80 shrink-0 grow rounded-xl" />;
   if (!activeVariant) {
     return (
-      <>
-        {notices}
-        <Card className="flex min-h-0 flex-1 flex-col p-4">
-          <BalancerSetupChecklist
-            poolPlayerCount={poolPlayerCount}
-            invalidPlayerCount={invalidPlayerCount}
-            canRunBalance={canRunBalance}
-            isRunPending={isRunPending}
-            onBrowseExcluded={onBrowseExcluded}
-            onReviewConflicts={onReviewConflicts}
-            onRunBalance={onRunBalance}
-          />
-        </Card>
-      </>
+      <Card className="flex shrink-0 grow flex-col p-4">
+        <BalancerSetupChecklist
+          poolPlayerCount={poolPlayerCount}
+          invalidPlayerCount={invalidPlayerCount}
+          canRunBalance={canRunBalance}
+          isRunPending={isRunPending}
+          onBrowseExcluded={onBrowseExcluded}
+          onReviewConflicts={onReviewConflicts}
+          onRunBalance={onRunBalance}
+        />
+      </Card>
     );
   }
-  // The teams stand on the page's own ground: each is a card already, and a card around them took 32px of every row.
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-      {notices}
       <BalanceEditor
         value={activeVariant.payload}
         onChange={onChangePayload}
@@ -109,6 +99,5 @@ export function BalancerEditorPanel({
         currentUserId={currentUserId}
         workspaceId={workspaceId}
       />
-    </div>
   );
 }

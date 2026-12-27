@@ -22,7 +22,6 @@ export const useUserCompareSearchParams = (): UseUserCompareSearchParamsResult =
 
   const subjectUserId = parseOptionalInt(searchParams.get("user_id"));
   const targetUserId = parseOptionalInt(searchParams.get("target_user_id"));
-  const role = searchParams.get("role") || undefined;
   const divMin = parseOptionalInt(searchParams.get("div_min"));
   const divMax = parseOptionalInt(searchParams.get("div_max"));
   const tournamentId = parseOptionalInt(searchParams.get("tournament_id"));
@@ -30,6 +29,9 @@ export const useUserCompareSearchParams = (): UseUserCompareSearchParamsResult =
   const rightHeroId = parseOptionalInt(searchParams.get("right_hero_id"));
   const mapId = parseOptionalInt(searchParams.get("map_id"));
   const scope = parseScope(searchParams.get("scope"));
+  const isHeroScope = scope === "hero";
+  // A character already names its role: the character comparison leaves the filter out, and the link keeps it.
+  const role = isHeroScope ? undefined : searchParams.get("role") || undefined;
 
   const updateParams = useCallback(
     (updates: CompareParamUpdates): void => {
@@ -50,7 +52,6 @@ export const useUserCompareSearchParams = (): UseUserCompareSearchParamsResult =
     [pathname, router, searchParamsString]
   );
 
-  const isHeroScope = scope === "hero";
   const isTargetBaseline = typeof targetUserId === "number" && targetUserId > 0;
   const hasCohortFilters = Boolean(role || divMin || divMax);
   const effectiveBaseline: UserCompareBaselineMode = isTargetBaseline

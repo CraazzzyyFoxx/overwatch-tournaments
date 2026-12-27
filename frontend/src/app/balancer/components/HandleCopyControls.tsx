@@ -28,6 +28,8 @@ type HandleCopyButtonProps = {
 
 type AdditionalHandleStripProps = {
   additionalHandles: string[];
+  /** "+2" instead of "2 alts", for a line it shares with the name. */
+  compact?: boolean;
   className?: string;
 };
 
@@ -77,7 +79,11 @@ export function HandleCopyButton({
 }
 
 /** A row's extra accounts behind one collapsed chip: copy one or all of them. */
-export function AdditionalHandleStrip({ additionalHandles, className }: Readonly<AdditionalHandleStripProps>) {
+export function AdditionalHandleStrip({
+  additionalHandles,
+  compact = false,
+  className
+}: Readonly<AdditionalHandleStripProps>) {
   const t = useTranslations("balancerTool.pool.handles");
   const copyHandle = useHandleClipboard();
 
@@ -95,10 +101,14 @@ export function AdditionalHandleStrip({ additionalHandles, className }: Readonly
             type="button"
             variant="outline"
             size="xs"
-            className="rounded-full border-cyan-300/15 bg-cyan-500/8 text-cyan-100/62 hover:border-cyan-300/30 hover:bg-cyan-500/14 hover:text-cyan-50"
-            title={t("showAlts")}
+            className={cn(
+              "rounded-full border-cyan-300/15 bg-cyan-500/8 text-cyan-100/62 hover:border-cyan-300/30 hover:bg-cyan-500/14 hover:text-cyan-50",
+              compact && "h-5 px-1.5"
+            )}
+            title={`${t("showAlts")}: ${additionalHandles.join(", ")}`}
+            aria-label={t("altCount", { count: additionalHandles.length })}
           >
-            {t("altCount", { count: additionalHandles.length })}
+            {compact ? `+${additionalHandles.length}` : t("altCount", { count: additionalHandles.length })}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">

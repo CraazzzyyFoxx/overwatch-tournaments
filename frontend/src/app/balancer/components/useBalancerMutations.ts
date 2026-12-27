@@ -86,6 +86,15 @@ type ImportBalanceVariables = {
   onStageChange?: FlowStageReporter;
 };
 
+/** An entry's status before a change, with the node it is in: by the time of an undo the pool may show another one. */
+type PriorStatus = {
+  id: number;
+  tournamentId: number;
+  nodeId: number;
+  status: AdminRegistration["balancer_status"];
+  reason: string | null;
+};
+
 type ExportToTournamentResult = {
   savedBalance: SavedBalance;
   exportResult: BalanceExportResponse;
@@ -158,6 +167,7 @@ export function useBalancerMutations({
 }: UseBalancerMutationsOptions) {
   const t = useTranslations("balancerTool.page");
   const tImport = useTranslations("balancerTool.page.importErrors");
+  const tActions = useTranslations("registrationsAdmin.actions");
   const invalidateRegistrations = () =>
     queryClient.invalidateQueries({ queryKey: balancerQueryKeys.registrations(tournamentId) });
 
@@ -186,6 +196,54 @@ export function useBalancerMutations({
         )
     );
   };
+
+  /** What a status change replaces, read before it is sent: the answer carries only the new status. */
+  const priorStatuses = (playerIds: number[]): PriorStatus[] =>
+    playerIds.flatMap((id) => {
+      const nodeId = nodeOf(id);
+      const row = queryClient
+        .getQueryData<AdminRegistration[]>(balancerQueryKeys.registrations(tournamentId, nodeId))
+        ?.find((registration) => registration.id === id);
+      return row && tournamentId !== null
+        ? { id, tournamentId, nodeId, status: row.balancer_status, reason: row.exclude_reason }
+        : [];
+    });
+
+  const undoStatusMutation = useMutation({
+    mutationFn: async (prior: PriorStatus[]) => {
+      // `ready` and `incomplete` are the server's own reading of the ranks: both come back by joining the pool.
+      const isPooled = ({ status }: PriorStatus) => status === "ready" || status === "incomplete";
+      const groups = new Map<string, PriorStatus[]>();
+      for (const entry of prior) {
+        const key = JSON.stringify([entry.nodeId, ...(isPooled(entry) ? [] : [entry.status, entry.reason])]);
+        groups.set(key, [...(groups.get(key) ?? []), entry]);
+      }
+      const results = await settleAll(
+        [...groups.values()].map((entries) => {
+          const [first] = entries as [PriorStatus];
+          const ids = entries.map(({ id }) => id);
+          return isPooled(first)
+            ? balancerAdminService.bulkAddToBalancer(first.tournamentId, first.nodeId, ids)
+            : balancerAdminService.bulkSetBalancerStatus(first.tournamentId, first.nodeId, {
+                registration_ids: ids,
+                balancer_status: first.status,
+                exclude_reason: first.reason
+              });
+        })
+      );
+      return results.reduce((sum, result) => sum + result.updated, 0);
+    },
+    onSuccess: (count) => {
+      notify.success(t("toasts.statusUndone", { count }));
+    },
+    onSettled: () => void invalidateRegistrations(),
+    meta: { errorTitle: t("failed.undoStatus") }
+  });
+
+  const undoAction = (prior: PriorStatus[] | undefined) =>
+    prior?.length
+      ? { duration: 8000, action: { label: tActions("undo"), onClick: () => undoStatusMutation.mutate(prior) } }
+      : undefined;
 
   const updatePlayerMutation = useMutation({
     mutationFn: async ({
@@ -248,16 +306,18 @@ export function useBalancerMutations({
             "excluded",
             "manual_exclusion"
           ),
-    onSuccess: (registration, variables) => {
+    onMutate: ({ playerId }) => priorStatuses([playerId]),
+    onSuccess: (registration, variables, prior) => {
       patchRegistrationInCache(registration);
       if (variables.isInPool) {
         notify.success(
           registration.balancer_status === "ready"
             ? t("toasts.registrationReady")
-            : t("toasts.registrationIncomplete")
+            : t("toasts.registrationIncomplete"),
+          undoAction(prior)
         );
       } else {
-        notify.success(t("toasts.registrationExcluded"));
+        notify.success(t("toasts.registrationExcluded"), undoAction(prior));
       }
     },
     meta: {
@@ -269,9 +329,10 @@ export function useBalancerMutations({
   const setBalancerStatusMutation = useMutation({
     mutationFn: ({ playerId, balancerStatus }: { playerId: number; balancerStatus: string }) =>
       balancerAdminService.setBalancerStatus(playerId, nodeOf(playerId), balancerStatus),
-    onSuccess: (registration) => {
+    onMutate: ({ playerId }) => priorStatuses([playerId]),
+    onSuccess: (registration, _variables, prior) => {
       patchRegistrationInCache(registration);
-      notify.success(t("toasts.statusUpdated"));
+      notify.success(t("toasts.statusUpdated"), undoAction(prior));
     },
     meta: { errorTitle: t("failed.status"), errorRow: ({ playerId }: { playerId: number }) => playerId }
   });
@@ -298,9 +359,12 @@ export function useBalancerMutations({
       );
       return { updated: results.reduce((sum, result) => sum + result.updated, 0), isInPool };
     },
-    onSuccess: (result) => {
+    onMutate: ({ playerIds }) => priorStatuses(playerIds),
+    onSuccess: (result, _variables, prior) => {
       notify.success(
-        t(result.isInPool ? "toasts.bulkIncluded" : "toasts.bulkExcluded", { count: result.updated })
+        t(result.isInPool ? "toasts.bulkIncluded" : "toasts.bulkExcluded", { count: result.updated }),
+        // The server skips an entry that is not approved.
+        result.updated > 0 ? undoAction(prior) : undefined
       );
     },
     // The bulk endpoint returns counters only, so a per-row cache patch is impossible: the list is read again in the
@@ -326,9 +390,10 @@ export function useBalancerMutations({
       );
       return { updated: registrations.length, registrations };
     },
-    onSuccess: (result) => {
+    onMutate: ({ playerIds }) => priorStatuses(playerIds),
+    onSuccess: (result, _variables, prior) => {
       result.registrations.forEach(patchRegistrationInCache);
-      notify.success(t("toasts.bulkStatusUpdated", { count: result.updated }));
+      notify.success(t("toasts.bulkStatusUpdated", { count: result.updated }), undoAction(prior));
     },
     // One request per player: some may have gone through.
     onError: () => void invalidateRegistrations(),

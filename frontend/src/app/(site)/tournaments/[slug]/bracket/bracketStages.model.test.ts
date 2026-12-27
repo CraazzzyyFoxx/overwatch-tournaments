@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 
 import type { Stage, StageItem, Tournament } from "@/types/tournament.types";
 
-import { buildBracketTabs, buildGroupStagePanels, embeddablePanelKey, selectBracketStages } from "./bracketStages.model";
+import {
+  buildBracketTabs,
+  buildGroupStagePanels,
+  embeddablePanelKey,
+  selectBracketStages,
+  tabNamesStage
+} from "./bracketStages.model";
 
 const tournament = { id: 117, slug: "txao-5" } as Tournament;
 
@@ -142,6 +148,39 @@ describe("a flow with several group-scope phases", () => {
       ["Playoff", false]
     ]);
     expect(selectBracketStages([a, b], "groups", 402).activeGroupStages).toEqual([a, b]);
+  });
+});
+
+describe("tabNamesStage", () => {
+  const named = (id: number, name: string, items = [seeded]) => ({ ...stage(id, "swiss", items), name });
+  const twoGroups = [seeded, { ...seeded, id: 3 }];
+  const isNamed = (groups: Stage[], playoffs = [stage(9, "double_elimination", [], false, 1)]) =>
+    tabNamesStage(
+      buildBracketTabs({
+        tournament,
+        groupStages: groups,
+        eliminationStages: playoffs,
+        activeStageId: groups[0].id,
+        viewParam: null,
+        matchCountsKnown: true,
+        stageIdsWithMatches: new Set(),
+        labels: { groupStage: "Групповой этап", playoff: "Playoff" }
+      }),
+      groups[0]
+    );
+
+  it("is true when the stage's own tab carries its name", () => {
+    expect(isNamed([named(1, "Квалификация")])).toBe(true);
+  });
+
+  it("under the generic label, is true only for a name the label repeats", () => {
+    expect(isNamed([named(1, "Групповой", twoGroups)])).toBe(true);
+    expect(isNamed([named(1, "Квалификация", twoGroups)])).toBe(false);
+  });
+
+  it("is false when parallel stages share the tab, or there is no rail", () => {
+    expect(isNamed([named(1, "A"), named(2, "B")])).toBe(false);
+    expect(isNamed([named(1, "Квалификация")], [])).toBe(false);
   });
 });
 

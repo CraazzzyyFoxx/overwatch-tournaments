@@ -19,12 +19,12 @@ export type RollableMode = {
 };
 
 /** The competitive catalogue: absent `in_competitive` means competitive. */
-const IN_POOL = (map: CatalogEntityRead) => map.attrs.in_competitive !== false;
+export const inPool = (map: CatalogEntityRead) => map.attrs.in_competitive !== false;
 
 /** Every mode with at least one competitive map, name-ordered for a stable chip row. */
 export function rollableModes(maps: readonly CatalogEntityRead[]): RollableMode[] {
   const byId = new Map<number, RollableMode>();
-  for (const { parent } of maps.filter(IN_POOL)) {
+  for (const { parent } of maps.filter(inPool)) {
     // A map without a mode adds no chip: there is nothing to roll within.
     if (parent && !byId.has(parent.id)) {
       byId.set(parent.id, { id: parent.id, name: parent.name, image_path: parent.image_path });
@@ -35,7 +35,7 @@ export function rollableModes(maps: readonly CatalogEntityRead[]): RollableMode[
 
 /** The only competitive map, or `null` when there are several (or none): a single-map game plays every match on it, nothing to roll. */
 export function soleMap(maps: readonly CatalogEntityRead[]): CatalogEntityRead | null {
-  const pool = maps.filter(IN_POOL);
+  const pool = maps.filter(inPool);
   return pool.length === 1 ? pool[0] : null;
 }
 
@@ -65,7 +65,7 @@ export function rollNextMap(
     random?: () => number;
   },
 ): CatalogEntityRead | null {
-  let pool = maps.filter(IN_POOL);
+  let pool = maps.filter(inPool);
   if (gamemodeId != null) {
     pool = pool.filter((map) => map.parent_id === gamemodeId);
   }

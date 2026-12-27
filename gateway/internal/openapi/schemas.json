@@ -1668,10 +1668,10 @@
       "summary": "Unfavorite a player"
     },
     "rpc.app.users.me_favorites_list": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
       "response": {
         "array": true,
-        "ref": "app.LookupItem"
+        "ref": "app.FavoritePlayerItem"
       },
       "summary": "List my favorite players"
     },
@@ -9882,6 +9882,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -10205,6 +10214,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -11054,6 +11072,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -16250,6 +16277,10 @@
           "title": "Catalog Sync",
           "type": "boolean"
         },
+        "character_leaderboard": {
+          "title": "Character Leaderboard",
+          "type": "boolean"
+        },
         "discord_logs": {
           "title": "Discord Logs",
           "type": "boolean"
@@ -16294,6 +16325,7 @@
         "lobby_bot",
         "ingest_status",
         "achievement_conditions",
+        "character_leaderboard",
         "analytics"
       ],
       "title": "DisciplineCapabilities",
@@ -16630,6 +16662,36 @@
       "title": "EventTypeRead",
       "type": "object"
     },
+    "app.FavoritePlayerItem": {
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avatar Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "FavoritePlayerItem",
+      "type": "object"
+    },
     "app.FormatDimensionWire": {
       "properties": {
         "dimension": {
@@ -16788,24 +16850,6 @@
         "default_region"
       ],
       "title": "LobbyBotRead",
-      "type": "object"
-    },
-    "app.LookupItem": {
-      "properties": {
-        "id": {
-          "title": "Id",
-          "type": "integer"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ],
-      "title": "LookupItem",
       "type": "object"
     },
     "app.NativeTierRead": {
@@ -40623,8 +40667,15 @@
           "title": "Better Worse"
         },
         "delta": {
-          "title": "Delta",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta"
         },
         "delta_percent": {
           "anyOf": [
@@ -40642,12 +40693,26 @@
           "type": "boolean"
         },
         "left_value": {
-          "title": "Left Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Left Value"
         },
         "right_value": {
-          "title": "Right Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Right Value"
         },
         "stat": {
           "title": "Stat",
@@ -40900,6 +40965,17 @@
             }
           ],
           "title": "Div Min"
+        },
+        "head_to_head": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.UserHeadToHead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "mode": {
           "enum": [
@@ -41603,6 +41679,30 @@
         "tournaments_won"
       ],
       "title": "UserGameSummary",
+      "type": "object"
+    },
+    "stats.UserHeadToHead": {
+      "description": "Decided encounters the subject played against the target user.",
+      "properties": {
+        "draws": {
+          "title": "Draws",
+          "type": "integer"
+        },
+        "losses": {
+          "title": "Losses",
+          "type": "integer"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wins",
+        "losses",
+        "draws"
+      ],
+      "title": "UserHeadToHead",
       "type": "object"
     },
     "stats.UserMap": {
@@ -55108,6 +55208,18 @@
           "title": "Count",
           "type": "integer"
         },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Path"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -56218,6 +56330,11 @@
           ],
           "default": null,
           "title": "Is Upset"
+        },
+        "known_only": {
+          "default": false,
+          "title": "Known Only",
+          "type": "boolean"
         },
         "only_count": {
           "default": false,

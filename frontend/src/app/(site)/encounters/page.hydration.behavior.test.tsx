@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 //
 // `/encounters` streams in under the site layout, and by the time its rows hydrate the scope pill may have read the
-// installed games in the browser. Under every game of a numbered community that runs both games each row names its
-// game: the server's markup of the page, inside its layout, hydrates into such a browser without a mismatch.
+// installed games in the browser. Under every game of a numbered community that runs both games each tournament names
+// its game: the server's markup of the page, inside its layout, hydrates into such a browser without a mismatch.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { act, type ReactNode } from "react";
@@ -60,12 +60,20 @@ const { page, overview } = vi.hoisted(() => {
       updated_at: null,
       matches: [],
       teams: [],
-      tournament: { id, name: `Cup ${id}`, start_date: "2019-06-01T00:00:00Z", end_date: "2019-06-08T00:00:00Z" },
+      tournament: {
+        id,
+        slug: `cup-${id}`,
+        name: `Cup ${id}`,
+        discipline,
+        cover_image_url: "/logo.webp",
+        start_date: "2019-06-01T00:00:00Z",
+        end_date: "2019-06-08T00:00:00Z"
+      },
       stage: null,
       stage_item: null
     }) as unknown as Encounter;
   return {
-    page: { page: 1, per_page: 15, total: 2, results: [encounter(1, "overwatch"), encounter(2, "lol")] },
+    page: { page: 1, per_page: 30, total: 2, results: [encounter(1, "overwatch"), encounter(2, "lol")] },
     overview: {
       counts: { all: 2, live: 0, upcoming: 0, completed: 2, finals: 0, upsets: 0, with_logs: 0, my_team: 0 },
       completed_with_logs: 0,
@@ -115,7 +123,7 @@ async function settle(turns = 8) {
   }
 }
 
-it("names each row's game on the server, and hydrates the rows where the scope pill has read the games", async () => {
+it("names each tournament's game on the server, and hydrates where the scope pill has read the games", async () => {
   navigation.reset("/encounters");
   useWorkspaceStore.setState({
     currentWorkspaceId: 7,
@@ -156,7 +164,7 @@ it("names each row's game on the server, and hydrates the rows where the scope p
 
   expect(recoverable.map(String)).toEqual([]);
   expect(mismatches).toEqual([]);
-  // Each row's game mark is named for assistive tech.
-  expect(html).toContain('aria-label="Overwatch"');
-  expect(html).toContain('aria-label="League of Legends"');
+  const heads = [...host.querySelectorAll("section > header")].map((head) => head.textContent);
+  expect(heads[0]).toContain("Overwatch");
+  expect(heads[1]).toContain("League of Legends");
 });

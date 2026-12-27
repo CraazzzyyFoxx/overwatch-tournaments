@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import type { Encounter } from "@/types/encounter.types";
-import type { Stage, Standings } from "@/types/tournament.types";
+import type { Stage, StageItem, Standings } from "@/types/tournament.types";
 
 import { GroupStagePanel } from "./GroupStagePanel";
 
@@ -69,6 +69,7 @@ function byes(standings: Standings[]) {
             stages={[stage]}
             encounters={[encounter(1, 1, "completed"), encounter(2, 2, "open")]}
             standings={standings}
+            showStageName
           />
         </NextIntlClientProvider>
       </QueryClientProvider>
@@ -82,6 +83,48 @@ afterEach(() => {
   root = null;
   isMobile = false;
   document.body.innerHTML = "";
+});
+
+describe("GroupStagePanel header", () => {
+  const header = (showStageName: boolean) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <NextIntlClientProvider locale="en" messages={en}>
+            <GroupStagePanel
+              stage={{ ...stage, name: "Groups" }}
+              stageItem={{ id: 1, name: "Group 1" } as unknown as StageItem}
+              stages={[stage]}
+              encounters={[]}
+              standings={[]}
+              bracketTabs={{
+                items: [
+                  { key: "stage-3", href: "#", label: "Groups" },
+                  { key: "stage-4", href: "#", label: "Playoff" }
+                ],
+                activeKey: "stage-3"
+              }}
+              showStageName={showStageName}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      )
+    );
+    return container.textContent!;
+  };
+
+  it("does not repeat the stage its tab already names", () => {
+    const text = header(false);
+    expect(text.match(/Groups/g)).toHaveLength(1);
+    expect(text).toContain("Group 1");
+    expect(text).toContain("Swiss system");
+  });
+
+  it("names the stage when parallel stages share a tab", () => {
+    expect(header(true)).toContain("Groups, Swiss system");
+  });
 });
 
 describe("GroupStagePanel byes", () => {

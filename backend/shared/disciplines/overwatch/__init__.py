@@ -249,6 +249,7 @@ SPEC = DisciplineSpec(
     achievement_conditions=_achievement_conditions,
     achievement_catalog=_achievement_catalog,
     achievement_eligible_keys=_achievement_eligible_keys,
+    character_leaderboard=True,
     analytics=_analytics,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,

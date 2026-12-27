@@ -299,6 +299,7 @@ class EncounterStageKindRead(BaseModel):
 class EncounterMapMetricRead(BaseModel):
     name: str
     count: int
+    image_path: str | None = None
 
 
 class EncounterInsightsRead(BaseModel):
@@ -347,6 +348,7 @@ class EncounterSearchParams(pagination.PaginationSortSearchParams):
     player_id: int | None = None
     #: One game's encounters (every aggregate and the live/upcoming strips included); ``None`` is every game.
     discipline: str | None = None
+    known_only: bool = False
 
 
 #: The browse's sort keys. ``played_at`` orders by when a series was played (else when it is due, else its
@@ -380,6 +382,9 @@ class EncounterSearchQueryParams(pagination.PaginationSortSearchQueryParams):
     #: Only encounters with this player (``/users/{id}``) on the roster of a live seat.
     player_id: int | None = None
     discipline: InstalledDisciplineFilter = None
+    #: Leaves out what has not been played and says nothing yet: a series with no team known, or one left over in a
+    #: completed or archived tournament.
+    known_only: bool = False
 
 
 @dataclass

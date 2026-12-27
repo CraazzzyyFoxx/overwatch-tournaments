@@ -14,6 +14,8 @@ export interface SearchableImageOption {
   label: string;
   imageSrc?: string | null;
   icon?: ReactNode;
+  /** Other names the search finds the option by. */
+  keywords?: string[];
   /** Optional trailing facet count ("how many rows this option matches"). */
   count?: number;
 }
@@ -196,6 +198,7 @@ export function SearchableImageSelect(props: SearchableImageSelectProps) {
           <CommandItem
             key={option.value}
             value={`${option.label} ${option.value}`}
+            keywords={option.keywords}
             onSelect={() => handleSelect(option.value)}
           >
             {option.imageSrc ? (

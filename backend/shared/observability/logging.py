@@ -137,6 +137,9 @@ def setup_logging(
     logging.basicConfig(handlers=[InterceptHandler()], level=level_no, force=True)
     # APScheduler logs "Running job"/"executed successfully" at INFO for every tick; its skips are WARNINGs.
     logging.getLogger("apscheduler").setLevel(logging.WARNING)
+    # httpx logs every request's full URL at INFO, API keys in the query included, and a failed rollout prints a
+    # service's last lines into the public Actions log.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     # Intercept common libraries
     for logger_name in ["uvicorn", "uvicorn.access", "uvicorn.error", "fastapi", "sqlalchemy"]:

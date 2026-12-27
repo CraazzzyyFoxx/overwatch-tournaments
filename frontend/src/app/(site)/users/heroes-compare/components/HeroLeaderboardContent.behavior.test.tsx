@@ -13,6 +13,7 @@ import messages from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import type { GameScopeInit } from "@/lib/site/discipline-scope";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { catalogEntity } from "@/test/catalog";
 import { disciplineServiceMock, LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
@@ -31,7 +32,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const mocks = vi.hoisted(() => ({
   getEntity: vi.fn(),
   listEntities: vi.fn(),
-  leaderboard: vi.fn()
+  leaderboard: vi.fn(),
+  playtime: vi.fn()
 }));
 
 vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
@@ -49,7 +51,10 @@ vi.mock("@/services/catalog.service", () => ({
   }
 }));
 vi.mock("@/services/statistics.service", () => ({
-  default: { getCharacterLeaderboard: (...args: unknown[]) => mocks.leaderboard(...args) }
+  default: {
+    getCharacterLeaderboard: (...args: unknown[]) => mocks.leaderboard(...args),
+    getCharacterPlaytime: (...args: unknown[]) => mocks.playtime(...args)
+  }
 }));
 vi.mock("@/services/tournament.service", () => ({
   default: { getAll: async () => ({ results: [], total: 0, page: 1, per_page: -1 }) }
@@ -100,6 +105,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ gameScope: "all", lastGame: null, hostLockedWorkspaceId: null, currentWorkspaceId: null });
   mocks.getEntity.mockReset();
   mocks.listEntities.mockReset().mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 });
+  mocks.playtime.mockReset().mockResolvedValue({ results: [], total: 0, page: 1, per_page: 1 });
   mocks.leaderboard.mockReset().mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 });
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -115,11 +121,11 @@ describe("hero leaderboard selection", () => {
   it("names a hero that is not in the scoped game and requests no statistics for it", async () => {
     mocks.getEntity.mockRejectedValue(new ApiError(404, [{ msg: "not found" }]));
 
-    await mount("/users/heroes-compare?hero_id=7&discipline=lol");
+    await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
 
-    expect(mocks.getEntity.mock.calls[0]?.slice(0, 3)).toEqual(["lol", "character", 7]);
+    expect(mocks.getEntity.mock.calls[0]?.slice(0, 3)).toEqual(["overwatch", "character", 7]);
     expect(container.textContent).toContain("That hero is not in this game");
-    expect(container.textContent).toContain("League of Legends");
+    expect(container.textContent).toContain("does not exist in Overwatch");
     expect(mocks.leaderboard).not.toHaveBeenCalled();
   });
 
@@ -127,28 +133,44 @@ describe("hero leaderboard selection", () => {
     mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
 
     await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
-    await settleUntil(
-      () =>
-        container.textContent!.includes(messages.users.heroesCompare.hero.bestKd) &&
-        container.textContent!.includes(messages.users.heroesCompare.table.allPlayers)
-    );
+    await settleUntil(() => container.querySelector("table") !== null && mocks.leaderboard.mock.calls.length > 0);
 
+    // One read for the board and the line under the name, on the scoped game's statistics route.
     expect(mocks.leaderboard).toHaveBeenCalledTimes(1);
-    // The scoped game's statistics route, for the checked entity.
     expect(mocks.leaderboard.mock.calls[0]?.slice(0, 2)).toEqual(["overwatch", 7]);
-    expect(container.textContent).not.toContain("That hero is not in this game");
-    // Overwatch's module draws the hero card and the board.
-    expect(container.textContent).toContain(messages.users.heroesCompare.hero.bestKd);
+    expect(container.querySelector("h1")?.textContent).toBe("Ana");
   });
 
-  it("tells a game without a comparison renderer so, with no Overwatch figures and no read", async () => {
-    mocks.getEntity.mockResolvedValue(catalogEntity({ id: 9, discipline: "lol", name: "Ahri", attrs: { class: "support" } }));
-
+  it("tells a game without a board so, reads nothing for it and offers the game that has one", async () => {
     await mount("/users/heroes-compare?hero_id=9&discipline=lol");
 
-    expect(container.textContent).toContain(messages.common.discipline.widgetUnsupported);
-    expect(container.textContent).not.toContain(messages.users.heroesCompare.hero.bestKd);
+    expect(container.textContent).toContain("League of Legends has no hero leaderboard yet");
+    expect(mocks.getEntity).not.toHaveBeenCalled();
+    expect(mocks.listEntities).not.toHaveBeenCalled();
     expect(mocks.leaderboard).not.toHaveBeenCalled();
+
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent === "Open Overwatch");
+    await act(async () => open!.click());
+    const url = new URL(navigation.pushes.at(-1)!, "http://x");
+    expect(url.searchParams.get("discipline")).toBe("overwatch");
+    expect(url.searchParams.has("hero_id")).toBe(false);
+  });
+
+  it("opens on the game with a board when the last game played has none", async () => {
+    useWorkspaceStore.setState({ lastGame: "lol" });
+    mocks.playtime.mockResolvedValue({ results: [{ entity: { id: 7 }, playtime: 1 }], total: 1, page: 1, per_page: 1 });
+    mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
+
+    await mount("/users/heroes-compare");
+    await settleUntil(() => mocks.leaderboard.mock.calls.length > 0);
+
+    expect(mocks.leaderboard.mock.calls[0]?.slice(0, 2)).toEqual(["overwatch", 7]);
+  });
+
+  it("says nobody has played yet instead of asking for a hero that would show nothing", async () => {
+    await mount("/users/heroes-compare?discipline=overwatch");
+
+    expect(container.textContent).toContain("Nobody has played here yet");
   });
 
   it("shows an all-communities player's division crest from the game's native ladder, its tier in the tooltip", async () => {
@@ -202,7 +224,7 @@ describe("hero leaderboard selection", () => {
   });
 
   const ownDisplay = (name: string) => ({ name, tag: null, canonical: name, snapshot: null });
-  /** One Overwatch row with enough games on the hero to clear the all-time sample floor (5). */
+  /** One Overwatch row with enough games on the hero to clear the all-time sample floor (10). */
   const OW_ROW = {
     rank: 1, user_id: 1, display: ownDisplay("ow-ranked"), role: null, div: 1, team: null, team_id: null,
     games_played: 12, playtime_seconds: 900, per10_eliminations: 10, per10_healing: 0, per10_deaths: 4,
@@ -213,10 +235,15 @@ describe("hero leaderboard selection", () => {
   };
   const ROOKIE = { ...OW_ROW, user_id: 2, display: ownDisplay("ow-rookie"), games_played: 2 };
 
+  /** Ten more players at the floor, so it does not give way to a lower one. */
+  const REGULARS = Array.from({ length: 10 }, (_, i) => ({
+    ...OW_ROW, user_id: 100 + i, display: ownDisplay(`regular-${i}`), per10_damage: 100 + i
+  }));
+
   describe("the sample floor", () => {
     beforeEach(() => {
       mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
-      mocks.leaderboard.mockResolvedValue({ results: [OW_ROW, ROOKIE], total: 2, page: 1, per_page: -1 });
+      mocks.leaderboard.mockResolvedValue({ results: [...REGULARS, OW_ROW, ROOKIE], total: 12, page: 1, per_page: -1 });
     });
 
     it("leaves a player with a game or two off the all-time board, says so, and brings them back on request", async () => {
@@ -224,9 +251,9 @@ describe("hero leaderboard selection", () => {
       await settleUntil(() => container.textContent!.includes("ow-ranked"));
 
       expect(container.textContent).not.toContain("ow-rookie");
-      expect(container.textContent).toContain("1 player with fewer than 5 games is hidden.");
+      expect(container.textContent).toContain("1 more player has fewer than 10 games.");
 
-      const showAll = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show everyone");
+      const showAll = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show them");
       await act(async () => showAll!.click());
       await settleUntil(() => container.textContent!.includes("ow-rookie"));
       expect(new URL(navigation.replaces.at(-1)!, "http://x").searchParams.get("min_games")).toBe("1");
@@ -240,7 +267,77 @@ describe("hero leaderboard selection", () => {
     });
   });
 
-  it("picks the board's hero from the rail", async () => {
+  describe("the reader's own row", () => {
+    const signIn = (playerId: number) => {
+      const linked = { playerId, playerName: "me", isPrimary: true } as never;
+      useAuthProfileStore.setState({
+        status: "authenticated",
+        user: { username: "me", linkedPlayers: [linked], primaryLinkedPlayer: linked } as never
+      });
+      onTestFinished(() => useAuthProfileStore.setState({ status: "anonymous", user: undefined }));
+    };
+    const rowsOf = (name: string) => [...container.querySelectorAll("tbody tr")].filter((row) => row.textContent!.includes(name));
+
+    beforeEach(() => {
+      mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
+      mocks.leaderboard.mockResolvedValue({ results: [...REGULARS, OW_ROW, ROOKIE], total: 12, page: 1, per_page: -1 });
+    });
+
+    it("stands over the first place with its rank, and everyone else's row compares with it", async () => {
+      signIn(OW_ROW.user_id);
+      await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+      await settleUntil(() => container.textContent!.includes("ow-ranked"));
+
+      const first = container.querySelector("tbody tr")!;
+      expect(first.textContent).toContain("11");
+      expect(first.textContent).toContain("ow-ranked");
+      expect(first.querySelector('a[href^="/users/compare"]')).toBeNull();
+      const compare = rowsOf("regular-9")[0].querySelector<HTMLAnchorElement>('a[href^="/users/compare"]')!;
+      const params = new URL(compare.getAttribute("href")!, "http://x").searchParams;
+      expect(Object.fromEntries(params)).toEqual({
+        discipline: "overwatch", scope: "hero", user_id: "1", target_user_id: "109", left_hero_id: "7", right_hero_id: "7"
+      });
+    });
+
+    it("says how many games are missing while it is under the floor", async () => {
+      signIn(ROOKIE.user_id);
+      await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+      await settleUntil(() => container.textContent!.includes("ow-rookie"));
+
+      expect(rowsOf("ow-rookie")).toHaveLength(1);
+      expect(rowsOf("ow-rookie")[0].textContent).toContain("8 games short of a rank");
+    });
+
+    it("stands over the first place for a reader ranked second, too", async () => {
+      signIn(108);
+      await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+      await settleUntil(() => container.textContent!.includes("regular-8"));
+
+      const [first, second] = container.querySelectorAll("tbody tr");
+      expect(first.textContent).toContain("regular-8");
+      expect(first.querySelector("td")?.textContent).toBe("2");
+      expect(second.textContent).toContain("regular-9");
+    });
+
+    it("is not repeated when the first place is the reader's", async () => {
+      signIn(109);
+      await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+      await settleUntil(() => container.textContent!.includes("regular-9"));
+
+      expect(rowsOf("regular-9")).toHaveLength(1);
+      expect(rowsOf("regular-9")[0].getAttribute("aria-current")).toBe("true");
+    });
+
+    it("is absent for a guest, who gets no comparison either", async () => {
+      await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+      await settleUntil(() => container.textContent!.includes("ow-ranked"));
+
+      expect(rowsOf("ow-ranked")).toHaveLength(1);
+      expect(container.querySelector('a[href^="/users/compare"]')).toBeNull();
+    });
+  });
+
+  it("picks the board's hero from another class of the rail", async () => {
     mocks.listEntities.mockResolvedValue({
       results: [
         catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }),
@@ -252,7 +349,10 @@ describe("hero leaderboard selection", () => {
     });
     await mount("/users/heroes-compare?discipline=overwatch");
     const portrait = () => container.querySelector<HTMLButtonElement>('button[aria-label="Reinhardt"]');
-    await settleUntil(() => portrait() !== null);
+    const tank = () => [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find((item) => item.textContent === "tank" || item.textContent === "Tank");
+    await settleUntil(() => tank() !== undefined);
+    expect(portrait()).toBeNull();
+    await act(async () => tank()!.click());
 
     await act(async () => portrait()!.click());
     await settle();
@@ -269,49 +369,43 @@ describe("hero leaderboard selection", () => {
       expect(container.textContent).toContain("ow-ranked");
     }
 
-    async function switchToLol() {
+    it("shows none of it on a game without a board", async () => {
+      await showOverwatchResults();
       await act(async () => {
         navigation.push("/users/heroes-compare?hero_id=7&discipline=lol");
       });
       await settle();
-    }
 
-    it("shows none of it while the scoped lookup is pending, and none after it 404s", async () => {
-      await showOverwatchResults();
-      let reject!: (error: unknown) => void;
-      mocks.getEntity.mockReturnValue(new Promise((_, fail) => (reject = fail)));
-
-      await switchToLol();
       expect(container.textContent).not.toContain("ow-ranked");
-
-      await act(async () => reject(new ApiError(404, [{ msg: "not found" }])));
-      await settle();
-      expect(container.textContent).not.toContain("ow-ranked");
-      expect(container.textContent).toContain("That hero is not in this game");
+      expect(container.textContent).toContain("League of Legends has no hero leaderboard yet");
     });
+  });
 
-    it("withholds results on a failed lookup, says so, and retries on request", async () => {
-      await showOverwatchResults();
-      mocks.getEntity.mockRejectedValue(new Error("boom"));
+  it("withholds results on a failed lookup, says so, and retries on request", async () => {
+    mocks.getEntity.mockRejectedValue(new Error("boom"));
+    await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+    expect(mocks.leaderboard).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Could not check that hero");
 
-      await switchToLol();
-      expect(container.textContent).not.toContain("ow-ranked");
-      expect(container.textContent).toContain("Could not check that hero");
+    mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
+    const retry = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Retry");
+    await act(async () => retry!.click());
+    await settleUntil(() => mocks.leaderboard.mock.calls.length > 0);
+    expect(container.textContent).not.toContain("Could not check that hero");
+  });
 
-      const callsBefore = mocks.getEntity.mock.calls.length;
-      mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, discipline: "lol", name: "Ana" }));
-      const retry = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Retry");
-      expect(retry).toBeTruthy();
-      await act(async () => retry!.click());
-      await settle();
-      expect(mocks.getEntity.mock.calls.length).toBeGreaterThan(callsBefore);
-      expect(container.textContent).not.toContain("Could not check that hero");
-    });
+  it("says a failed board could not load instead of calling it empty", async () => {
+    mocks.getEntity.mockResolvedValue(catalogEntity({ id: 7, name: "Ana", attrs: { class: "support" } }));
+    mocks.leaderboard.mockRejectedValue(new Error("boom"));
+    await mount("/users/heroes-compare?hero_id=7&discipline=overwatch");
+    await settleUntil(() => [...container.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Retry"));
+
+    expect(container.textContent).not.toContain(messages.users.heroesCompare.table.noData);
   });
 });
 
 describe("the server render", () => {
-  it("names the game it shows under all games, offering the site's switcher, and hydrates without a mismatch", async () => {
+  it("opens on the game with a board under all games and hydrates without a mismatch", async () => {
     navigation.reset("/users/heroes-compare");
     const page = await HeroesComparePage();
     // The same tree on both sides; only the query client differs, as one request's and the browser's do.
@@ -320,10 +414,9 @@ describe("the server render", () => {
         <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
       </NextIntlClientProvider>
     );
-    const hint = messages.common.discipline.gameHint.replace("{game}", "League of Legends");
     const html = renderToString(tree(new QueryClient()));
-    // The last game the visitor played, and no game tabs of the page's own.
-    expect(html).toContain(hint);
+    // The last game played has no board: the page does not stop on it, and has no game tabs of its own.
+    expect(html).not.toContain("has no hero leaderboard yet");
     expect(html).not.toContain('role="tablist"');
 
     // The browser already holds the area's games (the header read them) when the page's boundary hydrates, and its
@@ -345,7 +438,7 @@ describe("the server render", () => {
 
     expect(recoverable).toEqual([]);
     expect(mismatches).toEqual([]);
-    expect(host.textContent).toContain(hint);
+    expect(host.textContent).toContain("Nobody has played here yet");
     await act(async () => hydrated?.unmount());
     host.remove();
   });

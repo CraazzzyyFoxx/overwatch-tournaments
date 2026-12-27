@@ -4379,8 +4379,7 @@
     "metaTitle": "Run your tournaments on Kacheli — for organizers",
     "metaDescription": "Registration, the balancer, the draft, brackets and match stats — on your community's own page. It opens the moment you create it.",
     "hero": {
-      "eyebrow": "For organizers",
-      "title": "Run your community's tournaments on <accent>Kacheli</accent>",
+      "title": "Run your community's tournaments on Kacheli",
       "lede": "Registration, the balancer, the draft, brackets and match stats on your community's own page. It opens the moment you create it.",
       "stepsLabel": "How to launch a community",
       "steps": {
@@ -4415,7 +4414,6 @@
       "submitSignedOut": "Sign in and create",
       "note": "One community per account, and you become its owner. Next comes a short setup: the profile, colours and Discord. A subdomain is set up in the settings.",
       "exampleName": "Night Owls",
-      "previewCounts": "0 tournaments · 0 players",
       "revoked": {
         "title": "Community creation is turned off for your account",
         "hint": "If that is a mistake, message the platform team on Discord."
@@ -4423,129 +4421,101 @@
       "error": {
         "limit": "You already own a community, and an account can own only one. Message the platform team if you need another.",
         "generic": "Could not create the community."
+      },
+      "firstTournament": {
+        "title": "Your first tournament",
+        "line": "Entries, teams and the bracket will be here"
       }
     },
     "proof": {
       "title": "Already running tournaments on Kacheli",
-      "counts": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{players}</b> {playersCount, plural, one {player} other {players}}"
+      "totals": "{communities, plural, one {# community} other {# communities}}, {tournaments, plural, one {# tournament} other {# tournaments}}, {players, plural, one {# player} other {# players}}"
     },
     "features": {
       "title": "Everything a tournament needs: from entry to archive",
       "docs": "Documentation",
       "howTo": "How to set it up",
-      "inside": "What's inside",
-      "pause": "Pause",
-      "play": "Play",
-      "more": "More on the platform",
-      "shots": {
+      "groups": {
+        "entries": "Entries",
+        "teams": "Teams",
+        "matches": "Matches",
+        "community": "Community"
+      },
+      "items": {
         "form": {
           "title": "Registration form",
-          "page": "Form builder",
           "text": "A questionnaire of steps and questions with required fields and a preview. Save it as a template, and every tournament of the community starts from it.",
-          "alt": "The “Form with ranks” registration form builder in the admin panel: the Accounts, Roles, Ranks, Scrims and Extra info steps and the Accounts questions (Battle.net, Discord, Twitch, Boosty)"
+          "alt": "The “Форма с рангами” registration form builder in the admin panel: the Accounts, Roles, Ranks, Scrims and Extra info steps and the required Accounts questions: Battle.net, Discord, Twitch, Boosty"
         },
         "registration": {
-          "title": "Registration",
-          "page": "Tournament participants",
-          "text": "The public entry list: roles, top heroes, entry history, status, balancer readiness and check-in. Status filters and search.",
-          "alt": "The participants of “Турнир Тхао #5”: 148 entries, of which 142 approved, 3 pending, 3 withdrawn; roles, top heroes, statuses and check-in"
+          "title": "Participants",
+          "text": "The public list of participants: roles, ranks and teams. Filters and search.",
+          "alt": "The participants of Funny Cup #14: 58 players with their roles, ranks and teams, the tournament is live"
         },
         "entries": {
-          "title": "Entries",
-          "page": "Tournament entries",
+          "title": "Entry review",
           "text": "Every entry in one table: roles and ranks, status, balancer readiness and check-in. Filters, saved views and CSV export.",
           "alt": "The entries table of “Турнир Тхао #5” in the admin panel: players, roles and ranks, entry and balancer statuses, check-in; 148 entries, 3 pending"
         },
-        "stages": {
-          "title": "Brackets and stages",
-          "page": "Tournament stages",
-          "text": "A tournament is built from stages: Swiss groups, a double-elimination playoff. Each stage has its own seeding, series format and round schedule, and the bracket is visible at once.",
-          "alt": "The stage builder of “Турнир Тхао #5” in the admin panel: the Groups and Playoffs stages, double-elimination playoff settings and a bracket preview"
-        },
-        "bracket": {
-          "title": "The bracket on the tournament page",
-          "page": "Playoff bracket",
-          "text": "The published bracket for players and viewers: upper and lower brackets, the score and the format of every encounter.",
-          "alt": "The double-elimination playoff bracket of “Турнир Сабов Anakq #42”: upper and lower brackets, BO3 encounter scores"
-        },
-        "mapStats": {
-          "title": "Match stats",
-          "page": "Map statistics",
-          "text": "Every map's log is parsed on its own: rating, eliminations, damage, healing and blocking for every player on both teams.",
-          "alt": "Statistics for the Samoa map in the 67-41=наше место versus Омский газмяс match: the numbers of all ten players on both teams"
-        }
-      },
-      "grid": {
         "balancer": {
           "title": "Balancer",
           "text": "Even teams picked by role and division in minutes.",
-          "alt": "The balancer of “MoonRise Mix Vol.5 TEST”: team distribution with an average of 3514 and a spread of 20, team rosters with roles, ranks and preferences, quality 0.38"
+          "alt": "The balancer of GNCSUMMER2026: teams with an average rank of 3524 and a spread of 20, five players in each with roles and ranks"
         },
         "draft": {
           "title": "Captain draft",
           "text": "A live room: captains pick in turn while viewers watch.",
-          "alt": "The draft room of “MoonRise Draft Vol.2”: the draft is over after 56 picks, the draft summary, players by role and 14 complete teams"
+          "alt": "The draft room of GNCWINTER2026: the draft is over after 104 picks, the rosters of 26 teams and the pick order"
+        },
+        "stages": {
+          "title": "Stages",
+          "text": "A tournament is built from stages: Swiss groups, a double-elimination playoff. Each stage has its own seeding, series format and round schedule, and the bracket is visible at once.",
+          "alt": "The stages of “Турнир Тхао #5” in the admin panel: Groups and Playoffs, the double-elimination playoff settings and seeding"
+        },
+        "bracket": {
+          "title": "Bracket",
+          "text": "The published bracket for players and viewers: upper and lower brackets, the score and the format of every encounter.",
+          "alt": "The double-elimination playoff bracket of GNCWINTER2026: upper and lower brackets, encounter scores, a Bo5 grand final"
+        },
+        "mapStats": {
+          "title": "Match stats",
+          "text": "Every map's log is parsed on its own: rating, eliminations, damage, healing and blocking for every player on both teams.",
+          "alt": "Statistics for the Lijiang Tower map in kharibda versus sas1ty: a 2–0 score and the numbers of both teams' players"
         },
         "mixes": {
           "title": "Mixes",
           "text": "Quick games for an evening: lobby, rosters, score and rating.",
-          "alt": "Lobby A's room: two teams of five with ranks and captain crowns, the match history below"
+          "alt": "The GNC | DEADLOCK #5 mix: a lobby of two six-player teams with an average rank of 3350, the match history beside it"
         },
         "roles": {
           "title": "Roles and access",
           "text": "Owner, administrators, referees, casters and mix hosts, each with their own rights.",
-          "alt": "Access → Roles in the admin panel: the Anakq community's system roles and the referee role's rights, 27 of 130 selected"
+          "alt": "Access → Roles in the admin panel: the Anakq community's system roles and the referee role's rights, 27 of 132 selected"
         },
         "api": {
           "title": "API and keys",
           "text": "An HTTP API, WebSocket and narrowly scoped keys for bots.",
-          "alt": "The “Create API key” dialog: a “Бот результатов” key that never expires with three rights — match.read, standing.read and tournament.read"
+          "alt": "The “Create API key” dialog with three rights selected: match.read, standing.read and tournament.read"
         }
       }
     },
     "domains": {
       "title": "The community site at your own address",
       "sub": "Player links and tournament history do not change when the address does.",
-      "stepsLabel": "Four steps",
-      "pause": "Pause",
-      "play": "Play",
       "docs": "How to connect a domain",
-      "steps": {
+      "addresses": {
         "platform": {
           "title": "A page on the platform",
           "text": "It opens right after you create the community."
         },
         "subdomain": {
-          "title": "Subdomain and colours",
-          "text": "Logo and palette live in the settings; no DNS needed."
+          "title": "Subdomain",
+          "text": "Your own logo and colours. Switched on in the settings, no DNS needed."
         },
-        "verify": {
-          "title": "Confirm your domain",
-          "text": "A TXT record proves the domain is yours."
-        },
-        "cname": {
-          "title": "Point the domain at Kacheli",
-          "text": "And the site opens at your own address."
+        "custom": {
+          "title": "Your own domain",
+          "text": "It takes two DNS records; the settings show them."
         }
-      },
-      "preview": {
-        "navTournaments": "Tournaments",
-        "navPlayers": "Players",
-        "navStats": "Statistics",
-        "since": "Since {year}",
-        "allTournaments": "All tournaments",
-        "stats": "Statistics",
-        "counts": "{tournaments, plural, one {# tournament} other {# tournaments}} · {players, plural, one {# player} other {# players}}",
-        "poweredBy": "Powered by <b>Kacheli</b>",
-        "swatches": "4 core colours",
-        "dnsCaption": "DNS records for {domain}",
-        "dnsType": "Type",
-        "dnsName": "Name",
-        "dnsValue": "Value",
-        "dnsStatus": "Status",
-        "dnsConfirmed": "Confirmed",
-        "dnsWorking": "Working",
-        "dnsWaiting": "Waiting"
       }
     },
     "facts": {
@@ -4573,7 +4543,7 @@
         },
         "review": {
           "q": "Can I run tournaments before verification?",
-          "a": "Yes. A community works the moment it is created: you can run tournaments, invite members and share its link. Until it is reviewed it is only missing from the public communities list on the home page."
+          "a": "Yes. A community works the moment it is created: you can run tournaments, invite members and share its link. Until it is reviewed it is only missing from the public communities list on the Communities page."
         },
         "verification": {
           "q": "What does verification give?",
@@ -4585,7 +4555,7 @@
         },
         "hidden": {
           "q": "Can I hide the community?",
-          "a": "Yes. <b>Hidden</b> in <b>Settings → Visibility</b> removes it from the home page and from other people's community switcher. Its members still see it, and direct links — the platform address, the subdomain, a custom domain — keep working."
+          "a": "Yes. <b>Hidden</b> in <b>Settings → Visibility</b> removes it from the Communities page and from other people's community switcher. Its members still see it, and direct links — the platform address, the subdomain, a custom domain — keep working."
         },
         "teams": {
           "q": "How are teams formed?",
@@ -4609,7 +4579,7 @@
         },
         "mixes": {
           "q": "What are mixes and who runs them?",
-          "a": "A mix is a pickup lobby: the players who turned up are split into two teams by rank and role, and the results are recorded. A host runs it on the public site, under <b>Matches → Mixes</b> — no admin panel needed. Anyone can watch a mix, signed out included."
+          "a": "A mix is a pickup lobby: the players who turned up are split into two teams by rank and role, and the results are recorded. A host runs it on the public site, under <b>Mixes</b> — no admin panel needed. Anyone can watch a mix, signed out included."
         }
       }
     },
@@ -4968,7 +4938,9 @@
         "upcoming": "Upcoming",
         "completed": "Completed"
       },
+      "filters": "Filters",
       "tournamentAny": "Any tournament",
+      "tournamentNeedsGame": "Pick a game first",
       "format": "Format",
       "formatAny": "Any format",
       "formatValue": "Bo{count}",
@@ -4990,7 +4962,6 @@
       }
     },
     "presets": {
-      "trigger": "Presets",
       "quick": "Quick filters",
       "finals": "Finals",
       "upsets": "Upsets",
@@ -5025,22 +4996,24 @@
     },
     "insights": {
       "title": "Summary",
-      "meta": "All time · {count, plural, one {# completed encounter} other {# completed encounters}}",
+      "completed": {
+        "label": "Encounters played",
+        "note": "All time"
+      },
       "closeness": {
         "title": "Closeness",
-        "sub": "Completed encounters by closeness",
-        "avg": "Average {avg}",
+        "note": "On average, as captains rated it",
         "bar": "{from}–{to}: {count, plural, one {# encounter} other {# encounters}}. Show them in the list"
       },
       "length": {
-        "title": "Length and sweeps",
         "avg": "Average length",
+        "note": "Encounters with logs",
         "sweepRate": "Sweep rate",
         "sweepsMeta": "{sweeps, plural, one {# sweep} other {# sweeps}} · {distance, number} went the distance · Bo1 excluded"
       },
       "scoreLines": {
         "title": "Final scores",
-        "sub": "Winner's score first",
+        "other": "Other",
         "row": "{score}{draw, select, yes {, draw} other {}}: {count, plural, one {# encounter} other {# encounters}}, {share}"
       },
       "stages": {
@@ -5052,14 +5025,10 @@
       },
       "maps": {
         "title": "Popular maps",
-        "sub": "Most played",
-        "row": "{name}: {count, plural, one {played # time} other {played # times}}",
-        "empty": "No map data yet."
+        "row": "{name}: {count, plural, one {played # time} other {played # times}}"
       },
       "closest": {
-        "title": "Closest encounters",
-        "sub": "Highest closeness",
-        "closeness": "Closeness"
+        "title": "Closest encounters"
       }
     },
     "roundNum": "Round {round}",
@@ -5074,14 +5043,9 @@
       "soon": "Soon"
     },
     "col": {
-      "matchup": "Matchup",
-      "result": "Result",
-      "closeness": "Closeness",
-      "when": "When",
-      "logs": "Logs"
+      "closeness": "Closeness"
     },
     "table": {
-      "label": "Encounters",
       "linkScore": "{one} {scoreOne}–{scoreTwo} {two}",
       "linkVs": "{one} vs {two}",
       "closenessValue": "Closeness {value}"
@@ -7238,135 +7202,123 @@
       "meta": {
         "description": "Compare players side by side on {siteName}."
       },
-      "title": "Users Compare",
-      "subtitle": "Compare overall performance on a hero/map.",
-      "hero": {
-        "title": "Compare players",
-        "guideAction": "How it works"
-      },
-      "guideAria": "Open compare guide",
-      "guide": {
-        "heading": "How to use",
-        "step1": "Pick your player in the Selected user field.",
-        "step2": "In Compare against, pick a user for a head-to-head, or clear the selection to compare against the all-players average.",
-        "step3": "When you select a target user, the division filters clear automatically and the comparison switches to target-user mode.",
-        "step4": "Choose a scope: Overall performance or Hero/Map performance.",
-        "step5": "In Hero/Map, the primary hero syncs the compare hero; changing the compare hero leaves the primary untouched.",
-        "step6": "For the all-players average, you can narrow the baseline with the role/division filters."
-      },
-      "userNumber": "User #{id}",
+      "title": "Compare players",
       "allHeroes": "All heroes",
-      "playtime": "Playtime",
-      "avgPlaytime": "Avg playtime",
-      "selectUserPrompt": "Select a user above to start comparing",
       "allRoles": "All roles",
-      "comparingAgainstUser": "Comparing against {name}",
-      "comparingAgainstSelected": "Comparing against selected user",
-      "comparingAgainstCohort": "Comparing against cohort averages ({role}, division {range})",
-      "comparingAgainstGlobal": "Comparing against global all-players averages",
       "loadError": "Failed to load compare data.",
-      "retry": "Try again",
-      "selectedUser": "Selected user",
-      "cohortAverage": "Cohort average",
-      "allPlayersAverage": "All players average",
-      "heroAlt": "Hero",
-      "baseline": "Baseline",
-      "selectedUserColumn": "Selected User",
-      "compareAgainst": "Compare against",
       "noMetrics": "No metrics available for current filters.",
       "colMetric": "Metric",
       "metric": {
-        "tournaments_count": "Tournaments",
         "achievements_count": "Achievements",
-        "maps_total": "Maps played",
-        "maps_won": "Maps won",
         "maps_winrate": "Winrate",
-        "avg_placement": "Average placement",
-        "avg_playoff_placement": "Average playoff placement",
-        "avg_group_placement": "Average group placement",
-        "avg_closeness": "Average closeness",
-        "mvp_score_avg": "Average place on a map",
-        "eliminations_avg_10": "Eliminations / 10",
-        "final_blows_avg_10": "Final blows / 10",
-        "hero_damage_dealt_avg_10": "Damage / 10",
-        "healing_dealt_avg_10": "Healing / 10"
+        "avg_placement": "Average place",
+        "avg_playoff_placement": "Playoff place",
+        "avg_group_placement": "Group place",
+        "avg_closeness": "Match closeness",
+        "mvp_score_avg": "Place on a map",
+        "eliminations_avg_10": "Eliminations",
+        "final_blows_avg_10": "Final blows",
+        "hero_damage_dealt_avg_10": "Damage",
+        "healing_dealt_avg_10": "Healing"
       },
-      "colDelta": "Δ",
-      "colDeltaTitle": "Difference from the baseline",
-      "selectSubjectUser": "Select subject user",
       "sampleSize": "{count, plural, one {# player} other {# players}}",
       "filters": {
-        "compareScope": "Compare scope",
-        "scopePlaceholder": "Scope",
-        "overallPerformance": "Overall performance",
-        "heroMapPerformance": "Hero / map performance",
+        "compareScope": "What to compare",
+        "overallPerformance": "Overall",
+        "heroMapPerformance": "By hero",
         "roleFilter": "Role filter",
-        "roleIconAlt": "{role} icon",
         "divisions": "Divisions",
-        "cohortLockedHint": "Role and division narrow the all-players baseline. Clear the second player to use them.",
-        "primaryHero": "Primary hero",
-        "compareHero": "Compare hero",
+        "primaryHero": "First player’s hero",
+        "compareHero": "Second player’s hero",
         "mapFilter": "Map filter",
         "allMaps": "All maps",
         "searchHero": "Search hero…",
         "searchMap": "Search map…"
       },
-      "compareWithAllAvg": "Compare with all players avg",
       "invalidSelection": {
         "title": "That selection is not in this game",
         "description": "The hero or map in the link does not exist in {game}. Choose again below, or switch to the game the link was made for.",
         "checkFailed": "Could not check that selection against this game's catalog"
+      },
+      "titlePair": "{first} and {second}, comparison",
+      "titleAverage": "{name}, comparison with the average",
+      "againstAverage": "Average player",
+      "averagePlayer": "Average player",
+      "versus": "vs",
+      "orSecondPlayer": "or a second player of your choice",
+      "findPlayer": "Find a player",
+      "favorites": "Favorites:",
+      "pickSubject": "First player: {name}. Change",
+      "pickTarget": "Compared with: {name}. Change",
+      "headToHead": "{draws, plural, =0 {matches against each other} one {matches against each other, # more drawn} other {matches against each other, # more drawn}}",
+      "career": "{tournaments, plural, one {# tournament} other {# tournaments}}, {maps, plural, one {# map} other {# maps}}",
+      "played": "{time} {on, select, character {on the hero} other {in game}}",
+      "playedTooLittle": "{on, select, character {less than 10 minutes on the hero} other {less than 10 minutes in game}}",
+      "playedOnAverage": "{time} on average",
+      "mapsOf": "{won, number} of {total, number}",
+      "better": "better",
+      "betterThan": "better than {share} of players",
+      "unranked": "Fewer than {count} maps: a place among all players would mean nothing yet.",
+      "cards": {
+        "results": "Results",
+        "play": "Play",
+        "experience": "Experience",
+        "fight": "Fights",
+        "damage": "Damage",
+        "accuracy": "Accuracy",
+        "healing": "Healing and assists",
+        "ultimates": "Ultimates",
+        "other": "Other",
+        "all": "Stats",
+        "per10": "average per 10 minutes"
       }
     },
     "heroesCompare": {
       "meta": {
         "description": "The best players on every hero on {siteName}."
       },
-      "selectHeroPrompt": "Select a hero above to rank every player who's logged time on it.",
+      "selectHeroPrompt": "Pick a hero from the portraits or by name.",
       "stat": {
-        "elims": "Elims / 10",
-        "healing": "Healing / 10",
-        "damage": "Damage / 10",
-        "deaths": "Deaths / 10",
+        "elims": "Elims",
+        "healing": "Healing",
+        "damage": "Damage",
+        "deaths": "Deaths",
         "kd": "K/D",
-        "kda": "KDA (Elim/D)",
-        "finalBlows": "Final Blows / 10",
-        "blocked": "Blocked / 10",
-        "soloKills": "Solo Kills / 10",
-        "objKills": "Obj Kills / 10",
-        "defAssists": "Def Assists / 10",
-        "offAssists": "Off Assists / 10",
-        "allDmg": "All Dmg / 10",
-        "dmgTaken": "Dmg Taken / 10",
-        "selfHeal": "Self Heal / 10",
-        "ults": "Ults / 10",
-        "multikills": "Multikills / 10",
-        "envKills": "Env Kills / 10",
-        "crits": "Crits / 10",
-        "weaponAcc": "Weapon Acc %",
-        "critAcc": "Crit Acc %"
+        "kda": "KDA",
+        "finalBlows": "Final Blows",
+        "blocked": "Blocked",
+        "soloKills": "Solo Kills",
+        "objKills": "Obj Kills",
+        "defAssists": "Def Assists",
+        "offAssists": "Off Assists",
+        "allDmg": "All Dmg",
+        "dmgTaken": "Dmg Taken",
+        "selfHeal": "Self Heal",
+        "ults": "Ults",
+        "multikills": "Multikills",
+        "envKills": "Env Kills",
+        "crits": "Crits",
+        "weaponAcc": "Weapon Acc",
+        "critAcc": "Crit Acc"
       },
       "filters": {
-        "heroLabel": "Hero",
         "selectHero": "Select hero",
         "searchHeroes": "Search heroes…",
         "tournamentScope": "Tournament scope",
         "minGames": "Minimum games on the hero",
-        "minGamesValue": "Min. games: {value}",
         "minGamesHint": "Players with fewer games are left off the board: a game or two makes a per-10 average swing.",
         "searchPlayer": "Find a player",
         "resetColumnsTitle": "Reset columns to role defaults",
-        "resetColumns": "Reset columns"
+        "resetColumns": "Reset columns",
+        "stat": "Stat",
+        "minGamesValue": "{value, plural, one {# game} other {# games}} or more"
       },
       "rail": {
         "label": "Heroes",
-        "noClass": "No class"
+        "noClass": "No class",
+        "classes": "Hero role"
       },
       "table": {
-        "allPlayers": "All players",
-        "rankedCount": "{count} ranked",
-        "legendLead": "Better than",
-        "legendTail": "of ranked players",
         "noData": "No data found for this hero.",
         "noDataInTournament": "No data found for this hero in this tournament.",
         "noMatches": "No ranked player matches “{query}”.",
@@ -7376,34 +7328,41 @@
         "games": "Games",
         "lowerIsBetter": "lower is better",
         "beats": "Better than {value, number, percent} of ranked players",
-        "belowFloor": "{count, plural, one {# player} other {# players}} with fewer than {min} games {count, plural, one {is} other {are}} hidden.",
-        "showBelowFloor": "Show everyone",
+        "belowFloor": "{count, plural, one {# more player has} other {# more players have}} fewer than {min, plural, one {# game} other {# games}}.",
+        "showBelowFloor": "Show them",
         "showing": "Showing {shown} of {total}",
         "showMore": "Show {count} more",
-        "selectStat": "Change column stat: {stat}"
-      },
-      "top": {
-        "title": "Top 10: {stat}",
-        "floor": "{min}+ games each",
-        "games": "{count, plural, one {# game} other {# games}}"
+        "selectStat": "Change column stat: {stat}",
+        "label": "Best {name} players",
+        "per10": "Averages per 10 minutes.",
+        "topTenth": "The best 10% are in colour.",
+        "you": "you",
+        "toRank": "you, {count, plural, one {# game} other {# games}} short of a rank",
+        "compare": "Compare with me",
+        "compareWithMe": "Compare {name} with me",
+        "gamesCount": "{count, plural, one {# game} other {# games}}"
       },
       "hero": {
-        "playersRanked": "Players ranked",
-        "rankedOf": "{min}+ games, of {total}",
-        "withLoggedTime": "with logged {name} time",
-        "timeOn": "Time on {name}",
-        "hours": "{hours} h",
-        "playersTotal": "{count, plural, one {# player} other {# players}} in total",
-        "typicalSample": "Typical sample",
-        "medianGames": "games, median",
-        "bestKd": "Best K/D",
-        "rankBy": "Rank by",
         "title": "Hero leaderboard"
       },
       "invalidHero": {
         "title": "That hero is not in this game",
         "description": "The hero in the link does not exist in {game}. Choose another hero, or switch to the game the link was made for.",
         "checkFailed": "Could not check that hero against this game's catalog"
+      },
+      "facts": {
+        "players": "{count, plural, one {# player} other {# players}}",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "median": "usually {count, plural, one {# game} other {# games}} each"
+      },
+      "noBoard": {
+        "title": "{game} has no hero leaderboard yet",
+        "description": "The site does not count hero statistics for this game yet.",
+        "open": "Open {game}"
+      },
+      "nobodyPlayed": {
+        "title": "Nobody has played here yet",
+        "description": "The leaderboard starts with the first match that has logs."
       }
     },
     "career": {
@@ -10475,8 +10434,6 @@
       "notFound": "This mix has no such lobby.",
       "you": "You",
       "noMap": "No map",
-      "searchMaps": "Search maps…",
-      "noMapsMatch": "No maps match that search.",
       "voice": "Team voice",
       "goAway": "Step away",
       "back": "I'm back",
@@ -10487,7 +10444,11 @@
       "pickMap": "Pick a map",
       "notRolled": "Not rolled yet",
       "nextMapLabel": "Next map",
-      "rollMode": "Roll within mode",
+      "mapModes": "Modes",
+      "rollInMode": "Random {mode}",
+      "mapPlayed": "Played",
+      "otherMaps": "Other",
+      "clearMap": "Clear the map",
       "roll": "Roll",
       "lobbyCodeLabel": "Lobby code",
       "lobbyCodePlaceholder": "Paste the code from the game",
@@ -16681,7 +16642,7 @@
         "filterLabel": "Filter the Balancing Pool",
         "rankDeltaAnnounced": "Rank delta",
         "selectedCount": "{count} selected",
-        "selectAll": "Select all {count}",
+        "selectAll": "All {count}",
         "include": "Include",
         "clearSelection": "Clear selection",
         "status": "Status",
@@ -16716,7 +16677,8 @@
             "title": "No excluded players",
             "description": "Every player is currently included in the Balancing Pool."
           }
-        }
+        },
+        "playerCount": "{count} players"
       },
       "list": {
         "label": "Pool players",
@@ -16724,8 +16686,7 @@
         "addToSelection": "Add to selection",
         "removeFromSelection": "Remove from selection",
         "fix": "Fix",
-        "fixNamed": "Fix {name}",
-        "roleWithoutRank": "{role}: no rank"
+        "fixNamed": "Fix {name}"
       },
       "card": {
         "exclude": "Exclude",
@@ -16735,7 +16696,7 @@
         "ready": "Ready"
       },
       "issues": {
-        "missingRankedRole": "No ranked roles",
+        "missingRankedRole": "No rank",
         "statusBlocksReady": "Blocks Ready",
         "roleMismatch": "Role mismatch",
         "deltaPoints": "Δ{delta} pts",
@@ -16801,7 +16762,11 @@
         "emptyHintEditor": "Add a player handle above to start the roster this workspace balances from.",
         "emptyHintViewer": "Players added to this workspace will appear here.",
         "listLabel": "Workspace players",
-        "rankFailed": "Could not save the rank"
+        "rankFailed": "Could not save the rank",
+        "expand": "Expand workspace players sidebar",
+        "railCount": "{count} workspace players",
+        "railUnit": "workspace players",
+        "loading": "Loading…"
       },
       "sheet": {
         "eyebrow": "Player ranks",
@@ -16827,27 +16792,19 @@
         "title": "Select a tournament",
         "description": "Open a tournament from the tournament hub to work with registrations and the Balancing Pool."
       },
-      "leftView": {
-        "label": "Which list to show",
-        "pool": "Pool",
-        "roster": "Players"
-      },
-      "balance": "Balance",
       "presets": {
         "CUSTOM": "Custom",
         "DEFAULT": "Standard",
-        "PREFERENCE_FOCUSED": "Preference Focused",
-        "COMBINED": "Combined",
-        "HIGH_QUALITY": "High Quality"
+        "PREFERENCE_FOCUSED": "Preferred roles",
+        "COMBINED": "Standard, thorough",
+        "HIGH_QUALITY": "Even teams"
       },
       "run": {
         "skipInvalid": "Skip {count} invalid",
         "presetPlaceholder": "Preset",
         "settings": "Settings",
-        "settingsDirty": "Settings: unsaved changes",
-        "more": "Files and ranks",
         "runBalance": "Run balance",
-        "loadJson": "Load balance JSON",
+        "loadJson": "Load JSON",
         "loadJsonHint": "Load a balance JSON downloaded from this tool as a preview variant — nothing is written to the tournament",
         "exportPlayers": "Export players",
         "fullSnapshot": "Full snapshot",
@@ -16855,7 +16812,8 @@
         "solverInput": "Solver input (xv-1)",
         "solverInputHint": "Playable roles only — what a balance job accepts as an upload.",
         "includePrivate": "Include notes, custom fields and contacts",
-        "job": "Balance job"
+        "job": "Balance job",
+        "tools": "Pool preparation"
       },
       "job": {
         "status": {
@@ -16893,7 +16851,8 @@
         "ranksUpdated": "{count} player ranks updated.",
         "ranksExportFailed": "Rank re-export failed",
         "balanceImported": "Balance loaded from JSON",
-        "balanceImportedDescription": "{count} teams ready to review — save or export when it looks right."
+        "balanceImportedDescription": "{count} teams ready to review — save or export when it looks right.",
+        "statusUndone": "{count, plural, one {Previous status restored for # player} other {Previous status restored for # players}}"
       },
       "errors": {
         "noTournament": "Select a tournament first",
@@ -16951,26 +16910,20 @@
       },
       "variant": {
         "saved": "Saved balance #{id}",
-        "savedShort": "Saved",
         "generated": "Balance {index}",
-        "imported": "Imported {fileName}",
-        "importedShort": "Imported"
+        "imported": "Imported {fileName}"
       },
       "variantSelector": {
-        "label": "Balance variants",
-        "compare": "Compare",
-        "allTitle": "Compare balances",
-        "allDescription": "Less is better in every column, the best value is marked. Click a row to open its balance.",
-        "columns": {
-          "variant": "Variant",
-          "deviation": "StdDev",
-          "spread": "Spread",
-          "offRole": "Off-role",
-          "collisions": "Sub-role collisions",
-          "benched": "Spare"
-        },
+        "allTitle": "All balances",
+        "allDescription": "Compare every generated variant and select one to load it into the editor.",
         "delete": "Delete variant",
-        "deleteNamed": "Delete {label}"
+        "deleteNamed": "Delete {label}",
+        "offRoleNone": "All players on first preference",
+        "offRoleMinimum": "Off-role {count} (structural minimum)",
+        "offRoleAboveMin": "Off-role {count} (+{above} above min)",
+        "stdDev": "StdDev",
+        "quality": "Composite quality score (lower = better)",
+        "showAll": "Show all"
       },
       "checklist": {
         "poolStep": "Add players to pool",
@@ -16991,11 +16944,10 @@
         "set": "Set balancer status"
       },
       "stats": {
-        "objectives": "Team evenness {balance}, role comfort {comfort}, on a scale from 0 to 1.",
-        "quality": "Score",
-        "qualityHint": "The balancer's overall score: lower is better. Only variants of one run compare.",
+        "objectives": "balance={balance} comfort={comfort} (normalized 0..1)",
+        "quality": "Quality {score}",
         "stdDevHint": "Standard deviation of team MMR — lower means the teams are closer together.",
-        "stdDev": "StdDev",
+        "stdDev": "StdDev {value}",
         "collisionsHint": "{count} teams pair players with the same sub-role.",
         "poolAria": "Pool diagnostics: role supply, off-role floor, flex headroom",
         "pool": "Pool",
@@ -17003,7 +16955,7 @@
         "offRoleMinimum": "{count} off-role assignments — structural minimum for this dataset (no balancer can do better).",
         "offRoleCount": "{count} off-role assignments.",
         "offRoleAboveMin": "{count} off-role assignments — {above} above the structural minimum of {min}.",
-        "offRole": "Off-role",
+        "offRole": "Off-role {count}",
         "optimal": "optimal",
         "offRoleFloor": "Off-role floor",
         "offRoleFloorHint": "Forced by the pool — no balancer can go below this.",
@@ -17013,7 +16965,11 @@
         "roleSupply": "Role supply",
         "flexSupply": "+{count}f",
         "short": "short {count}",
-        "even": "even"
+        "even": "even",
+        "benchedHint": "{count, plural, =1 {# player} other {# players}} didn't fit a team: the pool is short of one more full team. They are not excluded and stay in the pool.",
+        "benched": "Spare {count}",
+        "collisions": "Collisions {count}",
+        "all": "All balance figures"
       },
       "presence": {
         "viewing": "{count} viewing",
@@ -17043,7 +16999,11 @@
         "title": "Team distribution",
         "avg": "Avg",
         "spread": "Spread",
-        "teamBucket": "Team {id} — avg {average}"
+        "teamBucket": "Team {id} — avg {average}",
+        "range": "Range",
+        "expand": "Expand team distribution chart",
+        "collapse": "Collapse team distribution chart",
+        "teamsBucket": "Teams and their averages: {teams}"
       },
       "importErrors": {
         "formatHint": "Expected the internal balance format written by \"Download JSON\": {shape}.",
@@ -17078,7 +17038,20 @@
         "bulkStatus": "Could not change the balancer statuses",
         "saveBalance": "Could not save the balance",
         "settings": "Could not save the balancer settings",
-        "exportPlayers": "Could not export the players"
+        "exportPlayers": "Could not export the players",
+        "undoStatus": "Could not restore the previous status"
+      },
+      "counters": {
+        "pool": "Pool",
+        "ready": "Ready",
+        "needFix": "Need Fix",
+        "flex": "Flex"
+      },
+      "presetHints": {
+        "DEFAULT": "Even teams and preferred roles matter about the same. Usual search.",
+        "HIGH_QUALITY": "Teams of equal strength first. More players may end up off their role.",
+        "PREFERENCE_FOCUSED": "Comfortable roles first. Teams may differ more in strength.",
+        "COMBINED": "The same as standard, but the search is longer and gives more variants."
       }
     },
     "playerEdit": {
@@ -17160,163 +17133,202 @@
       },
       "config": {
         "title": "Balancer settings",
-        "description": "Active preset: {preset}. Changes are saved for this tournament.",
-        "groups": {
-          "algorithm": "Algorithm",
-          "qualityWeights": "Quality weights",
-          "strategy": "Strategy",
-          "solverOutput": "Solver output"
-        },
-        "balance": "balance",
-        "comfort": "comfort",
-        "default": "Default: {value}",
-        "limit": "Limit: {min} - {max}",
+        "description": "Preset: {preset}. Applies to this tournament only.",
+        "balance": "Even teams",
+        "comfort": "Preferred roles",
+        "limit": "From {min} to {max}",
         "unsaved": "Unsaved settings will be saved before the next run.",
         "saved": "Settings are saved.",
-        "save": "Save settings",
+        "save": "Save",
         "fields": {
           "population_size": {
-            "label": "Population size",
-            "description": "Number of candidate balances kept per generation. Higher values improve search coverage and cost more time."
+            "label": "Line-ups per step",
+            "description": "How many different line-ups to compare at once. The more, the longer."
           },
           "generation_count": {
-            "label": "Generations",
-            "description": "Maximum optimization iterations. Higher values can improve quality and increase runtime."
+            "label": "Search steps",
+            "description": "How many times to improve the line-ups. The more, the longer."
           },
           "mutation_rate": {
-            "label": "Mutation rate",
-            "description": "Probability that a solution is changed while producing the next generation."
+            "label": "How often to swap players",
+            "description": "The share to start with. It then changes by itself between the two limits below."
           },
           "mutation_strength": {
-            "label": "Mutation strength",
-            "description": "Number of swap/change operations attempted during a mutation."
+            "label": "Swaps at a time",
+            "description": "How many swaps to make in one line-up."
           },
           "average_mmr_balance_weight": {
-            "label": "Average MMR balance",
-            "description": "Penalty weight for differences between team average MMR values."
+            "label": "Average rank",
+            "description": "The teams' average ranks are closer to each other."
           },
           "team_total_balance_weight": {
-            "label": "Team total consistency",
-            "description": "Penalty weight for standard deviation of total team rating sums."
+            "label": "Sum of ranks",
+            "description": "The teams' rank totals are closer to each other."
           },
           "max_team_gap_weight": {
-            "label": "Max team gap",
-            "description": "Penalty weight for the rating gap between the strongest and weakest teams."
+            "label": "Strongest against weakest",
+            "description": "The gap between the strongest and the weakest team. The larger it is, the faster the penalty grows."
           },
           "role_discomfort_weight": {
-            "label": "Role discomfort",
-            "description": "Penalty weight for assigning players away from their preferred roles."
+            "label": "Preferred roles for everyone",
+            "description": "More players across the tournament are on comfortable roles."
           },
           "max_role_discomfort_weight": {
-            "label": "Worst discomfort",
-            "description": "Penalty weight for the single worst role discomfort assignment in a solution."
+            "label": "The unluckiest case",
+            "description": "Looks at the one player of the tournament who was least lucky with the role."
           },
           "role_line_balance_weight": {
-            "label": "Role line balance",
-            "description": "Penalty weight for uneven rating strength between the same role across teams."
+            "label": "Same roles across teams",
+            "description": "Each role of one team is equal to the same role of another."
           },
           "intra_team_std_weight": {
-            "label": "Intra-team rating std",
-            "description": "Weight for the standard deviation of ratings inside each team. Higher values push the optimizer to spread top players across teams."
+            "label": "Difference between players",
+            "description": "A smaller gap between strong and weak players in one team."
           },
           "internal_role_spread_weight": {
-            "label": "Internal role spread",
-            "description": "Penalty weight for uneven average strength between roles inside the same team."
+            "label": "Difference between roles",
+            "description": "So that one role in a team is not much stronger than another."
           },
           "sub_role_collision_weight": {
-            "label": "Subrole collision",
-            "description": "Penalty weight per pair of players in the same team sharing the same role subclass, normalized per team count. Use 0 to disable."
+            "label": "Same sub-roles",
+            "description": "Tries not to put two players with the same sub-role in one team."
           },
           "low_rank_threshold": {
-            "label": "Low-rank threshold",
-            "description": "Players whose best role rating is at or below this value (canonical scale, see rating_scale_ceiling) count as low-rank; teams with two or more of them get penalized. 0 disables the mechanic."
+            "label": "Keep weaker players apart",
+            "description": "Tries not to put two players whose best rank is at or below the threshold in one team. The threshold moves with the rank of the strongest player in the pool."
           },
           "low_rank_collision_weight": {
-            "label": "Low-rank pair penalty",
-            "description": "Penalty weight per pair of low-rank players in the same team, normalized per team count. Discourages stacking two low-rank players together."
+            "label": "How hard to keep them apart",
+            "description": "The larger it is, the less often two such players end up together."
           },
           "team_max_pain_weight": {
-            "label": "Per-team worst discomfort",
-            "description": "Penalty weight for the per-team maximum role discomfort averaged over all teams. Makes 'one suffering player in every team' visible, unlike the single global maximum."
+            "label": "The unluckiest case in each team",
+            "description": "The same, but in every team, so that not every team has someone on an uncomfortable role."
           },
           "rank_comfort_tilt": {
-            "label": "Rank tilt (balance <-> comfort)",
-            "description": "Shifts how result variants are ranked: 0.5 weighs team balance (StdDev) and comfort (off-role) equally; toward 1 prioritises comfort/off-role, toward 0 prioritises balance. Ordering and primary selection only — does not change the optimizer search."
+            "label": "Which variant to show first",
+            "description": "Changes only the order of the finished variants. It does not affect the search."
           },
           "role_settings": {
-            "label": "Role weights",
-            "description": "Per-role weights keyed by roster slot code: how much a role counts towards a team's effective total, and how hard uneven lines of it are penalized."
+            "label": "Each role",
+            "description": "Which role matters more for a team's strength, and how equal it must be across teams."
           },
           "open_slot_settings": {
-            "label": "Open slot weights",
-            "description": "Weights of open slots without a role constraint."
+            "label": "Slot without a role",
+            "description": "The same for a place a player of any role may take."
           },
           "effective_total_std_weight": {
-            "label": "Effective total std",
-            "description": "Penalty multiplier for weighted effective team-total standard deviation."
+            "label": "Strength with role importance",
+            "description": "Like “Sum of ranks”, but a more important role counts for more. The importance of roles is set below."
           },
           "use_captains": {
-            "label": "Use captains",
-            "description": "Marks top-rated players as captains and uses them as team anchors when supported by the solver."
+            "label": "Spread captains out",
+            "description": "The strongest players become captains and go to different teams."
           },
           "convergence_patience": {
-            "label": "Convergence patience",
-            "description": "Generations without meaningful Pareto improvement before early stopping can trigger."
+            "label": "Steps without improvement",
+            "description": "The search ends when this many steps in a row bring no noticeable improvement. Zero: never stop earlier."
           },
           "convergence_epsilon": {
-            "label": "Convergence epsilon",
-            "description": "Minimum relative improvement required to continue once convergence patience is reached."
+            "label": "What counts as an improvement",
+            "description": "The smallest improvement worth going on for. 0.005 is half a percent."
           },
           "mutation_rate_min": {
-            "label": "Mutation rate min",
-            "description": "Lower bound for the adaptive mutation rate during Rust MOO search."
+            "label": "At least",
+            "description": "The lower limit of the frequency."
           },
           "mutation_rate_max": {
-            "label": "Mutation rate max",
-            "description": "Upper bound for the adaptive mutation rate during Rust MOO search."
+            "label": "At most",
+            "description": "The upper limit of the frequency. “Shake-up” may exceed it for a while."
           },
           "island_count": {
-            "label": "Island count",
-            "description": "Number of independent Rust MOO islands explored in parallel before merging the archive."
+            "label": "Independent searches",
+            "description": "They run in parallel, and the best line-ups are merged at the end."
           },
           "polish_max_passes": {
-            "label": "Polish passes",
-            "description": "Maximum local-improvement passes applied to each archive solution after the main search."
+            "label": "Final polish",
+            "description": "How many times to go over the finished line-ups and swap players where it helps."
           },
           "greedy_seed_count": {
-            "label": "Greedy seed count",
-            "description": "How many initial individuals are built with greedy seeding before random fill."
+            "label": "Starting line-ups",
+            "description": "How many of the first line-ups follow a simple rule; the rest are random."
           },
           "stagnation_kick_patience": {
-            "label": "Stagnation kick",
-            "description": "Generations without archive improvement before stronger mutation and crossover are applied."
+            "label": "Shake-up",
+            "description": "After this many steps without improvement the line-ups start changing more."
           },
           "crossover_rate": {
-            "label": "Crossover rate",
-            "description": "Probability of crossover when producing offspring in the Rust MOO search."
+            "label": "How often to mix two line-ups",
+            "description": "The share of new line-ups built from two good ones. From 0 to 1."
           },
           "time_limit_ms": {
-            "label": "Time limit (ms)",
-            "description": "Hard wall-clock budget for the optimizer in milliseconds. When exceeded, evolution and polishing stop early and the best result found so far is returned. Trades same-seed reproducibility for latency."
+            "label": "Time limit, seconds",
+            "description": "About the longest a search runs, even if it could find something better."
           },
           "max_result_variants": {
-            "label": "Result variants",
-            "description": "Maximum number of solution variants returned by the selected solver."
+            "label": "How many variants to show",
+            "description": "One run gives no more variants than this."
           }
         },
         "columns": {
           "impact": {
-            "label": "Impact",
-            "description": "Importance multiplier for this role's contribution when comparing effective team totals."
+            "label": "Importance",
+            "description": "How much the role's rank adds to the team's strength. 1.4 is 40% more than usual."
           },
           "line_gap_weight": {
-            "label": "Line gap",
-            "description": "Penalty multiplier for the largest gap between adjacent (sorted by strength) lines of this role."
+            "label": "Gap",
+            "description": "Penalty for a big jump of this role's strength when the teams stand in order from the weakest in it to the strongest."
           },
           "line_std_weight": {
-            "label": "Line spread",
-            "description": "Penalty multiplier for this role's line-strength standard deviation across teams."
+            "label": "Spread",
+            "description": "Penalty for this role differing in strength between teams."
           }
+        },
+        "resetAll": "Reset all",
+        "presets": "Ready-made preset",
+        "ownPreset": "This is a preset of your own: the settings below differ from the ready-made ones.",
+        "searchLabel": "Find a setting",
+        "noMatch": "There is no such setting.",
+        "changed": "Changed. Default: {value}",
+        "changedCount": "Changed values: {count}",
+        "restore": "Restore",
+        "restoreNamed": "Restore the default: {name}",
+        "on": "on",
+        "off": "off",
+        "invalid": "Some values are not allowed.",
+        "rateOrder": "“At least” is greater than “At most”.",
+        "tabs": {
+          "main": "Main",
+          "even": "Even teams",
+          "comfort": "Preferred roles",
+          "search": "Search"
+        },
+        "leads": {
+          "even": "How hard the balancer tries to make the teams equal. The number itself does not matter, only whether it is larger or smaller than the others.",
+          "comfort": "How hard the balancer tries to give players the roles they chose.",
+          "search": "Technical settings. Choosing “Usual” or “Thorough” on the “Main” tab is normally enough."
+        },
+        "sections": {
+          "betweenTeams": "Between teams",
+          "insideTeam": "Inside one team",
+          "roles": "Importance of roles",
+          "volume": "Amount and time",
+          "stop": "When to stop earlier",
+          "change": "How line-ups change"
+        },
+        "levels": {
+          "off": "Off",
+          "weak": "Low",
+          "normal": "Normal",
+          "strong": "High",
+          "max": "Maximum"
+        },
+        "effort": {
+          "label": "How thorough the search is",
+          "description": "A thorough search goes through more line-ups and takes longer.",
+          "usual": "Usual",
+          "thorough": "Thorough",
+          "own": "Custom"
         }
       },
       "workspaceConfig": {
@@ -17347,16 +17359,15 @@
         "unplaced": "In the pool, not in this balance",
         "pool": "In the pool",
         "excluded": "Excluded from the pool"
-      }
+      },
+      "backToList": "Back to the players"
     },
     "editor": {
       "empty": "Run the balancer to edit teams.",
       "unassigned": "Didn't fit a team — spare",
       "teamHeader": {
         "total": "Total:",
-        "average": "Avg:",
-        "above": "{delta} above the teams' average",
-        "below": "{delta} below the teams' average"
+        "average": "Avg:"
       },
       "columns": {
         "role": "Role",
@@ -17381,15 +17392,16 @@
       "saved": "Saved",
       "savedHint": "This balance is already saved — edit the rosters or generate a new variant to save again.",
       "export": "Export to tournament",
-      "exportShort": "Export",
       "exported": "Exported",
       "exportedHint": "This balance is already exported — edit the rosters or generate a new variant to export again.",
       "exportRanks": "Re-export ranks",
       "exportRanksHint": "Push the saved balance's ranks onto the already-exported players. Teams and the bracket stay untouched.",
-      "advanced": "More actions",
+      "advanced": "Advanced",
       "downloadJson": "Download JSON",
       "copyNames": "Copy names",
-      "saveImage": "Save as image"
+      "saveImage": "Save as image",
+      "regenerate": "Regenerate",
+      "exportShort": "Export"
     }
   },
   "communities": {

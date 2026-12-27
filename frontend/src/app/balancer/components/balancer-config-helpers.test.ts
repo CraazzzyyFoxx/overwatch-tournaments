@@ -42,6 +42,16 @@ describe("balancer config helpers", () => {
     ).toBe("QUICK");
   });
 
+  it("matches a preset by what it comes to over the defaults, role by role", () => {
+    const defaults = { island_count: 6, role_settings: { tank: { impact: 1.4, gap: 0.8 }, support: { impact: 1.1 } } };
+    // The second one names a value that is the default anyway.
+    const presets = { DEFAULT: defaults, THOROUGH: { island_count: 8, role_settings: { tank: { gap: 0.8 } } } };
+
+    expect(findMatchingPreset({ island_count: 8 }, presets, defaults)).toBe("THOROUGH");
+    expect(findMatchingPreset({}, presets, defaults)).toBe("DEFAULT");
+    expect(findMatchingPreset({ role_settings: { tank: { impact: 2 } } }, presets, defaults)).toBeNull();
+  });
+
   it("uses draft config as the run config for supported custom settings", () => {
     expect(getRunConfig({ max_result_variants: 6 }, configData, CUSTOM_PRESET)).toEqual({
       max_result_variants: 6,

@@ -12,7 +12,7 @@ import {
 import { findRole, registrationRoles, roleName, rolePresentation } from "@/lib/roster/ontology";
 import disciplineService from "@/services/discipline.service";
 import { SocialIcon } from "@/components/social/SocialIcon";
-import { canonicalDisplay, getPlayerImage, getPlayerSlug } from "@/lib/player";
+import { canonicalDisplay, getPlayerImage, getPlayerSlug, primaryRoleOf } from "@/lib/player";
 import DivisionIcon from "@/components/DivisionIcon";
 import type { ResTagKind } from "@/components/match/cells";
 import { FormStreak } from "@/components/profile/atoms";
@@ -76,12 +76,6 @@ const deriveFormStreak = async (
     return [];
   }
 };
-
-const primaryRoleOf = (profile: UserProfile) =>
-  profile.roles.reduce<UserProfile["roles"][number] | null>(
-    (best, current) => (!best || current.tournaments > best.tournaments ? current : best),
-    null
-  );
 
 const UserHeader = async ({ profile, user, scope, discipline, axis }: UserHeaderProps) => {
   const [t, tRoles, format] = await Promise.all([

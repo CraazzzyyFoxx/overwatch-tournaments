@@ -88,6 +88,7 @@ __all__ = (
     "UserCompareParams",
     "UserCompareBaselineMode",
     "UserCompareUser",
+    "UserHeadToHead",
     "UserCompareBaselineInfo",
     "UserCompareMetric",
     "UserCompareResponse",
@@ -843,10 +844,19 @@ class UserCompareUser(BaseModel):
     name: str
 
 
+class UserHeadToHead(BaseModel):
+    """Decided encounters the subject played against the target user."""
+
+    wins: int
+    losses: int
+    draws: int
+
+
 class UserCompareBaselineInfo(BaseModel):
     mode: UserCompareBaselineMode
     sample_size: int
     target_user: UserCompareUser | None
+    head_to_head: UserHeadToHead | None = None
     role: RoleRef | None = None
     div_min: int | None
     div_max: int | None
@@ -896,9 +906,10 @@ class UserCompareParams:
 
 class UserCharacterCompareMetric(BaseModel):
     stat: str
-    left_value: float
-    right_value: float
-    delta: float
+    # None: that side played the character for less than 10 minutes, too little to average.
+    left_value: float | None
+    right_value: float | None
+    delta: float | None
     delta_percent: float | None
     better_worse: typing.Literal["better", "worse", "equal"] | None
     higher_is_better: bool

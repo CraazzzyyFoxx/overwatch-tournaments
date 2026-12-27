@@ -76,7 +76,7 @@ export default function RegistrationCareerSection({
         <ul className="flex flex-wrap gap-1.5">
           {sortSignals(signals.signals).map((signal, index) => (
             <li key={`${signal.code}-${signal.social_account_id ?? index}`}>
-              <Badge tone={signalTone(signal.code)} size="sm">
+              <Badge tone={signalTone(signal.code)} size="sm" className="whitespace-normal leading-snug wrap-anywhere">
                 {wording(signal)}
               </Badge>
             </li>

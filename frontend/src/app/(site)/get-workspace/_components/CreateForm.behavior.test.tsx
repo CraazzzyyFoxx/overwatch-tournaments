@@ -42,7 +42,7 @@ function load() {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root.render(<CreateForm year={2026} />));
+  act(() => root.render(<CreateForm />));
 }
 
 function leave() {

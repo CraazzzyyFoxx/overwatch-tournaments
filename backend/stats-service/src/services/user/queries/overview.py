@@ -282,6 +282,25 @@ class UserOverviewQueries(DisciplineQueries):
             .scalar_subquery()
         )
 
+    def _overview_teamless_map_sides(self, *, workspace_id: int | None) -> sa.Select:
+        """``(user_id, encounter_id, won, lost)`` of the finished tournaments' team-less seats (an individual Swiss
+        lobby), which no roster row leads to: the map records count them, as the profile does."""
+        seat = Seat(name="overview_loose_seat")
+        return (
+            seat.teamless_sides(
+                models.WorkspaceMember.player_id.label("user_id"),
+                models.Encounter.id.label("encounter_id"),
+                seat.maps_won.label("won"),
+                seat.maps_lost.label("lost"),
+            )
+            .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .where(
+                *self.discipline_filter(models.Tournament.discipline),
+                models.Tournament.is_finished.is_(True),
+                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+            )
+        )
+
     def _overview_winrate_sample(self, *, workspace_id: int | None) -> sa.Subquery:
         """Per user: map winrate over the scoped two-seat encounters (NULL without maps) and how many of them have a
         result (``encounters``, the winrate's sample size) -- the winrate sort's keys, for every user at once.
@@ -326,6 +345,7 @@ class UserOverviewQueries(DisciplineQueries):
                 # The roster entry's own tournament too, as ``_compare_player_scope_filters`` has it.
                 *[models.Player.tournament.has(cond) for cond in self.discipline_filter(models.Tournament.discipline)],
             )
+            .union_all(self._overview_teamless_map_sides(workspace_id=workspace_id))
             .subquery("overview_winrate_sides")
         )
         maps = sides.c.won + sides.c.lost
@@ -708,6 +728,16 @@ class UserOverviewQueries(DisciplineQueries):
                     models.Standing.tournament_id == models.Player.tournament_id,
                 ),
             )
+            # The member's final team only: a league re-drafts teams every week, and it is still one tournament.
+            .join(
+                models.ParticipantResult,
+                sa.and_(
+                    models.ParticipantResult.tournament_id == models.Player.tournament_id,
+                    models.ParticipantResult.workspace_member_id == models.Player.workspace_member_id,
+                    models.ParticipantResult.final_team_id == models.Player.team_id,
+                    models.ParticipantResult.placement.is_not(None),
+                ),
+            )
             .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
             .where(
                 models.WorkspaceMember.player_id.in_(user_ids),
@@ -844,9 +874,9 @@ class UserOverviewQueries(DisciplineQueries):
         """``(maps_won, maps_lost, encounters_played)`` per user for the page.
 
         Same scope as the other overview aggregates (not substitution, finished
-        tournaments, optional workspace), read through the team's seat
-        in each two-seat encounter. "Played" is an encounter with a result (non-zero
-        score sum); the DISTINCT stops a user rostered twice on one
+        tournaments, optional workspace), read through the team's seat (or the
+        player's own team-less one) in each two-seat encounter. "Played" is an encounter with a result (non-zero
+        score sum); the UNION stops a user rostered twice on one
         team from counting that encounter's maps twice.
         """
         if not user_ids:
@@ -876,7 +906,11 @@ class UserOverviewQueries(DisciplineQueries):
                 models.Tournament.is_finished.is_(True),
                 *ws_filter,
             )
-            .distinct()
+            .union(
+                self._overview_teamless_map_sides(workspace_id=workspace_id).where(
+                    models.WorkspaceMember.player_id.in_(user_ids)
+                )
+            )
         ).subquery("overview_map_record_sides")
         query = sa.select(
             sides.c.user_id,

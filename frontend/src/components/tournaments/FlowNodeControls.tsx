@@ -3,26 +3,14 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import {
-  Check,
-  ChevronDown,
-  ClipboardCheck,
-  Lock,
-  Play,
-  RotateCcw,
-  Undo2,
-  Users,
-  type LucideIcon
-} from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Lock, Play, RotateCcw, Undo2, Users, type LucideIcon } from "lucide-react";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
@@ -32,6 +20,7 @@ import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { ApiError } from "@/lib/api/error";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
+import { cn } from "@/lib/utils";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
 import adminService from "@/services/admin.service";
 import type { FlowNodeStatus, TournamentFlowNode } from "@/types/flow.types";
@@ -86,22 +75,15 @@ const STATUS_TONE: Record<string, Tone> = {
  * A move is offered whenever `NODE_TRANSITIONS` allows it; the server decides (a reopen after a downstream start answers
  * 409 `downstream_started`, reported as its translated message).
  *
- * `variant="menu"` is for a bar with no room for the buttons (the balancer's top bar): one button per node says its
- * status and holds the moves; `hint` is the line over them, what a move still waits for.
+ * `compact` is for a header that shares one line with other tools: from 1600px the same group without the node's name
+ * (its words come back on a very wide screen), below it one button with the status, its moves in a menu.
  */
 export function FlowNodeControls({
   tournament,
   node,
   canUpdate,
-  variant = "inline",
-  hint
-}: Readonly<{
-  tournament: Tournament;
-  node?: TournamentFlowNode;
-  canUpdate: boolean;
-  variant?: "inline" | "menu";
-  hint?: string;
-}>) {
+  compact = false
+}: Readonly<{ tournament: Tournament; node?: TournamentFlowNode; canUpdate: boolean; compact?: boolean }>) {
   const t = useTranslations("common.flowNode");
   const queryClient = useQueryClient();
   const flowPath = useFlowPath(tournament.id);
@@ -149,61 +131,62 @@ export function FlowNodeControls({
       : mutation.mutate({ nodeId: current.id, status: target });
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={cn("flex items-center gap-2", compact ? "shrink-0" : "flex-wrap")}>
       {nodes.map((current) => {
         const kind = current.kind as ControlledKind;
         const moves = canUpdate ? (NODE_TRANSITIONS[kind][current.status] ?? []) : [];
-        const status = t(`status.${current.status as ControlledStatus}`);
-        if (variant === "menu" && moves.length > 0) {
-          return (
-            <DropdownMenu key={current.id}>
+        const menu =
+          compact && moves.length > 0 ? (
+            <DropdownMenu key={`${current.id}-menu`}>
               <DropdownMenuTrigger asChild>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
-                  className="group/trigger"
+                  className="min-[1600px]:hidden"
                   disabled={moving === current.id}
-                  aria-label={`${label(current)}: ${status}`}
+                  title={label(current)}
+                  aria-label={`${label(current)}: ${t(`status.${current.status as ControlledStatus}`)}`}
                 >
                   <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
-                  {status}
-                  <ChevronDown aria-hidden className={triggerChevronClass} />
+                  {t(`status.${current.status as ControlledStatus}`)}
+                  <ChevronDown aria-hidden className="opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64">
-                <DropdownMenuLabel>{label(current)}</DropdownMenuLabel>
-                {hint ? <p className="px-2 pb-2 text-caption text-muted-foreground">{hint}</p> : null}
+              <DropdownMenuContent align="start">
                 {moves.map((target) => {
                   const move = MOVES[`${kind}.${current.status}>${target}`];
                   const Icon = MOVE_ICON[move];
                   return (
                     <DropdownMenuItem key={target} onSelect={() => request(current, target as FlowNodeStatus, move)}>
-                      <Icon aria-hidden />
+                      <Icon aria-hidden className="size-4" />
                       {t(move)}
                     </DropdownMenuItem>
                   );
                 })}
               </DropdownMenuContent>
             </DropdownMenu>
-          );
-        }
-        return (
+          ) : null;
+        const group = (
           <div
             key={current.id}
             role="group"
             aria-label={label(current)}
-            className="inline-flex h-8 items-center rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] pl-3 pr-0.5 text-caption"
+            className={cn(
+              "inline-flex h-8 items-center rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] pl-3 pr-0.5 text-caption",
+              menu && "max-[1600px]:hidden"
+            )}
           >
-            <span className="text-muted-foreground">{label(current)}</span>
-            <span className="ml-2.5 inline-flex items-center gap-1.5 pr-2.5 font-medium text-foreground">
+            <span className={cn("mr-2.5 text-muted-foreground", compact && "max-[2560px]:hidden")}>{label(current)}</span>
+            <span className="inline-flex items-center gap-1.5 pr-2.5 font-medium text-foreground">
               <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
-              {status}
+              {t(`status.${current.status as ControlledStatus}`)}
             </span>
             {moves.length > 0 ? <span aria-hidden className="mr-0.5 h-4 w-px bg-[color:var(--aqt-border-2)]" /> : null}
-            {moves.map((target) => {
+            {moves.map((target, index) => {
               const move = MOVES[`${kind}.${current.status}>${target}`];
               const Icon = MOVE_ICON[move];
+              // The last move is the way forward; a step back beside it is its icon while the header is short of room.
+              const isAside = compact && index < moves.length - 1;
               return (
                 <Button
                   key={target}
@@ -211,15 +194,17 @@ export function FlowNodeControls({
                   size="sm"
                   className="h-7 gap-1.5 rounded-md px-2.5 [&_svg]:size-3.5"
                   disabled={moving === current.id}
+                  title={isAside ? t(move) : undefined}
                   onClick={() => request(current, target as FlowNodeStatus, move)}
                 >
                   <Icon aria-hidden />
-                  {t(move)}
+                  <span className={isAside ? "max-[2560px]:sr-only" : undefined}>{t(move)}</span>
                 </Button>
               );
             })}
           </div>
         );
+        return menu ? [group, menu] : group;
       })}
 
       {asking ? (
