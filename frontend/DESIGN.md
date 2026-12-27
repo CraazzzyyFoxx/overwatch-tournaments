@@ -71,7 +71,7 @@ Arbitrary Tailwind colours need the `color:` hint:
 | Token                  | Value                    | Role                                             |
 | ---------------------- | ------------------------ | ------------------------------------------------ |
 | `--aqt-bg`             | `hsl(220 21% 5%)`        | page background                                  |
-| `--aqt-bg-2`           | `hsl(220 22% 7%)`        | `HeroFrame`, raised page band                    |
+| `--aqt-bg-2`           | `hsl(220 22% 7%)`        | raised page band                                 |
 | `--aqt-card`           | `hsl(220 22% 8%)`        | section card                                     |
 | `--aqt-card-2`         | `hsl(222 24% 11%)`       | nested surface, bar track on a card, floating panel fill |
 | `--aqt-overlay-1`      | `hsl(0 0% 100% / 0.015)` | group card fill (`TEAM_CARD_CLASS`)              |
@@ -143,7 +143,7 @@ carries its line-height, weight stays explicit):
 | `text-heading`  | 18 / 1.3            | card and block sub-headings                                                                        |
 | `text-title`    | 22 / 1.15 / −0.01em | section `h2`, mixed case, display face                                                             |
 | `text-headline` | 30 / 1.1 / −0.02em  | a list page's `h1` (`PageHero`), `StatBand` figures                                                |
-| `text-display`  | clamp(32–56) / 1.03 | scores, the clock of a live room, a landing's `h1`                                                 |
+| `text-display`  | clamp(32–56) / 1.03 | scores, the clock of a live room, the name on a `Stage`                                            |
 | `text-figure`   | clamp(56–96) / 1 / −0.045em | the one hero figure of a numbers block (the home bento's player count) |
 
 - `tracking-label` (0.08em) is the only tracking for uppercase text. Not
@@ -240,7 +240,7 @@ plain fact. That ends here.
 | ------------------------------ | ----------------------- | ----------------------------------------------------- |
 | Group card (`TournamentTeamCardFrame`) | 12px (`Card` + `TEAM_CARD_CLASS`) | `--aqt-overlay-1` fill, `--aqt-overlay-border` border |
 | Section card (`Card`, `.card`) | 12px (`rounded-xl`)     | `--aqt-card` fill, `--aqt-border` border, never a shadow (`Card` has no variant) |
-| Framed band (`HeroFrame`)      | 16px (`rounded-2xl`)    | `--aqt-bg`, one teal hairline, one corner glow; `plain` is `--aqt-bg-2` without both. Marketing sections, an empty draft, the admin's draft controls |
+| Framed band (`HeroFrame`)      | 16px (`rounded-2xl`)    | `--aqt-bg`, one teal hairline, one corner glow. An empty draft, the admin's draft controls |
 | Text fields                    | 8px (`--aqt-radius-sm`) | `controlSurfaceClass` (`ui/input.tsx`): `--aqt-overlay-2`, `--aqt-border-2`, a well you type into; the default of `Input`, `Textarea`, `NumberInput`, `TimeInput`, `SearchField`, `InputGroup`, and of `segmentedFrame` (6px pills inside) |
 | Button (`ui/button.tsx`)       | 8px (`rounded-lg`) on every boxed size, `xs`/`icon-xs` included; `inline`/`label` have no box | filled: its tone + `--aqt-sheen` top line; `outline`: `--aqt-overlay-3` + `--aqt-border-2` + an `--aqt-overlay-3` top line |
 | Select / combobox trigger, filter chip | 8px (`rounded-lg`) | the `outline` button's surface (`outlineSurfaceClass`): what you press is raised, beside a search field that stays a well. Triggers wear it through one class, `selectTriggerClass` (`ui/button.tsx`), no press; `--aqt-border-3` while its panel is open; a dimmed `--aqt-fg-dim` placeholder; public forms take `variant="surface"`. An active `FilterChip` keeps its text in the foreground: the hue is its 55% rim and 12% wash |
@@ -321,9 +321,10 @@ own layer).
 | Hero / map images          | `CatalogEntityImage` (`components/catalog/CatalogEntityImage.tsx`): hero faces square, map stills `shape="wide"` (4:3); initials when there is no image                                                                                                                                             |
 | Group colour               | `groupHue(name)`, `groupIndex(name)`, `groupDisplayName(name, word)` (`lib/tournament/group.ts`)                                                                                                                                                                                                       |
 | Media queries              | `useMediaQuery(query)` (`hooks/useMediaQuery.ts`), `usePrefersReducedMotion()` — never a hand-rolled `matchMedia` listener                                                                                                                                                                         |
-| Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold such as `useOffscreen` (`hooks/useOffscreen.ts`); it starts stopped under reduced motion. The spotlight, the product tour and the `/get-workspace` domain stepper turn through it |
-| Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The `/get-workspace` tour |
-| One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The home bento (`as="dl"`), the podiums and the `/get-workspace` community row use it |
+| Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold; it starts stopped under reduced motion. The spotlight turns through it |
+| Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): every feature in one list grouped like the site's menu (a strip on a phone), beside the picked one's screenshot with its text and docs link under it. Nothing turns by itself. The `/get-workspace` tour |
+| A community's site, pictured | `CommunityWindow` (`get-workspace/_components/CommunityWindow.tsx`): the address and the shell round the community's page, drawn as `SiteShell` draws it; `own` with a `palette` for its own address. Change the shell, change this |
+| One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The home bento (`as="dl"`) and the podiums use it |
 | The event a page opens with | `Stage` (`components/site/Stage.tsx`): one event across the full width over its own picture, what it is and what to do on the left, a frosted `aside` on the right (`STAGE_PANEL_CLASS`); `StageCard` for the others like it, `StageSkeleton` while it loads. The home, a community's page and the mixes open with it |
 | Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`). A tournament's predictions (`TournamentPredictionsPage`) stand teams on it, on screen from the start and so without the reveal: a logo as `mark`, `crowned` only once the real winners are there, `BlankPodium` while the votes are hidden |
 
@@ -600,10 +601,9 @@ system.
   running tournament's stage bar grows in (`.aqt-bar-grow`).
 - No perpetual loops — except the live pulse (`StatusDot pulse`) on
   something that is live, and autoplay that has a pause button, through
-  `useAutoplay`: the product tour (`OrganizerTabs`, every 6 s), the
-  `/get-workspace` domain stepper (every 5 s) and the tournament spotlight
-  (`TournamentSpotlight`: every 7 s). Each holds while hovered or focused and
-  starts stopped under reduced motion. Nothing on the home moves by itself.
+  `useAutoplay`: the tournament spotlight (`TournamentSpotlight`: every 7 s).
+  It holds while hovered or focused and starts stopped under reduced motion.
+  Nothing on the home or `/get-workspace` moves by itself.
 - The settings page change goes through `kit/SettingsContinuation` (the old
   page lifts away in 180ms, the new one rises from where its ghost was in
   320ms; reversed going back), which says which way the reader went. A pick
@@ -797,31 +797,36 @@ From two on, the people take the row above, the lobbies pair up once each has
 no people card. On a phone the reader's own lobby comes first while there are
 teams, then the other lobbies, the people and the history.
 
-`/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
-(`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:
-the hero with the community form and a live
-preview (`CommunityPreview`: a tilted browser window whose community page
-builds from the typed name and address, the three steps under it in their
-final state), the community row (totals counting up beside up to six linked
-community chips from `getPublicCommunities`; absent when its reads fail), the
-feature tour (`OrganizerTabs` with the six tour topics and their docs links,
-then the "More on the platform" bento, `MoreFeatures`: the open feature large
-with its real capture, a press on a small tile swaps it in through a view
-transition), the custom-domain walk-through (`DomainSteps`: four steps on one
-screen beside one branded browser and the DNS records whose status follows
-the step), the facts strip, the FAQ (`OrganizerFaq`: twelve questions in four
-topics, two columns of native disclosures, each answer linking its docs
-page), and the closing banner (`ClosingCta`: a name field that fills the hero
-form, scrolls to it and focuses its button). Screenshots are real captures
-under `public/showcase/`. `OrganizerQuotes` is built and not mounted: it goes
-under the community row once there are real quotes with names.
+`/get-workspace` is the landing for organizers, and it opens like the page it
+makes: a community's own page over a picture (`ObjectBackdrop`), no frame. In
+order:
 
-The community form keeps its name/slug contract; the full address lives in
-the preview window's address bar, which is also what a screen reader hears
-for the slug field. What was typed before "sign in and create" survives the
-OAuth round trip in `sessionStorage`. Inputs use 16px text, 44px shells to
-line up with the button, visible focus/invalid states. Repeated section
-eyebrows are omitted.
+1. **The form and what it makes** (`CreateForm`, `CommunityWindow`): the site
+   of the community being typed, in the shell, with its first tournament under
+   a map's still (what a tournament without a cover gets, never someone
+   else's cover). Three steps in a row under it (`HeroSteps`).
+2. **Who is here already** (`CommunityProof`): the catalogue's own card for the
+   four communities with a tournament on now or most lately, the totals in one
+   line. Absent when its read fails.
+3. **What the platform does** (`FeatureTour`): all eleven features in one list.
+   Screenshots are real captures under `public/showcase/`; retake them when the
+   screen they show is redesigned. An admin screen shows only what the site
+   itself makes public: invent the players where it has their Discord names,
+   second accounts or the reasons for a refusal.
+4. **Where the site lives** (`DomainsSection`): the platform page, a subdomain,
+   an own domain, picked beside the window that opens it. DNS records belong to
+   the settings and the docs, not here.
+5. **The questions** (`OrganizerFaq`), then a name field that fills the form at
+   the top (`ClosingCta`).
+
+`OrganizerQuotes` is built and not mounted: it goes under the communities once
+there are real quotes with names. The sidebar and the top bar place the page
+under Communities.
+
+The community form keeps its name/slug contract; the full address lives in the
+window's address bar, which is also what a screen reader hears for the slug
+field. What was typed before "sign in and create" survives the OAuth round trip
+in `sessionStorage`.
 
 Share cards: `lib/og/landing.tsx` draws both. `/` names its `og` route from the
 apex metadata only, since an `opengraph-image` file would also cover every
