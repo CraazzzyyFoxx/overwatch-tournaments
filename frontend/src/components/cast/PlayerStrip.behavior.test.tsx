@@ -94,6 +94,9 @@ async function open() {
   await flush();
 }
 const changed = async () => {
+  // A second after the last one: `readAfresh` merges the events of one second.
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 1_000;
   act(() => page.topics.get("tournament:72:invalidation")!({ data: { resources: ["tournament.encounters"] } }));
   await flush();
 };

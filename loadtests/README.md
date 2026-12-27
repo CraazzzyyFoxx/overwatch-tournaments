@@ -249,7 +249,7 @@ overlay). The seeded rows were deleted afterwards.
 - First-hit latency on statistics endpoints is the cold-cache cost; repeats
   measure the Redis cache path. Restart Redis between runs to re-measure cold.
 - `429` responses count as failures. Two limiters can produce them:
-  - **nginx** (`req_edge` 40 r/s / burst 80, plus tighter zones on auth, WS and
+  - **nginx** (`req_edge` 80 r/s / burst 240, plus tighter zones on auth, WS and
     the upload paths).
     A run from the host against `http://localhost` reaches nginx over the docker
     bridge, i.e. from a private address, which the whitelist exempts — so local
