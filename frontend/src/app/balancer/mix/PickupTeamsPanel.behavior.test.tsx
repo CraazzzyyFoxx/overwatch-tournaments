@@ -256,6 +256,7 @@ type PanelOptions = {
   owner?: MixOwner;
   botLobby?: BotLobbyOptions;
   voiceMenu?: ReactNode;
+  settingNextMap?: boolean;
 };
 
 const roots: Root[] = [];
@@ -274,7 +275,7 @@ async function mount(current: CustomGame, props: PanelOptions = {}) {
           lobby={current.lobbies[props.lobbyIndex ?? 0]}
           owner={props.owner ?? OW_OWNER}
           myMemberId={null}
-          busy={IDLE}
+          busy={{ ...IDLE, settingNextMap: props.settingNextMap ?? false }}
           mixMatches={props.mixMatches ?? []}
           maps={props.maps ?? []}
           botLobby={props.botLobby ?? null}
@@ -304,6 +305,16 @@ function buttons(scope: ParentNode, name: string) {
   );
 }
 const byName = (scope: ParentNode, name: string) => buttons(scope, name).at(0) ?? null;
+
+/** A tab switches on the press, not on the click. */
+async function openTab(name: string) {
+  const tab = byName(document, name);
+  if (!tab) throw new Error(`Expected a tab named ${name}`);
+  await act(async () => {
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await tick();
+  });
+}
 
 /** Opens the card's `⋯` and returns its items by text. */
 async function menuOf(scope: ParentNode) {
@@ -705,40 +716,74 @@ describe("weighing the options", () => {
 });
 
 describe("the next map", () => {
-  it("rolls inside the chosen mode and hands the verdict to the page", async () => {
+  it("rolls inside one mode from the panel, and the card's roll stays across all of them", async () => {
+    // Always the first bucket: across all modes that is Control, never the Hybrid tab left open.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
     const scope = await mount(game(), { maps: MAPS });
 
     await click(byName(scope, "Pick a map"));
-    await click(byName(document, "Hybrid"));
-    // The popover's own roll first: a press on the card closes the popover.
-    await click(buttons(document, "Roll").find((node) => !scope.contains(node)));
+    await click(byName(document, "Random Hybrid"));
+    await click(byName(scope, "Pick a map"));
+    await openTab("Hybrid");
+    expect(byName(document, "Ilios")).toBeNull();
     await click(byName(scope, "Roll"));
+    random.mockRestore();
 
-    // Hybrid has exactly one competitive map, so the roll is deterministic.
-    expect(handlers.onNextMapChange.mock.calls).toEqual([[5], [5]]);
+    expect(handlers.onNextMapChange.mock.calls).toEqual([[5], [6]]);
   });
 
-  it("rolls past a map another lobby played while the mode still has an unplayed one", async () => {
+  it("rolls past a map another lobby played while the mode still has an unplayed one, and marks it", async () => {
     // Always the first map of the pool: without lobby A's history that is Ilios.
     const random = vi.spyOn(Math, "random").mockReturnValue(0);
     const scope = await mount(twoLobbies({}), { lobbyIndex: 1, maps: MAPS, mixMatches: [playedMap(6)] });
 
     await click(byName(scope, "Pick a map"));
-    await click(byName(document, "Control"));
-    await click(byName(scope, "Roll"));
+    expect(byName(document, "IliosPlayed")).not.toBeNull();
+    expect(byName(document, "Busan")).not.toBeNull();
+    await click(byName(document, "Random Control"));
     random.mockRestore();
 
     expect(handlers.onNextMapChange).toHaveBeenCalledWith(7);
   });
 
-  it("lets the host pick the map by hand", async () => {
-    const scope = await mount(game(), { maps: MAPS });
+  it("lets the host pick a map by hand, one outside the pool too, and take it back", async () => {
+    const maps = [...MAPS, catalogMap(8, HYBRID, { name: "Hanamura", attrs: { in_competitive: false } })];
+    const scope = await mount(game({ lobbies: [lobbyRow({ next_map_id: 7 })] }), { maps });
 
     await click(byName(scope, "Pick a map"));
-    await click(document.querySelector('[role="combobox"]'));
-    await click([...document.querySelectorAll("[cmdk-item]")].find((node) => node.textContent?.trim() === "Ilios"));
+    expect(byName(document, "Busan")?.getAttribute("aria-pressed")).toBe("true");
+    expect(byName(document, "Hanamura")).toBeNull();
+    await click(byName(document, "Ilios"));
+    expect(byName(document, "Ilios")).toBeNull();
 
-    expect(handlers.onNextMapChange).toHaveBeenCalledWith(6);
+    await click(byName(scope, "Pick a map"));
+    await openTab("Other");
+    await click(byName(document, "Hanamura"));
+
+    await click(byName(scope, "Pick a map"));
+    await click(byName(document, "Clear the map"));
+
+    expect(handlers.onNextMapChange.mock.calls).toEqual([[6], [8], [null]]);
+  });
+
+  it("takes no second map while the first is being saved", async () => {
+    const scope = await mount(game(), { maps: MAPS, settingNextMap: true });
+
+    expect(byName(scope, "Roll")).toHaveProperty("disabled", true);
+    expect(byName(scope, "Pick a map")).toHaveProperty("disabled", true);
+  });
+
+  it("offers a game without modes its maps alone", async () => {
+    const maps = [CONTROL, HYBRID].map((mode, index) =>
+      catalogMap(index + 1, mode, { name: `Rift ${index}`, parent: null, parent_id: null })
+    );
+    const scope = await mount(game(), { maps });
+
+    await click(byName(scope, "Pick a map"));
+    expect(document.querySelector('[role="tab"]')).toBeNull();
+    await click(byName(document, "Rift 1"));
+
+    expect(handlers.onNextMapChange).toHaveBeenCalledWith(2);
   });
 
   it("is only a name to a viewer and in a started match", async () => {
