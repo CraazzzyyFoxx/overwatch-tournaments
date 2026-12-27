@@ -187,7 +187,7 @@ broker.include_router(room_open_events.task_router)
 
 
 async def settle_due_pick_ban_rooms() -> None:
-    async with observe_scheduled_job("pick_ban_room_due"):
+    async with observe_scheduled_job("pick_ban_room_due", traced=False):
         await room_reconcile.reconcile_due_rooms()
 
 
