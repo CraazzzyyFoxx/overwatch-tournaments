@@ -1,169 +1,247 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import {
+  AlertCircle,
+  Armchair,
+  BarChart2,
+  CheckCircle2,
+  ChevronDown,
+  Shuffle,
+  Sparkles,
+  type LucideIcon
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
+import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
-import { TONE_TEXT, type Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { balanceFigures } from "@/components/balancer/balance-figures";
-import { calculateTeamAverageValueFromPayload } from "@/components/balancer/balancer-page-helpers";
 import { useRoleCodeName } from "@/hooks/useRoleName";
-import { useFormatter } from "@/lib/datetime/client";
-import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import type { FeasibilityReport } from "@/types/balancer.types";
 
-import { TeamDistribution } from "./TeamDistribution";
+export type VariantStats = {
+  mmr_std_dev?: number | null;
+  off_role_count?: number | null;
+  sub_role_collision_count?: number | null;
+  unbalanced_count?: number | null;
+  composite_score?: number | null;
+  balance_objective?: number | null;
+  comfort_objective?: number | null;
+  balance_objective_norm?: number | null;
+  comfort_objective_norm?: number | null;
+  off_role_rate?: number | null;
+  off_role_above_minimum?: number | null;
+  feasibility?: FeasibilityReport | null;
+} | null;
 
-type BalanceStatistics = NonNullable<InternalBalancePayload["statistics"]>;
+const LABEL_CLASS = {
+  /** What tells one balance from another keeps its words longest. */
+  main: { label: "@max-[64rem]/actions:sr-only", value: "hidden @max-[64rem]/actions:inline" },
+  /** Who was left out and what collided: there only sometimes, and then the line is at its longest. */
+  extra: { label: "@max-[93.5rem]/actions:sr-only", value: "hidden @max-[93.5rem]/actions:inline" }
+};
 
-/** One fact of the line: its name and its value, coloured only when it asks for attention. */
-function Figure({ label, title, tone, children }: Readonly<{ label: string; title?: string; tone?: Tone; children: ReactNode }>) {
-  return (
-    <div className="flex items-baseline gap-1.5" title={title}>
-      <dt className="text-[color:var(--aqt-fg-dim)]">{label}</dt>
-      <dd className={cn("font-semibold tabular-nums", tone ? TONE_TEXT[tone] : "text-[color:var(--aqt-fg)]")}>{children}</dd>
-    </div>
-  );
-}
-
-/** A fact that opens what explains it. */
-function FigurePopover({
+/** One figure of the balance: its words and number, or its icon and number where the bar is short. */
+function StatChip({
+  icon: Icon,
+  tone,
+  title,
   label,
   value,
-  hint,
-  className,
-  children
+  kind = "main",
+  className
 }: Readonly<{
-  label: string;
-  value?: ReactNode;
-  /** What opens, for a screen reader, where the label alone does not say. */
-  hint?: string;
-  className: string;
-  children: ReactNode;
+  icon: LucideIcon;
+  tone: Tone;
+  title: string;
+  label: ReactNode;
+  value: ReactNode;
+  kind?: keyof typeof LABEL_CLASS;
+  className?: string;
 }>) {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="xs" className="group/trigger">
-          {label}
-          {value}
-          {hint ? <span className="sr-only">{hint}</span> : null}
-          <ChevronDown aria-hidden className={triggerChevronClass} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" aria-label={label} className={className}>
-        {children}
-      </PopoverContent>
-    </Popover>
+    <Badge shape="pill" tone={tone} title={title} className={cn("h-6.5 shrink-0 gap-1.5 tabular-nums", className)}>
+      <Icon className="size-3.5" aria-hidden="true" />
+      <span className={LABEL_CLASS[kind].label}>{label}</span>
+      <span aria-hidden className={LABEL_CLASS[kind].value}>
+        {value}
+      </span>
+    </Badge>
   );
 }
 
 /**
- * How good the balance on screen is, as one line of facts. What explains a figure opens from it: the spread shows
- * where every team stands, the pool why the balancer could not do better. Who was left out is not counted here, the
- * teams name them. The solver's score is there while the teams are the ones it scored.
+ * The figures of the balance on the bar's one line (`@container/actions`), shorter as the bar gets shorter and one
+ * button at its shortest. The pool diagnostics that explain *why* the balancer could not do better (per-role supply,
+ * the structural off-role floor, flex headroom) sit one click away.
  */
-export function BalanceStatsRow({ payload }: Readonly<{ payload: InternalBalancePayload }>) {
+export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
   const t = useTranslations("balancerTool.page.stats");
-  const tDistribution = useTranslations("balancerTool.page.distribution");
-  const format = useFormatter();
-  const { teams } = payload;
-  if (teams.length === 0) return null;
+  if (!stats) {
+    return null;
+  }
 
-  const stats: BalanceStatistics = payload.statistics ?? {};
-  const { deviation, spread, offRole, collisions } = balanceFigures(payload);
-  const mean = Math.round(teams.reduce((sum, team) => sum + calculateTeamAverageValueFromPayload(team), 0) / teams.length);
-  const { feasibility, balance_objective_norm: evenness, comfort_objective_norm: comfort } = stats;
-  const shortfall = (feasibility?.roles ?? []).reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
+  const feasibility = stats.feasibility ?? null;
+  const roles = feasibility?.roles ?? [];
+  const shortfall = roles.reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
+  const collisions = stats.sub_role_collision_count;
+  const benched = stats.unbalanced_count;
+  const score = stats.composite_score?.toFixed(2);
+  const stdDev = stats.mmr_std_dev?.toFixed(1);
+  const objectives = t("objectives", {
+    balance: stats.balance_objective_norm?.toFixed(3) ?? stats.balance_objective?.toFixed(3) ?? "—",
+    comfort: stats.comfort_objective_norm?.toFixed(3) ?? stats.comfort_objective?.toFixed(3) ?? "—"
+  });
+
+  const chips = (
+    <>
+      {score != null ? (
+        <StatChip
+          icon={Sparkles}
+          tone="success"
+          // The deviation too: its own chip is the first to go.
+          title={stdDev != null ? `${objectives} · ${t("stdDev", { value: stdDev })}` : objectives}
+          label={t("quality", { score })}
+          value={score}
+        />
+      ) : null}
+      {stdDev != null ? (
+        <StatChip
+          icon={BarChart2}
+          tone="info"
+          title={t("stdDevHint")}
+          label={t("stdDev", { value: stdDev })}
+          value={stdDev}
+          className={score != null ? "@max-[45.5rem]/actions:hidden" : undefined}
+        />
+      ) : null}
+      <OffRoleChip stats={stats} />
+      {benched != null && benched > 0 ? (
+        <StatChip
+          kind="extra"
+          icon={Armchair}
+          tone="warning"
+          title={t("benchedHint", { count: benched })}
+          label={t("benched", { count: benched })}
+          value={benched}
+        />
+      ) : null}
+      {collisions != null && collisions > 0 ? (
+        <StatChip
+          kind="extra"
+          icon={Shuffle}
+          tone="accent"
+          title={t("collisionsHint", { count: collisions })}
+          label={t("collisions", { count: collisions })}
+          value={collisions}
+        />
+      ) : null}
+    </>
+  );
+  const headline = score ?? stdDev ?? stats.off_role_count;
+  // Where the chips no longer fit beside the commands; the two that are there only sometimes make that earlier.
+  const fold =
+    (benched ?? 0) > 0 || (collisions ?? 0) > 0
+      ? { row: "@max-[38rem]/actions:hidden", button: "@min-[38rem]/actions:hidden" }
+      : { row: "@max-[32.25rem]/actions:hidden", button: "@min-[32.25rem]/actions:hidden" };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption">
-      <dl className="contents">
-        <Figure label={tDistribution("avg")}>{mean}</Figure>
-        {deviation !== null ? (
-          <Figure label={t("stdDev")} title={t("stdDevHint")}>
-            {formatDecimal(format, deviation, 1)}
-          </Figure>
+    <>
+      <div className={cn("flex shrink-0 items-center gap-1.5", fold.row)}>
+        {chips}
+        {feasibility ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant={shortfall > 0 ? "destructive" : "outline"}
+                size="xs"
+                aria-label={t("poolAria")}
+                className={cn(
+                  "h-6.5 rounded-full tabular-nums",
+                  shortfall === 0 && "text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-fg)]",
+                )}
+              >
+                {t("pool")}
+                {shortfall > 0 ? ` −${shortfall}` : ""}
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 p-0">
+              <PoolDiagnostics stats={stats} feasibility={feasibility} />
+            </PopoverContent>
+          </Popover>
         ) : null}
-        {offRole !== null ? <OffRoleFigure stats={stats} count={offRole} /> : null}
-        {collisions ? (
-          <Figure label={t("collisionsLabel")} title={t("collisionsHint", { count: collisions })}>
-            {collisions}
-          </Figure>
-        ) : null}
-        {/* Nothing to draw a scale of. */}
-        {spread === 0 && teams.length > 1 ? <Figure label={tDistribution("spread")}>0</Figure> : null}
-      </dl>
-
-      {stats.composite_score != null ? (
-        <FigurePopover
-          label={t("quality")}
-          value={<span className="tabular-nums text-[color:var(--aqt-fg)]">{formatDecimal(format, stats.composite_score)}</span>}
-          className="w-72 space-y-2 p-4 text-caption"
-        >
-          <p>{t("qualityHint")}</p>
-          {evenness != null && comfort != null ? (
-            <p className="text-[color:var(--aqt-fg-muted)]">
-              {t("objectives", { balance: formatDecimal(format, evenness), comfort: formatDecimal(format, comfort) })}
-            </p>
-          ) : null}
-        </FigurePopover>
+      </div>
+      {headline != null ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={t("all")}
+              title={t("all")}
+              className={cn("gap-1.5 px-2.5 tabular-nums", fold.button)}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              {headline}
+              <ChevronDown className="size-3" aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 p-0">
+            <div className="flex flex-wrap gap-1.5 p-3">{chips}</div>
+            {feasibility ? <PoolDiagnostics stats={stats} feasibility={feasibility} /> : null}
+          </PopoverContent>
+        </Popover>
       ) : null}
-
-      {spread ? (
-        <FigurePopover
-          label={tDistribution("spread")}
-          value={<span className="tabular-nums text-[color:var(--aqt-fg)]">{spread}</span>}
-          className="w-[min(34rem,calc(100vw-2rem))] p-4"
-        >
-          <h3 className="mb-3 text-body font-semibold">{tDistribution("title")}</h3>
-          <TeamDistribution teams={teams} />
-        </FigurePopover>
-      ) : null}
-
-      {feasibility ? (
-        <FigurePopover
-          label={t("pool")}
-          value={shortfall > 0 ? <span className={cn("tabular-nums", TONE_TEXT.danger)}>−{shortfall}</span> : null}
-          hint={t("poolAria")}
-          className="w-72 p-0"
-        >
-          <PoolDiagnostics stats={stats} feasibility={feasibility} />
-        </FigurePopover>
-      ) : null}
-    </div>
+    </>
   );
 }
 
-/** Players off the role they asked for, against the least this pool allows. */
-function OffRoleFigure({ stats, count }: Readonly<{ stats: BalanceStatistics; count: number }>) {
+function OffRoleChip({ stats }: Readonly<{ stats: NonNullable<VariantStats> }>) {
   const t = useTranslations("balancerTool.page.stats");
-  const above = stats.off_role_above_minimum;
-  const min = stats.feasibility?.structural_min_off_role;
+  const count = stats.off_role_count;
+  if (count == null) {
+    return null;
+  }
+
+  const aboveMin = stats.off_role_above_minimum;
+  const structuralMin = stats.feasibility?.structural_min_off_role;
+  const isPerfect = count === 0;
+  const isOptimal = aboveMin === 0 && count > 0;
+  const rate = stats.off_role_rate != null && !isPerfect ? ` (${(stats.off_role_rate * 100).toFixed(1)}%)` : "";
+  const above = aboveMin != null && aboveMin > 0 ? ` (+${aboveMin})` : "";
 
   const title = (() => {
-    if (count === 0) return t("offRolePerfect");
-    if (above === 0 && min != null) return t("offRoleMinimum", { count });
-    if (above != null && min != null) return t("offRoleAboveMin", { count, above, min });
+    if (isPerfect) return t("offRolePerfect");
+    if (isOptimal) {
+      return structuralMin != null ? t("offRoleMinimum", { count }) : t("offRoleCount", { count });
+    }
+    if (aboveMin != null && structuralMin != null) {
+      return t("offRoleAboveMin", { count, above: aboveMin, min: structuralMin });
+    }
     return t("offRoleCount", { count });
   })();
 
   return (
-    <Figure label={t("offRole")} title={title} tone={above != null && above > 0 ? "warning" : undefined}>
-      {count}
-      {count > 0 && above === 0 ? (
-        <span className="font-normal text-[color:var(--aqt-fg-dim)]"> · {t("optimal")}</span>
-      ) : above != null && above > 0 ? (
-        ` (+${above})`
-      ) : null}
-    </Figure>
+    <StatChip
+      icon={isPerfect || isOptimal ? CheckCircle2 : AlertCircle}
+      tone={isPerfect || isOptimal ? "success" : "warning"}
+      title={title + rate}
+      label={
+        <>
+          {t("offRole", { count })}
+          <span className="@max-[93.5rem]/actions:hidden">{rate}</span>
+          {isOptimal ? ` (${t("optimal")})` : above}
+        </>
+      }
+      value={count + above}
+    />
   );
 }
 
@@ -171,12 +249,12 @@ function PoolDiagnostics({
   stats,
   feasibility,
 }: Readonly<{
-  stats: BalanceStatistics;
+  stats: NonNullable<VariantStats>;
   feasibility: FeasibilityReport;
 }>) {
   const t = useTranslations("balancerTool.page.stats");
   const roleName = useRoleCodeName();
-  const rows: Array<{ label: string; value: string; hint?: string }> = [];
+  const rows: Array<{ label: string; value: string; hint?: string; tone?: "warn" }> = [];
 
   if (feasibility.structural_min_off_role > 0) {
     rows.push({
@@ -220,7 +298,7 @@ function PoolDiagnostics({
                 <TableCell
                   className={cn(
                     "px-3 py-1.5 text-right font-medium tabular-nums",
-                    delta < 0 ? TONE_TEXT.danger : TONE_TEXT.success,
+                    delta < 0 ? "text-rose-300" : "text-emerald-300",
                   )}
                 >
                   {delta < 0 ? t("short", { count: -delta }) : delta > 0 ? `+${delta}` : t("even")}
@@ -235,7 +313,7 @@ function PoolDiagnostics({
           <div key={row.label} className="flex items-baseline justify-between gap-3 px-3 py-1.5">
             <dt className="text-muted-foreground">
               {row.label}
-              {row.hint ? <p className="mt-0.5 text-label text-muted-foreground">{row.hint}</p> : null}
+              {row.hint ? <p className="mt-0.5 text-label text-muted-foreground/70">{row.hint}</p> : null}
             </dt>
             <dd className="shrink-0 font-medium tabular-nums text-foreground">{row.value}</dd>
           </div>

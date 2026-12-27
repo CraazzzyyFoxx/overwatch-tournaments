@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, Pencil, ShieldX } from "lucide-react";
+import { ArrowLeft, CircleAlert, Pencil, ShieldX } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -43,14 +43,16 @@ type BalancerPlayerInspectorProps = {
   statusOptions?: StatusOptionGroups;
   actionsDisabled: boolean;
   onClose: () => void;
+  /** Leaves the card for the workspace's players, whose panel it stands in. Absent where the panels stack. */
+  onBackToList?: () => void;
   onEdit: (playerId: number) => void;
   onSetPoolMembership: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus: (playerId: number, balancerStatus: string) => unknown;
 };
 
 /**
- * Everything an organizer weighs a player by, beside the teams instead of over them: what is wrong with the entry,
- * where the balance seats them, their ranks, how they did in past tournaments and on which heroes, their answers and
+ * Everything an organizer weighs a player by, in the right panel instead of over the teams: what is wrong with the
+ * entry, where the balance seats them, their ranks, how they did in past tournaments and on which heroes, their answers and
  * the organizers' notes. It used to take the profile, the registrations table and the editor, one tab each.
  *
  * Reading is the frequent action, so it covers nothing; editing ranks stays in its own sheet behind "Edit".
@@ -66,6 +68,7 @@ export function BalancerPlayerInspector({
   statusOptions,
   actionsDisabled,
   onClose,
+  onBackToList,
   onEdit,
   onSetPoolMembership,
   onSetBalancerStatus
@@ -98,8 +101,21 @@ export function BalancerPlayerInspector({
       onClose={onClose}
       title={player.identity}
       subtitle={placement}
-      // The tool's shell does not scroll, so there is nothing to stick to: the panel is as tall as the teams beside it.
-      className="relative top-auto max-h-none shrink-0"
+      fill
+      back={
+        onBackToList ? (
+          <Button
+            type="button"
+            variant="link"
+            size="inline"
+            onClick={onBackToList}
+            className="mb-1 text-label text-muted-foreground"
+          >
+            <ArrowLeft aria-hidden />
+            {t("backToList")}
+          </Button>
+        ) : undefined
+      }
       actions={
         <>
           <Button type="button" variant="outline" size="sm" onClick={() => onEdit(player.id)}>

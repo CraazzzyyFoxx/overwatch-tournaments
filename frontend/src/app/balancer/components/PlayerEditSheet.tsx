@@ -111,7 +111,7 @@ export function PlayerEditModal({
       <SheetContent
         side="right"
         variant="panel"
-        className="w-full sm:max-w-[640px]"
+        className="w-full sm:max-w-[740px]"
       >
         <SheetHeader variant="panel">
           <div className="flex flex-wrap items-center gap-2">

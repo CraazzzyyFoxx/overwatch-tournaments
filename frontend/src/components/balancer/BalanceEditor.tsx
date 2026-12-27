@@ -28,11 +28,9 @@ import type {
   InternalBalancePlayer,
 } from "@/types/balancer-admin.types";
 import type { RoleOntology } from "@/lib/roster/ontology";
-import { splitHandle } from "@/lib/player";
 
-import { calculateTeamAverageValueFromPayload, sampleStdDev } from "./balancer-page-helpers";
 import { BalanceEditorPlayerPreviewRow } from "./BalanceEditorPlayerRows";
-import { BalanceEditorTeamCard, type TeamsAverage } from "./BalanceEditorTeamCard";
+import { BalanceEditorTeamCard } from "./BalanceEditorTeamCard";
 import {
   balanceBucketKeys,
   canPlayerPlayRole,
@@ -91,28 +89,6 @@ export function BalanceEditor({
     useSensor(KeyboardSensor, { keyboardCodes: DRAG_KEYS }),
   );
   const teamCards = useMemo(() => value?.teams ?? [], [value]);
-  const teamsAverage = useMemo<TeamsAverage>(() => {
-    const averages = teamCards.map(calculateTeamAverageValueFromPayload);
-    return {
-      mean: averages.reduce((sum, average) => sum + average, 0) / Math.max(averages.length, 1),
-      deviation: sampleStdDev(averages),
-    };
-  }, [teamCards]);
-  // A handle's tag costs the row half its name, so it is shown where it tells something: two players of one name.
-  const nameOf = useMemo(() => {
-    const seen = new Set<string>();
-    const shared = new Set<string>();
-    const players = [...teamCards.flatMap((team) => Object.values(team.roster).flat()), ...(value?.benched_players ?? [])];
-    for (const player of players) {
-      const { name } = splitHandle(player.name);
-      if (seen.has(name)) shared.add(name);
-      seen.add(name);
-    }
-    return (handle: string) => {
-      const { name } = splitHandle(handle);
-      return shared.has(name) ? handle : name;
-    };
-  }, [teamCards, value?.benched_players]);
   // The buckets this tournament's roster shape actually fields (a 1-2-2 shape
   // has no open row, an all-open shape only that one), in the owner game's role
   // order: the same capacity read the move rules gate on, so the card never
@@ -241,17 +217,14 @@ export function BalanceEditor({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div ref={rootRef} className="@container/teams space-y-3">
+      <div ref={rootRef} className="space-y-4">
         {benchedPlayers.length > 0 ? (
           // Spare, not excluded: the pool is short of one more full team. Amber says "notice", not "error".
           <div
-            className={cn(
-              "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2 text-caption",
-              TONE_CLASS.warning
-            )}
+            className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3", TONE_CLASS.warning)}
           >
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Armchair className="size-4 shrink-0" aria-hidden />
+            <span className="inline-flex items-center gap-1.5 text-label font-medium uppercase tracking-label">
+              <Armchair className="h-3.5 w-3.5" aria-hidden />
               {t("unassigned")}
             </span>
             {benchedPlayers.map((player) => {
@@ -260,33 +233,28 @@ export function BalanceEditor({
                 <Button
                   key={player.uuid}
                   type="button"
-                  variant="link"
-                  size="inline"
+                  variant="outline"
+                  size="xs"
                   data-player-id={playerId ?? undefined}
                   disabled={playerId === null || !onSelectPlayer}
                   title={player.name}
                   onClick={() => onSelectPlayer?.(playerId)}
-                  className="text-[color:var(--aqt-fg)]"
+                  className={cn("rounded-full", TONE_CLASS.warning)}
                 >
-                  {nameOf(player.name)}
+                  {player.name}
                 </Button>
               );
             })}
           </div>
         ) : null}
 
-        {/* 264px is a card that still shows a whole name beside its rank: three across on a laptop, two with the
-            player's card open. Where there is room to spare the card takes 320px and no name is cut. `auto-fill`,
-            so two teams on a wide screen stay cards instead of stretching. */}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] items-start gap-3 @[88rem]/teams:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-3">
           {teamCards.map((team, teamIndex) => (
             <BalanceEditorTeamCard
               key={`${team.id}-${teamIndex}`}
               team={team}
               teamIndex={teamIndex}
-              nameOf={nameOf}
               bucketKeys={bucketKeys}
-              teamsAverage={teamsAverage}
               divisionGrid={divisionGrid}
               selectedPlayerId={selectedPlayerId}
               activeDrag={activeDrag}
@@ -303,7 +271,6 @@ export function BalanceEditor({
         {activePlayer ? (
           <BalanceEditorPlayerPreviewRow
             player={activePlayer.player}
-            nameOf={nameOf}
             roleKey={activePlayer.roleKey}
             divisionGrid={divisionGrid}
             ontology={ontology}

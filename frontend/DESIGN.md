@@ -938,21 +938,24 @@ Rules on every admin screen:
 | `admin/AdminDetailTable.tsx`                 | styling for a dense table inside an editor, not a browser      |
 
 **`/balancer?tournament=<id>` is a workspace, not one of the seven.** An
-organizer weighs players against teams there for an hour, so from 1024×650 all
-of it stands in one window and the page itself never scrolls:
+organizer weighs players against teams there for an hour, so from 1024px all of
+it stands in one window and the page itself never scrolls:
 
-- Three zones side by side: the pool (or, in its place, the workspace roster),
-  the teams, the open player's card (`kit/Inspector`). A press on a player, in
-  the pool or in a team, opens the card, and the card covers nothing. Only
-  editing goes over the page, in a sheet.
-- Two lines over the teams: which variant and what to do with it, then how good
-  it is, as text. What explains a figure opens from that figure. Notices scroll
-  away with the teams.
-- The teams take every pixel left: a 36px head, 32px rows, `auto-fill` columns
-  from 264px, no card around the cards.
-- The top bar holds what a run needs; a command pressed once a tournament is in
-  its menu. One filled button at a time: the checklist's run, then save, then
-  export; the top bar's own run is never it.
+- Three zones side by side: the pool, the teams, and the right panel with the
+  workspace's players or, in their place, the open player's card
+  (`kit/Inspector` with `fill`). A press on a player, in the pool or in a team,
+  opens the card, and it covers neither. A second quick press opens the editor of
+  the player pressed first. Only editing goes over the page, in a sheet.
+- **Readable before dense.** Players and teams keep their cards, statuses,
+  column names, whole BattleTags and 26px crests. Nothing is drawn over
+  anything.
+- **A control never takes a second row.** The top bar, the foot, a player's card
+  (two lines, always) and the selection bar keep their height: where the room
+  runs out, words fold to their icon and number (the name moves to the title),
+  then side commands to one menu. The next step keeps its words to the last.
+- Everything over the teams scrolls with them; the figures and the commands stay
+  at the foot, the formation's phase in the top bar.
+- A status change says so with "Undo".
 
 ## 15. Never
 

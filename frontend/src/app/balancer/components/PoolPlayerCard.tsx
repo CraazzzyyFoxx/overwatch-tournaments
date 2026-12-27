@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from "react";
-import { Pencil, ShieldX } from "lucide-react";
+import { Check, Pencil, ShieldX, Shuffle, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { PersonLabel } from "@/components/PlayerName";
@@ -10,6 +10,7 @@ import { RankCrest } from "@/components/RankCrest";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { TONE_CLASS } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -26,17 +27,9 @@ import { cn } from "@/lib/utils";
 import type { AdminRegistration, BalancerPlayerRecord } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
-import {
-  BalancerStatusContextMenuItems,
-  BalancerStatusMenu,
-  type StatusOptionGroups
-} from "./BalancerStatusMenu";
-import {
-  AdditionalHandleStrip,
-  HandleContextMenuItems,
-  HandleCopyButton
-} from "./HandleCopyControls";
-import { IssueChip, issueChipKey, useIssueMessage } from "./IssueChip";
+import { BalancerStatusContextMenuItems, BalancerStatusMenu, type StatusOptionGroups } from "./BalancerStatusMenu";
+import { AdditionalHandleStrip, HandleContextMenuItems, HandleCopyButton } from "./HandleCopyControls";
+import { IssueChip, issueChipKey, useIssueLabel, useIssueMessage } from "./IssueChip";
 
 /** What a pool row and a triage card let the organizer do with their player. */
 export type PoolPlayerActions = {
@@ -115,92 +108,265 @@ export function PoolPlayerContextMenu({
   );
 }
 
-type PoolPlayerCardProps = PoolPlayerActions & {
+export type PoolPlayerCardProps = PoolPlayerActions & {
   issues: PlayerValidationIssue[];
   /** The tournament owner's role dictionary: role glyphs and tints. `null` while it loads. */
   ontology: RoleOntology | null;
   /** The owner game's grid the division crest resolves in. */
   divisionGrid: DivisionGrid;
   selected: boolean;
-  /** The control before the name: the drag grip. */
+  /** `row` in the pool list, `card` on the triage board. */
+  variant: "row" | "card";
+  /** The control before the name: the bulk-selection toggle or the drag grip. */
   leading?: ReactNode;
+  /** Items after the shared ones of the right-click menu. */
+  menuItems?: ReactNode;
   className?: string;
   style?: CSSProperties;
 };
 
+/** A row's chip is its icon alone where the row (`@container/pool`) has no room for the word, which stays readable aloud. */
+const ICON_CHIP = {
+  narrow: { chip: "@max-[24.5rem]/pool:px-1.5", icon: "size-3 @min-[24.5rem]/pool:hidden", word: "@max-[24.5rem]/pool:sr-only" },
+  tiny: { chip: "@max-[18rem]/pool:px-1.5", icon: "size-3 @min-[18rem]/pool:hidden", word: "@max-[18rem]/pool:sr-only" }
+};
+
+/** What a pool row says of its player in one line: ready or what is wrong, flex, and the largest rank difference. */
+function RowChips({
+  player,
+  issues,
+  isReady,
+  isBlocked,
+  onEditPlayer
+}: Readonly<Pick<PoolPlayerCardProps, "player" | "issues" | "onEditPlayer"> & { isReady: boolean; isBlocked: boolean }>) {
+  const t = useTranslations("balancerTool.pool");
+  const tCommon = useTranslations("common");
+  const issueLabel = useIssueLabel();
+  const issueMessage = useIssueMessage();
+  const deltas = issues.filter((issue) => issue.code === "rank_delta_warning");
+  const others = issues.filter((issue) => issue.code !== "rank_delta_warning");
+  const hasDelta = deltas.length > 0;
+  const isShared = player.is_flex || hasDelta;
+  const ready = ICON_CHIP[isShared ? "narrow" : "tiny"];
+  const wrong = others.length > 0 && (
+    <>
+      <TriangleAlert aria-hidden />
+      <span className="truncate @max-[18rem]/pool:sr-only">{issueLabel(others[0]!)}</span>
+    </>
+  );
+
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      {isReady ? (
+        <Badge
+          tone="success"
+          shape="pill"
+          size="sm"
+          voice="label"
+          title={t("card.ready")}
+          className={cn("shrink-0", ready.chip, isShared && "@max-[18rem]/pool:hidden")}
+        >
+          <Check aria-hidden className={ready.icon} />
+          <span className={ready.word}>{t("card.ready")}</span>
+        </Badge>
+      ) : null}
+      {wrong && player.is_in_pool && isBlocked && onEditPlayer ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-card-action
+          title={others.map(issueMessage).join(" | ")}
+          aria-label={t("list.fixNamed", { name: player.identity })}
+          onClick={() => onEditPlayer(player.id)}
+          className={cn(TONE_CLASS.danger, "min-w-6 shrink rounded-full")}
+        >
+          {wrong}
+        </Button>
+      ) : wrong ? (
+        <Badge tone="warning" shape="pill" title={others.map(issueMessage).join(" | ")} className="min-w-6 [&_svg]:size-3">
+          {wrong}
+        </Badge>
+      ) : null}
+      {player.is_flex ? (
+        <Badge
+          hue="var(--aqt-flex)"
+          shape="pill"
+          size="sm"
+          voice="label"
+          title={tCommon("roles.flex")}
+          className={cn("shrink-0", ICON_CHIP.narrow.chip, hasDelta && "@max-[18rem]/pool:hidden")}
+        >
+          <Shuffle aria-hidden className={ICON_CHIP.narrow.icon} />
+          <span className={ICON_CHIP.narrow.word}>{tCommon("roles.flex")}</span>
+        </Badge>
+      ) : null}
+      {hasDelta ? (
+        <Badge tone="warning" shape="pill" title={deltas.map(issueMessage).join(" | ")} className="shrink-0 px-1.5 tabular-nums">
+          {`Δ${Math.max(...deltas.map((issue) => issue.delta))}`}
+        </Badge>
+      ) : null}
+    </span>
+  );
+}
+
 /**
- * One player on the triage board: ranked-role glyphs, handle, division crest and top rank, Flex / Ready / issue chips,
- * alt handles, the balancer status menu, the copy and exclude actions, and the right-click menu.
+ * One pool player, in the pool list and on the triage board: handle, division crest and top rank, ranked-role glyphs,
+ * the balancer status menu, the copy and exclude actions, Flex / Ready / issue chips and alt handles.
+ *
+ * A row is two lines at every panel width: the name shares the first with the alt accounts and the rank, everything
+ * else is on the second, where chips fold to icons and the status is cut before anything wraps.
  *
  * Subtrees marked `data-card-action` keep their own clicks: the list item around the card opens the player on any
  * other click.
  */
 export const PoolPlayerCard = forwardRef<HTMLDivElement, PoolPlayerCardProps>(function PoolPlayerCard(
-  { issues, ontology, divisionGrid, selected, leading, className, style, onSelectPlayer, ...actions },
+  {
+    issues,
+    ontology,
+    divisionGrid,
+    selected,
+    variant,
+    leading,
+    menuItems,
+    className,
+    style,
+    onSelectPlayer,
+    ...actions
+  },
   ref
 ) {
-  const { player, registration, statusOptions, actionsDisabled, onSetPoolMembership, onSetBalancerStatus } = actions;
+  const {
+    player,
+    registration,
+    statusOptions,
+    actionsDisabled,
+    onEditPlayer,
+    onSetPoolMembership,
+    onSetBalancerStatus
+  } = actions;
   const t = useTranslations("balancerTool.pool");
   const tCommon = useTranslations("common");
   const issueMessage = useIssueMessage();
+  const isBlocked = hasBlockingIssues(issues);
   // The Ready lane's rule: an advisory rank-delta warning does not block it.
-  const isReady = player.is_in_pool && !hasBlockingIssues(issues);
+  const isReady = player.is_in_pool && !isBlocked;
+  const isCard = variant === "card";
   const { rankedRoles, primary } = poolPlayerRoles(player);
 
+  const roles =
+    rankedRoles.length > 0 ? (
+      <span className="flex shrink-0 items-center gap-1">
+        {rankedRoles.map((roleCode) => (
+          <PlayerRoleIcon key={roleCode} role={roleCode} ontology={ontology} size={15} />
+        ))}
+      </span>
+    ) : (
+      <span className="shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
+    );
+  const statusMenu = (
+    <BalancerStatusMenu
+      size="compact"
+      value={registration?.balancer_status}
+      statusOptions={statusOptions}
+      disabled={actionsDisabled}
+      onChange={registration ? (status) => onSetBalancerStatus?.(player.id, status) : undefined}
+    />
+  );
+  const handleActions = (
+    <>
+      <HandleCopyButton handle={player.identity} className={cn(!isCard && "shrink-0 @max-[18rem]/pool:hidden")} />
+      {/* Exclude only: an excluded player comes back through a balancer status change. */}
+      {player.is_in_pool ? (
+        <Button
+          type="button"
+          variant="outline"
+          size={isCard ? "xs" : "icon-sm"}
+          disabled={actionsDisabled || !onSetPoolMembership}
+          aria-label={t("card.excludeLabel", { name: player.identity })}
+          title={t("card.excludeTitle")}
+          onClick={() => onSetPoolMembership?.(player.id, false)}
+        >
+          <ShieldX aria-hidden="true" />
+          {isCard ? t("card.exclude") : null}
+        </Button>
+      ) : null}
+    </>
+  );
+
   return (
-    <PoolPlayerContextMenu {...actions}>
+    <PoolPlayerContextMenu {...actions} menuItems={menuItems}>
       <Card
         ref={ref}
         style={style}
+        data-player-id={player.id}
         title={issues.map(issueMessage).join(" | ") || player.identity}
-        className={cn("cursor-pointer p-2.5 transition-colors", selected && "border-primary/45 bg-primary/[0.08]", className)}
+        className={cn(
+          "cursor-pointer transition-colors",
+          isCard
+            ? "p-2.5"
+            : "rounded-lg border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-2.5 py-1.75 hover:border-[color:var(--aqt-border-2)] hover:bg-[color:var(--aqt-overlay-3)]",
+          selected && "border-primary/45 bg-primary/[0.08]",
+          className
+        )}
       >
         <div className="flex items-start gap-2">
           {leading}
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                {rankedRoles.length > 0 ? (
-                  <span className="flex shrink-0 items-center gap-1">
-                    {rankedRoles.map((roleCode) => (
-                      <PlayerRoleIcon key={roleCode} role={roleCode} ontology={ontology} size={15} />
-                    ))}
-                  </span>
-                ) : (
-                  <span className="shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
-                )}
-                <Button
-                  type="button"
-                  variant="link"
-                  size="inline"
-                  data-card-action
-                  onClick={() => onSelectPlayer?.(player.id)}
-                  title={t("open", { name: player.identity })}
-                  className="min-w-0 shrink justify-start overflow-hidden"
-                >
-                  <PersonLabel
-                    display={canonicalDisplay(player.identity)}
-                    showCanonical
-                    className="text-caption font-medium text-[color:var(--aqt-fg)]"
-                    tagClassName="text-label"
-                  />
-                </Button>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-h-7 items-center gap-2">
+              {isCard ? roles : null}
+              <Button
+                type="button"
+                variant="link"
+                size="inline"
+                data-card-action
+                aria-current={selected ? "true" : undefined}
+                onClick={() => onSelectPlayer?.(player.id)}
+                title={t("open", { name: player.identity })}
+                className="min-w-0 shrink justify-start overflow-hidden"
+              >
+                <PersonLabel
+                  display={canonicalDisplay(player.identity)}
+                  showCanonical
+                  className="text-caption font-medium text-[color:var(--aqt-fg)]"
+                  tagClassName="text-label"
+                />
+              </Button>
+              {isCard ? null : <AdditionalHandleStrip compact additionalHandles={player.additional_handles} />}
+              <span className="ml-auto flex shrink-0 items-center gap-1.25">
                 <RankCrest division={primary?.division_number ?? null} grid={divisionGrid} size={20} />
                 {primary?.rank_value != null ? (
                   <span
-                    className="min-w-10 text-right text-caption font-semibold tabular-nums"
+                    className="min-w-[4ch] text-right text-caption font-semibold tabular-nums"
                     style={{ color: roleTint(ontology, primary.role) }}
                   >
                     {primary.rank_value}
                   </span>
-                ) : null}
-              </div>
+                ) : (
+                  <span className="text-label text-[color:var(--aqt-fg-dim)]">-</span>
+                )}
+              </span>
             </div>
 
-            {player.is_flex || isReady || issues.length > 0 || player.additional_handles.length > 0 ? (
+            {isCard ? null : (
+              // Narrow, the line starts under the selection toggle: 36px more for it.
+              <div className="mt-1 flex items-center gap-1.5 @max-[21rem]/pool:-ml-9">
+                {roles}
+                <RowChips
+                  player={player}
+                  issues={issues}
+                  isReady={isReady}
+                  isBlocked={isBlocked}
+                  onEditPlayer={onEditPlayer}
+                />
+                <span className="ml-auto flex min-w-0 items-center justify-end gap-1" data-card-action>
+                  {statusMenu}
+                  {handleActions}
+                </span>
+              </div>
+            )}
+
+            {isCard && (player.is_flex || isReady || issues.length > 0 || player.additional_handles.length > 0) ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-1">
                 {player.is_flex ? (
                   <Badge hue="var(--aqt-flex)" shape="pill" size="sm" voice="label">
@@ -221,37 +387,30 @@ export const PoolPlayerCard = forwardRef<HTMLDivElement, PoolPlayerCardProps>(fu
                   />
                 ))}
                 <AdditionalHandleStrip additionalHandles={player.additional_handles} />
+                {player.is_in_pool && isBlocked && onEditPlayer ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="inline"
+                    data-card-action
+                    aria-label={t("list.fixNamed", { name: player.identity })}
+                    onClick={() => onEditPlayer(player.id)}
+                    className="ml-auto text-label"
+                  >
+                    {t("list.fix")}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2" data-card-action>
-          <BalancerStatusMenu
-            value={registration?.balancer_status}
-            statusOptions={statusOptions}
-            disabled={actionsDisabled}
-            onChange={registration ? (status) => onSetBalancerStatus?.(player.id, status) : undefined}
-          />
-          <div className="flex items-center gap-1">
-            <HandleCopyButton handle={player.identity} />
-            {/* Exclude only: an excluded player comes back through a balancer status change. */}
-            {player.is_in_pool ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={actionsDisabled || !onSetPoolMembership}
-                aria-label={t("card.excludeLabel", { name: player.identity })}
-                title={t("card.excludeTitle")}
-                onClick={() => onSetPoolMembership?.(player.id, false)}
-              >
-                <ShieldX aria-hidden="true" />
-                {t("card.exclude")}
-              </Button>
-            ) : null}
+        {isCard ? (
+          <div className="mt-2 flex items-center justify-between gap-2" data-card-action>
+            {statusMenu}
+            <div className="flex items-center gap-1">{handleActions}</div>
           </div>
-        </div>
+        ) : null}
       </Card>
     </PoolPlayerContextMenu>
   );

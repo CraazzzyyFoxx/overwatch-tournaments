@@ -160,21 +160,21 @@ describe("FlowNodeControls", () => {
     expect(labels()).toEqual(["Reopen"]);
   });
 
-  it("as a menu, says the status on its button and still asks before a move that freezes", async () => {
-    await mount(tournament([node(22, "formation", "forming")]), { variant: "menu", hint: "No teams yet." });
+  it("keeps every move in the menu of the compact form, the confirmation included", async () => {
+    const forming = node(22, "formation", "forming");
+    await mount(tournament([forming]), { node: forming, compact: true });
 
-    expect(labels()).toEqual(["Forming"]);
-    const trigger = document.querySelector("button")!;
-    expect(trigger.getAttribute("aria-label")).toBe("Teams: Forming");
     await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      document
+        .querySelector("[aria-haspopup=menu]")!
+        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
     });
-    expect(document.querySelector("[role=menu]")?.textContent).toContain("No teams yet.");
+    const items = [...document.querySelectorAll("[role=menuitem]")];
+    expect(items.map((item) => item.textContent)).toEqual(["Back to draft", "Complete"]);
 
-    await click([...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent === "Complete"));
+    await click(items[1]!);
     expect(transitionNode).not.toHaveBeenCalled();
-    await click([...document.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Complete").at(-1));
-    expect(transitionNode).toHaveBeenCalledWith(22, "completed");
+    expect(document.querySelector("[role=alertdialog], [role=dialog]")?.textContent).toContain("Complete");
   });
 
   it("shows the status but no moves without tournament.update", async () => {

@@ -77,23 +77,29 @@ export const TEAM_BADGE_ACCENTS = [
   "border-indigo-400/20 bg-indigo-500/10 text-indigo-200"
 ];
 
+/**
+ * Secondary-control chrome for the whole tool. `rounded-lg` steps down from the
+ * `rounded-xl` panels these sit in, and every surface is a token workspace theming reaches.
+ */
+export const MUTED_BUTTON_CLASS =
+  "rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]";
+
+/** Square icon-button chrome shared by both balancer sidebars. */
+export const ICON_BUTTON_CLASS =
+  "h-8 w-8 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]";
+
 export function createVariantLabel(index: number): string {
   return `Balance ${index}`;
 }
 
-/**
- * What a pool row or triage card draws of a player's roles, in priority order: the roles that are on, the ones among
- * them with a rank, and the entry whose rank speaks for the player.
- */
+/** What a pool card draws of a player's roles, in priority order: the ones with a rank, and the entry that speaks for the player. */
 export function poolPlayerRoles(player: BalancerPlayerRecord): {
-  declaredRoles: BalancerRoleCode[];
   rankedRoles: BalancerRoleCode[];
   primary: BalancerPlayerRoleEntry | null;
 } {
   const entries = [...player.role_entries_json].sort((left, right) => left.priority - right.priority);
   const ranked = entries.filter((entry) => entry.is_active && entry.rank_value !== null);
   return {
-    declaredRoles: [...new Set(entries.filter((entry) => entry.is_declared_active).map((entry) => entry.role))],
     rankedRoles: [...new Set(ranked.map((entry) => entry.role))],
     primary: ranked[0] ?? entries[0] ?? null
   };

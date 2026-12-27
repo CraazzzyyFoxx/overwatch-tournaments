@@ -16677,7 +16677,7 @@
         "filterLabel": "Filter the Balancing Pool",
         "rankDeltaAnnounced": "Rank delta",
         "selectedCount": "{count} selected",
-        "selectAll": "Select all {count}",
+        "selectAll": "All {count}",
         "include": "Include",
         "clearSelection": "Clear selection",
         "status": "Status",
@@ -16712,7 +16712,8 @@
             "title": "No excluded players",
             "description": "Every player is currently included in the Balancing Pool."
           }
-        }
+        },
+        "playerCount": "{count} players"
       },
       "list": {
         "label": "Pool players",
@@ -16720,8 +16721,7 @@
         "addToSelection": "Add to selection",
         "removeFromSelection": "Remove from selection",
         "fix": "Fix",
-        "fixNamed": "Fix {name}",
-        "roleWithoutRank": "{role}: no rank"
+        "fixNamed": "Fix {name}"
       },
       "card": {
         "exclude": "Exclude",
@@ -16731,7 +16731,7 @@
         "ready": "Ready"
       },
       "issues": {
-        "missingRankedRole": "No ranked roles",
+        "missingRankedRole": "No rank",
         "statusBlocksReady": "Blocks Ready",
         "roleMismatch": "Role mismatch",
         "deltaPoints": "Δ{delta} pts",
@@ -16797,7 +16797,11 @@
         "emptyHintEditor": "Add a player handle above to start the roster this workspace balances from.",
         "emptyHintViewer": "Players added to this workspace will appear here.",
         "listLabel": "Workspace players",
-        "rankFailed": "Could not save the rank"
+        "rankFailed": "Could not save the rank",
+        "expand": "Expand workspace players sidebar",
+        "railCount": "{count} workspace players",
+        "railUnit": "workspace players",
+        "loading": "Loading…"
       },
       "sheet": {
         "eyebrow": "Player ranks",
@@ -16823,27 +16827,19 @@
         "title": "Select a tournament",
         "description": "Open a tournament from the tournament hub to work with registrations and the Balancing Pool."
       },
-      "leftView": {
-        "label": "Which list to show",
-        "pool": "Pool",
-        "roster": "Players"
-      },
-      "balance": "Balance",
       "presets": {
         "CUSTOM": "Custom",
         "DEFAULT": "Standard",
-        "PREFERENCE_FOCUSED": "Preference Focused",
-        "COMBINED": "Combined",
-        "HIGH_QUALITY": "High Quality"
+        "PREFERENCE_FOCUSED": "Preferred roles",
+        "COMBINED": "Standard, thorough",
+        "HIGH_QUALITY": "Even teams"
       },
       "run": {
         "skipInvalid": "Skip {count} invalid",
         "presetPlaceholder": "Preset",
         "settings": "Settings",
-        "settingsDirty": "Settings: unsaved changes",
-        "more": "Files and ranks",
         "runBalance": "Run balance",
-        "loadJson": "Load balance JSON",
+        "loadJson": "Load JSON",
         "loadJsonHint": "Load a balance JSON downloaded from this tool as a preview variant — nothing is written to the tournament",
         "exportPlayers": "Export players",
         "fullSnapshot": "Full snapshot",
@@ -16851,7 +16847,8 @@
         "solverInput": "Solver input (xv-1)",
         "solverInputHint": "Playable roles only — what a balance job accepts as an upload.",
         "includePrivate": "Include notes, custom fields and contacts",
-        "job": "Balance job"
+        "job": "Balance job",
+        "tools": "Pool preparation"
       },
       "job": {
         "status": {
@@ -16889,7 +16886,8 @@
         "ranksUpdated": "{count} player ranks updated.",
         "ranksExportFailed": "Rank re-export failed",
         "balanceImported": "Balance loaded from JSON",
-        "balanceImportedDescription": "{count} teams ready to review — save or export when it looks right."
+        "balanceImportedDescription": "{count} teams ready to review — save or export when it looks right.",
+        "statusUndone": "{count, plural, one {Previous status restored for # player} other {Previous status restored for # players}}"
       },
       "errors": {
         "noTournament": "Select a tournament first",
@@ -16947,26 +16945,20 @@
       },
       "variant": {
         "saved": "Saved balance #{id}",
-        "savedShort": "Saved",
         "generated": "Balance {index}",
-        "imported": "Imported {fileName}",
-        "importedShort": "Imported"
+        "imported": "Imported {fileName}"
       },
       "variantSelector": {
-        "label": "Balance variants",
-        "compare": "Compare",
-        "allTitle": "Compare balances",
-        "allDescription": "Less is better in every column, the best value is marked. Click a row to open its balance.",
-        "columns": {
-          "variant": "Variant",
-          "deviation": "StdDev",
-          "spread": "Spread",
-          "offRole": "Off-role",
-          "collisions": "Sub-role collisions",
-          "benched": "Spare"
-        },
+        "allTitle": "All balances",
+        "allDescription": "Compare every generated variant and select one to load it into the editor.",
         "delete": "Delete variant",
-        "deleteNamed": "Delete {label}"
+        "deleteNamed": "Delete {label}",
+        "offRoleNone": "All players on first preference",
+        "offRoleMinimum": "Off-role {count} (structural minimum)",
+        "offRoleAboveMin": "Off-role {count} (+{above} above min)",
+        "stdDev": "StdDev",
+        "quality": "Composite quality score (lower = better)",
+        "showAll": "Show all"
       },
       "checklist": {
         "poolStep": "Add players to pool",
@@ -16987,11 +16979,10 @@
         "set": "Set balancer status"
       },
       "stats": {
-        "objectives": "Team evenness {balance}, role comfort {comfort}, on a scale from 0 to 1.",
-        "quality": "Score",
-        "qualityHint": "The balancer's overall score: lower is better. Only variants of one run compare.",
+        "objectives": "balance={balance} comfort={comfort} (normalized 0..1)",
+        "quality": "Quality {score}",
         "stdDevHint": "Standard deviation of team MMR — lower means the teams are closer together.",
-        "stdDev": "StdDev",
+        "stdDev": "StdDev {value}",
         "collisionsHint": "{count} teams pair players with the same sub-role.",
         "poolAria": "Pool diagnostics: role supply, off-role floor, flex headroom",
         "pool": "Pool",
@@ -16999,7 +16990,7 @@
         "offRoleMinimum": "{count} off-role assignments — structural minimum for this dataset (no balancer can do better).",
         "offRoleCount": "{count} off-role assignments.",
         "offRoleAboveMin": "{count} off-role assignments — {above} above the structural minimum of {min}.",
-        "offRole": "Off-role",
+        "offRole": "Off-role {count}",
         "optimal": "optimal",
         "offRoleFloor": "Off-role floor",
         "offRoleFloorHint": "Forced by the pool — no balancer can go below this.",
@@ -17009,7 +17000,11 @@
         "roleSupply": "Role supply",
         "flexSupply": "+{count}f",
         "short": "short {count}",
-        "even": "even"
+        "even": "even",
+        "benchedHint": "{count, plural, =1 {# player} other {# players}} didn't fit a team: the pool is short of one more full team. They are not excluded and stay in the pool.",
+        "benched": "Spare {count}",
+        "collisions": "Collisions {count}",
+        "all": "All balance figures"
       },
       "presence": {
         "viewing": "{count} viewing",
@@ -17039,7 +17034,11 @@
         "title": "Team distribution",
         "avg": "Avg",
         "spread": "Spread",
-        "teamBucket": "Team {id} — avg {average}"
+        "teamBucket": "Team {id} — avg {average}",
+        "range": "Range",
+        "expand": "Expand team distribution chart",
+        "collapse": "Collapse team distribution chart",
+        "teamsBucket": "Teams and their averages: {teams}"
       },
       "importErrors": {
         "formatHint": "Expected the internal balance format written by \"Download JSON\": {shape}.",
@@ -17074,7 +17073,20 @@
         "bulkStatus": "Could not change the balancer statuses",
         "saveBalance": "Could not save the balance",
         "settings": "Could not save the balancer settings",
-        "exportPlayers": "Could not export the players"
+        "exportPlayers": "Could not export the players",
+        "undoStatus": "Could not restore the previous status"
+      },
+      "counters": {
+        "pool": "Pool",
+        "ready": "Ready",
+        "needFix": "Need Fix",
+        "flex": "Flex"
+      },
+      "presetHints": {
+        "DEFAULT": "Even teams and preferred roles matter about the same. Usual search.",
+        "HIGH_QUALITY": "Teams of equal strength first. More players may end up off their role.",
+        "PREFERENCE_FOCUSED": "Comfortable roles first. Teams may differ more in strength.",
+        "COMBINED": "The same as standard, but the search is longer and gives more variants."
       }
     },
     "playerEdit": {
@@ -17156,163 +17168,202 @@
       },
       "config": {
         "title": "Balancer settings",
-        "description": "Active preset: {preset}. Changes are saved for this tournament.",
-        "groups": {
-          "algorithm": "Algorithm",
-          "qualityWeights": "Quality weights",
-          "strategy": "Strategy",
-          "solverOutput": "Solver output"
-        },
-        "balance": "balance",
-        "comfort": "comfort",
-        "default": "Default: {value}",
-        "limit": "Limit: {min} - {max}",
+        "description": "Preset: {preset}. Applies to this tournament only.",
+        "balance": "Even teams",
+        "comfort": "Preferred roles",
+        "limit": "From {min} to {max}",
         "unsaved": "Unsaved settings will be saved before the next run.",
         "saved": "Settings are saved.",
-        "save": "Save settings",
+        "save": "Save",
         "fields": {
           "population_size": {
-            "label": "Population size",
-            "description": "Number of candidate balances kept per generation. Higher values improve search coverage and cost more time."
+            "label": "Line-ups per step",
+            "description": "How many different line-ups to compare at once. The more, the longer."
           },
           "generation_count": {
-            "label": "Generations",
-            "description": "Maximum optimization iterations. Higher values can improve quality and increase runtime."
+            "label": "Search steps",
+            "description": "How many times to improve the line-ups. The more, the longer."
           },
           "mutation_rate": {
-            "label": "Mutation rate",
-            "description": "Probability that a solution is changed while producing the next generation."
+            "label": "How often to swap players",
+            "description": "The share to start with. It then changes by itself between the two limits below."
           },
           "mutation_strength": {
-            "label": "Mutation strength",
-            "description": "Number of swap/change operations attempted during a mutation."
+            "label": "Swaps at a time",
+            "description": "How many swaps to make in one line-up."
           },
           "average_mmr_balance_weight": {
-            "label": "Average MMR balance",
-            "description": "Penalty weight for differences between team average MMR values."
+            "label": "Average rank",
+            "description": "The teams' average ranks are closer to each other."
           },
           "team_total_balance_weight": {
-            "label": "Team total consistency",
-            "description": "Penalty weight for standard deviation of total team rating sums."
+            "label": "Sum of ranks",
+            "description": "The teams' rank totals are closer to each other."
           },
           "max_team_gap_weight": {
-            "label": "Max team gap",
-            "description": "Penalty weight for the rating gap between the strongest and weakest teams."
+            "label": "Strongest against weakest",
+            "description": "The gap between the strongest and the weakest team. The larger it is, the faster the penalty grows."
           },
           "role_discomfort_weight": {
-            "label": "Role discomfort",
-            "description": "Penalty weight for assigning players away from their preferred roles."
+            "label": "Preferred roles for everyone",
+            "description": "More players across the tournament are on comfortable roles."
           },
           "max_role_discomfort_weight": {
-            "label": "Worst discomfort",
-            "description": "Penalty weight for the single worst role discomfort assignment in a solution."
+            "label": "The unluckiest case",
+            "description": "Looks at the one player of the tournament who was least lucky with the role."
           },
           "role_line_balance_weight": {
-            "label": "Role line balance",
-            "description": "Penalty weight for uneven rating strength between the same role across teams."
+            "label": "Same roles across teams",
+            "description": "Each role of one team is equal to the same role of another."
           },
           "intra_team_std_weight": {
-            "label": "Intra-team rating std",
-            "description": "Weight for the standard deviation of ratings inside each team. Higher values push the optimizer to spread top players across teams."
+            "label": "Difference between players",
+            "description": "A smaller gap between strong and weak players in one team."
           },
           "internal_role_spread_weight": {
-            "label": "Internal role spread",
-            "description": "Penalty weight for uneven average strength between roles inside the same team."
+            "label": "Difference between roles",
+            "description": "So that one role in a team is not much stronger than another."
           },
           "sub_role_collision_weight": {
-            "label": "Subrole collision",
-            "description": "Penalty weight per pair of players in the same team sharing the same role subclass, normalized per team count. Use 0 to disable."
+            "label": "Same sub-roles",
+            "description": "Tries not to put two players with the same sub-role in one team."
           },
           "low_rank_threshold": {
-            "label": "Low-rank threshold",
-            "description": "Players whose best role rating is at or below this value (canonical scale, see rating_scale_ceiling) count as low-rank; teams with two or more of them get penalized. 0 disables the mechanic."
+            "label": "Keep weaker players apart",
+            "description": "Tries not to put two players whose best rank is at or below the threshold in one team. The threshold moves with the rank of the strongest player in the pool."
           },
           "low_rank_collision_weight": {
-            "label": "Low-rank pair penalty",
-            "description": "Penalty weight per pair of low-rank players in the same team, normalized per team count. Discourages stacking two low-rank players together."
+            "label": "How hard to keep them apart",
+            "description": "The larger it is, the less often two such players end up together."
           },
           "team_max_pain_weight": {
-            "label": "Per-team worst discomfort",
-            "description": "Penalty weight for the per-team maximum role discomfort averaged over all teams. Makes 'one suffering player in every team' visible, unlike the single global maximum."
+            "label": "The unluckiest case in each team",
+            "description": "The same, but in every team, so that not every team has someone on an uncomfortable role."
           },
           "rank_comfort_tilt": {
-            "label": "Rank tilt (balance <-> comfort)",
-            "description": "Shifts how result variants are ranked: 0.5 weighs team balance (StdDev) and comfort (off-role) equally; toward 1 prioritises comfort/off-role, toward 0 prioritises balance. Ordering and primary selection only — does not change the optimizer search."
+            "label": "Which variant to show first",
+            "description": "Changes only the order of the finished variants. It does not affect the search."
           },
           "role_settings": {
-            "label": "Role weights",
-            "description": "Per-role weights keyed by roster slot code: how much a role counts towards a team's effective total, and how hard uneven lines of it are penalized."
+            "label": "Each role",
+            "description": "Which role matters more for a team's strength, and how equal it must be across teams."
           },
           "open_slot_settings": {
-            "label": "Open slot weights",
-            "description": "Weights of open slots without a role constraint."
+            "label": "Slot without a role",
+            "description": "The same for a place a player of any role may take."
           },
           "effective_total_std_weight": {
-            "label": "Effective total std",
-            "description": "Penalty multiplier for weighted effective team-total standard deviation."
+            "label": "Strength with role importance",
+            "description": "Like “Sum of ranks”, but a more important role counts for more. The importance of roles is set below."
           },
           "use_captains": {
-            "label": "Use captains",
-            "description": "Marks top-rated players as captains and uses them as team anchors when supported by the solver."
+            "label": "Spread captains out",
+            "description": "The strongest players become captains and go to different teams."
           },
           "convergence_patience": {
-            "label": "Convergence patience",
-            "description": "Generations without meaningful Pareto improvement before early stopping can trigger."
+            "label": "Steps without improvement",
+            "description": "The search ends when this many steps in a row bring no noticeable improvement. Zero: never stop earlier."
           },
           "convergence_epsilon": {
-            "label": "Convergence epsilon",
-            "description": "Minimum relative improvement required to continue once convergence patience is reached."
+            "label": "What counts as an improvement",
+            "description": "The smallest improvement worth going on for. 0.005 is half a percent."
           },
           "mutation_rate_min": {
-            "label": "Mutation rate min",
-            "description": "Lower bound for the adaptive mutation rate during Rust MOO search."
+            "label": "At least",
+            "description": "The lower limit of the frequency."
           },
           "mutation_rate_max": {
-            "label": "Mutation rate max",
-            "description": "Upper bound for the adaptive mutation rate during Rust MOO search."
+            "label": "At most",
+            "description": "The upper limit of the frequency. “Shake-up” may exceed it for a while."
           },
           "island_count": {
-            "label": "Island count",
-            "description": "Number of independent Rust MOO islands explored in parallel before merging the archive."
+            "label": "Independent searches",
+            "description": "They run in parallel, and the best line-ups are merged at the end."
           },
           "polish_max_passes": {
-            "label": "Polish passes",
-            "description": "Maximum local-improvement passes applied to each archive solution after the main search."
+            "label": "Final polish",
+            "description": "How many times to go over the finished line-ups and swap players where it helps."
           },
           "greedy_seed_count": {
-            "label": "Greedy seed count",
-            "description": "How many initial individuals are built with greedy seeding before random fill."
+            "label": "Starting line-ups",
+            "description": "How many of the first line-ups follow a simple rule; the rest are random."
           },
           "stagnation_kick_patience": {
-            "label": "Stagnation kick",
-            "description": "Generations without archive improvement before stronger mutation and crossover are applied."
+            "label": "Shake-up",
+            "description": "After this many steps without improvement the line-ups start changing more."
           },
           "crossover_rate": {
-            "label": "Crossover rate",
-            "description": "Probability of crossover when producing offspring in the Rust MOO search."
+            "label": "How often to mix two line-ups",
+            "description": "The share of new line-ups built from two good ones. From 0 to 1."
           },
           "time_limit_ms": {
-            "label": "Time limit (ms)",
-            "description": "Hard wall-clock budget for the optimizer in milliseconds. When exceeded, evolution and polishing stop early and the best result found so far is returned. Trades same-seed reproducibility for latency."
+            "label": "Time limit, seconds",
+            "description": "About the longest a search runs, even if it could find something better."
           },
           "max_result_variants": {
-            "label": "Result variants",
-            "description": "Maximum number of solution variants returned by the selected solver."
+            "label": "How many variants to show",
+            "description": "One run gives no more variants than this."
           }
         },
         "columns": {
           "impact": {
-            "label": "Impact",
-            "description": "Importance multiplier for this role's contribution when comparing effective team totals."
+            "label": "Importance",
+            "description": "How much the role's rank adds to the team's strength. 1.4 is 40% more than usual."
           },
           "line_gap_weight": {
-            "label": "Line gap",
-            "description": "Penalty multiplier for the largest gap between adjacent (sorted by strength) lines of this role."
+            "label": "Gap",
+            "description": "Penalty for a big jump of this role's strength when the teams stand in order from the weakest in it to the strongest."
           },
           "line_std_weight": {
-            "label": "Line spread",
-            "description": "Penalty multiplier for this role's line-strength standard deviation across teams."
+            "label": "Spread",
+            "description": "Penalty for this role differing in strength between teams."
           }
+        },
+        "resetAll": "Reset all",
+        "presets": "Ready-made preset",
+        "ownPreset": "This is a preset of your own: the settings below differ from the ready-made ones.",
+        "searchLabel": "Find a setting",
+        "noMatch": "There is no such setting.",
+        "changed": "Changed. Default: {value}",
+        "changedCount": "Changed values: {count}",
+        "restore": "Restore",
+        "restoreNamed": "Restore the default: {name}",
+        "on": "on",
+        "off": "off",
+        "invalid": "Some values are not allowed.",
+        "rateOrder": "“At least” is greater than “At most”.",
+        "tabs": {
+          "main": "Main",
+          "even": "Even teams",
+          "comfort": "Preferred roles",
+          "search": "Search"
+        },
+        "leads": {
+          "even": "How hard the balancer tries to make the teams equal. The number itself does not matter, only whether it is larger or smaller than the others.",
+          "comfort": "How hard the balancer tries to give players the roles they chose.",
+          "search": "Technical settings. Choosing “Usual” or “Thorough” on the “Main” tab is normally enough."
+        },
+        "sections": {
+          "betweenTeams": "Between teams",
+          "insideTeam": "Inside one team",
+          "roles": "Importance of roles",
+          "volume": "Amount and time",
+          "stop": "When to stop earlier",
+          "change": "How line-ups change"
+        },
+        "levels": {
+          "off": "Off",
+          "weak": "Low",
+          "normal": "Normal",
+          "strong": "High",
+          "max": "Maximum"
+        },
+        "effort": {
+          "label": "How thorough the search is",
+          "description": "A thorough search goes through more line-ups and takes longer.",
+          "usual": "Usual",
+          "thorough": "Thorough",
+          "own": "Custom"
         }
       },
       "workspaceConfig": {
@@ -17343,16 +17394,15 @@
         "unplaced": "In the pool, not in this balance",
         "pool": "In the pool",
         "excluded": "Excluded from the pool"
-      }
+      },
+      "backToList": "Back to the players"
     },
     "editor": {
       "empty": "Run the balancer to edit teams.",
       "unassigned": "Didn't fit a team — spare",
       "teamHeader": {
         "total": "Total:",
-        "average": "Avg:",
-        "above": "{delta} above the teams' average",
-        "below": "{delta} below the teams' average"
+        "average": "Avg:"
       },
       "columns": {
         "role": "Role",
@@ -17377,15 +17427,16 @@
       "saved": "Saved",
       "savedHint": "This balance is already saved — edit the rosters or generate a new variant to save again.",
       "export": "Export to tournament",
-      "exportShort": "Export",
       "exported": "Exported",
       "exportedHint": "This balance is already exported — edit the rosters or generate a new variant to export again.",
       "exportRanks": "Re-export ranks",
       "exportRanksHint": "Push the saved balance's ranks onto the already-exported players. Teams and the bracket stay untouched.",
-      "advanced": "More actions",
+      "advanced": "Advanced",
       "downloadJson": "Download JSON",
       "copyNames": "Copy names",
-      "saveImage": "Save as image"
+      "saveImage": "Save as image",
+      "regenerate": "Regenerate",
+      "exportShort": "Export"
     }
   },
   "communities": {
