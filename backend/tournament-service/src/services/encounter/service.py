@@ -239,6 +239,23 @@ def _toggle_clauses(params: schemas.EncounterSearchParams, flags: sa.Subquery) -
     return clauses
 
 
+def _known_condition() -> sa.ColumnElement[bool]:
+    """Played, or still to be played with at least one team known (``known_only``)."""
+    seat = aliased(models.EncounterTeam)
+    over = aliased(models.Tournament)
+    return sa.or_(
+        models.Encounter.status == enums.EncounterStatus.COMPLETED,
+        sa.and_(
+            sa.exists().where(seat.encounter_id == models.Encounter.id, seat.active.is_(True)),
+            models.Encounter.tournament_id.not_in(
+                sa.select(over.id).where(
+                    over.status.in_([enums.TournamentStatus.COMPLETED, enums.TournamentStatus.ARCHIVED])
+                )
+            ),
+        ),
+    )
+
+
 def _apply_encounter_filters(
     query: sa.Select,
     params: schemas.EncounterSearchParams,
@@ -250,6 +267,8 @@ def _apply_encounter_filters(
     # A lobby has its own table read, so it is out unless the caller asks for a
     # wider card by slot count.
     query = query.where(models.Encounter.slot_count == (params.slot_count or 2))
+    if params.known_only:
+        query = query.where(_known_condition())
 
     if params.query:
         query = query.where(_search_condition(params))
@@ -852,7 +871,12 @@ class EncounterService:
         ).one()
         hot_maps = await session.execute(
             scoped(
-                sa.select(models.CatalogEntity.name, sa.func.count(models.StatsMatch.id))
+                sa.select(
+                    models.CatalogEntity.name,
+                    sa.func.count(models.StatsMatch.id),
+                    # Two games may share a map's name: one of its pictures.
+                    sa.func.min(models.CatalogEntity.image_path),
+                )
                 .select_from(models.StatsMatch)
                 .join(
                     encounter,

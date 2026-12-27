@@ -124,11 +124,12 @@ describe("the encounters reads", () => {
   });
 
   it("asks the aggregates only what narrows, so no filters is the hero's request", () => {
-    expect(aggregateFilters({ ...DEFAULT_FILTERS, sort: "closeness" })).toEqual({});
+    expect(aggregateFilters({ ...DEFAULT_FILTERS, sort: "closeness" })).toEqual({ known_only: true });
     expect(aggregateFilters({ ...DEFAULT_FILTERS, status: "live", is_upset: true, scope: "my_team" })).toEqual({
       status: "live",
       is_upset: true,
-      scope: "my_team"
+      scope: "my_team",
+      known_only: true
     });
   });
 

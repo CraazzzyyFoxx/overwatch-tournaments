@@ -31,15 +31,17 @@ class FavoritePlayerRepository(BaseRepository[models.FavoritePlayer]):
     ) -> models.FavoritePlayer | None:
         return await self.get_by(session, auth_user_id=auth_user_id, player_id=player_id)
 
-    async def list_players(self, session: AsyncSession, auth_user_id: int) -> Sequence[sa.Row[tuple[int, str]]]:
-        """``(player_id, player_name)`` newest-bookmark-first.
+    async def list_players(
+        self, session: AsyncSession, auth_user_id: int
+    ) -> Sequence[sa.Row[tuple[int, str, str | None]]]:
+        """``(player_id, player_name, avatar_url)`` newest-bookmark-first.
 
         Returns row tuples rather than ORM ``FavoritePlayer`` instances: the
-        caller renders a name lookup, and loading the bookmark row plus its
-        ``player`` relationship to reach two columns is pure waste.
+        caller renders a name and an avatar, and loading the bookmark row plus
+        its ``player`` relationship to reach three columns is pure waste.
         """
         result = await session.execute(
-            sa.select(models.User.id, models.User.name)
+            sa.select(models.User.id, models.User.name, models.User.avatar_url)
             .join(models.FavoritePlayer, models.FavoritePlayer.player_id == models.User.id)
             .where(models.FavoritePlayer.auth_user_id == auth_user_id)
             .order_by(models.FavoritePlayer.created_at.desc())

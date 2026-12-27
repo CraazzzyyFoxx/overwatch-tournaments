@@ -52,15 +52,23 @@ vi.mock("@/services/encounter.service", () => ({
 }));
 vi.mock("@/services/tournament.service", () => ({ default: { lookup: mocks.lookup } }));
 vi.mock("@/services/discipline.service", () => ({ default: { list: mocks.list } }));
-// The rows are the subject; the table's cells are covered by its own suite. `data-marked` is whether the page asked
-// the table to name each row's game.
-vi.mock("@/components/EncountersTable", () => ({
-  EncountersDataTable: ({ rows, games }: { rows: Encounter[]; games?: Map<string, unknown> }) => (
+// The rows are the subject; how the list draws them is covered by its own suite. `data-marked` is whether the page
+// asked the list to name each row's game.
+vi.mock("./EncountersList", () => ({
+  EncountersList: ({ rows, games }: { rows: Encounter[]; games?: Map<string, unknown> }) => (
     <ul data-marked={games ? "yes" : "no"}>
       {rows.map((row) => (
         <li key={row.id} data-row={row.id} data-game={row.discipline} />
       ))}
     </ul>
+  ),
+  EncountersListSkeleton: () => null,
+  LiveEncounters: ({ rows }: { rows: Encounter[] }) => (
+    <ol>
+      {rows.map((row) => (
+        <li key={row.id} data-live={row.id} />
+      ))}
+    </ol>
   )
 }));
 // The picker's options are the subject (the Radix select only renders them while open); `data-game-bound` is whether
@@ -98,7 +106,7 @@ const pageOf = (game: string | null, page = 1): PaginatedResponse<Encounter> => 
   const codes = game === null ? ["overwatch", "lol"] : [game];
   return {
     page,
-    per_page: 15,
+    per_page: 30,
     total: codes.length,
     results: codes.map((code) => ({ id: code === "lol" ? 2 : 1, discipline: code }) as Encounter)
   };
@@ -193,11 +201,11 @@ const listRead = (game: string | null, page = 1) =>
     page,
     "",
     null,
-    15,
+    30,
     "played_at",
     "desc",
     "all",
-    expect.objectContaining({ discipline: game }),
+    expect.objectContaining({ discipline: game, known_only: true }),
     { signal: expect.any(AbortSignal) }
   ] as const;
 
@@ -236,7 +244,9 @@ describe("the encounters index across games", () => {
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead(null));
     // The hero's global overview and the toolbar's counts are one read while nothing narrows.
     expect(mocks.getOverview).toHaveBeenCalledTimes(1);
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: null }, "all", { signal: expect.any(AbortSignal) });
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: null }, "all", {
+      signal: expect.any(AbortSignal)
+    });
     expect(rows()).toEqual(["overwatch", "lol"]);
     expect(marked()).toBe("yes");
     // The tournament/stage pickers are one game's: under every game they give way to the hint, and nothing is looked up.
@@ -244,6 +254,22 @@ describe("the encounters index across games", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
     expect(navigation.replaces).toEqual([]);
     expect(navigation.pushes).toEqual([]);
+  });
+
+  it("shows what is played now over the untouched list, once, and leaves it to the rows under a filter", async () => {
+    mocks.getOverview.mockResolvedValue({ ...OVERVIEW, live: [{ id: 2, discipline: "lol" } as Encounter] });
+    const onTop = () => [...container.querySelectorAll("[data-live]")].map((row) => row.getAttribute("data-live"));
+    navigation.reset("/encounters");
+    await mount(null);
+    expect(onTop()).toEqual(["2"]);
+    expect(rows()).toEqual(["overwatch"]);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    navigation.reset("/encounters?best_of=3");
+    await mount(null, 1, { ...DEFAULT_FILTERS, best_of: 3 });
+    expect(onTop()).toEqual([]);
+    expect(rows()).toEqual(["overwatch", "lol"]);
   });
 
   it("reads one game when the URL names it, with no row marks and every filter offered", async () => {
@@ -291,7 +317,7 @@ describe("the encounters index across games", () => {
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead("lol", 1));
     expect((mocks.getAll.mock.calls[0] as ListArgs)[7]).toMatchObject({ tournament_id: null, stage_id: null });
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: "lol" }, "all", {
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: "lol" }, "all", {
       signal: expect.any(AbortSignal)
     });
     expect(rows()).toEqual([]);
@@ -396,10 +422,12 @@ describe("the encounters index across games", () => {
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead(null));
     expect((mocks.getAll.mock.calls[0] as ListArgs)[7]).toMatchObject({ tournament_id: null, best_of: 3 });
     // The counts are this filter set's; the hero's stay global.
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { best_of: 3, discipline: null }, "all", {
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { best_of: 3, known_only: true, discipline: null }, "all", {
       signal: expect.any(AbortSignal)
     });
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: null }, "all", { signal: expect.any(AbortSignal) });
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: null }, "all", {
+      signal: expect.any(AbortSignal)
+    });
     expect(window.location.search).toBe("?best_of=3");
   });
 

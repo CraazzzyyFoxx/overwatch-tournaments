@@ -1668,10 +1668,10 @@
       "summary": "Unfavorite a player"
     },
     "rpc.app.users.me_favorites_list": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
       "response": {
         "array": true,
-        "ref": "app.LookupItem"
+        "ref": "app.FavoritePlayerItem"
       },
       "summary": "List my favorite players"
     },
@@ -9882,6 +9882,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -10205,6 +10214,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -11054,6 +11072,15 @@
             ],
             "default": null,
             "title": "Discipline"
+          }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
           }
         }
       ],
@@ -16630,6 +16657,36 @@
       "title": "EventTypeRead",
       "type": "object"
     },
+    "app.FavoritePlayerItem": {
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avatar Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "FavoritePlayerItem",
+      "type": "object"
+    },
     "app.FormatDimensionWire": {
       "properties": {
         "dimension": {
@@ -16788,24 +16845,6 @@
         "default_region"
       ],
       "title": "LobbyBotRead",
-      "type": "object"
-    },
-    "app.LookupItem": {
-      "properties": {
-        "id": {
-          "title": "Id",
-          "type": "integer"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ],
-      "title": "LookupItem",
       "type": "object"
     },
     "app.NativeTierRead": {
@@ -55108,6 +55147,18 @@
           "title": "Count",
           "type": "integer"
         },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Path"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -56218,6 +56269,11 @@
           ],
           "default": null,
           "title": "Is Upset"
+        },
+        "known_only": {
+          "default": false,
+          "title": "Known Only",
+          "type": "boolean"
         },
         "only_count": {
           "default": false,

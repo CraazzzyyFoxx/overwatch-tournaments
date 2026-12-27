@@ -4968,7 +4968,9 @@
         "upcoming": "Предстоят",
         "completed": "Завершены"
       },
+      "filters": "Фильтры",
       "tournamentAny": "Любой турнир",
+      "tournamentNeedsGame": "Сначала выберите игру",
       "format": "Формат",
       "formatAny": "Любой формат",
       "formatValue": "Bo{count}",
@@ -4990,7 +4992,6 @@
       }
     },
     "presets": {
-      "trigger": "Подборки",
       "quick": "Быстрые фильтры",
       "finals": "Финалы",
       "upsets": "Апсеты",
@@ -5025,41 +5026,39 @@
     },
     "insights": {
       "title": "Сводка",
-      "meta": "За всё время · {count, plural, one {# завершённая встреча} few {# завершённые встречи} many {# завершённых встреч} other {# завершённой встречи}}",
+      "completed": {
+        "label": "Сыграно встреч",
+        "note": "За всё время"
+      },
       "closeness": {
         "title": "Напряжённость",
-        "sub": "Завершённые встречи по напряжённости",
-        "avg": "В среднем {avg}",
+        "note": "В среднем, по оценкам капитанов",
         "bar": "{from}–{to}: {count, plural, one {# встреча} few {# встречи} many {# встреч} other {# встречи}}. Показать в списке"
       },
       "length": {
-        "title": "Длительность и победы всухую",
         "avg": "Средняя длительность",
+        "note": "По встречам с логами",
         "sweepRate": "Победы всухую",
         "sweepsMeta": "{sweeps, number} всухую · {distance, number} до последней карты · без Bo1"
       },
       "scoreLines": {
         "title": "Итоговый счёт",
-        "sub": "Первым — счёт победителя",
+        "other": "Другие",
         "row": "{score}{draw, select, yes {, ничья} other {}}: {count, plural, one {# встреча} few {# встречи} many {# встреч} other {# встречи}}, {share}"
       },
       "stages": {
         "title": "По стадиям",
         "groups": "Группы",
         "playoffs": "Плей-офф",
-        "swiss": "Швейцарская система",
+        "swiss": "Швейцарка",
         "unassigned": "Без стадии"
       },
       "maps": {
         "title": "Популярные карты",
-        "sub": "Чаще всего сыгранные",
-        "row": "{name}: {count, plural, one {сыграна # раз} few {сыграна # раза} many {сыграна # раз} other {сыграна # раза}}",
-        "empty": "Данных по картам пока нет."
+        "row": "{name}: {count, plural, one {сыграна # раз} few {сыграна # раза} many {сыграна # раз} other {сыграна # раза}}"
       },
       "closest": {
-        "title": "Самые напряжённые",
-        "sub": "С наибольшей напряжённостью",
-        "closeness": "Напряжённость"
+        "title": "Самые напряжённые"
       }
     },
     "roundNum": "Раунд {round}",
@@ -5074,14 +5073,9 @@
       "soon": "Скоро"
     },
     "col": {
-      "matchup": "Пара",
-      "result": "Результат",
-      "closeness": "Напряжённость",
-      "when": "Когда",
-      "logs": "Логи"
+      "closeness": "Напряжённость"
     },
     "table": {
-      "label": "Встречи",
       "linkScore": "{one} {scoreOne}–{scoreTwo} {two}",
       "linkVs": "{one} против {two}",
       "closenessValue": "Напряжённость {value}"

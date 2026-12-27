@@ -4968,7 +4968,9 @@
         "upcoming": "Upcoming",
         "completed": "Completed"
       },
+      "filters": "Filters",
       "tournamentAny": "Any tournament",
+      "tournamentNeedsGame": "Pick a game first",
       "format": "Format",
       "formatAny": "Any format",
       "formatValue": "Bo{count}",
@@ -4990,7 +4992,6 @@
       }
     },
     "presets": {
-      "trigger": "Presets",
       "quick": "Quick filters",
       "finals": "Finals",
       "upsets": "Upsets",
@@ -5025,22 +5026,24 @@
     },
     "insights": {
       "title": "Summary",
-      "meta": "All time · {count, plural, one {# completed encounter} other {# completed encounters}}",
+      "completed": {
+        "label": "Encounters played",
+        "note": "All time"
+      },
       "closeness": {
         "title": "Closeness",
-        "sub": "Completed encounters by closeness",
-        "avg": "Average {avg}",
+        "note": "On average, as captains rated it",
         "bar": "{from}–{to}: {count, plural, one {# encounter} other {# encounters}}. Show them in the list"
       },
       "length": {
-        "title": "Length and sweeps",
         "avg": "Average length",
+        "note": "Encounters with logs",
         "sweepRate": "Sweep rate",
         "sweepsMeta": "{sweeps, plural, one {# sweep} other {# sweeps}} · {distance, number} went the distance · Bo1 excluded"
       },
       "scoreLines": {
         "title": "Final scores",
-        "sub": "Winner's score first",
+        "other": "Other",
         "row": "{score}{draw, select, yes {, draw} other {}}: {count, plural, one {# encounter} other {# encounters}}, {share}"
       },
       "stages": {
@@ -5052,14 +5055,10 @@
       },
       "maps": {
         "title": "Popular maps",
-        "sub": "Most played",
-        "row": "{name}: {count, plural, one {played # time} other {played # times}}",
-        "empty": "No map data yet."
+        "row": "{name}: {count, plural, one {played # time} other {played # times}}"
       },
       "closest": {
-        "title": "Closest encounters",
-        "sub": "Highest closeness",
-        "closeness": "Closeness"
+        "title": "Closest encounters"
       }
     },
     "roundNum": "Round {round}",
@@ -5074,14 +5073,9 @@
       "soon": "Soon"
     },
     "col": {
-      "matchup": "Matchup",
-      "result": "Result",
-      "closeness": "Closeness",
-      "when": "When",
-      "logs": "Logs"
+      "closeness": "Closeness"
     },
     "table": {
-      "label": "Encounters",
       "linkScore": "{one} {scoreOne}–{scoreTwo} {two}",
       "linkVs": "{one} vs {two}",
       "closenessValue": "Closeness {value}"

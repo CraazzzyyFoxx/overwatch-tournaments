@@ -6,8 +6,10 @@ import EncountersClient from "./_components/EncountersClient";
 import type { EncountersSeed } from "./_components/useEncountersData";
 import {
   aggregateFilters,
+  DEFAULT_FILTERS,
   ENCOUNTERS_PAGE_SIZE,
   GAME_SCOPED_FILTERS,
+  hasActiveFilters,
   listReadArgs,
   readEncountersUrl,
   type EncountersUrlState
@@ -30,8 +32,6 @@ async function readSeed(
   // Workspace scope leaves the ambient workspace to `apiFetch`.
   const workspaceId = scope === "all" ? "all" : undefined;
   const read = listReadArgs(url.filters, url.page);
-  const counted = aggregateFilters(url.filters);
-  const narrowed = url.filters.query !== "" || Object.keys(counted).length > 0;
   try {
     const [data, overview, counts] = await Promise.all([
       url.view === "list"
@@ -46,8 +46,14 @@ async function readSeed(
             { ...read.filters, discipline }
           )
         : null,
-      encounterService.getOverview("", { discipline }, workspaceId),
-      narrowed ? encounterService.getOverview(url.filters.query, { ...counted, discipline }, workspaceId) : null
+      encounterService.getOverview("", { ...aggregateFilters(DEFAULT_FILTERS), discipline }, workspaceId),
+      hasActiveFilters(url.filters)
+        ? encounterService.getOverview(
+            url.filters.query,
+            { ...aggregateFilters(url.filters), discipline },
+            workspaceId
+          )
+        : null
     ]);
     return { discipline, data, overview, counts: counts ?? overview };
   } catch {
