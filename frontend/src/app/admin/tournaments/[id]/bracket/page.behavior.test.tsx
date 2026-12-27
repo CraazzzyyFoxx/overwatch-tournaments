@@ -78,6 +78,8 @@ const push = vi.fn((url: string) => {
   currentSearch = new URL(url, "http://localhost").search;
   rerender?.();
 });
+// The selection is a native History API push, which Next's History patch feeds back into `useSearchParams`.
+window.history.pushState = (_data, _unused, url) => push(String(url));
 // Deliberately NOT aliased to `push`: `MasterDetail`'s narrow-viewport "Back to
 // list" is `history.back()`, which only returns to the list if the selection
 // was PUSHED. A `replace` here would strand the user, so the test has to be
@@ -85,7 +87,7 @@ const push = vi.fn((url: string) => {
 const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace, back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace, back: vi.fn() }),
   usePathname: () => "/admin/tournaments/84/bracket",
   useParams: () => ({ id: "84" }),
   useSearchParams: () => new URLSearchParams(currentSearch)

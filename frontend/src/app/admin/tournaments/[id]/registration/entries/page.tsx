@@ -32,7 +32,7 @@ export default function RegistrationEntriesPage() {
 
   const tournament = useHubTournamentQuery(tournamentId).data;
   const registrationNodeId = useFlowNodeParam(tournament, "registration");
-  const { setParams } = useQueryParams();
+  const { setParams } = useQueryParams({ shallow: true });
 
   return (
     <div className="space-y-4">
