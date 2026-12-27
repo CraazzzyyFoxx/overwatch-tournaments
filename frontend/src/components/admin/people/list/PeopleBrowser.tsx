@@ -105,7 +105,7 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
     [t, tournamentsQuery.data]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const tournamentFilter = String(filters.values[TOURNAMENT_QUERY_PARAM] ?? "");
   const hasAccountFilter = filters.values["has-account"] === true;
   const unlinkedFilter = filters.values.unlinked === true;

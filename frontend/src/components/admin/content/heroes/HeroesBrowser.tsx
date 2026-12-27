@@ -65,7 +65,7 @@ export function HeroesBrowser({ descriptor, discipline, kind, kindLabel }: Reado
   const sync = useCatalogSync(discipline);
 
   const filterDefs = useMemo(() => heroFilterDefs(classes, classLabel, t), [classes, classLabel, t]);
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const classFilter = String(filters.values.class ?? "");
   const activeFilter = String(filters.values.active ?? "");
 

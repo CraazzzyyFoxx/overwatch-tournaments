@@ -32,7 +32,7 @@ export default function BracketTabPage() {
   const params = useParams<{ id: string }>();
   const tournamentId = Number(params.id);
   const queryClient = useQueryClient();
-  const { searchParams, setParams } = useQueryParams({ mode: "push" });
+  const { searchParams, setParams } = useQueryParams({ mode: "push", shallow: true });
   const isMobile = useIsMobile();
 
   const {

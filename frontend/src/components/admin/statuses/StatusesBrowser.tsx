@@ -45,7 +45,7 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
   const filterDefs = statusFilterDefs(t);
   const { canAccessPermission } = usePermissions();
   const queryClient = useQueryClient();
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const [dialogOpen, setDialogOpen] = useState(false);
   // `null` while the dialog creates; the status it edits otherwise.
   const [editingStatus, setEditingStatus] = useState<BalancerCustomStatus | null>(null);

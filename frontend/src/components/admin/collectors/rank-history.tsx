@@ -60,7 +60,7 @@ export function RankTaskHistory({ discipline }: Readonly<{ discipline: string }>
     ],
     [t, tCommon, statusLabels]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const status = String(filters.values.status ?? "");
   const source = String(filters.values.source ?? "");
   // Rows come back scoped to the workspace `apiFetch` injects — key on it so a

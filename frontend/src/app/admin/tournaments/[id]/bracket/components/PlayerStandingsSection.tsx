@@ -84,7 +84,7 @@ export function PlayerStandingsSection({
       }))
     }
   ];
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   // `values` is rebuilt every render; its joined form changes only with the filter.
   const roleKey = (filters.values.role as string[]).join(",");
   // A new array repaints every row, so it changes only with the data, a pin draft or the filter.

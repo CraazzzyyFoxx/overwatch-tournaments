@@ -85,11 +85,15 @@ vi.mock("@/services/registration.service", () => ({
 // filter assertion pass against a component that never saw the new value.
 let currentSearch = "";
 let rerender: (() => void) | null = null;
-const replace = vi.fn((url: string) => {
-  window.history.replaceState(null, "", url);
-  currentSearch = new URL(url, "http://localhost").search;
+const replace = vi.fn((url: string) => window.history.replaceState(null, "", url));
+
+// Next re-renders `useSearchParams` from a native History API write as well.
+const nativeReplaceState = window.history.replaceState.bind(window.history);
+window.history.replaceState = (data, unused, url) => {
+  nativeReplaceState(data, unused, url);
+  currentSearch = window.location.search;
   rerender?.();
-});
+};
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(currentSearch),

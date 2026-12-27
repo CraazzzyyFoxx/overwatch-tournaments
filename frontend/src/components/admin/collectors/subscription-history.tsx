@@ -73,7 +73,7 @@ export function SubscriptionTaskHistory() {
     ],
     [t, labels]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const state = String(filters.values.state ?? "");
   const source = String(filters.values.source ?? "");
   const provider = String(filters.values.provider ?? "");
