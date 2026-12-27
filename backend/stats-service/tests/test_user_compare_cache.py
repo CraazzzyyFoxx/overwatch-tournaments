@@ -53,6 +53,18 @@ class UserCompareCacheTests(IsolatedAsyncioTestCase):
         self.assertEqual(third, response)
         self.assertEqual(2, compute.await_count)
 
+    async def test_a_pair_keeps_its_role_and_the_global_baseline_drops_it(self) -> None:
+        compute = AsyncMock(return_value={"result": "pair"})
+        role = RoleRef(dimension="player_role", role="support")
+        with patch.object(users, "get_compare", compute):
+            for baseline, target in (("target_user", 9), ("global", None)):
+                params = schemas.UserCompareParams(baseline=baseline, target_user_id=target, role=role, div_min=4)
+                await users.get_compare_cached(object(), 101, params, grid=_grid(17))
+
+        pair, everyone = (call.args[2] for call in compute.await_args_list)
+        self.assertEqual(("support", None), (pair.role.role, pair.div_min))
+        self.assertIsNone(everyone.role)
+
     async def test_two_workspaces_sharing_a_grid_version_do_not_share_an_entry(self) -> None:
         """``grid_version`` alone is not a workspace: two workspaces can sit on the
         same version while comparing different tournaments."""
@@ -221,6 +233,7 @@ class UserCompareCacheTests(IsolatedAsyncioTestCase):
             ),
             patch.object(league.compare, "get_compare_catalog_entities", AsyncMock(return_value=(None, None, None))),
             patch.object(league.compare, "get_user_hero_compare_stats", reads),
+            patch.object(league.compare, "get_head_to_head", AsyncMock(return_value=(0, 0, 0))),
         ):
             response = await league.get_hero_compare(object(), 202, params, grid=_grid())
         self.assertEqual([], response.metrics)

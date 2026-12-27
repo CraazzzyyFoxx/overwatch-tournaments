@@ -40623,8 +40623,15 @@
           "title": "Better Worse"
         },
         "delta": {
-          "title": "Delta",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta"
         },
         "delta_percent": {
           "anyOf": [
@@ -40642,12 +40649,26 @@
           "type": "boolean"
         },
         "left_value": {
-          "title": "Left Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Left Value"
         },
         "right_value": {
-          "title": "Right Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Right Value"
         },
         "stat": {
           "title": "Stat",
@@ -40900,6 +40921,17 @@
             }
           ],
           "title": "Div Min"
+        },
+        "head_to_head": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.UserHeadToHead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "mode": {
           "enum": [
@@ -41603,6 +41635,30 @@
         "tournaments_won"
       ],
       "title": "UserGameSummary",
+      "type": "object"
+    },
+    "stats.UserHeadToHead": {
+      "description": "Decided encounters the subject played against the target user.",
+      "properties": {
+        "draws": {
+          "title": "Draws",
+          "type": "integer"
+        },
+        "losses": {
+          "title": "Losses",
+          "type": "integer"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wins",
+        "losses",
+        "draws"
+      ],
+      "title": "UserHeadToHead",
       "type": "object"
     },
     "stats.UserMap": {

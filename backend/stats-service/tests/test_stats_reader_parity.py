@@ -863,8 +863,8 @@ def test_native_hero_thresholds_and_distinct_denominators(
                 grid=DEFAULT_GRID,
             )
             assert comparison.left_playtime_seconds == seconds
-            assert comparison.metrics[0].left_value == (1.5 if seconds == 600 else 0)
-            assert comparison.metrics[0].right_value == 0
+            assert comparison.metrics[0].left_value == (1.5 if seconds == 600 else None)
+            assert comparison.metrics[0].right_value is None
             assert comparison.metrics[0].delta_percent is None
             await session.rollback()
 
@@ -1448,8 +1448,9 @@ def test_native_reductions_ignore_physical_line_order(
                     workspace_id=ids["workspace"],
                     grid=DEFAULT_GRID,
                 )
+                # An accuracy is a share: the compare averages it over the maps and never scales it by their length.
                 assert {code: comparison[(ids["player_away"], code)].hex() for code in codes} == {
-                    code: (expected / denominator * 600).hex() for code in codes
+                    code: (expected / len(match_ids)).hex() for code in codes
                 }
                 observed.append((selected, comparison))
             assert observed[0] == observed[1]
