@@ -16250,6 +16250,10 @@
           "title": "Catalog Sync",
           "type": "boolean"
         },
+        "character_leaderboard": {
+          "title": "Character Leaderboard",
+          "type": "boolean"
+        },
         "discord_logs": {
           "title": "Discord Logs",
           "type": "boolean"
@@ -16294,6 +16298,7 @@
         "lobby_bot",
         "ingest_status",
         "achievement_conditions",
+        "character_leaderboard",
         "analytics"
       ],
       "title": "DisciplineCapabilities",

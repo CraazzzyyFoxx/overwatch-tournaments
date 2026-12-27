@@ -14385,6 +14385,8 @@ export interface components {
             analytics: boolean;
             /** Catalog Sync */
             catalog_sync: boolean;
+            /** Character Leaderboard */
+            character_leaderboard: boolean;
             /** Discord Logs */
             discord_logs: boolean;
             /** Ingest Status */

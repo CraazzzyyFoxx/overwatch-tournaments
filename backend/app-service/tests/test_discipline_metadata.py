@@ -186,6 +186,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "log_upload": True,
                 "discord_logs": True,
                 "achievement_conditions": True,
+                "character_leaderboard": True,
                 "analytics": True,
             },
             overwatch["capabilities"],
@@ -202,6 +203,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "log_upload": False,
                 "discord_logs": False,
                 "achievement_conditions": False,
+                "character_leaderboard": False,
                 "analytics": False,
             },
             lol["capabilities"],
@@ -544,6 +546,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "log_upload": False,
                 "discord_logs": True,  # its one ingestor: neither source stands for the other
                 "achievement_conditions": False,
+                "character_leaderboard": False,
                 "analytics": False,
             },
             capabilities,
