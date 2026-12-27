@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { compareCardLayout } from "@/disciplines/registry/compare-cards";
+
 import { compareCards, formatPair, leadShare } from "./compare-cards";
 import type { CompareRow } from "./types";
 
@@ -15,12 +17,12 @@ const row = (key: string, subjectValue: number | null, baselineValue: number | n
 
 describe("compareCards", () => {
   it("drops rows neither side has a figure in, with the cards they leave empty", () => {
-    const cards = compareCards([row("eliminations", 12, 0), row("deaths", 0, 0), row("shots_hit", null, 0)], true);
+    const cards = compareCards([row("eliminations", 12, 0), row("deaths", 0, 0), row("shots_hit", null, 0)], compareCardLayout("overwatch"));
     expect(cards.map((card) => [card.key, card.rows.map((entry) => entry.key)])).toEqual([["fight", ["eliminations"]]]);
   });
 
   it("keeps another game's stats, in one list", () => {
-    const cards = compareCards([row("cs_per_min", 7, 6), row("vision", 20, 31)], true);
+    const cards = compareCards([row("cs_per_min", 7, 6), row("vision", 20, 31)], compareCardLayout("lol"));
     expect(cards.map((card) => [card.key, card.rows.length])).toEqual([["other", 2]]);
   });
 });

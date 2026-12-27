@@ -249,6 +249,11 @@ export type PregameSlot = "pregameCharacterBans";
 export type AdminSlot = "nativeRankEditor";
 export type AnalyticsSlot = "analytics";
 
+/** The cards of the player comparison (`users.compare.cards`). */
+export type CompareCardKey = Exclude<keyof Messages["users"]["compare"]["cards"], "all" | "per10">;
+/** Cards in order, each with its stat codes in reading order. */
+export type CompareCardLayout = readonly (readonly [CompareCardKey, readonly string[]])[];
+
 /** What a broadcast can tell of a player: it has a message of its own. */
 export type CastStat = keyof Messages["cast"]["render"]["result"]["columns"];
 

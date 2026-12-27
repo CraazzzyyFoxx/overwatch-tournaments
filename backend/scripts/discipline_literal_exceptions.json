@@ -2252,7 +2252,7 @@
       "remove_when": "identifier is migrated with its data/URL"
     },
     {
-      "path": "frontend/src/app/(site)/users/compare/components/ComparePageHero.tsx",
+      "path": "frontend/src/app/(site)/users/compare/components/CompareFiltersPanel.tsx",
       "rule": "catalog-label",
       "token": "hero",
       "context": "<ToggleGroupItem value=\"hero\" className={SCOPE_CLASS}>",

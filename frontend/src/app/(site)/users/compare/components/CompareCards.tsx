@@ -7,12 +7,12 @@ import {
   compareCards,
   formatPair,
   leadShare,
-  type CompareCard,
-  type CompareCardKey
+  type CompareCard
 } from "@/app/(site)/users/compare/compare-cards";
 import type { CompareRow } from "@/app/(site)/users/compare/types";
 import { SIDE_TEXT } from "@/components/match/EncounterAtoms";
 import { CardSurface } from "@/components/profile/atoms";
+import type { CompareCardKey, CompareCardLayout } from "@/disciplines/types";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -32,14 +32,15 @@ const VALUE = "aqt-tnum py-2.5 align-middle text-ui tabular-nums";
 const TRACK = "block h-1.5 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]";
 const FILL = "block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none";
 
-/** Every figure of these cards is a rate per 10 minutes; the rest of them name their own unit. */
-const PER_10: readonly CompareCardKey[] = ["play", "fight", "damage", "healing", "ultimates"];
+/** The figures of these cards name their own unit; every figure of the rest is a rate per 10 minutes. */
+const OWN_UNITS: readonly CompareCardKey[] = ["results", "experience", "accuracy", "other"];
 
 interface CompareCardsProps {
   subjectName: string;
   baselineName: string;
   rows: CompareRow[];
-  isHeroScope: boolean;
+  /** The game's cards for one character; `null` in the overall comparison. */
+  characterCards: CompareCardLayout | null;
   /** Against another player: the lead is drawn. Against the average, the place among all players where it is known. */
   isPair: boolean;
   /** The subject has played enough maps for a place among all players. */
@@ -53,13 +54,13 @@ export function CompareCards({
   subjectName,
   baselineName,
   rows,
-  isHeroScope,
+  characterCards,
   isPair,
   ranked,
   mapsNotes
 }: Readonly<CompareCardsProps>) {
   const t = useTranslations("users.compare");
-  const cards = compareCards(rows, isHeroScope);
+  const cards = compareCards(rows, characterCards);
   const oneList = cards.length === 1 && cards[0].key === "other";
 
   const cardOf = (card: CompareCard) => (
@@ -67,7 +68,7 @@ export function CompareCards({
       key={card.key}
       flush
       title={oneList ? t("cards.all") : t(`cards.${card.key}`)}
-      subtitle={PER_10.includes(card.key) ? t("cards.per10") : undefined}
+      subtitle={OWN_UNITS.includes(card.key) ? undefined : t("cards.per10")}
     >
       <Table className="table-fixed">
         <colgroup>
@@ -90,7 +91,7 @@ export function CompareCards({
               // More titles or closer matches are not better play: nobody wins these.
               contested={card.key !== "experience"}
               percentile={!isPair && ranked ? row.percentile : null}
-              drawLead={isPair || isHeroScope}
+              drawLead={isPair || characterCards !== null}
               notes={row.key === "maps_winrate" ? mapsNotes : undefined}
             />
           ))}

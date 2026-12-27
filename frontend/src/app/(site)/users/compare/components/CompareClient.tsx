@@ -18,6 +18,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { GameFilterHint } from "@/components/workspace/GameFilterHint";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { useGameBoundParams } from "@/components/workspace/scope-pill-store";
+import { compareCardLayout } from "@/disciplines/registry/compare-cards";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useGameScope } from "@/hooks/useGameScope";
@@ -150,7 +151,7 @@ const PageContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: 
   const lineOf = (side: typeof subject, seconds: number | undefined, heroId: number | undefined) => {
     if (isHeroScope) {
       if (seconds === undefined) return data.activeError ? "" : undefined;
-      const on = heroId === undefined ? "any" : "hero";
+      const on = heroId === undefined ? "any" : "character";
       return seconds < MIN_HERO_SECONDS
         ? t("users.compare.playedTooLittle", { on })
         : t("users.compare.played", { on, time: formatSeconds(format, seconds) });
@@ -280,7 +281,7 @@ const PageContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: 
               subjectName={subject.name ?? ""}
               baselineName={target.name ?? averageName}
               rows={data.rows}
-              isHeroScope={isHeroScope}
+              characterCards={isHeroScope ? compareCardLayout(discipline) : null}
               isPair={isTargetBaseline}
               ranked={ranked}
               mapsNotes={[mapsNote("subject_value"), isTargetBaseline ? mapsNote("baseline_value") : null]}
