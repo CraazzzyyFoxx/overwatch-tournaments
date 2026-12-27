@@ -5,11 +5,12 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { Users } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
 import ru from "@/i18n/messages/ru.json";
 import type { BalanceVariant } from "@/components/balancer/workspace-helpers";
-import type { InternalBalancePayload, InternalBalanceTeam } from "@/types/balancer-admin.types";
+import type { InternalBalanceTeam } from "@/types/balancer-admin.types";
 
 import { BalanceStatsRow } from "./BalanceStatsRow";
 import { BalancerOperationDialog } from "./BalancerOperationDialog";
@@ -57,6 +58,7 @@ describe("balancer page in Russian", () => {
         <NextIntlClientProvider locale="ru" messages={ru}>
           <PresetRunPanel
             tournamentId={80}
+            counters={[{ label: "Пул", value: 3, icon: Users }]}
             presetOptions={["DEFAULT"]}
             selectedPreset="DEFAULT"
             onSelectPreset={noop}
@@ -83,10 +85,12 @@ describe("balancer page in Russian", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain(ru.balancerTool.page.run.runBalance);
     expect(text).toContain("Пропустить с ошибками: 2");
-    expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-label")).toBe(ru.balancerTool.page.run.job);
-    expect(document.querySelector("[role=status]")?.textContent).toBe(ru.balancerTool.page.job.status.running);
-    expect(document.querySelector(`button[aria-label="${ru.balancerTool.page.run.settings}"]`)).not.toBeNull();
-    for (const english of ["Run balance", "Settings", "Files and ranks", "Balance job"]) {
+    expect(text).toContain(ru.balancerTool.page.run.job);
+    expect(text).toContain(ru.balancerTool.page.job.status.running);
+    for (const command of [ru.balancerTool.page.run.settings, ru.balancerTool.page.run.loadJson, ru.balancerTool.page.run.exportPlayers, ru.balancerTool.topBar.autofill]) {
+      expect(text).toContain(command);
+    }
+    for (const english of ["Run balance", "Load JSON", "Export players", "Balance job", "Settings"]) {
       expect(document.body.innerHTML).not.toContain(english);
     }
 
@@ -131,27 +135,19 @@ describe("balancer page in Russian", () => {
 
     expect(html).toContain("Сохранённый баланс #12");
     expect(html).toContain("Баланс 1");
-    expect(html).toContain(ru.balancerTool.page.variantSelector.compare);
+    expect(html).toContain(ru.balancerTool.page.variantSelector.showAll);
     expect(html).not.toContain("Saved balance");
-    expect(html).not.toContain("Compare");
+    expect(html).not.toContain("Show all");
   });
 
   it("says how good the balance is, with the solver's score only where it has one", () => {
     const stats = (composite_score: number | null) =>
-      inRussian(
-        <BalanceStatsRow
-          payload={
-            {
-              teams: [team(1, 2000), team(2, 2400)],
-              statistics: { mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score }
-            } as unknown as InternalBalancePayload
-          }
-        />
-      );
+      inRussian(<BalanceStatsRow stats={{ mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score }} />);
 
-    expect(stats(0.94)).toContain(ru.balancerTool.page.stats.quality);
-    expect(stats(null)).not.toContain(ru.balancerTool.page.stats.quality);
-    for (const figure of ["2200", "400", "(+2)"]) expect(stats(null)).toContain(figure);
+    expect(stats(0.94)).toContain("Качество 0.94");
+    // A hand move clears it: it scored the teams as they were.
+    expect(stats(null)).not.toContain("Качество");
+    for (const figure of ["СКО 200.0", "Не своя роль: 3", "(+2)"]) expect(stats(null)).toContain(figure);
   });
 
   it.each([1, 100])("puts teams of near averages on separate lines, at any width of the chart, numbered from %i", (first) => {

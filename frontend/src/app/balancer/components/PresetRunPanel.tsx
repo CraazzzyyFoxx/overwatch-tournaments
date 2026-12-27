@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { Download, FolderInput, MoreHorizontal, SlidersHorizontal, Sparkles, WandSparkles } from "lucide-react";
-
+import { Download, FolderInput, SlidersHorizontal, Sparkles, WandSparkles, type LucideIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { FileButton } from "@/components/ui/file-button";
+import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -16,29 +22,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@craazzzyyfoxx/admin-kit/ui/select";
-import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
-import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
-import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { useFilePicker } from "@/components/ui/file-button";
-import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
 import type { BalancerPlayerExportFormat } from "@/types/balancer-admin.types";
-
+import { TOOLBAR_BUTTON_CLASS } from "@/components/balancer/balancer-page-helpers";
+import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
+import { WorkspaceCounter } from "./WorkspaceCounter";
 import type { JobStatus } from "./useBalancerJob";
+
+type CounterItem = {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+};
 
 type PresetRunPanelProps = {
   tournamentId: number;
-  /** What stands before the run controls in the top bar: the formation's own status. */
-  leading?: ReactNode;
+  counters: CounterItem[];
   presetOptions: string[];
   selectedPreset: string;
   onSelectPreset: (preset: string) => void;
@@ -59,14 +57,11 @@ type PresetRunPanelProps = {
   jobProgress: number | null;
 };
 
-/**
- * The run controls, drawn into the tool's top bar: what an organizer presses while balancing stays in the open, the
- * once-a-tournament commands (files, rank autofill) are behind "More". A run shows as a line along the bar's foot, so
- * nothing below it moves; only a failed one takes a row of the page.
- */
+const FILE_LABEL_CLASS = "sm:max-xl:hidden";
+
 export function PresetRunPanel({
   tournamentId,
-  leading,
+  counters,
   presetOptions,
   selectedPreset,
   onSelectPreset,
@@ -90,13 +85,6 @@ export function PresetRunPanel({
   const tTopBar = useTranslations("balancerTool.topBar");
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const [includePrivate, setIncludePrivate] = useState(false);
-  const balanceFile = useFilePicker({
-    accept: "application/json",
-    disabled: isImportPending,
-    onFiles: ([file]) => onImportBalance(file)
-  });
-  const isJobRunning = jobStatus === "queued" || jobStatus === "running";
-  const settingsLabel = settingsDirty ? t("run.settingsDirty") : t("run.settings");
 
   /* eslint-disable react-hooks/set-state-in-effect -- The portal target is outside this client component and is only available after hydration. */
   useEffect(() => {
@@ -106,127 +94,157 @@ export function PresetRunPanel({
 
   const headerControls = (
     <>
-      {leading}
-      {invalidPlayerCount > 0 ? (
-        <label
-          htmlFor="exclude-invalid"
-          className={cn("flex h-8 cursor-pointer items-center gap-2 whitespace-nowrap text-caption", TONE_TEXT.warning)}
-        >
-          <Switch
-            id="exclude-invalid"
-            size="sm"
-            checked={excludeInvalidPlayers}
-            onCheckedChange={onExcludeInvalidPlayersChange}
-          />
-          {t("run.skipInvalid", { count: invalidPlayerCount })}
-        </label>
-      ) : null}
-      <Select value={selectedPreset} onValueChange={onSelectPreset}>
-        <SelectTrigger size="sm" aria-label={t("run.presetPlaceholder")} className="w-40">
-          <SelectValue placeholder={t("run.presetPlaceholder")} />
-        </SelectTrigger>
-        <SelectContent>
-          {presetOptions.map((preset) => {
-            // A server preset the catalog does not name reads as its key.
-            const presetKey = `presets.${preset}` as "presets.DEFAULT";
-            return (
-              <SelectItem key={preset} value={preset}>
-                {t.has(presetKey) ? t(presetKey) : preset}
-              </SelectItem>
-            );
-          })}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-toolbar"
-        title={settingsLabel}
-        aria-label={settingsLabel}
-        onClick={onOpenSettings}
-        className="relative"
-      >
-        <SlidersHorizontal aria-hidden />
-        {settingsDirty ? <StatusDot tone="warning" className="absolute right-1 top-1" /> : null}
-      </Button>
-      {/* Never the filled one: before the first balance that is the checklist's Run, after it Save and the export. */}
-      <Button type="button" size="sm" variant="outline" onClick={onRunBalance} disabled={!canRunBalance}>
-        {isRunPending || isJobRunning ? <Spinner /> : <Sparkles aria-hidden />}
-        {t("run.runBalance")}
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="icon-toolbar" title={t("run.more")} aria-label={t("run.more")}>
-            {isImportPending || isExportPlayersPending ? <Spinner /> : <MoreHorizontal aria-hidden />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
-          <DropdownMenuItem asChild>
-            <Link href={`/admin/tournaments/${tournamentId}/registration/rank-autofill`}>
-              <WandSparkles aria-hidden />
-              {tTopBar("autofill")}
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={balanceFile.open} disabled={isImportPending}>
-            <FolderInput aria-hidden />
-            <div>
-              <div>{t("run.loadJson")}</div>
-              <div className="text-label text-[color:var(--aqt-fg-dim)]">{t("run.loadJsonHint")}</div>
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>{t("run.exportPlayers")}</DropdownMenuLabel>
-          <DropdownMenuItem
-            onSelect={() => onExportPlayers("owt-1", includePrivate)}
-            disabled={isExportPlayersPending}
-          >
-            <Download aria-hidden />
-            <div>
-              <div>{t("run.fullSnapshot")}</div>
-              <div className="text-label text-[color:var(--aqt-fg-dim)]">{t("run.fullSnapshotHint")}</div>
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onExportPlayers("xv-1", false)} disabled={isExportPlayersPending}>
-            <Download aria-hidden />
-            <div>
-              <div>{t("run.solverInput")}</div>
-              <div className="text-label text-[color:var(--aqt-fg-dim)]">{t("run.solverInputHint")}</div>
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuCheckboxItem
-            checked={includePrivate}
-            onCheckedChange={(checked) => setIncludePrivate(checked === true)}
-            // Kept open so the choice and the export are one interaction.
-            onSelect={(event) => event.preventDefault()}
-          >
-            {t("run.includePrivate")}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {isJobRunning ? (
-        <Progress
-          value={jobProgress}
+      <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+        {counters.map((counter) => (
+          <WorkspaceCounter key={counter.label} label={counter.label} value={counter.value} icon={counter.icon} />
+        ))}
+      </div>
+      <div className="flex max-w-full grow flex-wrap items-center gap-2">
+        <Button
+          onClick={onRunBalance}
+          disabled={!canRunBalance}
           size="sm"
-          aria-label={t("run.job")}
-          className="absolute inset-x-0 bottom-0 rounded-none"
-        />
-      ) : null}
+          className="rounded-lg bg-primary px-3 text-primary-foreground hover:bg-primary/90"
+        >
+          {isRunPending ? <Spinner className="size-3.5" /> : <Sparkles className="size-3.5" aria-hidden />}
+          {t("run.runBalance")}
+        </Button>
+        <div className="min-w-[140px] sm:w-[170px]">
+          <Select value={selectedPreset} onValueChange={onSelectPreset}>
+            <SelectTrigger size="sm" aria-label={t("run.presetPlaceholder")}>
+              <SelectValue placeholder={t("run.presetPlaceholder")} />
+            </SelectTrigger>
+            <SelectContent>
+              {presetOptions.map((preset) => {
+                // A server preset the catalog does not name reads as its key.
+                const presetKey = `presets.${preset}` as "presets.DEFAULT";
+                return (
+                  <SelectItem key={preset} value={preset}>
+                    {t.has(presetKey) ? t(presetKey) : preset}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onOpenSettings} className={TOOLBAR_BUTTON_CLASS}>
+          <SlidersHorizontal className="size-3.5" />
+          {t("run.settings")}
+          {settingsDirty ? "*" : ""}
+        </Button>
+        {invalidPlayerCount > 0 ? (
+          <div className="flex h-8 items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-2.5">
+            <Switch
+              id="exclude-invalid"
+              checked={excludeInvalidPlayers}
+              onCheckedChange={onExcludeInvalidPlayersChange}
+              className="data-[state=checked]:bg-[color:var(--aqt-amber)]"
+            />
+            <label htmlFor="exclude-invalid" className="cursor-pointer whitespace-nowrap text-xs text-amber-100/82">
+              {t("run.skipInvalid", { count: invalidPlayerCount })}
+            </label>
+          </div>
+        ) : null}
+        {/* Between 640 and 1280px the three below are their icons, so the row stays one; the name is in the label. */}
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Button asChild variant="outline" size="sm" className={TOOLBAR_BUTTON_CLASS}>
+            <Link
+              href={`/admin/tournaments/${tournamentId}/registration/rank-autofill`}
+              title={tTopBar("autofill")}
+              aria-label={tTopBar("autofill")}
+            >
+              <WandSparkles className="size-3.5" aria-hidden />
+              <span className={FILE_LABEL_CLASS}>{tTopBar("autofill")}</span>
+            </Link>
+          </Button>
+          <FileButton
+            accept="application/json"
+            variant="outline"
+            size="sm"
+            onFiles={([file]) => onImportBalance(file)}
+            disabled={isImportPending}
+            title={t("run.loadJsonHint")}
+            aria-label={t("run.loadJson")}
+            className={TOOLBAR_BUTTON_CLASS}
+          >
+            {isImportPending ? <Spinner className="size-3.5" /> : <FolderInput className="size-3.5" />}
+            <span className={FILE_LABEL_CLASS}>{t("run.loadJson")}</span>
+          </FileButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isExportPlayersPending}
+                className={TOOLBAR_BUTTON_CLASS}
+                aria-label={t("run.exportPlayers")}
+                title={t("run.exportPlayers")}
+              >
+                {isExportPlayersPending ? <Spinner className="size-3.5" /> : <Download className="size-3.5" />}
+                <span className={FILE_LABEL_CLASS}>{t("run.exportPlayers")}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuLabel>{t("run.exportPlayers")}</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => onExportPlayers("owt-1", includePrivate)}>
+                <div>
+                  <div>{t("run.fullSnapshot")}</div>
+                  <div className="text-xs text-[color:var(--aqt-fg-dim)]">{t("run.fullSnapshotHint")}</div>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onExportPlayers("xv-1", false)}>
+                <div>
+                  <div>{t("run.solverInput")}</div>
+                  <div className="text-xs text-[color:var(--aqt-fg-dim)]">{t("run.solverInputHint")}</div>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={includePrivate}
+                onCheckedChange={(checked) => setIncludePrivate(checked === true)}
+                // Kept open so the choice and the export are one interaction.
+                onSelect={(event) => event.preventDefault()}
+              >
+                <span className="text-xs">{t("run.includePrivate")}</span>
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
     </>
   );
 
   return (
     <>
-      {balanceFile.input}
       {headerSlot ? createPortal(headerControls, headerSlot) : null}
 
-      <p role="status" className="sr-only">
-        {isJobRunning ? (jobMessage ?? t(`job.status.${jobStatus}`)) : ""}
-      </p>
       {jobStatus === "failed" ? (
         <Alert tone="danger">
           <AlertTitle>{t("job.failed")}</AlertTitle>
           {jobMessage ? <AlertDescription>{jobMessage}</AlertDescription> : null}
         </Alert>
+      ) : jobStatus ? (
+        <Card className="px-3 py-2">
+          <div className="rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-[color:var(--aqt-fg)]">{t("run.job")}</div>
+                {jobMessage ? <div className="text-xs text-[color:var(--aqt-fg-dim)]">{jobMessage}</div> : null}
+              </div>
+              <Badge
+                shape="pill"
+                tone={jobStatus === "succeeded" ? "success" : "neutral"}
+                className="px-2.5 py-1 capitalize"
+              >
+                {t(`job.status.${jobStatus}`)}
+              </Badge>
+            </div>
+            {jobProgress !== null ? (
+              <Progress value={jobProgress} aria-label={t("job.running")} className="mt-2.5" />
+            ) : null}
+          </div>
+        </Card>
       ) : null}
     </>
   );

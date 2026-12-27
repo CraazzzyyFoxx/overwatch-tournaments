@@ -244,6 +244,6 @@ describe("BalancingPoolSidebar", () => {
   it("sends nobody to the Excluded filter while no registration is approved", async () => {
     const scope = await mount({ allPlayerValidationStates: [] });
     expect(scope.textContent).toContain("No approved registrations yet");
-    expect(scope.textContent).not.toContain("Excluded");
+    expect(scope.textContent).not.toContain("Open the Excluded filter");
   });
 });

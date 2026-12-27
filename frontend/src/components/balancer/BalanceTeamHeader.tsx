@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 
 /**
- * A balanced team's head on the exported image: the accent `#id` chip, the name,
- * and its total and average rating. The editor's card has a denser one of its own.
+ * A balanced team's card head: the accent `#id` chip, the name, and its total
+ * and average rating. The editor's team card and the exported image draw the
+ * same head, so it is one component.
  */
 export function BalanceTeamHeader({
   team,
@@ -22,7 +23,7 @@ export function BalanceTeamHeader({
   const average = Math.round(calculateTeamAverageFromPayload(team));
 
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3">
+    <div className="flex items-center justify-between gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3">
       <div className="flex min-w-0 items-center gap-2">
         <Badge
           shape="pill"

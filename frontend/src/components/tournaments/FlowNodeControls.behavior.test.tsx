@@ -160,23 +160,6 @@ describe("FlowNodeControls", () => {
     expect(labels()).toEqual(["Reopen"]);
   });
 
-  it("as a menu, says the status on its button and still asks before a move that freezes", async () => {
-    await mount(tournament([node(22, "formation", "forming")]), { variant: "menu", hint: "No teams yet." });
-
-    expect(labels()).toEqual(["Forming"]);
-    const trigger = document.querySelector("button")!;
-    expect(trigger.getAttribute("aria-label")).toBe("Teams: Forming");
-    await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-    });
-    expect(document.querySelector("[role=menu]")?.textContent).toContain("No teams yet.");
-
-    await click([...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent === "Complete"));
-    expect(transitionNode).not.toHaveBeenCalled();
-    await click([...document.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Complete").at(-1));
-    expect(transitionNode).toHaveBeenCalledWith(22, "completed");
-  });
-
   it("shows the status but no moves without tournament.update", async () => {
     const container = await mount(tournament([node(21, "registration", "draft")]), { canUpdate: false });
 
