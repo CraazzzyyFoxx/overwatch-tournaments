@@ -8,6 +8,48 @@ const DOWN = "linear-gradient(180deg, black 30%, transparent 96%)";
 const EDGES =
   "linear-gradient(90deg, transparent, black 24%, black 76%, transparent), linear-gradient(180deg, transparent, black 22%)";
 
+/** Where every backdrop lies: behind the page's header and the clear top bar, never in the way. */
+const LAYER =
+  "pointer-events-none absolute inset-x-0 top-0 -z-10 h-[21rem] select-none overflow-hidden max-md:h-72";
+const FIGURE_MASK = {
+  maskImage: EDGES,
+  WebkitMaskImage: EDGES,
+  maskComposite: "intersect",
+  WebkitMaskComposite: "source-in"
+} as const;
+
+/** Two figures facing each other across the header: a page that sets two players side by side. Either may be absent. */
+export function DuelBackdrop({ figures }: Readonly<{ figures: readonly [string | null, string | null] }>) {
+  if (!figures[0] && !figures[1]) return null;
+  return (
+    <div
+      aria-hidden
+      data-object-backdrop=""
+      className={cn(LAYER, "opacity-45 max-md:opacity-25")}
+      style={{ maskImage: DOWN, WebkitMaskImage: DOWN }}
+    >
+      {figures.map((src, index) =>
+        src ? (
+          <Image
+            // The same character may stand on both sides.
+            key={index}
+            src={src}
+            alt=""
+            width={256}
+            height={256}
+            priority
+            className={cn(
+              "absolute top-0 size-60 object-contain max-md:top-10 max-md:size-44",
+              index === 0 ? "end-[calc(50%+1.5rem)]" : "start-[calc(50%+1.5rem)]"
+            )}
+            style={FIGURE_MASK}
+          />
+        ) : null
+      )}
+    </div>
+  );
+}
+
 /**
  * The picture of what the page is about (a tournament's cover, a map, a community's latest event) behind its header
  * and the clear top bar. Every page about one object wears it, so each looks like its own subject and all of them
@@ -28,7 +70,7 @@ export function ObjectBackdrop({
       aria-hidden
       data-object-backdrop=""
       className={cn(
-        "pointer-events-none absolute inset-x-0 top-0 -z-10 h-[21rem] select-none overflow-hidden max-md:h-72",
+        LAYER,
         kind === "scene"
           ? "opacity-60 max-md:opacity-35"
           : kind === "field"
@@ -73,12 +115,7 @@ export function ObjectBackdrop({
           height={256}
           priority
           className="absolute end-[23.5%] top-0 size-60 object-contain max-xl:end-4 max-xl:opacity-40"
-          style={{
-            maskImage: EDGES,
-            WebkitMaskImage: EDGES,
-            maskComposite: "intersect",
-            WebkitMaskComposite: "source-in"
-          }}
+          style={FIGURE_MASK}
         />
       ) : null}
       {/* The top bar's controls stand here. */}

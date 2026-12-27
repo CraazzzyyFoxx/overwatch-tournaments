@@ -40,8 +40,17 @@ export function UserSearchCombobox({
   placeholder,
   searchPlaceholder,
   clearLabel,
+  labelOf = (user) => user.name,
+  suggestions = [],
   ...chrome
-}: Readonly<UserPickerProps<MinimizedUser>>) {
+}: Readonly<
+  UserPickerProps<MinimizedUser> & {
+    /** The picked player in the trigger; the full name by default. */
+    labelOf?: (user: MinimizedUser) => string;
+    /** Listed until something is typed. */
+    suggestions?: readonly MinimizedUser[];
+  }
+>) {
   const t = useTranslations("kit.userSearch");
   return (
     <ServerSearchCombobox<MinimizedUser>
@@ -50,10 +59,14 @@ export function UserSearchCombobox({
         chrome.selectedLabel || (chrome.value ? t("userId", { id: chrome.value }) : undefined)
       }
       onSelect={onSelect}
-      queryKey={["users-search-minimized"]}
-      fetch={({ query, signal }) => userService.searchUsers(query, signal)}
+      queryKey={["users-search-minimized", suggestions.map((user) => user.id)]}
+      minQueryLength={suggestions.length > 0 ? 0 : undefined}
+      // The server answers from two characters on.
+      fetch={async ({ query, signal }) =>
+        query.length < 2 ? [...suggestions] : userService.searchUsers(query, signal)
+      }
       itemId={(user) => user.id}
-      label={(user) => user.name}
+      label={labelOf}
       renderItem={(user) => (
         <span className="flex items-center justify-between gap-3">
           <span className="truncate">{user.name}</span>

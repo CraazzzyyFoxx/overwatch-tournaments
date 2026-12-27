@@ -9,11 +9,9 @@ export interface CompareRow {
   share: boolean;
   subjectValue: number | null;
   baselineValue: number | null;
-  delta: number | null;
-  deltaPercent: number | null;
+  /** The subject's place among the compared players, 0–100; `null` in a pair. */
   percentile: number | null;
-  betterWorse?: "better" | "worse" | "equal" | null;
-  higherIsBetter?: boolean;
+  betterWorse: "better" | "worse" | "equal" | null;
 }
 
 export interface ParsedCompareParams {

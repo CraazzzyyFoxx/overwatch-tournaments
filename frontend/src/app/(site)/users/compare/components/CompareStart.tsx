@@ -1,47 +1,69 @@
 "use client";
 
+import { Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { UserSearchCombobox } from "@/components/kit/UserSearchCombobox";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useFavoritePlayers } from "@/hooks/useFavoritePlayers";
 import { canonicalDisplay } from "@/lib/player";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
-/** Before a player is chosen: what the page does, and a tap on the viewer or one of their favorites to start. */
+const SEAT =
+  "flex min-w-0 items-center gap-4 rounded-xl border border-dashed border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)] p-5";
+const FACE =
+  "grid size-14 shrink-0 place-items-center rounded-2xl bg-[color:var(--aqt-card-2)] text-[color:var(--aqt-fg-dim)]";
+
+/** Before a player is chosen: the two seats of the comparison, and the viewer's favorites one tap away. */
 export default function CompareStart({ onPick }: Readonly<{ onPick: (userId: number) => void }>) {
   const t = useTranslations();
-  const { user } = useAuthProfile();
   const { favoritePlayers } = useFavoritePlayers();
-  const me = user?.primaryLinkedPlayer;
-  const players = [
-    ...(me ? [{ id: me.playerId, name: me.playerName, avatar_url: user.avatarUrl ?? null }] : []),
-    ...favoritePlayers.filter((player) => player.id !== me?.playerId)
-  ];
 
   return (
-    <div className="flex flex-col items-center gap-6 py-14 text-center">
-      <p className="text-ui text-[color:var(--aqt-fg-muted)]">
-        {t("users.compare.selectUserPrompt")}
-      </p>
-      {players.length > 0 ? (
-        <ul className="flex max-w-3xl flex-wrap justify-center gap-2.5">
-          {players.map((player) => (
-            <li key={player.id}>
-              <Button
-                variant="outline"
-                onClick={() => onPick(player.id)}
-                className="h-12 gap-2.5 rounded-xl pl-2 pr-4"
-              >
-                <PlayerAvatar
-                  user={{ name: player.name, avatar_url: player.avatar_url ?? null }}
-                  size={32}
-                />
-                {canonicalDisplay(player.name).name}
-              </Button>
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-4">
+      <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6">
+        <div className={SEAT}>
+          <span aria-hidden className={FACE}>
+            <Users className="size-6" />
+          </span>
+          <UserSearchCombobox
+            placeholder={t("users.compare.findPlayer")}
+            triggerAriaLabel={t("users.compare.findPlayer")}
+            clearLabel={null}
+            onSelect={(user) => {
+              if (user) onPick(user.id);
+            }}
+          />
+        </div>
+        <span className="text-center text-body text-[color:var(--aqt-fg-muted)]">{t("users.compare.versus")}</span>
+        <div className={SEAT}>
+          <span aria-hidden className={FACE}>
+            <Users className="size-6" />
+          </span>
+          <p className="min-w-0 text-body font-semibold text-[color:var(--aqt-fg)]">
+            {t("users.compare.againstAverage")}
+            <span className="block text-caption font-normal text-[color:var(--aqt-fg-muted)]">
+              {t("users.compare.orSecondPlayer")}
+            </span>
+          </p>
+        </div>
+      </div>
+      {favoritePlayers.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span id="compare-favorites" className="text-caption text-[color:var(--aqt-fg-muted)]">
+            {t("users.compare.favorites")}
+          </span>
+          <ul aria-labelledby="compare-favorites" className="flex flex-wrap gap-2">
+            {favoritePlayers.map((player) => (
+              <li key={player.id}>
+                <Button variant="outline" size="sm" onClick={() => onPick(player.id)} className="pl-1.5">
+                  <PlayerAvatar user={{ name: player.name, avatar_url: player.avatar_url ?? null }} size={20} />
+                  {canonicalDisplay(player.name).name}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
