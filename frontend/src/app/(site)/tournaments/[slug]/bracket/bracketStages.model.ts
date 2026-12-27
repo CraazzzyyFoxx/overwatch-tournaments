@@ -134,6 +134,12 @@ export function embeddablePanelKey(panels: readonly GroupStagePanelData[]): stri
 /** The stage rail: its links, and the key of the one being viewed ("" for none). */
 export type BracketTabs = { items: LinkTabItem[]; activeKey: string };
 
+/** Whether the rail already names this stage: a tab of its own, labelled with its name or a generic label containing it. */
+export function tabNamesStage({ items }: BracketTabs, stage: Stage): boolean {
+  const label = items.find(({ key }) => key === `stage-${stage.id}`)?.label;
+  return items.length > 1 && !!label?.toLowerCase().includes(stage.name.toLowerCase());
+}
+
 type BracketTabsInput = {
   tournament: Tournament;
   groupStages: readonly Stage[];

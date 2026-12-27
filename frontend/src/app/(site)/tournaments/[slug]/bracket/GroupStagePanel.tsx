@@ -38,6 +38,8 @@ type GroupStagePanelProps = {
     target: BracketSlotRef<Encounter>
   ) => Promise<unknown>;
   bracketTabs?: BracketTabs;
+  /** Off when the active stage tab already names this stage. */
+  showStageName: boolean;
   /** Beside the view switch, on the page's first panel only. */
   action?: ReactNode;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
@@ -61,6 +63,7 @@ export function GroupStagePanel({
   canReport,
   onSwapSlots,
   bracketTabs,
+  showStageName,
   action,
   liveTeamStreams,
   air,
@@ -86,7 +89,7 @@ export function GroupStagePanel({
         bracketTabs={bracketTabs}
         title={stageItem?.name ?? stage.name}
         subtitle={
-          stageItem
+          stageItem && showStageName
             ? `${stage.name}, ${formatName(stage.stage_type)}`
             : formatName(stage.stage_type)
         }
