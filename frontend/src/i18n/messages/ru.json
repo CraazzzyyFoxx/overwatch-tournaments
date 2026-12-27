@@ -2726,16 +2726,6 @@
       "playersCount": "{count, plural, one {# игрок} few {# игрока} many {# игроков} other {# игроков}}",
       "teamsCount": "{count, plural, one {# команда} few {# команды} many {# команд} other {# команд}}"
     },
-    "featured": {
-      "liveRightNow": "Идут прямо сейчас",
-      "eventsCount": "{count, plural, one {# турнир} few {# турнира} many {# турниров} other {# турниров}}",
-      "autoRefresh": "Автообновление · 30с",
-      "liveNow": "идёт сейчас",
-      "liveWord": "идёт",
-      "inProgress": "идёт",
-      "now": "СЕЙЧАС",
-      "started": "Начат {time}"
-    },
     "stage": {
       "final": "Финал",
       "signups": "Приём заявок"

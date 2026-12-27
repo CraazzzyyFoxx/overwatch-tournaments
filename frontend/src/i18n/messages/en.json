@@ -2726,16 +2726,6 @@
       "playersCount": "{count, plural, one {# player} other {# players}}",
       "teamsCount": "{count, plural, one {# team} other {# teams}}"
     },
-    "featured": {
-      "liveRightNow": "Live right now",
-      "eventsCount": "{count, plural, one {# event} other {# events}}",
-      "autoRefresh": "Auto-refresh · 30s",
-      "liveNow": "live now",
-      "liveWord": "live",
-      "inProgress": "in progress",
-      "now": "NOW",
-      "started": "Started {time}"
-    },
     "stage": {
       "final": "Final",
       "signups": "Sign-ups"
