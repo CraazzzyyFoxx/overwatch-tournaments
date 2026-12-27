@@ -2,153 +2,132 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
-import { MoreLink, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
 import { LinkTabs } from "@/components/kit/LinkTabs";
+import { NumbersReveal } from "@/components/site/NumbersReveal";
+import { MoreLink, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
+import { PODIUM, Podium } from "@/components/site/Podium";
+import { getFormatter } from "@/lib/datetime/server";
+import { getPlayerSlug } from "@/lib/player";
+import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
-import { isTenantHost } from "@/lib/site/tenant-host";
-import statisticsService from "@/services/statistics.service";
 
-import { PlayersNotFound, PlayersPagination, PlayersSearch } from "./PlayersControls";
-import { FRAME_CLASS, TableRowsSkeleton } from "./PlayersSection";
-import { SeasonRow } from "./SeasonRow";
-import { SEASON_PER_PAGE, seasonYearHref, type SeasonParams, type StatisticsSearch } from "./statistics.model";
+import { seasonYearHref, type StatisticsSearch } from "./statistics.model";
+import { readSeason } from "./statistics.reads";
 
 const TITLE_ID = "stats-season-title";
-const URL_PREFIX = "season_";
+/** How many of those sharing the last step are named under the podium. */
+const TIED_SHOWN = 3;
 
 function Shell({
   year,
-  aside = null,
+  years = null,
   children
-}: Readonly<{ year: number | null; aside?: ReactNode; children: ReactNode }>) {
+}: Readonly<{ year: number | null; years?: ReactNode; children: ReactNode }>) {
   const t = useTranslations("statistics.season");
   return (
-    <Section labelledBy={TITLE_ID}>
+    <Section labelledBy={TITLE_ID} className="flex min-w-0 flex-col">
       <SectionHead
         title={year === null ? t("titleNoYear") : t("title", { year })}
         titleId={TITLE_ID}
-        sub={
-          <>
-            {t("sub")} <MoreLink href="/docs/players/season">{t("howCounted")}</MoreLink>
-          </>
+        sub={t("sub")}
+        aside={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {years}
+            <MoreLink href="/docs/players/season">{t("howCounted")}</MoreLink>
+          </div>
         }
-        aside={aside}
       />
       {children}
     </Section>
   );
 }
 
-/** One calendar year's ranking by points for places. A season without players is not a section at all. */
+/** One calendar year's three best by points for places. A season without players is not a section at all. */
 export async function SeasonSection({
   discipline,
-  params,
+  year,
   search
-}: Readonly<{ discipline: string | null; params: SeasonParams; search: StatisticsSearch }>) {
-  const skipWorkspace = !(await isTenantHost());
-  const read = (page: number) =>
-    statisticsService.getSeason(discipline, { ...params, page, perPage: SEASON_PER_PAGE }, { skipWorkspace });
-  const [t, tPlayers, data] = await Promise.all([
+}: Readonly<{ discipline: string | null; year: number | null; search: StatisticsSearch }>) {
+  const [t, format, data] = await Promise.all([
     getTranslations("statistics.season"),
-    getTranslations("statistics.players"),
-    read(params.page)
-      // A game change keeps `season_page`, which the new game's shorter ranking may not have: its last page instead.
-      .then((found) =>
-        found.results.length === 0 && found.total > 0 ? read(Math.ceil(found.total / SEASON_PER_PAGE)) : found
-      )
-      .catch(() => null)
+    getFormatter(),
+    readSeason(discipline, year, "", 1).catch(() => null)
   ]);
 
   if (data === null) {
     return (
-      <Shell year={params.year}>
+      <Shell year={year}>
         <OpenLoadError what={t("what")} dashed />
       </Shell>
     );
   }
-  if (data.total === 0 && params.query === "") return null;
+  if (data.total === 0) return null;
 
-  const aside = (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      <LinkTabs
-        variant="pill"
-        ariaLabel={t("years")}
-        activeKey={String(data.year)}
-        items={data.years.map((year) => ({
-          key: String(year),
-          label: String(year),
-          href: seasonYearHref(year, search)
-        }))}
-        scroll={false}
-      />
-      <PlayersSearch label={t("search")} placeholder={tPlayers("searchPlaceholder")} prefix={URL_PREFIX} />
-    </div>
-  );
-  if (data.results.length === 0) {
-    return (
-      <Shell year={data.year} aside={aside}>
-        <PlayersNotFound
-          title={tPlayers("notFoundTitle")}
-          description={tPlayers("notFound", { query: params.query })}
-          actionLabel={tPlayers("resetSearch")}
-          prefix={URL_PREFIX}
-        />
-      </Shell>
-    );
-  }
+  const places = data.results.slice(0, PODIUM);
+  const last = places[places.length - 1];
+  const tied = data.results.slice(PODIUM).filter((row) => row.rank === last.rank);
 
   return (
-    <Shell year={data.year} aside={aside}>
-      <div role="group" aria-labelledby={TITLE_ID} tabIndex={0} className={FRAME_CLASS}>
-        <Table wrapperClassName="overflow-visible">
-          <TableHeader>
-            <TableRow className="whitespace-nowrap border-[color:var(--aqt-overlay-border)]">
-              <TableHead scope="col" className="w-14 pl-3.5 pr-2 font-medium">
-                {tPlayers("col.rank")}
-              </TableHead>
-              <TableHead scope="col" className="pl-0 pr-3 font-medium">
-                {tPlayers("col.player")}
-              </TableHead>
-              <TableHead scope="col" className="pl-4 pr-3 text-right font-medium lg:pl-8">
-                {t("col.points")}
-              </TableHead>
-              <TableHead scope="col" className="hidden pl-4 pr-3 text-right font-medium sm:table-cell lg:pl-8">
-                {tPlayers("col.tournaments")}
-              </TableHead>
-              <TableHead scope="col" className="hidden pl-4 pr-3 text-right font-medium sm:table-cell lg:pl-8">
-                {tPlayers("col.titles")}
-              </TableHead>
-              <TableHead scope="col" className="hidden pl-4 pr-3 text-right font-medium sm:table-cell lg:pl-8">
-                {t("col.podiums")}
-              </TableHead>
-              <TableHead scope="col" className="w-12 pl-1 pr-3.5">
-                <span className="sr-only">{t("col.counted")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.results.map((row) => (
-              <SeasonRow key={row.id} row={row} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <PlayersPagination
-        page={data.page}
-        totalPages={Math.max(1, Math.ceil(data.total / SEASON_PER_PAGE))}
-        summary={tPlayers("total", { count: data.total })}
-        prefix={URL_PREFIX}
-      />
+    <Shell
+      year={data.year}
+      years={
+        <LinkTabs
+          variant="pill"
+          ariaLabel={t("years")}
+          activeKey={String(data.year)}
+          items={data.years.map((option) => ({
+            key: String(option),
+            label: String(option),
+            href: seasonYearHref(option, search)
+          }))}
+          scroll={false}
+        />
+      }
+    >
+      <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <NumbersReveal
+          // The reveal holds on to the figures it found: another year's are another podium.
+          key={places.map((row) => `${row.id}:${row.points}`).join()}
+          className="flex flex-1 flex-col justify-end px-4 pt-4"
+        >
+          <Podium
+            low
+            places={places.map((row) => ({
+              key: row.id,
+              rank: row.rank,
+              href: row.display.canonical ? `/users/${getPlayerSlug(row.display.canonical)}` : null,
+              title: `${row.display.name}${row.display.tag ?? ""}`,
+              name: row.display.name,
+              avatar: row.avatar_url,
+              note: t("career", { tournaments: row.tournaments, titles: row.titles }),
+              count: row.points,
+              shown: format.number(row.points),
+              unit: t("pointsUnit", { count: row.points })
+            }))}
+          />
+        </NumbersReveal>
+        {tied.length > 0 ? (
+          <p className="px-4 py-2.5 text-center text-caption text-[color:var(--aqt-fg-dim)]">
+            {t("tied", {
+              place: last.rank,
+              count: tied.length,
+              names: tied
+                .slice(0, TIED_SHOWN)
+                .map((row) => row.display.name)
+                .join(", "),
+              more: tied.length > TIED_SHOWN ? "yes" : "no"
+            })}
+          </p>
+        ) : null}
+      </Card>
     </Shell>
   );
 }
 
 export function SeasonSkeleton({ year }: Readonly<{ year: number | null }>) {
   return (
-    <Shell year={year} aside={<Skeleton className="h-8 w-full sm:w-64" />}>
-      <TableRowsSkeleton rows={SEASON_PER_PAGE} />
-      <Skeleton className="mt-3 h-8 w-24" />
+    <Shell year={year}>
+      <Skeleton className="min-h-96 w-full flex-1 rounded-xl" />
     </Shell>
   );
 }
