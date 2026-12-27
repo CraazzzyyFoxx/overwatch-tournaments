@@ -35,7 +35,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const listTournaments = vi.fn();
 const getFacets = vi.fn();
-const getOverview = vi.fn();
 
 vi.mock("@/services/discipline.service", () => ({
   default: {
@@ -55,7 +54,6 @@ vi.mock("@/services/tournament.service", () => ({
 // nothing played and no map stills, so those cards draw their names.
 vi.mock("@/services/encounter.service", () => ({
   default: {
-    getOverview: (...args: unknown[]) => getOverview(...args),
     getLatestPlayed: async () => null
   }
 }));
@@ -291,7 +289,6 @@ beforeEach(() => {
     }
   );
   getFacets.mockReset().mockResolvedValue(facets());
-  getOverview.mockReset().mockResolvedValue({ live: [] });
 });
 
 afterEach(() => {
@@ -427,7 +424,6 @@ describe("tournaments list", () => {
 
     expect(listCalls()).toEqual([expect.objectContaining({ workspaceId: "all" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "all" }), expect.anything());
-    expect(getOverview).toHaveBeenCalledWith("", { discipline: null }, "all");
   });
 
   it("lists and counts one game's tournaments when a game is chosen", async () => {
@@ -435,7 +431,6 @@ describe("tournaments list", () => {
 
     expect(listCalls()).toEqual([expect.objectContaining({ discipline: "lol" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ discipline: "lol" }), expect.anything());
-    expect(getOverview).toHaveBeenCalledWith("", { discipline: "lol" }, 1);
     // One game on screen: no card repeats it.
     expect(cards(container)[0]?.textContent).not.toContain("Overwatch");
   });
