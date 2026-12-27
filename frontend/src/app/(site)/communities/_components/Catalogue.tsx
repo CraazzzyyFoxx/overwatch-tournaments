@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowRight, Plus, Trophy } from "lucide-react";
@@ -35,7 +36,7 @@ const CARD_CLASS = cn(
   FEATURED_GLOW
 );
 
-interface Entry extends PublicCommunity {
+export interface CommunityEntry extends PublicCommunity {
   /** What it has on now: a tournament being played first, else the nearest to start. */
   active: Tournament | null;
   last: FinishedTournament | null;
@@ -45,7 +46,7 @@ interface Entry extends PublicCommunity {
 const isLive = (tournament: Tournament) =>
   getTournamentStatusMeta(displayStatus(tournament)).variant === "live";
 /** Something on now, then whoever played last; a community that has not started closes the list. */
-const recency = ({ active, last }: Entry) =>
+const recency = ({ active, last }: CommunityEntry) =>
   active
     ? isLive(active)
       ? 2e15
@@ -54,10 +55,11 @@ const recency = ({ active, last }: Entry) =>
       ? new Date(last.tournament.start_date).getTime()
       : 0;
 
-async function loadEntries(): Promise<Entry[]> {
+/** Every public community with what it has on now or had last. The organizer page reads it from two sections. */
+export const communityEntries = cache(async (): Promise<CommunityEntry[]> => {
   const [communities, active] = await Promise.all([getPublicCommunities(), getActiveTournaments()]);
   const entries = await Promise.all(
-    communities.map(async (community): Promise<Entry> => {
+    communities.map(async (community): Promise<CommunityEntry> => {
       const workspaceId = community.workspace.id;
       const mine = active.results.filter((tournament) => tournament.workspace_id === workspaceId);
       // shortcut: two reads per community, put its last tournament on the directory read past a few dozen of them
@@ -74,12 +76,12 @@ async function loadEntries(): Promise<Entry[]> {
     })
   );
   return entries.sort((left, right) => recency(right) - recency(left));
-}
+});
 
 export async function Catalogue() {
   const [t, entries, games] = await Promise.all([
     getTranslations("home.directory"),
-    loadEntries().catch(() => null),
+    communityEntries().catch(() => null),
     disciplineService.list("all").catch((): DisciplineDescriptor[] => [])
   ]);
   if (entries === null) return <OpenLoadError what={t("error")} dashed />;
@@ -104,10 +106,16 @@ export async function Catalogue() {
  * One community under its latest tournament's picture: how big it is, then the one thing happening there. The name's
  * link covers the card; its outside links stand above it.
  */
-async function CommunityCard({
+export async function CommunityCard({
   entry,
-  games
-}: Readonly<{ entry: Entry; games: readonly DisciplineDescriptor[] }>) {
+  games,
+  heading: Heading = "h2"
+}: Readonly<{
+  entry: CommunityEntry;
+  games: readonly DisciplineDescriptor[];
+  /** `h3` where the cards stand under a section's title. */
+  heading?: "h2" | "h3";
+}>) {
   const { workspace, tournaments, players, active, last, since } = entry;
   const shown = active ?? last?.tournament ?? null;
   const [t, format, picture] = await Promise.all([
@@ -162,7 +170,7 @@ async function CommunityCard({
           size={60}
           className="border-0 shadow-[0_0_0_4px_var(--aqt-card)]"
         />
-        <h2 className="mt-3.5 flex min-w-0 items-center gap-1.5 font-display text-heading font-extrabold">
+        <Heading className="mt-3.5 flex min-w-0 items-center gap-1.5 font-display text-heading font-extrabold">
           <Link
             href={`/workspace/${workspace.slug}`}
             prefetch={false}
@@ -171,7 +179,7 @@ async function CommunityCard({
             {workspace.name}
           </Link>
           <TrustedBadge status={workspace.verification_status} />
-        </h2>
+        </Heading>
         <p className="mt-0.5 text-caption text-[color:var(--aqt-fg-muted)]">
           {size.length > 0 ? size.join(", ") : t("communities.none")}
         </p>

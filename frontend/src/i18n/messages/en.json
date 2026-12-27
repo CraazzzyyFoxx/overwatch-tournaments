@@ -4379,8 +4379,7 @@
     "metaTitle": "Run your tournaments on Kacheli — for organizers",
     "metaDescription": "Registration, the balancer, the draft, brackets and match stats — on your community's own page. It opens the moment you create it.",
     "hero": {
-      "eyebrow": "For organizers",
-      "title": "Run your community's tournaments on <accent>Kacheli</accent>",
+      "title": "Run your community's tournaments on Kacheli",
       "lede": "Registration, the balancer, the draft, brackets and match stats on your community's own page. It opens the moment you create it.",
       "stepsLabel": "How to launch a community",
       "steps": {
@@ -4415,7 +4414,6 @@
       "submitSignedOut": "Sign in and create",
       "note": "One community per account, and you become its owner. Next comes a short setup: the profile, colours and Discord. A subdomain is set up in the settings.",
       "exampleName": "Night Owls",
-      "previewCounts": "0 tournaments · 0 players",
       "revoked": {
         "title": "Community creation is turned off for your account",
         "hint": "If that is a mistake, message the platform team on Discord."
@@ -4423,129 +4421,101 @@
       "error": {
         "limit": "You already own a community, and an account can own only one. Message the platform team if you need another.",
         "generic": "Could not create the community."
+      },
+      "firstTournament": {
+        "title": "Your first tournament",
+        "line": "Entries, teams and the bracket will be here"
       }
     },
     "proof": {
       "title": "Already running tournaments on Kacheli",
-      "counts": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{players}</b> {playersCount, plural, one {player} other {players}}"
+      "totals": "{communities, plural, one {# community} other {# communities}}, {tournaments, plural, one {# tournament} other {# tournaments}}, {players, plural, one {# player} other {# players}}"
     },
     "features": {
       "title": "Everything a tournament needs: from entry to archive",
       "docs": "Documentation",
       "howTo": "How to set it up",
-      "inside": "What's inside",
-      "pause": "Pause",
-      "play": "Play",
-      "more": "More on the platform",
-      "shots": {
+      "groups": {
+        "entries": "Entries",
+        "teams": "Teams",
+        "matches": "Matches",
+        "community": "Community"
+      },
+      "items": {
         "form": {
           "title": "Registration form",
-          "page": "Form builder",
           "text": "A questionnaire of steps and questions with required fields and a preview. Save it as a template, and every tournament of the community starts from it.",
-          "alt": "The “Form with ranks” registration form builder in the admin panel: the Accounts, Roles, Ranks, Scrims and Extra info steps and the Accounts questions (Battle.net, Discord, Twitch, Boosty)"
+          "alt": "The “Форма с рангами” registration form builder in the admin panel: the Accounts, Roles, Ranks, Scrims and Extra info steps and the required Accounts questions: Battle.net, Discord, Twitch, Boosty"
         },
         "registration": {
-          "title": "Registration",
-          "page": "Tournament participants",
-          "text": "The public entry list: roles, top heroes, entry history, status, balancer readiness and check-in. Status filters and search.",
-          "alt": "The participants of “Турнир Тхао #5”: 148 entries, of which 142 approved, 3 pending, 3 withdrawn; roles, top heroes, statuses and check-in"
+          "title": "Participants",
+          "text": "The public list of participants: roles, ranks and teams. Filters and search.",
+          "alt": "The participants of Funny Cup #14: 58 players with their roles, ranks and teams, the tournament is live"
         },
         "entries": {
-          "title": "Entries",
-          "page": "Tournament entries",
+          "title": "Entry review",
           "text": "Every entry in one table: roles and ranks, status, balancer readiness and check-in. Filters, saved views and CSV export.",
           "alt": "The entries table of “Турнир Тхао #5” in the admin panel: players, roles and ranks, entry and balancer statuses, check-in; 148 entries, 3 pending"
         },
-        "stages": {
-          "title": "Brackets and stages",
-          "page": "Tournament stages",
-          "text": "A tournament is built from stages: Swiss groups, a double-elimination playoff. Each stage has its own seeding, series format and round schedule, and the bracket is visible at once.",
-          "alt": "The stage builder of “Турнир Тхао #5” in the admin panel: the Groups and Playoffs stages, double-elimination playoff settings and a bracket preview"
-        },
-        "bracket": {
-          "title": "The bracket on the tournament page",
-          "page": "Playoff bracket",
-          "text": "The published bracket for players and viewers: upper and lower brackets, the score and the format of every encounter.",
-          "alt": "The double-elimination playoff bracket of “Турнир Сабов Anakq #42”: upper and lower brackets, BO3 encounter scores"
-        },
-        "mapStats": {
-          "title": "Match stats",
-          "page": "Map statistics",
-          "text": "Every map's log is parsed on its own: rating, eliminations, damage, healing and blocking for every player on both teams.",
-          "alt": "Statistics for the Samoa map in the 67-41=наше место versus Омский газмяс match: the numbers of all ten players on both teams"
-        }
-      },
-      "grid": {
         "balancer": {
           "title": "Balancer",
           "text": "Even teams picked by role and division in minutes.",
-          "alt": "The balancer of “MoonRise Mix Vol.5 TEST”: team distribution with an average of 3514 and a spread of 20, team rosters with roles, ranks and preferences, quality 0.38"
+          "alt": "The balancer of GNCSUMMER2026: teams with an average rank of 3524 and a spread of 20, five players in each with roles and ranks"
         },
         "draft": {
           "title": "Captain draft",
           "text": "A live room: captains pick in turn while viewers watch.",
-          "alt": "The draft room of “MoonRise Draft Vol.2”: the draft is over after 56 picks, the draft summary, players by role and 14 complete teams"
+          "alt": "The draft room of GNCWINTER2026: the draft is over after 104 picks, the rosters of 26 teams and the pick order"
+        },
+        "stages": {
+          "title": "Stages",
+          "text": "A tournament is built from stages: Swiss groups, a double-elimination playoff. Each stage has its own seeding, series format and round schedule, and the bracket is visible at once.",
+          "alt": "The stages of “Турнир Тхао #5” in the admin panel: Groups and Playoffs, the double-elimination playoff settings and seeding"
+        },
+        "bracket": {
+          "title": "Bracket",
+          "text": "The published bracket for players and viewers: upper and lower brackets, the score and the format of every encounter.",
+          "alt": "The double-elimination playoff bracket of GNCWINTER2026: upper and lower brackets, encounter scores, a Bo5 grand final"
+        },
+        "mapStats": {
+          "title": "Match stats",
+          "text": "Every map's log is parsed on its own: rating, eliminations, damage, healing and blocking for every player on both teams.",
+          "alt": "Statistics for the Lijiang Tower map in kharibda versus sas1ty: a 2–0 score and the numbers of both teams' players"
         },
         "mixes": {
           "title": "Mixes",
           "text": "Quick games for an evening: lobby, rosters, score and rating.",
-          "alt": "Lobby A's room: two teams of five with ranks and captain crowns, the match history below"
+          "alt": "The GNC | DEADLOCK #5 mix: a lobby of two six-player teams with an average rank of 3350, the match history beside it"
         },
         "roles": {
           "title": "Roles and access",
           "text": "Owner, administrators, referees, casters and mix hosts, each with their own rights.",
-          "alt": "Access → Roles in the admin panel: the Anakq community's system roles and the referee role's rights, 27 of 130 selected"
+          "alt": "Access → Roles in the admin panel: the Anakq community's system roles and the referee role's rights, 27 of 132 selected"
         },
         "api": {
           "title": "API and keys",
           "text": "An HTTP API, WebSocket and narrowly scoped keys for bots.",
-          "alt": "The “Create API key” dialog: a “Бот результатов” key that never expires with three rights — match.read, standing.read and tournament.read"
+          "alt": "The “Create API key” dialog with three rights selected: match.read, standing.read and tournament.read"
         }
       }
     },
     "domains": {
       "title": "The community site at your own address",
       "sub": "Player links and tournament history do not change when the address does.",
-      "stepsLabel": "Four steps",
-      "pause": "Pause",
-      "play": "Play",
       "docs": "How to connect a domain",
-      "steps": {
+      "addresses": {
         "platform": {
           "title": "A page on the platform",
           "text": "It opens right after you create the community."
         },
         "subdomain": {
-          "title": "Subdomain and colours",
-          "text": "Logo and palette live in the settings; no DNS needed."
+          "title": "Subdomain",
+          "text": "Your own logo and colours. Switched on in the settings, no DNS needed."
         },
-        "verify": {
-          "title": "Confirm your domain",
-          "text": "A TXT record proves the domain is yours."
-        },
-        "cname": {
-          "title": "Point the domain at Kacheli",
-          "text": "And the site opens at your own address."
+        "custom": {
+          "title": "Your own domain",
+          "text": "It takes two DNS records; the settings show them."
         }
-      },
-      "preview": {
-        "navTournaments": "Tournaments",
-        "navPlayers": "Players",
-        "navStats": "Statistics",
-        "since": "Since {year}",
-        "allTournaments": "All tournaments",
-        "stats": "Statistics",
-        "counts": "{tournaments, plural, one {# tournament} other {# tournaments}} · {players, plural, one {# player} other {# players}}",
-        "poweredBy": "Powered by <b>Kacheli</b>",
-        "swatches": "4 core colours",
-        "dnsCaption": "DNS records for {domain}",
-        "dnsType": "Type",
-        "dnsName": "Name",
-        "dnsValue": "Value",
-        "dnsStatus": "Status",
-        "dnsConfirmed": "Confirmed",
-        "dnsWorking": "Working",
-        "dnsWaiting": "Waiting"
       }
     },
     "facts": {
@@ -4573,7 +4543,7 @@
         },
         "review": {
           "q": "Can I run tournaments before verification?",
-          "a": "Yes. A community works the moment it is created: you can run tournaments, invite members and share its link. Until it is reviewed it is only missing from the public communities list on the home page."
+          "a": "Yes. A community works the moment it is created: you can run tournaments, invite members and share its link. Until it is reviewed it is only missing from the public communities list on the Communities page."
         },
         "verification": {
           "q": "What does verification give?",
@@ -4585,7 +4555,7 @@
         },
         "hidden": {
           "q": "Can I hide the community?",
-          "a": "Yes. <b>Hidden</b> in <b>Settings → Visibility</b> removes it from the home page and from other people's community switcher. Its members still see it, and direct links — the platform address, the subdomain, a custom domain — keep working."
+          "a": "Yes. <b>Hidden</b> in <b>Settings → Visibility</b> removes it from the Communities page and from other people's community switcher. Its members still see it, and direct links — the platform address, the subdomain, a custom domain — keep working."
         },
         "teams": {
           "q": "How are teams formed?",
@@ -4609,7 +4579,7 @@
         },
         "mixes": {
           "q": "What are mixes and who runs them?",
-          "a": "A mix is a pickup lobby: the players who turned up are split into two teams by rank and role, and the results are recorded. A host runs it on the public site, under <b>Matches → Mixes</b> — no admin panel needed. Anyone can watch a mix, signed out included."
+          "a": "A mix is a pickup lobby: the players who turned up are split into two teams by rank and role, and the results are recorded. A host runs it on the public site, under <b>Mixes</b> — no admin panel needed. Anyone can watch a mix, signed out included."
         }
       }
     },

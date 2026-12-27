@@ -114,8 +114,8 @@ export const isRoom = (pathname: string): boolean =>
  * resolves to its list page.
  */
 export function currentNavHref(pathname: string): string | undefined {
-  // A community's own page lives at its older address, outside the list it belongs to.
-  if (pathname.startsWith("/workspace/")) return COMMUNITIES.href;
+  // A community's own page and the page that starts one live outside the list they belong to.
+  if (pathname.startsWith("/workspace/") || pathname === "/get-workspace") return COMMUNITIES.href;
   // A draft room is its tournament's.
   if (pathname.startsWith("/draft/")) return "/tournaments";
   // One map of a series: its series is under the encounters.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DisciplineCapabilities } from "@/types/discipline.types";
 
-import { NAV_GROUPS, navItemAvailable } from "./site-nav-groups";
+import { NAV_GROUPS, currentNavHref, navItemAvailable } from "./site-nav-groups";
 
 const NONE: DisciplineCapabilities = {
   catalog_sync: false,
@@ -37,4 +37,9 @@ describe("capability-bound nav entries", () => {
     expect(navItemAvailable(analytics, undefined)).toBe(true);
     expect(navItemAvailable(tournaments, [game(false)])).toBe(true);
   });
+});
+
+it("a community's page and the page that starts one belong to the communities", () => {
+  expect(currentNavHref("/workspace/night-owls")).toBe("/communities");
+  expect(currentNavHref("/get-workspace")).toBe("/communities");
 });
