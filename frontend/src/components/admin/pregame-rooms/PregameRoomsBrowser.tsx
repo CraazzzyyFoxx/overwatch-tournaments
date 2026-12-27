@@ -52,7 +52,7 @@ export function PregameRoomsBrowser({ tournamentId }: Readonly<{ tournamentId: n
   const rooms = useMemo(() => [...(roomsQuery.data?.rooms ?? [])].reverse(), [roomsQuery.data]);
 
   const defs = useMemo(() => pregameRoomFilterDefs(rooms, (key) => t(key as Parameters<typeof t>[0])), [rooms, t]);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const attentionOnly = filters.values.attention === true;
   // Joined rather than kept as an array: `filters.values` is rebuilt every
   // render, so only a primitive can key the memo below.

@@ -71,7 +71,7 @@ export function MapsBrowser({ descriptor, discipline, kind, kindLabel }: Readonl
     () => mapFilterDefs({ hasModes, modes: modesData ?? [], modeLabel, t }),
     [hasModes, modesData, modeLabel, t]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const modeFilter = String(filters.values.mode ?? "");
   const competitiveFilter = String(filters.values.in_competitive ?? "");
   const activeFilter = String(filters.values.active ?? "");

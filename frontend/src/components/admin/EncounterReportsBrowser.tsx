@@ -86,7 +86,7 @@ export function EncounterReportsBrowser({
     [tournamentId, scope.tournaments, scope.stages, stats, t]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const stageFilter = String(filters.values.stage ?? "");
   const resultStatusFilter = Array.isArray(filters.values.result_status)
     ? (filters.values.result_status as string[])

@@ -366,9 +366,7 @@ describe("Registration entries", () => {
     await click(await findCommandItem("Admission"));
     await click(await findCommandItem("Admitted"));
 
-    expect(new URL(replace.mock.calls.at(-1)![0], "http://x").searchParams.get("admission")).toBe(
-      "admitted"
-    );
+    expect(new URLSearchParams(window.location.search).get("admission")).toBe("admitted");
   });
 
   it("restores the chip from the URL and narrows the rows", async () => {
@@ -389,10 +387,10 @@ describe("Registration entries", () => {
       )
     );
 
-    const url = new URL(replace.mock.calls.at(-1)![0], "http://x");
-    expect(url.searchParams.get("admission")).toBeNull();
-    expect(url.searchParams.get("status")).toBeNull();
-    expect(url.searchParams.get("page")).toBeNull();
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("admission")).toBeNull();
+    expect(params.get("status")).toBeNull();
+    expect(params.get("page")).toBeNull();
   });
 
   it("opens a row in the inspector through ?id=", async () => {

@@ -64,7 +64,7 @@ export function GamemodesBrowser({ descriptor, discipline, kind, kindLabel }: Re
   const sync = useCatalogSync(discipline);
 
   const filterDefs = useMemo(() => [activeFilterDef(t)], [t]);
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const activeFilter = String(filters.values.active ?? "");
 
   const columns = useGamemodeColumns({

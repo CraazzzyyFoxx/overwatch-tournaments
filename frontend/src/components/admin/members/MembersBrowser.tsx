@@ -62,7 +62,7 @@ export function MembersBrowser({
     () => memberFilterDefs(roles, { role: t("role"), excludeRole: tm("excludeRole") }, roleLabel),
     [roles, roleLabel, t, tm]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const roleFilter = String(filters.values.role ?? "");
   const excludeRoleIds = Array.isArray(filters.values.exclude_role)
     ? filters.values.exclude_role.map(Number).filter((id) => Number.isInteger(id))

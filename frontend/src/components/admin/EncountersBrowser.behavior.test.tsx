@@ -86,12 +86,10 @@ vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true })
 }));
 
+// Never lands, as in Next when the table writes the History API while the navigation is pending.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/matches",
-  useRouter: () => ({
-    replace: (url: string) => window.history.replaceState(null, "", url),
-    push: vi.fn()
-  }),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search)
 }));
 
@@ -253,14 +251,37 @@ describe("EncountersBrowser under the game filter", () => {
   });
 
   it("a game pick drops a tournament of another game with its stage and group", async () => {
-    const container = await mountWith(null, "?tournament=7&stage=70&group=700&status=OPEN");
+    const container = await mountWith(null, "?tournament=7&stage=70&group=700&status=open");
 
     await openFilter(container, "Game");
     await click(await waitFor(() => commandItem("League of Legends"), "the League option"));
 
     expect(search().get("discipline")).toBe("lol");
     for (const param of ["tournament", "stage", "group"]) expect(search().has(param), param).toBe(false);
-    expect(search().get("status")).toBe("OPEN");
+    expect(search().get("status")).toBe("open");
+  });
+
+  it.each(["open", "pending", "completed"] as const)("filters by the API's own status value: %s", async (status) => {
+    const container = await mountWith(null);
+
+    await openFilter(container, "Status");
+    await click(await waitFor(() => commandItem(en.adminMatches.encounters[status]), `the ${status} option`));
+    expect(search().get("status")).toBe(status);
+
+    await mountWith(null, `?status=${status}`);
+    expect(lastFilters()).toMatchObject({ status });
+  });
+
+  it("keeps a filter when the list is sorted right after it", async () => {
+    const container = await mountWith(null);
+
+    await openFilter(container, "Logs");
+    await click(await waitFor(() => commandItem(en.adminMatches.encounters.noLogs), "the no logs option"));
+    const header = Array.from(container.querySelectorAll("th")).find((cell) => cell.textContent?.trim() === "Logs")!;
+    await click(header.querySelector("button")!);
+
+    expect(search().get("sort")).toContain("has_logs");
+    expect(search().get("has_logs")).toBe("false");
   });
 
   it("a game pick keeps a tournament of that game", async () => {
