@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 
-import PlayerName from "@/components/PlayerName";
-import { PlaceBadge } from "@/components/ui/place-badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { TableCell, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
@@ -15,10 +13,11 @@ import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { SeasonLeaderboardRow } from "@/types/statistics.types";
 
+import { PlayerCells } from "./PlayerCells";
 import { LINK_CLASS } from "./records";
 
 const COLUMNS = 7;
-const NUMBER_CLASS = "aqt-tnum h-11 py-0 pl-0 pr-3 text-right";
+const NUMBER_CLASS = "aqt-tnum h-13 py-0 pl-0 pr-3 text-right";
 
 /** A player's season: the totals, and on request the tournaments the points came from. */
 export function SeasonRow({ row }: Readonly<{ row: SeasonLeaderboardRow }>) {
@@ -30,16 +29,7 @@ export function SeasonRow({ row }: Readonly<{ row: SeasonLeaderboardRow }>) {
   return (
     <Fragment>
       <TableRow className="border-[color:var(--aqt-overlay-border)]">
-        <TableCell className="h-11 py-0 pl-3.5 pr-2">
-          {row.rank <= 3 ? (
-            <PlaceBadge place={row.rank} />
-          ) : (
-            <span className="aqt-tnum text-[color:var(--aqt-fg-faint)]">#{row.rank}</span>
-          )}
-        </TableCell>
-        <TableCell className="h-11 w-full max-w-0 py-0 pl-0 pr-3">
-          <PlayerName display={row.display} className="text-body text-[color:var(--aqt-fg)]" />
-        </TableCell>
+        <PlayerCells row={row} />
         <TableCell className={cn(NUMBER_CLASS, "font-semibold")}>{format.number(row.points)}</TableCell>
         <TableCell className={cn(NUMBER_CLASS, "hidden sm:table-cell")}>{format.number(row.tournaments)}</TableCell>
         {[row.titles, row.podiums].map((count, index) => (
@@ -54,7 +44,7 @@ export function SeasonRow({ row }: Readonly<{ row: SeasonLeaderboardRow }>) {
             {format.number(count)}
           </TableCell>
         ))}
-        <TableCell className="h-11 py-0 pl-1 pr-3.5 text-right">
+        <TableCell className="h-13 py-0 pl-1 pr-3.5 text-right">
           <Button
             type="button"
             variant="ghost"
