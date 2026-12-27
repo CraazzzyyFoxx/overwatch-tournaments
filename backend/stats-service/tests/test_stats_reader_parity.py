@@ -1173,6 +1173,33 @@ def test_hero_leaderboard_ships_the_grid_each_division_is_a_number_on(
     asyncio.run(run())
 
 
+def test_hero_leaderboard_total_does_not_depend_on_the_page(
+    stats_parity_database: tuple[str, dict[str, int]],
+) -> None:
+    """The unpaged board counts itself; a count-only read of it has no rows to count and still names the total."""
+    url, ids = stats_parity_database
+
+    async def run() -> None:
+        async with _database_session(url) as session:
+            reads = [
+                await hero_queries.get_hero_leaderboard(
+                    session,
+                    hero_id=ids["hero"],
+                    tournament_id=None,
+                    stat=enums.LogStatsName.Eliminations,
+                    params=pagination.PaginationParams(per_page=per_page, only_count=only_count),
+                    workspace_id=None,
+                    grid=None,
+                )
+                for per_page, only_count in ((100, False), (-1, False), (-1, True))
+            ]
+            total = len(reads[0][0])
+            assert total > 0
+            assert [(len(rows), count) for rows, count in reads] == [(total, total), (total, total), (0, total)]
+
+    asyncio.run(run())
+
+
 def test_native_match_expansions_keep_inactive_game_participants(
     stats_parity_database: tuple[str, dict[str, int]],
 ) -> None:

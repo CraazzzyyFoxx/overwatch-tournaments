@@ -560,7 +560,7 @@ class HeroQueries(DisciplineQueries):
 
         query = params.apply_pagination(sa.select(ranked_cte).order_by(ranked_cte.c.rank))
         rows = (await session.execute(query)).all()
-        if params.per_page == -1 and len(rows) < params.MAX_UNLIMITED_RESULTS:
+        if params.per_page == -1 and not params.only_count and len(rows) < params.MAX_UNLIMITED_RESULTS:
             # The whole board was read: counting it would run the same query again.
             return rows, len(rows)
         total = await session.execute(sa.select(sa.func.count()).select_from(ranked_cte))
