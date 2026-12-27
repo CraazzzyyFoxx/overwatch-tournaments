@@ -76,16 +76,17 @@ vi.mock("@/services/admin.service", () => ({
 // Every URL write re-renders from the new `useSearchParams` in the app — the
 // router's `replace` and, through Next's History patch, the inspector's native
 // `replaceState`. Both land here as "write `window.history`, poke the harness".
-const replace = vi.fn((url: string) => window.history.replaceState(null, "", url));
+const replace = (url: string) => window.history.replaceState(null, "", url);
 const push = vi.fn();
 
 let rerender: (() => void) | null = null;
 
 const nativeReplaceState = window.history.replaceState.bind(window.history);
-window.history.replaceState = (data, unused, url) => {
+const replaceState = vi.fn<History["replaceState"]>((data, unused, url) => {
   nativeReplaceState(data, unused, url);
   rerender?.();
-};
+});
+window.history.replaceState = replaceState;
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/audit",
@@ -218,7 +219,7 @@ function setViewportWidth(width: number) {
 beforeEach(() => {
   permitted = true;
   superuser = false;
-  replace.mockClear();
+  replaceState.mockClear();
   push.mockClear();
   setViewportWidth(1280);
   listAudit
@@ -251,7 +252,7 @@ describe("/admin/audit", () => {
     const container = await mount();
     await waitFor(() => container.textContent?.includes("Tournament updated"), "the audit row");
     expect(feedQuery().entity_type).toBeNull();
-    replace.mockClear();
+    replaceState.mockClear();
 
     await click(container.querySelector('button[aria-label="Add filter"]'));
     await click(await waitFor(() => commandItem("Entity"), "the Entity filter"));
@@ -260,7 +261,7 @@ describe("/admin/audit", () => {
     expect(new URLSearchParams(window.location.search).get("entity_type")).toBe("tournament");
     // The whole point of the rewrite: one writer, one history entry. Two would
     // race, and the loser's param would silently vanish from the request.
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replaceState).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
     await waitFor(() => feedQuery().entity_type === "tournament", "the narrowed request");
   });
@@ -283,14 +284,14 @@ describe("/admin/audit", () => {
   it("narrows to one record in a single write, both params together", async () => {
     const container = await mount();
     await waitFor(() => container.textContent?.includes("Tournament updated"), "the audit row");
-    replace.mockClear();
+    replaceState.mockClear();
 
     await click(linkButton("Only this record"));
 
     const params = new URLSearchParams(window.location.search);
     expect(params.get("entity_type")).toBe("tournament");
     expect(params.get("entity_id")).toBe("14");
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replaceState).toHaveBeenCalledTimes(1);
   });
 
   it("lets a superuser widen the feed to every workspace from the filter picker", async () => {

@@ -231,7 +231,7 @@ function RankOverviewRows({
   const hasNativeRank = games.some(
     (entry) => (allGames || entry.code === discipline) && entry.capabilities.native_rank_collection,
   );
-  const { searchParams, setParams } = useQueryParams({ resetOnChange: ["page"] });
+  const { searchParams, setParams } = useQueryParams({ shallow: true });
   const dateFrom = searchParams?.get(DATE_PARAMS.from) ?? "";
   const dateTo = searchParams?.get(DATE_PARAMS.to) ?? "";
   const sortParam = searchParams?.get("sort") ?? "";
@@ -283,7 +283,7 @@ function RankOverviewRows({
     ];
   }, [t, tGame, slotLabel, ontology, hasNativeRank, authorsQuery.data, games, sortParam]);
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const layerFilter = filters.values.layer as string[];
   const authorFilter = filters.values.author as string[];
   // Absent from `defs` under "all games", so these read nothing there.

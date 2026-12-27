@@ -9,9 +9,7 @@ import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { StatRecord } from "@/types/statistics.types";
 
-// One record's presentation, shared by the almanac's records section and the
-// landing (its leaders block and its hero's results feed), so a record reads
-// the same wherever it shows.
+// One record's presentation, shared by the list of records and the cards on their maps.
 
 export const LINK_CLASS =
   "rounded-sm text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]";
@@ -42,11 +40,11 @@ function useRecordFigure(record: StatRecord, format: Formatter): { figure: strin
   }
 }
 
-/** The figure, and the dim words saying what it counts. `lg` for a featured record, `md` for a log row. */
+/** The figure, and the dim words saying what it counts. `lg` for a card, `md` for a row. */
 export function RecordFigure({ record, format, size }: Readonly<{ record: StatRecord; format: Formatter; size: "lg" | "md" }>) {
   const { figure, unit } = useRecordFigure(record, format);
   return size === "lg" ? (
-    <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className="font-display text-headline font-semibold tabular-nums text-[color:var(--aqt-fg)]">{figure}</span>
       {unit ? <span className="text-caption text-[color:var(--aqt-fg-dim)]">{unit}</span> : null}
     </p>

@@ -34,6 +34,7 @@ let currentPath = "/admin/tournaments/80/registration/entries";
 let rerender: (() => void) | null = null;
 let canTeamRead = true;
 let intake: "solo" | "team" = "solo";
+let extraNodes: { id: number; name: string }[] = [];
 
 // Every URL write re-renders from the new `useSearchParams` in the app — the
 // router's `replace` and, through Next's History patch, the inspector's native
@@ -90,8 +91,9 @@ vi.mock("@/services/admin.service", () => ({
       workspace_id: 1,
       name: "Anak Cup",
       flow_nodes: [
-        { id: 7, kind: "registration", name: "Registration", status: "open", config: { intake }, schedule: [], stage_id: null }
-      ]
+        { id: 7, name: "Registration" },
+        ...extraNodes
+      ].map((node) => ({ ...node, kind: "registration", status: "open", config: { intake }, schedule: [], stage_id: null }))
     }))
   }
 }));
@@ -285,6 +287,7 @@ function findCommandItem(label: string) {
 beforeEach(() => {
   canTeamRead = true;
   intake = "solo";
+  extraNodes = [];
   rerender = null;
   replace.mockClear();
   listRegistrations.mockReset().mockResolvedValue(POOL);
@@ -366,9 +369,7 @@ describe("Registration entries", () => {
     await click(await findCommandItem("Admission"));
     await click(await findCommandItem("Admitted"));
 
-    expect(new URL(replace.mock.calls.at(-1)![0], "http://x").searchParams.get("admission")).toBe(
-      "admitted"
-    );
+    expect(new URLSearchParams(window.location.search).get("admission")).toBe("admitted");
   });
 
   it("restores the chip from the URL and narrows the rows", async () => {
@@ -380,6 +381,27 @@ describe("Registration entries", () => {
     expect(scope.querySelectorAll("tbody tr[data-row-id]").length).toBe(1);
   });
 
+  it("keeps the picked registration node when Next drops a pending router navigation", async () => {
+    extraNodes = [{ id: 9, name: "Reserve list" }];
+    const scope = await mount("?admission=admitted");
+    replace.mockImplementationOnce(() => undefined);
+
+    const picker = scope.querySelector("#flow-node-registration");
+    await act(async () => {
+      picker?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    await click(picker);
+    await click(
+      await eventually(() =>
+        [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.trim() === "Reserve list")
+      )
+    );
+
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("node")).toBe("9");
+    expect(params.get("admission")).toBe("admitted");
+  });
+
   it("drops the page cursor when the filters are cleared", async () => {
     const scope = await mount("?admission=admitted&status=approved&page=3");
 
@@ -389,10 +411,10 @@ describe("Registration entries", () => {
       )
     );
 
-    const url = new URL(replace.mock.calls.at(-1)![0], "http://x");
-    expect(url.searchParams.get("admission")).toBeNull();
-    expect(url.searchParams.get("status")).toBeNull();
-    expect(url.searchParams.get("page")).toBeNull();
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("admission")).toBeNull();
+    expect(params.get("status")).toBeNull();
+    expect(params.get("page")).toBeNull();
   });
 
   it("opens a row in the inspector through ?id=", async () => {

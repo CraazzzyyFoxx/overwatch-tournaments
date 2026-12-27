@@ -5,6 +5,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from shared import models
 from shared.core import pagination
 from shared.schemas.identity import PersonDisplayRead
 from shared.services.cache_generations import versioned
@@ -30,6 +31,11 @@ async def _displays(
     if discipline is None:
         return {user_id: PersonDisplayRead.build(canonical=name) for user_id, name in names.items()}
     return await load_person_displays(session, names, discipline=discipline, workspace_id=workspace_id)
+
+
+async def _avatars(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, str | None]:
+    rows = await session.execute(sa.select(models.User.id, models.User.avatar_url).where(models.User.id.in_(user_ids)))
+    return dict(rows.all())
 
 
 def _record(code: str, row: sa.Row, displays: dict[int, PersonDisplayRead]) -> schemas.StatRecord:
@@ -141,6 +147,7 @@ class StatisticsService:
             workspace_id=workspace_id,
         )
         displays = await _displays(session, discipline, workspace_id, {row.id: row.name for row in rows})
+        avatars = await _avatars(session, [row.id for row in rows])
         return pagination.Paginated(
             page=params.page,
             per_page=params.per_page,
@@ -149,6 +156,7 @@ class StatisticsService:
                 schemas.PlayerLeaderboardRow(
                     **{key: value for key, value in row._mapping.items() if key != "name"},
                     display=displays[row.id],
+                    avatar_url=avatars[row.id],
                 )
                 for row in rows
             ],
@@ -196,13 +204,17 @@ class StatisticsService:
             players = [player for player in players if search in player.name.lower()]
         page = players[(params.page - 1) * params.per_page : params.page * params.per_page]
         displays = await _displays(session, discipline, workspace_id, {player.id: player.name for player in page})
+        avatars = await _avatars(session, [player.id for player in page])
         return schemas.SeasonResponse(
             year=year,
             years=years,
             page=params.page,
             per_page=params.per_page,
             total=len(players),
-            results=[schemas.SeasonRow(**asdict(player), display=displays[player.id]) for player in page],
+            results=[
+                schemas.SeasonRow(**asdict(player), display=displays[player.id], avatar_url=avatars.get(player.id))
+                for player in page
+            ],
         )
 
     # The same records for every viewer, and a second to compute over the whole history.

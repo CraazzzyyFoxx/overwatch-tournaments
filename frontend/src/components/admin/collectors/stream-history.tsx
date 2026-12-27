@@ -42,7 +42,7 @@ export function StreamTaskHistory() {
     ],
     [t, tCommon]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const status = String(filters.values.status ?? "");
 
   // No workspace in the key: one poller, one Redis list. Ticks are at least 30s

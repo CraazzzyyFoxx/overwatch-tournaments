@@ -4,7 +4,8 @@ import { useSyncExternalStore } from "react";
  * A history-backed stand-in for `next/navigation`, for tests whose subject is URL
  * state: `push` adds an entry, `replace` rewrites the current one, `back`/`forward`
  * move through the entries, and every reader re-renders on any of them — the parts of
- * app-router navigation a query-string-driven page depends on.
+ * app-router navigation a query-string-driven page depends on. A native
+ * `history.pushState`/`replaceState` lands here too, as through Next's History patch.
  *
  *   vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
  */
@@ -16,8 +17,27 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-const emit = () => listeners.forEach((listener) => listener());
 const current = () => entries[index] as string;
+
+const nativePush = window.history.pushState.bind(window.history);
+const nativeReplace = window.history.replaceState.bind(window.history);
+const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+/** Shows the current entry in the address bar and to every reader. */
+const emit = () => {
+  nativeReplace(null, "", current());
+  listeners.forEach((listener) => listener());
+};
+window.history.pushState = (data, unused, url) => {
+  nativePush(data, unused, url);
+  entries = [...entries.slice(0, index + 1), address()];
+  index = entries.length - 1;
+  listeners.forEach((listener) => listener());
+};
+window.history.replaceState = (data, unused, url) => {
+  nativeReplace(data, unused, url);
+  entries = entries.map((entry, i) => (i === index ? address() : entry));
+  listeners.forEach((listener) => listener());
+};
 
 export const navigation = {
   /** Every URL pushed / replaced since the last `reset`, in order. */

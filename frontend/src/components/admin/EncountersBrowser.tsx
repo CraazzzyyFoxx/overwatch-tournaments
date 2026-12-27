@@ -55,9 +55,8 @@ const PAGE_SIZE = 15;
  *
  * One component rather than a hub tab and a near-identical browser page: the
  * two differed only by whether the tournament is pinned, and the two copies had
- * already drifted — the hub's table offered no paging, no closeness and sent a
- * lowercase `status` the backend does not accept, while the browser page had no
- * stage scope at all.
+ * already drifted — the hub's table offered no paging and no closeness, while
+ * the browser page had no stage scope at all.
  *
  * Everything the admin narrows by lives in the URL through `FilterBar`, so
  * `?stage=` survives a move to the Standings or Reports view beside it.
@@ -128,7 +127,8 @@ export function EncountersBrowser({
     [games, chipTournamentGame, tournamentId, discipline, scope.tournaments, stages, scope.stageItems, t, tGame]
   );
 
-  const filters = useFilters(defs);
+  // Shallow like the table's own URL writes: a sort click during a router navigation makes Next drop the filter.
+  const filters = useFilters(defs, { shallow: true });
   const stageFilter = String(filters.values.stage ?? "");
   const groupFilter = String(filters.values.group ?? "");
   const statusFilter = String(filters.values.status ?? "");

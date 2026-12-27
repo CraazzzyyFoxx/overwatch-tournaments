@@ -40,7 +40,7 @@ export function SessionsBrowser() {
   const [pageRows, setPageRows] = useState<AdminAuthSession[]>([]);
 
   const defs = useMemo(() => sessionFilterDefs(t), [t]);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const statusFilter = String(filters.values.status ?? "");
 
   const openRow = pageRows.find((row) => row.session_id === openId) ?? null;

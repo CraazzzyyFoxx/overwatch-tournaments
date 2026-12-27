@@ -326,7 +326,7 @@ own layer).
 | A community's site, pictured | `CommunityWindow` (`get-workspace/_components/CommunityWindow.tsx`): the address and the shell round the community's page, drawn as `SiteShell` draws it; `own` with a `palette` for its own address. Change the shell, change this |
 | One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The home bento (`as="dl"`) and the podiums use it |
 | The event a page opens with | `Stage` (`components/site/Stage.tsx`): one event across the full width over its own picture, what it is and what to do on the left, a frosted `aside` on the right (`STAGE_PANEL_CLASS`); `StageCard` for the others like it, `StageSkeleton` while it loads. The home, a community's page and the mixes open with it |
-| Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`). A tournament's predictions (`TournamentPredictionsPage`) stand teams on it, on screen from the start and so without the reveal: a logo as `mark`, `crowned` only once the real winners are there, `BlankPodium` while the votes are hidden |
+| Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. A tie passes each one's `rank`: the medal, the step and the crown go by it, and whoever shares the last step without standing on it is named under the podium (`SeasonSection`). The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`). A tournament's predictions (`TournamentPredictionsPage`) stand teams on it, on screen from the start and so without the reveal: a logo as `mark`, `crowned` only once the real winners are there, `BlankPodium` while the votes are hidden |
 
 ### Controls
 
@@ -388,7 +388,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Platform totals    | the home bento `PlatformNumbers`; `StatBand` on a community's page (`HallOfFame`). `/statistics` repeats neither |
 | Tournament facts   | `tournamentFacts` + `FactsRow` / `IconFact` (`components/tournaments/TournamentFacts.tsx`): dates, players and teams, or before the start the date, a countdown and the applications, each after its icon; `StageBar` for a running tournament's stage |
 | Tournament spotlight | `TournamentSpotlight` (`components/tournaments/TournamentSpotlight.tsx`): one tournament on a large stage, thumbnails switch it, autoplay every 7 s with a pause button. Built, not mounted yet |
-| Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, on `/statistics` |
+| Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, on `/statistics`: a card over the picture of its map (`MapArt`), or a row in the list of records when it has none |
 | Markdown           | `components/Markdown.tsx`; editing `components/MarkdownEditor.tsx`         |
 | Spinner (rare)     | `ui/spinner.tsx`, the one spinner (`animate-spin` elsewhere fails R14). Only for a wait the reader started or is watching: inside the control whose action is pending (`isPending ? <Spinner /> : <Icon />`), the icon of a running step or job beside its state in words, or a background refetch beside the stale content. Content that is loading draws its skeleton (§9) |
 
@@ -644,7 +644,7 @@ system.
   games (`LOW_SAMPLE_GAMES`): an em dash, the rule in `title`.
 - **No invented data**: no SR/MMR where the system has none, no fabricated
   per-hero stats. A season is a calendar year and exists only as the season
-  ranking on `/statistics` (`SeasonSection`).
+  ranking on `/statistics` (`SeasonSection`, `PlayersSection`).
 - **Encounter ⊃ matches**: an encounter is the series (3–1), its matches are
   maps. Never label an encounter with one map's name. A parsed log's score is
   oriented to the encounter's sides (`encounterSideScore` in

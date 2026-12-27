@@ -71,7 +71,7 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
   const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { searchParams, setParams } = useQueryParams();
+  const { searchParams, setParams } = useQueryParams({ shallow: true });
   const { isSuperuser, canAccessPermission } = usePermissions();
   const workspace = useWorkspaceRead(workspaceId);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -106,7 +106,7 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
     (next) => (ownerGrid !== null && next !== null && next !== ownerGrid.discipline ? ["grid"] : []),
     gameT("all")
   );
-  const filters = useFilters(gameDefs);
+  const filters = useFilters(gameDefs, { shallow: true });
   const enabledGames = useMemo(() => (gameScope.games ?? []).filter((game) => game.enabled), [gameScope.games]);
   const discipline = gameScope.game;
   const descriptor = gameScope.games?.find((game) => game.code === discipline);

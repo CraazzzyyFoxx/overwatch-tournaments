@@ -43,7 +43,7 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 200];
  * `window.location.search` by hand while `DataTable` wrote `page`/`search`
  * through the History API — and a filter change and a page change overwrote each
  * other depending on which landed last. Now the filters are a `useFilters`
- * chip set (one `router.replace` per change, which also drops `page` and `id`)
+ * chip set (one History API write per change, which also drops `page` and `id`)
  * and the table keeps its own five names. Nothing else touches the URL.
  *
  * Mounted only once the page has a scope and `audit.read` in it.
@@ -86,7 +86,7 @@ export function AuditBrowser({
     [isSuperuser, entityIdParam, actorParam, actionParam, pageRows, t, auditT]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const { entityType, entityId, actorUserId, action } = auditFeedFilters(filters.values);
   const scopeWorkspaceId = allWorkspaces ? null : workspaceId;
 

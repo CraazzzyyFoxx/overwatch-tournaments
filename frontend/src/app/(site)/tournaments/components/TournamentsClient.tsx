@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { useDebounce } from "use-debounce";
 
 import tournamentService from "@/services/tournament.service";
-import encounterService from "@/services/encounter.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { TOURNAMENT_PHASES } from "@/lib/tournament/lifecycle";
@@ -22,7 +21,6 @@ import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 
 import TournamentsHero from "./TournamentsHero";
-import FeaturedLive from "./FeaturedLive";
 import TournamentsFilters, {
   type SortBy,
   type StatusFilter,
@@ -30,7 +28,6 @@ import TournamentsFilters, {
 } from "./TournamentsFilters";
 import TournamentsGrid from "./TournamentsGrid";
 import TournamentsTable from "./TournamentsTable";
-import { groupLiveByTournament } from "./tournaments-helpers";
 
 /** Divides by 2, 3 and 4, so the card grid never ends on a ragged row. */
 const PER_PAGE = 12;
@@ -188,23 +185,12 @@ const TournamentsClient = ({
     enabled: ready
   });
 
-  const { data: overview } = useQuery({
-    queryKey: tournamentQueryKeys.encountersOverview(workspaceId, disciplineFilter),
-    queryFn: () => encounterService.getOverview("", { discipline: disciplineFilter }, workspaceId),
-    enabled: ready,
-    refetchInterval: 30_000,
-    staleTime: 15_000
-  });
-
   // Platform-wide totals have no per-game reader: they are shown for all games only.
 
   const results = useMemo(
     () => listPages?.pages.flatMap((page) => page.results) ?? [],
     [listPages]
   );
-
-  // The overview is read for the chosen game, so its live strip is that game's before the server limit.
-  const liveGroups = useMemo(() => groupLiveByTournament(overview?.live ?? []), [overview]);
 
   if (resolution === null) {
     return gameScope.isError ? (
@@ -243,8 +229,6 @@ const TournamentsClient = ({
   return (
     <div className="space-y-6 text-body">
       <TournamentsHero />
-
-      <FeaturedLive groups={liveGroups} />
 
       <TournamentsFilters
         total={facets?.total ?? 0}

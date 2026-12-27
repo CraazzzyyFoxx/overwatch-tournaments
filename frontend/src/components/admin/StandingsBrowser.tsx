@@ -127,7 +127,7 @@ export function StandingsBrowser({
     t
   });
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const stageFilter = String(filters.values.stage ?? "");
   const groupFilter = String(filters.values.group ?? "");
 

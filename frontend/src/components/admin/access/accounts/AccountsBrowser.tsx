@@ -63,7 +63,7 @@ export function AccountsBrowser() {
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
 
   const defs = useAccountFilterDefs(roles);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const roleFilter = String(filters.values.role ?? "");
   const excludeRoleIds = Array.isArray(filters.values.exclude_role)
     ? filters.values.exclude_role.map(Number).filter((id) => Number.isInteger(id))

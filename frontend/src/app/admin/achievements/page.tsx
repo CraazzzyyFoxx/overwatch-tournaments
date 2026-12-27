@@ -82,7 +82,7 @@ export default function AchievementsPage() {
   const game = scope.game;
   const gameDefs = gameFilterDefs(scope.games, tGame("column"), undefined, tGame("all"));
   const evaluateReasonId = useId();
-  const filters = useFilters(gameDefs);
+  const filters = useFilters(gameDefs, { shallow: true });
   const games = (scope.games ?? []).filter((entry) => entry.enabled);
   const showGame = scope.resolution !== null && showsGameMarks(scope.resolution, scope.games ?? []);
 

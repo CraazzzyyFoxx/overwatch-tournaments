@@ -50,7 +50,7 @@ dependencies = [
     "apscheduler>=3.10.4",
     "sentry-sdk>=2.20.0",
     "opentelemetry-instrumentation-httpx>=0.48b0",
-    "opentelemetry-instrumentation-sqlalchemy>=0.48b0",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b2",
     "opentelemetry-exporter-otlp>=1.27.0",
     # Small copies of avatars (shared/clients/s3/upload.py).
     "pillow>=12.3.0",

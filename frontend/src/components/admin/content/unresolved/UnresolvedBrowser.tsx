@@ -38,7 +38,7 @@ export function UnresolvedBrowser() {
   const [targets, setTargets] = useState<Map<number, number>>(new Map());
 
   const filterDefs = useMemo(() => unresolvedFilterDefs(t), [t]);
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const kindFilter = String(filters.values.type ?? "") as CatalogAliasMissKind | "";
   const includeResolved = filters.values.resolved === true;
 

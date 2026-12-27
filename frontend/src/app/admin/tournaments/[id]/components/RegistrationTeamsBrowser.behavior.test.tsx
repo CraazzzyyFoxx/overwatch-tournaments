@@ -383,9 +383,7 @@ describe("RegistrationTeamsBrowser", () => {
     await click(commandItem("Rejected and disbanded"));
 
     // A filter that lives in component state cannot be linked; this one is the URL.
-    expect(new URL(replace.mock.calls.at(-1)![0], "http://x").searchParams.get("state")).toBe(
-      "terminal"
-    );
+    expect(new URLSearchParams(window.location.search).get("state")).toBe("terminal");
     expect(row(scope, "Team Gamma")).toBeTruthy();
     expect(row(scope, "Team Alpha")).toBeUndefined();
     expect(listAdmin).toHaveBeenCalledTimes(1);

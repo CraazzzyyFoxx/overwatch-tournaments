@@ -56,9 +56,9 @@ export function encounterFilterDefs({
       label: t("status"),
       kind: "single",
       options: [
-        { value: "OPEN", label: t("open") },
-        { value: "PENDING", label: t("pending") },
-        { value: "COMPLETED", label: t("completed") }
+        { value: "open", label: t("open") },
+        { value: "pending", label: t("pending") },
+        { value: "completed", label: t("completed") }
       ]
     },
     {
