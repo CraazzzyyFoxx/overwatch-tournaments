@@ -117,7 +117,7 @@ export function TournamentLogsTab({
     ],
     [stats, t]
   );
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const rawStatus = String(filters.values.status ?? "");
   const statusFilter = (LOG_FILTERS as readonly string[]).includes(rawStatus)
     ? (rawStatus as LogFilter)

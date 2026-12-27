@@ -1,38 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePlayersParams, parseSeasonParams, playersSortHref, seasonYearHref } from "./statistics.model";
+import { boardHref, parseStatisticsParams, playersSortHref, seasonYearHref } from "./statistics.model";
 
 describe("statistics page model", () => {
-  it("reads the players table state, falling back to the defaults", () => {
-    expect(parsePlayersParams({})).toEqual({ sort: "titles", query: "", page: 1 });
-    expect(parsePlayersParams({ sort: ["winrate"], q: "  fox ", page: "3" })).toEqual({
-      sort: "winrate",
+  it("opens on the season, falling back to the defaults", () => {
+    const defaults = { board: "season", year: null, sort: "titles", query: "", page: 1 };
+    expect(parseStatisticsParams({})).toEqual(defaults);
+    expect(parseStatisticsParams({ board: "x", season: "last", sort: "value", page: "-2" })).toEqual(defaults);
+    for (const season of ["", "26", "2025", "2026.5"]) expect(parseStatisticsParams({ season }).year).toBeNull();
+    expect(parseStatisticsParams({ season: ["2026"], q: "  fox ", page: "3" })).toEqual({
+      board: "season",
+      year: 2026,
+      sort: "titles",
       query: "fox",
       page: 3
     });
-    expect(parsePlayersParams({ sort: "value", page: "-2" })).toMatchObject({ sort: "titles", page: 1 });
   });
 
-  it("keeps the game and the search on a sort header and never writes the default sort", () => {
-    expect(playersSortHref("titles", { sort: "winrate", page: "4" })).toBe("/statistics");
-    expect(playersSortHref("maps_won", { discipline: ["lol"], q: "fox" })).toBe(
-      "/statistics?discipline=lol&q=fox&sort=maps_won"
-    );
+  it("opens the all-time table by its name or by a sort, which an older link carries alone", () => {
+    expect(parseStatisticsParams({ board: "all" })).toMatchObject({ board: "all", sort: "titles" });
+    expect(parseStatisticsParams({ sort: ["winrate"] })).toMatchObject({ board: "all", sort: "winrate" });
+    expect(parseStatisticsParams({ sort: "titles" }).board).toBe("all");
   });
 
-  it("reads the season's own params, leaving an unreadable year to the server", () => {
-    expect(parseSeasonParams({ q: "fox", page: "3" })).toEqual({ year: null, query: "", page: 1 });
-    expect(parseSeasonParams({ season: ["2026"], season_q: " fox ", season_page: "2" })).toEqual({
-      year: 2026,
-      query: "fox",
-      page: 2
-    });
-    for (const season of ["", "26", "2025", "2026.5", "last"]) expect(parseSeasonParams({ season }).year).toBeNull();
-  });
-
-  it("moves one table without touching the other", () => {
-    const raw = { season: "2026", season_q: "fox", season_page: "2", q: "zed", sort: "winrate", page: "3" };
-    expect(playersSortHref("titles", raw)).toBe("/statistics?season=2026&season_q=fox&season_page=2&q=zed");
-    expect(seasonYearHref(2027, raw)).toBe("/statistics?season=2027&season_q=fox&q=zed&sort=winrate&page=3");
+  it("writes addresses the page reads back, keeping the game, the year and the search but not the page", () => {
+    const raw = { discipline: ["lol"], season: "2026", q: "fox", sort: "winrate", page: "4" };
+    expect(boardHref("season", raw)).toBe("/statistics?discipline=lol&season=2026&q=fox");
+    expect(boardHref("all", raw)).toBe("/statistics?discipline=lol&season=2026&board=all&q=fox");
+    expect(playersSortHref("titles", raw)).toBe(boardHref("all", raw));
+    expect(playersSortHref("maps_won", { board: "all", page: "2" })).toBe("/statistics?sort=maps_won");
+    expect(seasonYearHref(2027, raw)).toBe("/statistics?discipline=lol&season=2027&q=fox&sort=winrate");
   });
 });

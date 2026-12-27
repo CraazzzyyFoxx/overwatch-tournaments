@@ -109,7 +109,7 @@ export function TournamentsBrowser() {
     ],
     [t, tGame, gameScope.games, tournaments]
   );
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const lifecycle = String(filters.values.status ?? "");
   const rows = isLifecycle(lifecycle) ? tournaments.filter(LIFECYCLE[lifecycle]) : tournaments;
 

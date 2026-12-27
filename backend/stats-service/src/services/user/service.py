@@ -878,7 +878,6 @@ class UserService(DisciplineQueries):
             self.compare.comparable_stats
         )
 
-        left_playtime = None
         if mode == "target_user":
             target_model = await self.get(session, params.target_user_id, [])
             right_playtime, right_stats = await self.compare.get_user_hero_compare_stats(
@@ -898,25 +897,22 @@ class UserService(DisciplineQueries):
             )
             sample_size = 1
         else:
-            # Population is resolved inside the stats query. The exists probe only
-            # tells the two 404s apart, so run it after an empty sample — not on
+            # The exists probe only tells the two 404s apart, so run it after an empty sample — not on
             # every cache miss.
-            baseline_playtime_by_user, baseline_stats_by_user = await self.compare.get_users_hero_compare_stats(
+            sample_size, right_playtime, right_stats = await self._hero_baseline_cached(
                 session,
-                user_ids=None,
-                hero_id=params.right_entity_id,
-                map_id=params.map_id,
-                stats=requested_stats,
-                role=compare_role,
-                div_min=compare_div_min,
-                div_max=compare_div_max,
-                tournament_id=params.tournament_id,
-                workspace_id=workspace_id,
+                params.right_entity_id,
+                params.map_id,
+                compare_role.model_dump_json(exclude={"parent"}) if compare_role is not None else None,
+                compare_div_min,
+                compare_div_max,
+                params.tournament_id,
+                workspace_id,
+                ",".join(sorted(requested_stats)),
+                grid.version_id if grid is not None else None,
                 grid=grid,
             )
-
-            sample_user_ids = [user_id for user_id, playtime in baseline_playtime_by_user.items() if playtime >= 600]
-            if not sample_user_ids:
+            if not sample_size:
                 if not await self.compare.compare_population_exists(
                     session,
                     role=compare_role,
@@ -935,36 +931,19 @@ class UserService(DisciplineQueries):
                     detail=[errors.ApiExc(code="not_found", msg="No users found for selected hero/map filters.")],
                 )
 
-            # Preserve the old merge join's reduction order across different query plans.
-            sample_user_ids.sort()
-            sample_size = len(sample_user_ids)
-            right_playtime = float(sum(baseline_playtime_by_user[user_id] for user_id in sample_user_ids) / sample_size)
-            right_stats = {
-                stat: float(
-                    sum(baseline_stats_by_user.get((user_id, stat), 0.0) for user_id in sample_user_ids) / sample_size
-                )
-                for stat in requested_stats
-            }
-            # The baseline already read the subject unless the hero differs or
-            # the subject is outside the finished-tournament cohort.
-            if params.left_entity_id == params.right_entity_id and subject.id in baseline_playtime_by_user:
-                left_playtime = baseline_playtime_by_user[subject.id]
-                left_stats = {stat: baseline_stats_by_user.get((subject.id, stat), 0.0) for stat in requested_stats}
-
-        if left_playtime is None:
-            left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
-                session,
-                user_id=subject.id,
-                hero_id=params.left_entity_id,
-                map_id=params.map_id,
-                stats=requested_stats,
-                role=compare_role,
-                div_min=compare_div_min,
-                div_max=compare_div_max,
-                tournament_id=params.tournament_id,
-                workspace_id=workspace_id,
-                grid=grid,
-            )
+        left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
+            session,
+            user_id=subject.id,
+            hero_id=params.left_entity_id,
+            map_id=params.map_id,
+            stats=requested_stats,
+            role=compare_role,
+            div_min=compare_div_min,
+            div_max=compare_div_max,
+            tournament_id=params.tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
+        )
         metrics: list[schemas.UserCharacterCompareMetric] = []
         for stat in requested_stats:
             # Under 10 minutes on the character there is no average: null, never a zero that reads as a loss.
@@ -1013,6 +992,62 @@ class UserService(DisciplineQueries):
             left_playtime_seconds=round(left_playtime, 2),
             right_playtime_seconds=round(right_playtime, 2),
             metrics=metrics,
+        )
+
+    # The averages of the whole baseline, the same for every subject: cached apart from the per-subject response, as
+    # ``_compare_population_cached`` is.
+    @versioned(
+        generations=COMPARE_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key=(
+            "backend:user_character_compare_baseline:v1:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
+            "{tournament_id}:{workspace_id}:{stats_key}:{grid_version}"
+        ),
+        lock=True,
+    )
+    async def _hero_baseline_cached(
+        self,
+        session: AsyncSession,
+        hero_id: int | None,
+        map_id: int | None,
+        role: str | None,
+        div_min: int | None,
+        div_max: int | None,
+        tournament_id: int | None,
+        workspace_id: int | None,
+        stats_key: str,
+        grid_version: int | None,
+        *,
+        grid: DivisionGrid | None,
+    ) -> tuple[int, float, dict[str, float]]:
+        """``(players, mean playtime, mean of each stat)`` over the baseline's players with 10 minutes or more on the
+        character; no players when nobody has them."""
+        del grid_version
+        stats = [enums.LogStatsName(value) for value in stats_key.split(",") if value]
+        playtimes, averages = await self.compare.get_users_hero_compare_stats(
+            session,
+            user_ids=None,
+            hero_id=hero_id,
+            map_id=map_id,
+            stats=stats,
+            role=RoleRef.model_validate_json(role) if role is not None else None,
+            div_min=div_min,
+            div_max=div_max,
+            tournament_id=tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
+        )
+        # Sorted: a float sum must not depend on the plan's row order.
+        sample = sorted(user_id for user_id, playtime in playtimes.items() if playtime >= 600)
+        if not sample:
+            return 0, 0.0, {}
+        return (
+            len(sample),
+            float(sum(playtimes[user_id] for user_id in sample) / len(sample)),
+            {
+                stat.value: float(sum(averages.get((user_id, stat), 0.0) for user_id in sample) / len(sample))
+                for stat in stats
+            },
         )
 
     @versioned(

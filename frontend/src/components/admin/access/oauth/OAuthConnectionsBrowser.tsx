@@ -53,7 +53,7 @@ export function OAuthConnectionsBrowser() {
   const [pendingDelete, setPendingDelete] = useState<OAuthConnectionAdmin | null>(null);
 
   const defs = useOAuthConnectionFilterDefs(providerLabel);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const providerFilter = String(filters.values.provider ?? "");
 
   const openRow = pageRows.find((row) => String(row.id) === openId) ?? null;

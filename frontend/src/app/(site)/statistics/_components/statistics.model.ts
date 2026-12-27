@@ -1,72 +1,62 @@
 import { PLAYER_SORTS, type PlayerSort } from "@/types/statistics.types";
 
-export const PLAYERS_PER_PAGE = 20;
-export const SEASON_PER_PAGE = 10;
+export const PER_PAGE = 20;
 /** The server refuses an earlier year. */
 const FIRST_SEASON = 2026;
 
-/** The page's whole URL state: `season*` is the season ranking's, `sort`/`q`/`page` the all-time table's. */
-const URL_PARAMS = ["discipline", "season", "season_q", "season_page", "q", "sort", "page"] as const;
+/** The page's whole URL state: `season` is a year, the rest is the players table's. */
+const URL_PARAMS = ["discipline", "season", "board", "q", "sort", "page"] as const;
 type UrlParam = (typeof URL_PARAMS)[number];
 type RawParam = string | string[] | undefined;
 export type StatisticsSearch = Partial<Record<UrlParam, RawParam>>;
 
-const first = (value: RawParam) => (Array.isArray(value) ? value[0] : value);
+/** What the players table ranks: a year by points, or everything ever played by the chosen column. */
+export type PlayersBoard = "season" | "all";
 
-function parsePage(raw: RawParam): number {
-  const page = Number(first(raw));
-  return Number.isInteger(page) && page > 1 ? page : 1;
-}
-
-export interface PlayersParams {
+export interface StatisticsParams {
+  board: PlayersBoard;
+  /** `null` is the latest season, picked by the server. */
+  year: number | null;
+  /** The all-time table's column. */
   sort: PlayerSort;
   /** The `?q=` search, trimmed; empty is no search. */
   query: string;
   page: number;
 }
 
-/** The players table's URL state; anything unreadable is the default. */
-export function parsePlayersParams(raw: StatisticsSearch): PlayersParams {
-  const sort = first(raw.sort);
-  return {
-    sort: PLAYER_SORTS.includes(sort as PlayerSort) ? (sort as PlayerSort) : "titles",
-    query: first(raw.q)?.trim() ?? "",
-    page: parsePage(raw.page)
-  };
-}
+const first = (value: RawParam) => (Array.isArray(value) ? value[0] : value);
 
-export interface SeasonParams {
-  /** `null` is the latest season, picked by the server. */
-  year: number | null;
-  query: string;
-  page: number;
-}
-
-/** The season ranking's URL state; anything unreadable is the default. */
-export function parseSeasonParams(raw: StatisticsSearch): SeasonParams {
+/** The page's URL state; anything unreadable is the default. Only the all-time table sorts, so a sort names it. */
+export function parseStatisticsParams(raw: StatisticsSearch): StatisticsParams {
   const year = Number(first(raw.season));
+  const page = Number(first(raw.page));
+  const sort = PLAYER_SORTS.find((known) => known === first(raw.sort));
   return {
+    board: sort || first(raw.board) === "all" ? "all" : "season",
     year: Number.isInteger(year) && year >= FIRST_SEASON ? year : null,
-    query: first(raw.season_q)?.trim() ?? "",
-    page: parsePage(raw.season_page)
+    sort: sort ?? "titles",
+    query: first(raw.q)?.trim() ?? "",
+    page: Number.isInteger(page) && page > 1 ? page : 1
   };
 }
 
-/** The page's address with `patch` applied; every other known param stays. */
+/** The page's address with `patch` applied, from the table's first page; every other known param stays. */
 function statisticsHref(raw: StatisticsSearch, patch: Partial<Record<UrlParam, string | null>>): string {
   const params = new URLSearchParams();
   for (const key of URL_PARAMS) {
-    const value = key in patch ? patch[key] : first(raw[key]);
+    const value = key in patch ? patch[key] : key === "page" ? null : first(raw[key]);
     if (value) params.set(key, value);
   }
   const search = params.toString();
   return search ? `/statistics?${search}` : "/statistics";
 }
 
-/** A sort header's address: only the players page resets, and the default sort is never written. */
-export const playersSortHref = (sort: PlayerSort, raw: StatisticsSearch): string =>
-  statisticsHref(raw, { sort: sort === "titles" ? null : sort, page: null });
+export const boardHref = (board: PlayersBoard, raw: StatisticsSearch): string =>
+  statisticsHref(raw, { board: board === "all" ? "all" : null, sort: null });
 
-/** A year's address: only the season page resets. */
+/** A sort header's address; the default sort is said by the board alone. */
+export const playersSortHref = (sort: PlayerSort, raw: StatisticsSearch): string =>
+  sort === "titles" ? boardHref("all", raw) : statisticsHref(raw, { board: null, sort });
+
 export const seasonYearHref = (year: number, raw: StatisticsSearch): string =>
-  statisticsHref(raw, { season: String(year), season_page: null });
+  statisticsHref(raw, { season: String(year) });

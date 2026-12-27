@@ -118,7 +118,7 @@ export function RegistrationTeamsBrowser({
     ],
     [t]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const stateFilter = String(filters.values.state ?? "");
   const admissionFilter = String(filters.values.admission ?? "");
 

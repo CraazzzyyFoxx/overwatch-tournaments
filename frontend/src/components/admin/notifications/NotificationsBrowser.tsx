@@ -69,7 +69,7 @@ export function NotificationsBrowser({
       }))
     }
   ];
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const requested = String(filters.values[KIND_PARAM] ?? "");
   const kindFilter = KINDS.includes(requested as (typeof KINDS)[number]) ? requested : null;
 

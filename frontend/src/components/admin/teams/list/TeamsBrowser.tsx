@@ -97,7 +97,7 @@ export function TeamsBrowser({
     [games, selectedTournamentGame, discipline, t, tGame, tournamentsQuery.data]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
 
   const deleteMutation = useMutation({
     meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },

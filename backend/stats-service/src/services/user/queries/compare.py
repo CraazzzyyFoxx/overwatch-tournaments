@@ -129,7 +129,8 @@ class UserCompareQueries(DisciplineQueries):
         require_finished: bool = True,
         user_ids: list[int] | None = None,
     ) -> sa.CTE:
-        """Resolve eligible roster rows once for all grouped compare metrics."""
+        """Resolve eligible roster rows once for all grouped compare metrics. MATERIALIZED: inlined into its one reader,
+        the planner re-runs the division lookup for every stat line."""
 
         filters: list[typing.Any] = [
             models.Player.is_substitution.is_(False),
@@ -170,6 +171,7 @@ class UserCompareQueries(DisciplineQueries):
             .where(models.Tournament.discipline == self.discipline)
             .where(*filters)
             .cte(name)
+            .prefix_with("MATERIALIZED")
         )
 
     def _compare_metrics_query_v2(
@@ -216,16 +218,16 @@ class UserCompareQueries(DisciplineQueries):
         encounter_tournament = aliased(models.Tournament)
 
         map_seat = Seat(name="map_seat")
-        team_map_sides = (
+        # The maps of a seat are counted once, not again for each player of its team.
+        seat_maps = (
             map_seat.join(
                 sa.select(
-                    scoped_players.c.user_id,
-                    scoped_players.c.tournament_id,
+                    models.Team.id.label("team_id"),
                     map_seat.maps_won.label("maps_won"),
                     map_seat.maps_lost.label("maps_lost"),
                 )
-                .select_from(scoped_players)
-                .join(models.Team, models.Team.id == scoped_players.c.team_id),
+                .select_from(models.Team)
+                .where(models.Team.id.in_(sa.select(scoped_players.c.team_id))),
                 models.Team.id,
             )
             .join(encounter_tournament, encounter_tournament.id == models.Encounter.tournament_id)
@@ -233,6 +235,18 @@ class UserCompareQueries(DisciplineQueries):
                 encounter_tournament.is_finished.is_(True),
                 *([models.Encounter.tournament_id == tournament_id] if tournament_id is not None else []),
             )
+            .cte("compare_seat_maps")
+            .prefix_with("MATERIALIZED")
+        )
+        team_map_sides = (
+            sa.select(
+                scoped_players.c.user_id,
+                scoped_players.c.tournament_id,
+                seat_maps.c.maps_won,
+                seat_maps.c.maps_lost,
+            )
+            .select_from(scoped_players)
+            .join(seat_maps, seat_maps.c.team_id == scoped_players.c.team_id)
         )
         map_side_reads = [team_map_sides]
         if role is None and div_min is None and div_max is None:
@@ -429,6 +443,8 @@ class UserCompareQueries(DisciplineQueries):
         )
         # One pass over the lines: a player's total carries the MVP placement, a character played for more than 60 s the
         # per-10 metrics. MATERIALIZED, so that the two sorts below carry these columns and not whole ``values``.
+        # Not joined to ``candidates``: the final outer joins keep only those anyway, and the planner takes the cohort for
+        # a few dozen players and reads every line by index.
         lines = self._lines
         observed = functools.partial(stat_value, lines.c["values"], discipline=self.discipline)
         stat_lines = (
@@ -443,7 +459,6 @@ class UserCompareQueries(DisciplineQueries):
             )
             .select_from(lines)
             .join(self._matches, self._matches.c.id == lines.c.match_id)
-            .join(candidates, candidates.c.id == lines.c.player_id)
             .where(
                 # Mix stats live only inside the mix (mix encounters have no tournament).
                 lines.c.tournament_id.is_not(None),
@@ -451,7 +466,7 @@ class UserCompareQueries(DisciplineQueries):
             )
         )
         if user_ids is not None:
-            # The constant reaches the member scan inside ``player_lines``; ``candidates`` alone joins every player's.
+            # The constant reaches the member scan inside ``player_lines``.
             stat_lines = stat_lines.where(lines.c.player_id.in_(user_ids))
         if has_roster_filter:
             stat_lines = stat_lines.where(

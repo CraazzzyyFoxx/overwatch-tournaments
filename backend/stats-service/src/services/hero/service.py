@@ -125,6 +125,16 @@ class HeroService:
             ],
         )
 
+    # The leaderboard page opens on the most played character, so its first paint waits for this read.
+    @versioned(
+        generations=COMPARE_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key=(
+            "backend:character_playtime:v1:{discipline}:{workspace_id}:{params.user_id}:{params.tournament_id}"
+            ":{params.page}:{params.per_page}:{params.only_count}"
+        ),
+        lock=True,
+    )
     async def get_playtime(
         self,
         session: AsyncSession,
