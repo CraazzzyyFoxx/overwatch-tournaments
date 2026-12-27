@@ -36,7 +36,12 @@ import {
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { notify } from "@/lib/notify";
-import { nextStageOrder, phaseOrderForArrangement, phasesBesideAbove } from "@/lib/tournament/stages";
+import {
+  groupTournamentStageFlow,
+  nextStageOrder,
+  phaseOrderForArrangement,
+  phasesBesideAbove
+} from "@/lib/tournament/stages";
 import adminService from "@/services/admin.service";
 import flowService from "@/services/flow.service";
 import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
@@ -200,6 +205,15 @@ export function StageList({
     return moved.length === stages.length ? moved : stages;
   }, [pendingOrder, stages]);
 
+  // `order` keeps gaps after a delete or a split, so the organizer sees the phase's place in the flow instead.
+  const phaseNumbers = useMemo(
+    () =>
+      new Map(
+        groupTournamentStageFlow(stages).flatMap((wave, index) => wave.map((stage) => [stage.id, index + 1] as const))
+      ),
+    [stages]
+  );
+
   const dirty =
     name.trim().length > 0 ||
     stageType !== "round_robin" ||
@@ -236,6 +250,7 @@ export function StageList({
                 <StageCard
                   key={stage.id}
                   stage={stage}
+                  phase={phaseNumbers.get(stage.id) ?? index + 1}
                   above={index > 0 ? ordered[index - 1] : undefined}
                   progress={progressByStageId.get(stage.id)}
                   selected={selectedStageId === stage.id}
@@ -394,6 +409,7 @@ export function StageList({
 
 function StageCard({
   stage,
+  phase,
   above,
   progress,
   selected,
@@ -401,6 +417,8 @@ function StageCard({
   onPhase
 }: Readonly<{
   stage: Stage;
+  /** The phase's place in the flow, from 1; not the stored `order`. */
+  phase: number;
   /** The stage listed right above: the one this stage can run beside or after. */
   above: Stage | undefined;
   progress: StageProgress | undefined;
@@ -450,7 +468,7 @@ function StageCard({
         </div>
 
         <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-          {t("phase", { number: stage.order })}
+          {t("phase", { number: phase })}
         </p>
 
         {progress && progress.total > 0 ? (
@@ -481,7 +499,7 @@ function StageCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{t("phase", { number: stage.order })}</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("phase", { number: phase })}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={side}
               // Picking the checked side again must not move anything: "after" would shift every stage below.
