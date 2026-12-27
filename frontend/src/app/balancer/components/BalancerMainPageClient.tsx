@@ -17,6 +17,7 @@ import { FLOW_NODE_PARAM, useFlowNodeParam } from "@/hooks/useFlowNodeParam";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { useBalancerJob } from "@/app/balancer/components/useBalancerJob";
 import { useBalancerMutations } from "@/app/balancer/components/useBalancerMutations";
+import { useDoublePress } from "@/app/balancer/components/useDoublePress";
 import { balancerRealtimeTopic, useBalancerRealtime } from "@/app/balancer/components/useBalancerRealtime";
 import { useTournamentDivisionGridVersion } from "@/hooks/useCurrentWorkspace";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -42,7 +43,7 @@ import balancerAdminService from "@/services/balancer-admin.service";
 import balancerService from "@/services/balancer.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { BalancerPlayerExportFormat } from "@/types/balancer-admin.types";
-import type { BalancerConfig, BalancerConfigValue } from "@/types/balancer.types";
+import type { BalancerConfig } from "@/types/balancer.types";
 import type { StatusScope } from "@/types/registration.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
@@ -171,6 +172,8 @@ export function BalancerMainPageClient() {
   const [lastJsonImportFile, setLastJsonImportFile] = useState<File | null>(null);
   const [draftConfig, setDraftConfig] = useState<BalancerConfig>({});
   const [savedTournamentConfig, setSavedTournamentConfig] = useState<BalancerConfig>({});
+  /** What "Cancel" in the settings goes back to: a preset picked in the header before opening them stays picked. */
+  const [configBeforeEdit, setConfigBeforeEdit] = useState<{ config: BalancerConfig; preset: string } | null>(null);
   // Owner metadata supplies both roster shape and the player editor's grid pin.
   // Reuse the public shell's query and embedded version rather than refetching it.
   const tournamentQuery = useQuery({
@@ -277,7 +280,7 @@ export function BalancerMainPageClient() {
     setDraftConfig(nextConfig);
     setSavedTournamentConfig(nextConfig);
     setSelectedPreset(
-      findMatchingPreset(nextConfig, balancerConfigQuery.data.presets) ??
+      findMatchingPreset(nextConfig, balancerConfigQuery.data.presets, balancerConfigQuery.data.defaults) ??
         (tournamentConfigQuery.data ? CUSTOM_PRESET : "DEFAULT")
     );
   }, [balancerConfigQuery.data, tournamentConfigQuery.data]);
@@ -471,10 +474,27 @@ export function BalancerMainPageClient() {
     [balancerConfigQuery.data]
   );
 
-  const handleConfigFieldChange = useCallback((key: string, value: BalancerConfigValue) => {
-    setSelectedPreset(CUSTOM_PRESET);
-    setDraftConfig((current) => sanitizeBalancerConfig({ ...current, [key]: value }));
-  }, []);
+  const handleConfigChange = (patch: BalancerConfig) => {
+    const nextConfig = sanitizeBalancerConfig({ ...draftConfig, ...patch });
+    setDraftConfig(nextConfig);
+    setSelectedPreset(
+      findMatchingPreset(nextConfig, balancerConfigQuery.data?.presets ?? {}, balancerConfigQuery.data?.defaults) ??
+        CUSTOM_PRESET
+    );
+  };
+
+  const openSettings = () => {
+    setConfigBeforeEdit({ config: draftConfig, preset: selectedPreset });
+    setIsConfigDrawerOpen(true);
+  };
+
+  const cancelSettings = () => {
+    if (configBeforeEdit) {
+      setDraftConfig(configBeforeEdit.config);
+      setSelectedPreset(configBeforeEdit.preset);
+    }
+    setIsConfigDrawerOpen(false);
+  };
 
   const handleConfigSavedFromRun = useCallback(
     (config: BalancerConfig) => {
@@ -571,6 +591,15 @@ export function BalancerMainPageClient() {
     if (panel?.isCollapsed()) panel.expand();
     else panel?.collapse();
   }, [poolPanelRef]);
+
+  const { notePress, onClickCapture } = useDoublePress(setEditingPlayerId);
+  const handleSelectPlayer = useCallback(
+    (playerId: number | null) => {
+      notePress(playerId);
+      setSelectedPlayerId(playerId);
+    },
+    [notePress]
+  );
 
   const handleCloseInspector = useCallback(() => setSelectedPlayerId(null), []);
   const handleBackToList = useCallback(() => {
@@ -757,7 +786,7 @@ export function BalancerMainPageClient() {
       registrationsById={registrationsById}
       balancerStatusOptions={playerStatusOptions.balancer}
       selectedPlayerId={selectedPlayerId}
-      onSelectPlayer={setSelectedPlayerId}
+      onSelectPlayer={handleSelectPlayer}
       onEditPlayer={setEditingPlayerId}
       onSetPoolMembership={handleSetPoolMembership}
       onSetBalancerStatus={handleSetBalancerStatus}
@@ -855,13 +884,6 @@ export function BalancerMainPageClient() {
             value={formationNodeId}
             onChange={(nodeId) => setParams({ [FLOW_NODE_PARAM]: nodeId })}
           />
-          {formationNode && tournamentQuery.data ? (
-            <FlowNodeControls
-              tournament={tournamentQuery.data}
-              node={formationNode}
-              canUpdate={canAccessPermission("tournament.update", workspaceId)}
-            />
-          ) : null}
         </div>
         {/* Completing a forming formation waits for its teams: until the export, say so. */}
         {formationNode?.status === "forming" && savedBalanceQuery.data?.exported_at == null ? (
@@ -872,6 +894,16 @@ export function BalancerMainPageClient() {
         ) : null}
         <PresetRunPanel
           tournamentId={tournamentId}
+          phase={
+            formationNode && tournamentQuery.data ? (
+              <FlowNodeControls
+                compact
+                tournament={tournamentQuery.data}
+                node={formationNode}
+                canUpdate={canAccessPermission("tournament.update", workspaceId)}
+              />
+            ) : null
+          }
           // Unread, the pool has no counts: zeros would claim there is nobody in it.
           counters={
             isPoolLoading || failedPoolRead
@@ -889,7 +921,7 @@ export function BalancerMainPageClient() {
           invalidPlayerCount={invalidPlayerStates.length}
           excludeInvalidPlayers={excludeInvalidPlayers}
           onExcludeInvalidPlayersChange={setExcludeInvalidPlayers}
-          onOpenSettings={() => setIsConfigDrawerOpen(true)}
+          onOpenSettings={openSettings}
           settingsDirty={isConfigDirty}
           canRunBalance={canRunBalance}
           onRunBalance={() => runBalanceMutation.mutate()}
@@ -937,7 +969,7 @@ export function BalancerMainPageClient() {
           currentUserId={currentUserId}
           workspaceId={workspaceId}
           onChangePayload={handleBalancePayloadChange}
-          onSelectPlayer={setSelectedPlayerId}
+          onSelectPlayer={handleSelectPlayer}
           onBrowseExcluded={handleFocusExcludedView}
           onReviewConflicts={handleFocusNeedsFixView}
           onRunBalance={() => runBalanceMutation.mutate()}
@@ -990,14 +1022,26 @@ export function BalancerMainPageClient() {
         onOpenChange={setIsConfigDrawerOpen}
         fields={balancerConfigQuery.data?.fields ?? []}
         config={draftConfig}
+        presets={balancerConfigQuery.data?.presets ?? {}}
+        presetOptions={presetOptions}
+        selectedPreset={selectedPreset}
         selectedPresetLabel={selectedPresetLabel}
+        onSelectPreset={handleSelectPreset}
         dirty={isConfigDirty}
         saving={saveConfigMutation.isPending}
-        onChange={handleConfigFieldChange}
-        onSave={() => saveConfigMutation.mutate()}
+        onChange={handleConfigChange}
+        onSave={() => saveConfigMutation.mutate(undefined, { onSuccess: () => setIsConfigDrawerOpen(false) })}
         onReset={handleResetConfig}
+        onCancel={cancelSettings}
         roleCodes={roleCodes}
         ontology={ontology}
+        divisionGrid={divisionGrid}
+        topRank={Math.max(
+          0,
+          ...poolPlayers.flatMap(({ role_entries_json }) =>
+            role_entries_json.map(({ is_active, rank_value }) => (is_active ? (rank_value ?? 0) : 0))
+          )
+        )}
       />
 
       <BalanceImageExportDialog
@@ -1062,7 +1106,11 @@ export function BalancerMainPageClient() {
       {/* Renders into the tool top-bar via a portal; returns null when nobody is viewing. */}
       <BalancerPresenceStack userIds={presenceUserIds} workspaceId={workspaceId} />
 
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-3" onPointerOver={handlePlayerHover}>
+      <div
+        className="flex min-h-0 w-full flex-1 flex-col gap-3"
+        onPointerOver={handlePlayerHover}
+        onClickCapture={onClickCapture}
+      >
         {isWideLayout ? (
           <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
             {/* v4 reads a bare number as pixels. A sidebar is collapsed exactly when it sits at the rail

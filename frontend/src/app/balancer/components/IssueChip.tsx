@@ -40,7 +40,7 @@ export function useIssueMessage(): (issue: PlayerValidationIssue) => string {
 }
 
 /** The chip's two or three words; the full sentence is `useIssueMessage`'s. */
-function useIssueLabel(): (issue: PlayerValidationIssue) => string {
+export function useIssueLabel(): (issue: PlayerValidationIssue) => string {
   const t = useTranslations("balancerTool.pool.issues");
 
   return (issue) => {

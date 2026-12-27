@@ -162,7 +162,7 @@ describe("BalancingPoolSidebar", () => {
     await click(scope.querySelector("[aria-label='Select Aria#1111']"));
 
     expect(scope.textContent).toContain("1 selected");
-    expect(scope.textContent).toContain("Select all 3");
+    expect(scope.textContent).toContain("All 3");
   });
 
   it("opens the player's card from a keyboard-reachable control", async () => {

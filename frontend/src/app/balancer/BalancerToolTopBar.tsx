@@ -20,8 +20,8 @@ type BalancerToolTopBarProps = {
  * `#balancer-header-slot` (Run controls from PresetRunPanel, no fallback) and
  * `#balancer-presence-slot` (live viewer stack from BalancerPresenceStack).
  *
- * The run controls take a second row wherever they do not fit beside the name and the counters: in one fixed row they
- * ran over the page and off its edge on a laptop.
+ * One row from 1024px: the name is what gives way, and the tools fold to icons and menus (`PresetRunPanel`). Below that
+ * the page scrolls and the bar wraps.
  */
 export function BalancerToolTopBar({ summary }: Readonly<BalancerToolTopBarProps>) {
   const t = useTranslations("balancerTool.topBar");
@@ -36,21 +36,22 @@ export function BalancerToolTopBar({ summary }: Readonly<BalancerToolTopBarProps
       : `/admin/tournaments/${summary.id}/teams/roster`;
 
   return (
-    <header className="z-20 flex lg:sticky lg:top-0 min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/50 bg-background/90 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/82 md:px-5">
+    <header className="z-20 flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/50 bg-background/90 px-4 py-2 lg:sticky lg:top-0 lg:h-13 lg:flex-nowrap backdrop-blur supports-[backdrop-filter]:bg-background/82 md:px-5">
       <Link
         href={backHref}
         aria-label={t("back")}
+        title={t("back")}
         className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4" aria-hidden />
-        <span className="hidden sm:inline">{t("back")}</span>
+        <span className="hidden min-[1760px]:inline">{t("back")}</span>
       </Link>
       <Separator orientation="vertical" className="h-5" />
-      <div className="flex min-w-0 grow basis-56 items-center gap-2">
+      <div className="flex min-w-0 grow basis-56 items-center gap-2 lg:min-w-24 lg:grow-0 lg:basis-auto">
         <span className="min-w-0 truncate text-sm font-medium" title={summary.name}>
           {summary.name}
         </span>
-        <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(summary)).variant} className="shrink-0">
+        <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(summary)).variant} className="shrink-0 lg:max-[1360px]:hidden">
           {tStatus(summary.status)}
         </TournamentStatusPill>
         {/* Host for the live "viewing now" stack (filled by BalancerPresenceStack via portal). */}

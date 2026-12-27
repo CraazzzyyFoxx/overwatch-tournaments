@@ -142,11 +142,11 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
                 <PersonLabel display={member.display} showCanonical className="text-caption font-medium text-[color:var(--aqt-fg)]" />
               </Button>
               {topRank ? (
-                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                <span className="ml-auto flex shrink-0 items-center gap-1.25">
                   <RankCrest rank={topRank.rank} grid={grid} size={20} />
                   <span
                     title={t("roster.highestRank", { role: slotLabel(topRank.role), rank: topRank.rank })}
-                    className="min-w-10 text-right text-caption font-semibold tabular-nums"
+                    className="min-w-[4ch] text-right text-caption font-semibold tabular-nums"
                     style={{ color: roleTint(ontology, topRank.role) }}
                   >
                     {topRank.rank}
@@ -156,13 +156,22 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
                 <span className="ml-auto shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("roster.noRanks")}</span>
               )}
             </div>
-            <div className="mt-1 flex items-center gap-1">
+            <div className="mt-1 flex items-center gap-2">
               {rankedRoles.length > 0 ? (
-                rankedRoles.map((role) => (
-                  <span key={role} title={slotLabel(role)}>
-                    <PlayerRoleIcon role={role} ontology={ontology} size={15} label={slotLabel(role)} />
-                  </span>
-                ))
+                // Three fit the narrowest panel on one line; a game with five roles takes a second.
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  {rankedRoles.map((role) => (
+                    <span key={role} title={slotLabel(role)} className="flex items-center gap-1">
+                      <PlayerRoleIcon role={role} ontology={ontology} size={15} label={slotLabel(role)} />
+                      {/* The only one is the top rank above. */}
+                      {rankedRoles.length > 1 ? (
+                        <span className="text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
+                          {effective[role]}
+                        </span>
+                      ) : null}
+                    </span>
+                  ))}
+                </span>
               ) : (
                 <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
               )}

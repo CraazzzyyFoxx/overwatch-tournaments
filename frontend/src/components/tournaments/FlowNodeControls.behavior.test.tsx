@@ -160,6 +160,23 @@ describe("FlowNodeControls", () => {
     expect(labels()).toEqual(["Reopen"]);
   });
 
+  it("keeps every move in the menu of the compact form, the confirmation included", async () => {
+    const forming = node(22, "formation", "forming");
+    await mount(tournament([forming]), { node: forming, compact: true });
+
+    await act(async () => {
+      document
+        .querySelector("[aria-haspopup=menu]")!
+        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    });
+    const items = [...document.querySelectorAll("[role=menuitem]")];
+    expect(items.map((item) => item.textContent)).toEqual(["Back to draft", "Complete"]);
+
+    await click(items[1]!);
+    expect(transitionNode).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=alertdialog], [role=dialog]")?.textContent).toContain("Complete");
+  });
+
   it("shows the status but no moves without tournament.update", async () => {
     const container = await mount(tournament([node(21, "registration", "draft")]), { canUpdate: false });
 

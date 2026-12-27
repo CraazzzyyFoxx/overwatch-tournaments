@@ -42,8 +42,8 @@ type PoolPlayerCompactListProps = {
 };
 
 
-/** Name, controls and one line of chips; a player with more issues than fit takes another line. */
-const ESTIMATED_ROW_HEIGHT = 108;
+/** A row is two 28px lines whatever it says, 4px between them, the padding and the border. */
+const ESTIMATED_ROW_HEIGHT = 76;
 /** Seed used until the ResizeObserver reports the real scroller height. */
 const INITIAL_VIEWPORT_HEIGHT = 800;
 const ROW_GAP = 6;
@@ -195,7 +195,7 @@ export function PoolPlayerCompactList({
               key={playerStates[virtualRow.index].player.id}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
-              className="absolute inset-x-0 top-0"
+              className="absolute inset-x-0 top-0 @container/pool"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
               onClick={openRow(virtualRow.index)}
             >
@@ -206,7 +206,7 @@ export function PoolPlayerCompactList({
       ) : (
         <ul aria-label={t("label")} className="space-y-1.5">
           {playerStates.map((state, index) => (
-            <li key={state.player.id} onClick={openRow(index)}>
+            <li key={state.player.id} className="@container/pool" onClick={openRow(index)}>
               {row(index)}
             </li>
           ))}

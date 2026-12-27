@@ -943,16 +943,18 @@ it stands in one window and the page itself never scrolls:
 - Three zones side by side: the pool, the teams, and the right panel with the
   workspace's players or, in their place, the open player's card
   (`kit/Inspector` with `fill`). A press on a player, in the pool or in a team,
-  opens the card, and it covers neither. Only editing goes over the page, in a
-  sheet.
+  opens the card, and it covers neither. A second quick press opens the editor of
+  the player pressed first. Only editing goes over the page, in a sheet.
 - **Readable before dense.** Players and teams keep their cards, statuses,
-  column names, whole BattleTags and 26px crests. A zone too narrow for a line
-  wraps it: a player's name shares its line with the rank alone, controls go to
-  the next one. Nothing is drawn over anything, and nothing is dropped to save
-  a row.
+  column names, whole BattleTags and 26px crests. Nothing is drawn over
+  anything.
+- **A control never takes a second row.** The top bar, the foot, a player's card
+  (two lines, always) and the selection bar keep their height: where the room
+  runs out, words fold to their icon and number (the name moves to the title),
+  then side commands to one menu. The next step keeps its words to the last.
 - Everything over the teams scrolls with them; the figures and the commands stay
-  at the foot.
-- The top bar takes a second row where a laptop has no room for one.
+  at the foot, the formation's phase in the top bar.
+- A status change says so with "Undo".
 
 ## 15. Never
 

@@ -2,7 +2,6 @@
 
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useState } from "react";
 import {
-  Check,
   Columns3,
   Kanban,
   PanelLeftClose,
@@ -103,10 +102,11 @@ function BulkStatusMenu({
           variant="outline"
           size="sm"
           disabled={disabled}
-          className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
+          className="h-7 gap-1 px-2 @max-[20rem]/bulk:px-1.75"
+          title={t("setStatus")}
         >
-          <Tag className="mr-1 h-3 w-3" aria-hidden="true" />
-          {t("status")}
+          <Tag className="size-3.5" aria-hidden="true" />
+          <span className="@max-[20rem]/bulk:sr-only">{t("status")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
@@ -439,10 +439,12 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
           </FilterChipGroup>
 
           {selectedCount > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] p-1.5">
-              <div className="flex items-center gap-1.5 px-1.5 text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
-                <Check className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" />
-                {t("sidebar.selectedCount", { count: selectedCount })}
+            <div className="@container/bulk flex items-center gap-1 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] p-1.5">
+              <div className="shrink-0 px-1 text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
+                <span className="@max-[16rem]/bulk:sr-only">{t("sidebar.selectedCount", { count: selectedCount })}</span>
+                <span aria-hidden className="@min-[16rem]/bulk:hidden">
+                  {selectedCount}
+                </span>
               </div>
               {selectedCount < filteredPoolPlayerStates.length ? (
                 <Button
@@ -455,27 +457,29 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
                   {t("sidebar.selectAll", { count: filteredPoolPlayerStates.length })}
                 </Button>
               ) : null}
+              {/* Icons: with the words, the smallest panel gave this bar three lines. */}
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon-sm"
                 disabled={actionsDisabled || !onBulkPoolMembership}
-                className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
+                className="ml-auto"
+                title={t("sidebar.include")}
+                aria-label={t("sidebar.include")}
                 onClick={() => runBulkPoolMembership(true)}
               >
-                <PlusCircle className="mr-1 h-3 w-3" aria-hidden="true" />
-                {t("sidebar.include")}
+                <PlusCircle aria-hidden="true" />
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon-sm"
                 disabled={actionsDisabled || !onBulkPoolMembership}
-                className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
+                title={t("card.exclude")}
+                aria-label={t("card.exclude")}
                 onClick={() => runBulkPoolMembership(false)}
               >
-                <ShieldX className="mr-1 h-3 w-3" aria-hidden="true" />
-                {t("card.exclude")}
+                <ShieldX aria-hidden="true" />
               </Button>
               <BulkStatusMenu
                 statusOptions={balancerStatusOptions}
@@ -486,7 +490,8 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="ml-auto h-7 w-7 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-dim)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
+                className="h-7 w-7 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-dim)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
+                title={t("sidebar.clearSelection")}
                 onClick={clearSelection}
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -504,7 +509,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
           {isFailed ? null : isLoading ? (
             <div aria-hidden className="space-y-1.5 overflow-hidden">
               {[0, 1, 2, 3, 4].map((row) => (
-                <Skeleton key={row} className="h-26 w-full rounded-lg" />
+                <Skeleton key={row} className="h-19 w-full rounded-lg" />
               ))}
             </div>
           ) : (

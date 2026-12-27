@@ -17,7 +17,8 @@ const SUPPORTED_CONFIG_FIELD_TYPES: Record<string, true> = {
   float: true,
   integer: true,
   slider: true,
-  roles: true
+  roles: true,
+  open_slot: true
 };
 
 type RawBalancerConfigField = Omit<BalancerConfigField, "type"> & {

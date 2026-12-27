@@ -1,12 +1,23 @@
 "use client";
 
-import { AlertCircle, Armchair, BarChart2, CheckCircle2, ChevronDown, Shuffle, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  AlertCircle,
+  Armchair,
+  BarChart2,
+  CheckCircle2,
+  ChevronDown,
+  Shuffle,
+  Sparkles,
+  type LucideIcon
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
+import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { useRoleCodeName } from "@/hooks/useRoleName";
 import { cn } from "@/lib/utils";
@@ -27,11 +38,46 @@ export type VariantStats = {
   feasibility?: FeasibilityReport | null;
 } | null;
 
+const LABEL_CLASS = {
+  /** What tells one balance from another keeps its words longest. */
+  main: { label: "@max-[64rem]/actions:sr-only", value: "hidden @max-[64rem]/actions:inline" },
+  /** Who was left out and what collided: there only sometimes, and then the line is at its longest. */
+  extra: { label: "@max-[93.5rem]/actions:sr-only", value: "hidden @max-[93.5rem]/actions:inline" }
+};
+
+/** One figure of the balance: its words and number, or its icon and number where the bar is short. */
+function StatChip({
+  icon: Icon,
+  tone,
+  title,
+  label,
+  value,
+  kind = "main",
+  className
+}: Readonly<{
+  icon: LucideIcon;
+  tone: Tone;
+  title: string;
+  label: ReactNode;
+  value: ReactNode;
+  kind?: keyof typeof LABEL_CLASS;
+  className?: string;
+}>) {
+  return (
+    <Badge shape="pill" tone={tone} title={title} className={cn("h-6.5 shrink-0 gap-1.5 tabular-nums", className)}>
+      <Icon className="size-3.5" aria-hidden="true" />
+      <span className={LABEL_CLASS[kind].label}>{label}</span>
+      <span aria-hidden className={LABEL_CLASS[kind].value}>
+        {value}
+      </span>
+    </Badge>
+  );
+}
+
 /**
- * The bar carries up to ten stats. Past ~1536px of viewport the row wrapped and doubled the
- * toolbar's height, so only the stats you act on stay inline: how good the balance is, and
- * whether anyone was left out. The pool diagnostics that explain *why* the balancer could not do
- * better — per-role supply, the structural off-role floor, flex headroom — sit one click away.
+ * The figures of the balance on the bar's one line (`@container/actions`), shorter as the bar gets shorter and one
+ * button at its shortest. The pool diagnostics that explain *why* the balancer could not do better (per-role supply,
+ * the structural off-role floor, flex headroom) sit one click away.
  */
 export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
   const t = useTranslations("balancerTool.page.stats");
@@ -44,71 +90,116 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
   const shortfall = roles.reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
   const collisions = stats.sub_role_collision_count;
   const benched = stats.unbalanced_count;
+  const score = stats.composite_score?.toFixed(2);
+  const stdDev = stats.mmr_std_dev?.toFixed(1);
+  const objectives = t("objectives", {
+    balance: stats.balance_objective_norm?.toFixed(3) ?? stats.balance_objective?.toFixed(3) ?? "—",
+    comfort: stats.comfort_objective_norm?.toFixed(3) ?? stats.comfort_objective?.toFixed(3) ?? "—"
+  });
+
+  const chips = (
+    <>
+      {score != null ? (
+        <StatChip
+          icon={Sparkles}
+          tone="success"
+          // The deviation too: its own chip is the first to go.
+          title={stdDev != null ? `${objectives} · ${t("stdDev", { value: stdDev })}` : objectives}
+          label={t("quality", { score })}
+          value={score}
+        />
+      ) : null}
+      {stdDev != null ? (
+        <StatChip
+          icon={BarChart2}
+          tone="info"
+          title={t("stdDevHint")}
+          label={t("stdDev", { value: stdDev })}
+          value={stdDev}
+          className={score != null ? "@max-[45.5rem]/actions:hidden" : undefined}
+        />
+      ) : null}
+      <OffRoleChip stats={stats} />
+      {benched != null && benched > 0 ? (
+        <StatChip
+          kind="extra"
+          icon={Armchair}
+          tone="warning"
+          title={t("benchedHint", { count: benched })}
+          label={t("benched", { count: benched })}
+          value={benched}
+        />
+      ) : null}
+      {collisions != null && collisions > 0 ? (
+        <StatChip
+          kind="extra"
+          icon={Shuffle}
+          tone="accent"
+          title={t("collisionsHint", { count: collisions })}
+          label={t("collisions", { count: collisions })}
+          value={collisions}
+        />
+      ) : null}
+    </>
+  );
+  const headline = score ?? stdDev ?? stats.off_role_count;
+  // Where the chips no longer fit beside the commands; the two that are there only sometimes make that earlier.
+  const fold =
+    (benched ?? 0) > 0 || (collisions ?? 0) > 0
+      ? { row: "@max-[38rem]/actions:hidden", button: "@min-[38rem]/actions:hidden" }
+      : { row: "@max-[32.25rem]/actions:hidden", button: "@min-[32.25rem]/actions:hidden" };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {stats.composite_score != null ? (
-        <Badge
-          shape="pill"
-          tone="success"
-          title={t("objectives", {
-            balance: stats.balance_objective_norm?.toFixed(3) ?? stats.balance_objective?.toFixed(3) ?? "—",
-            comfort: stats.comfort_objective_norm?.toFixed(3) ?? stats.comfort_objective?.toFixed(3) ?? "—"
-          })}
-          className="tabular-nums"
-        >
-          <Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("quality", { score: stats.composite_score.toFixed(2) })}
-        </Badge>
-      ) : null}
-
-      {stats.mmr_std_dev != null ? (
-        <Badge shape="pill" tone="info" title={t("stdDevHint")} className="tabular-nums">
-          <BarChart2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("stdDev", { value: stats.mmr_std_dev.toFixed(1) })}
-        </Badge>
-      ) : null}
-
-      <OffRoleChip stats={stats} />
-
-      {benched != null && benched > 0 ? (
-        <Badge shape="pill" tone="warning" title={t("benchedHint", { count: benched })} className="tabular-nums">
-          <Armchair className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("benched", { count: benched })}
-        </Badge>
-      ) : null}
-
-      {collisions != null && collisions > 0 ? (
-        <Badge shape="pill" tone="accent" title={t("collisionsHint", { count: collisions })} className="tabular-nums">
-          <Shuffle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("collisions", { count: collisions })}
-        </Badge>
-      ) : null}
-
-      {feasibility ? (
+    <>
+      <div className={cn("flex shrink-0 items-center gap-1.5", fold.row)}>
+        {chips}
+        {feasibility ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant={shortfall > 0 ? "destructive" : "outline"}
+                size="xs"
+                aria-label={t("poolAria")}
+                className={cn(
+                  "h-6.5 rounded-full tabular-nums",
+                  shortfall === 0 && "text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-fg)]",
+                )}
+              >
+                {t("pool")}
+                {shortfall > 0 ? ` −${shortfall}` : ""}
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 p-0">
+              <PoolDiagnostics stats={stats} feasibility={feasibility} />
+            </PopoverContent>
+          </Popover>
+        ) : null}
+      </div>
+      {headline != null ? (
         <Popover>
           <PopoverTrigger asChild>
             <Button
               type="button"
-              variant={shortfall > 0 ? "destructive" : "outline"}
-              size="xs"
-              aria-label={t("poolAria")}
-              className={cn(
-                "rounded-full tabular-nums",
-                shortfall === 0 && "text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-fg)]",
-              )}
+              variant="outline"
+              size="sm"
+              aria-label={t("all")}
+              title={t("all")}
+              className={cn("gap-1.5 px-2.5 tabular-nums", fold.button)}
             >
-              {t("pool")}
-              {shortfall > 0 ? ` −${shortfall}` : ""}
-              <ChevronDown aria-hidden="true" />
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              {headline}
+              <ChevronDown className="size-3" aria-hidden="true" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 p-0">
-            <PoolDiagnostics stats={stats} feasibility={feasibility} />
+          <PopoverContent align="start" className="w-72 p-0">
+            <div className="flex flex-wrap gap-1.5 p-3">{chips}</div>
+            {feasibility ? <PoolDiagnostics stats={stats} feasibility={feasibility} /> : null}
           </PopoverContent>
         </Popover>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -123,8 +214,8 @@ function OffRoleChip({ stats }: Readonly<{ stats: NonNullable<VariantStats> }>) 
   const structuralMin = stats.feasibility?.structural_min_off_role;
   const isPerfect = count === 0;
   const isOptimal = aboveMin === 0 && count > 0;
-  const ratePart = stats.off_role_rate != null ? ` (${(stats.off_role_rate * 100).toFixed(1)}%)` : "";
-  const suffix = isOptimal ? ` (${t("optimal")})` : aboveMin != null && aboveMin > 0 ? ` (+${aboveMin})` : "";
+  const rate = stats.off_role_rate != null && !isPerfect ? ` (${(stats.off_role_rate * 100).toFixed(1)}%)` : "";
+  const above = aboveMin != null && aboveMin > 0 ? ` (+${aboveMin})` : "";
 
   const title = (() => {
     if (isPerfect) return t("offRolePerfect");
@@ -137,15 +228,20 @@ function OffRoleChip({ stats }: Readonly<{ stats: NonNullable<VariantStats> }>) 
     return t("offRoleCount", { count });
   })();
 
-  const Icon = isPerfect || isOptimal ? CheckCircle2 : AlertCircle;
-
   return (
-    <Badge shape="pill" tone={isPerfect || isOptimal ? "success" : "warning"} title={title} className="tabular-nums">
-      <Icon className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-      {t("offRole", { count })}
-      {ratePart}
-      {suffix}
-    </Badge>
+    <StatChip
+      icon={isPerfect || isOptimal ? CheckCircle2 : AlertCircle}
+      tone={isPerfect || isOptimal ? "success" : "warning"}
+      title={title + rate}
+      label={
+        <>
+          {t("offRole", { count })}
+          <span className="@max-[93.5rem]/actions:hidden">{rate}</span>
+          {isOptimal ? ` (${t("optimal")})` : above}
+        </>
+      }
+      value={count + above}
+    />
   );
 }
 
