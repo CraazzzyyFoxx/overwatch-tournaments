@@ -298,7 +298,7 @@ describe("buildTournamentSectionNav", () => {
     expect(model("live").some((item) => item.id === "stream")).toBe(false);
   });
 
-  it("puts Stream second while the tournament is live, and only then", () => {
+  it("keeps Stream behind the competition in every phase", () => {
     const ids = (status: TournamentDisplayStatus, hasStreams: boolean, stageStatus: StageSummary["status"] = "live") =>
       buildTournamentSectionNav({
         tournamentId,
@@ -311,7 +311,7 @@ describe("buildTournamentSectionNav", () => {
       }).map((item) => item.id);
 
     const played = ["rules", "bracket", "teams", "matches", "stats"];
-    expect(ids("live", true)).toEqual(["overview", "stream", ...played, "participants"]);
+    expect(ids("live", true)).toEqual(["overview", ...played, "stream", "participants"]);
     expect(ids("live", false)).toEqual(["overview", ...played, "participants"]);
     expect(ids("completed", true, "completed")).toEqual(["overview", ...played, "stream", "participants"]);
     expect(ids("completed", false, "completed")).toEqual(["overview", ...played, "participants"]);
@@ -319,8 +319,8 @@ describe("buildTournamentSectionNav", () => {
     const signUp = ["overview", "rules", "participants", "teams", "bracket", "matches", "stats"];
     expect(ids("registration", true, "draft")).toEqual(signUp);
     expect(ids("registration", false, "draft")).toEqual(signUp);
-    // Live in the store with no stage started yet: the tab still stands where it will stay.
-    expect(ids("live", true, "draft").slice(0, 3)).toEqual(["overview", "stream", "rules"]);
+    // Live with no stage started yet: the broadcast is already worth a tab.
+    expect(ids("live", true, "draft")).toEqual([...signUp, "stream"]);
   });
 
   // After the event the shell no longer makes the live read at all, so a past
