@@ -13,6 +13,7 @@ from loguru import logger
 
 from shared import models
 from shared.core import enums
+from shared.repository.stats_queries import team_scores
 from shared.schemas.match_doc import MatchDoc
 from src.schemas.ingest import BindIngestRequest
 from src.services.ingest import process
@@ -33,7 +34,7 @@ from tests.test_ingest_binding_db import (
     submit,
     team_map,
 )
-from tests.test_ingest_replacement_db import _make_push, _team_scores
+from tests.test_ingest_replacement_db import _make_push
 
 Status = models.IngestJobStatus
 #: The PC of the uploader in these cases is at UTC+3; every seeded document lasts ten minutes.
@@ -671,25 +672,15 @@ def test_a_replacing_bind_still_refuses_a_map_outside_the_pool(ingest_database):
     run(ingest_database, scenario)
 
 
-def test_a_decoded_push_log_replaces_the_map_and_gets_its_score_after_the_swap(ingest_database):
+def test_a_decoded_push_log_that_replaces_the_map_takes_the_standing_result_at_once(ingest_database):
     async def scenario(env):
         case = await new_case(env, "swap-push")
         await _make_push(env, case)
         first, second = case.team_ids
         async with db(env) as session:
             reported = await _other_map(session, case, "swap-push-reported")
-            teams = [
-                models.Team(tournament_id=case.tournament_id, name=f"Push {i}", balancer_name=f"Push {i}")
-                for i in (1, 2)
-            ]
-            session.add_all(teams)
-            await session.flush()
-            for seat, team, score in zip(case.team_ids, teams, (1, 0), strict=True):
-                await session.execute(
-                    sa.update(models.EncounterTeam)
-                    .where(models.EncounterTeam.id == seat)
-                    .values(team_id=team.id, score=score)
-                )
+            # The series is open, and no tournament team stands behind the seats: its teams may be deleted later.
+            for seat, score in zip(case.team_ids, (1, 0), strict=True):
                 await session.execute(
                     sa.update(models.EncounterGameTeam)
                     .where(
@@ -698,15 +689,6 @@ def test_a_decoded_push_log_replaces_the_map_and_gets_its_score_after_the_swap(i
                     )
                     .values(score=score)
                 )
-            await session.execute(
-                sa.update(models.Encounter)
-                .where(models.Encounter.id == case.encounter_id)
-                .values(
-                    status=enums.EncounterStatus.COMPLETED,
-                    result_status=enums.EncounterResultStatus.CONFIRMED,
-                    result_source=enums.EncounterResultSource.GAMES.value,
-                )
-            )
             await session.commit()
         await confirm(env, case.game_id, datetime.now(UTC), map_id=reported)
 
@@ -726,17 +708,6 @@ def test_a_decoded_push_log_replaces_the_map_and_gets_its_score_after_the_swap(i
             await session.commit()
         assert await process_job(env, job_id) == Status.AWAITING_LINK
 
-        async def completed():
-            with (
-                patch.object(consumers.db, "async_session_maker", env.sf),
-                patch.object(consumers, "s3_client", env.s3),
-            ):
-                await consumers.process_tournament_encounter_completed(
-                    {"tournament_id": case.tournament_id, "encounter_id": case.encounter_id},
-                    SimpleNamespace(headers={}, message_id=None, raw_message=None),
-                    logger=logger,
-                )
-
         async with db(env) as session:
             read = await process.bind_ingest_job(
                 session,
@@ -751,18 +722,13 @@ def test_a_decoded_push_log_replaces_the_map_and_gets_its_score_after_the_swap(i
                 s3=env.s3,
             )
         assert read.status == Status.DONE
-        # The bind's own completion event may come before the match layer replaced the map.
-        await completed()
-        assert await _team_scores(env, case) == [0.0, 0.0]
-
         async with db(env) as session:
-            await session.execute(
-                sa.update(models.EncounterGame)
-                .where(models.EncounterGame.id == case.game_id)
-                .values(map_id=case.map_id)
+            scores = team_scores(discipline="overwatch", stat_code="score")
+            stored = await session.execute(
+                sa.select(scores.c.encounter_team_id, scores.c.value)
+                .join(models.StatsMatch, models.StatsMatch.id == scores.c.match_id)
+                .where(models.StatsMatch.encounter_game_id == case.game_id)
             )
-            await session.commit()
-        await completed()
-        assert await _team_scores(env, case) == [0.0, 1.0]
+            assert dict(stored.tuples().all()) == {first: 1.0, second: 0.0}
 
     run(ingest_database, scenario)
