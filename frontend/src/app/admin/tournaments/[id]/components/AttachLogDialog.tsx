@@ -14,7 +14,7 @@ import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import adminService from "@/services/admin.service";
 import encounterService from "@/services/encounter.service";
-import type { LogBindRequest, LogProcessingRecord } from "@/types/admin.types";
+import type { LogBindRequest, LogBindSuggestion, LogProcessingRecord } from "@/types/admin.types";
 import tournamentService from "@/services/tournament.service";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
@@ -27,10 +27,38 @@ function encounterOptionLabel(encounter: Encounter, formatRound: BracketRoundLab
   return `${encounter.name} · ${encounterScopeLabel(encounter)} · ${formatRound(encounter.round, UNKNOWN_ROUND_SHAPE)}`;
 }
 
+interface Selection {
+  tournament: string | undefined;
+  encounter: string | undefined;
+  game: string | undefined;
+  /**
+   * Document team key -> encounter.team id. Reset with the game.
+   * A Map: document keys are arbitrary strings, including `constructor` and `__proto__`.
+   */
+  seats: ReadonlyMap<string, string>;
+}
+
+const NO_SEATS: Selection["seats"] = new Map();
+
+const optionValue = (id: number | null | undefined) => (id == null ? undefined : String(id));
+
+/** Where the dialog starts: what the server suggests, else the hints the log came with. */
+function startingSelection(record: LogProcessingRecord, suggestion: LogBindSuggestion | undefined): Selection {
+  const encounter = suggestion?.encounter_id ?? record.attached_encounter_id;
+  const hintedGame = encounter === record.attached_encounter_id ? record.attached_encounter_game_id : null;
+  return {
+    tournament: optionValue(record.tournament_id),
+    encounter: optionValue(encounter),
+    game: optionValue(suggestion?.encounter_game_id ?? hintedGame),
+    seats: new Map(Object.entries(suggestion?.teams ?? {}).map(([key, seat]) => [key, String(seat)]))
+  };
+}
+
 /**
  * Picks the encounter and actual game for a log. An awaiting_link job that carries its document teams
- * binds with the operator's complete team map (and the game's observed revision as the precondition);
- * every other row only attaches a hint and is reprocessed through the queue.
+ * binds with the operator's complete team map (and the game's observed revision as the precondition),
+ * starting from the server's suggestion; every other row only attaches a hint and is reprocessed
+ * through the queue.
  */
 export function AttachLogDialog({
   record,
@@ -63,19 +91,21 @@ export function AttachLogDialog({
   const formatRound = useBracketRoundLabel();
   // An awaiting or failed job whose stored document teams are known is bound with an explicit team map.
   const bindMode = (record.status === "awaiting_link" || record.status === "failed") && record.teams.length > 0;
-  const [value, setValue] = useState(
-    record.attached_encounter_id != null ? String(record.attached_encounter_id) : undefined
-  );
-  const [gameId, setGameId] = useState(
-    record.attached_encounter_game_id != null ? String(record.attached_encounter_game_id) : undefined
-  );
-  // document team key -> encounter.team id, as the operator picked it. Reset with the game.
-  // A Map: document keys are arbitrary strings, including `constructor` and `__proto__`.
-  const [teamMap, setTeamMap] = useState<ReadonlyMap<string, string>>(new Map());
+  const suggestionQuery = useQuery({
+    queryKey: adminQueryKeys.logBindSuggestion(record.id),
+    queryFn: () => adminService.getLogBindSuggestion(record.id),
+    enabled: bindMode,
+    // Without a suggestion the dialog is what it always was, so a failure is neither retried nor shown.
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0
+  });
+  const suggestion = suggestionQuery.data;
+  // Nothing until the operator changes something; from then on the suggestion no longer moves the pickers.
+  const [edited, setEdited] = useState<Selection | null>(null);
+  const selection = edited ?? startingSelection(record, suggestion);
   // The workspace console has no encounter list: the operator walks tournament -> encounter -> game.
-  const [tournamentValue, setTournamentValue] = useState(
-    record.tournament_id != null ? String(record.tournament_id) : undefined
-  );
+  const { tournament: tournamentValue, encounter: value, game: gameId, seats: teamMap } = selection;
   const tournamentId = tournamentValue === undefined ? undefined : Number(tournamentValue);
   const tournamentsQuery = useQuery({
     queryKey: tournamentQueryKeys.byWorkspace(workspaceId ?? "global"),
@@ -127,6 +157,9 @@ export function AttachLogDialog({
     (bindMode && selectedGame != null ? observationQuery.error : null) ??
     (pickTournament ? (tournamentsQuery.error ?? encountersQuery.error) : null);
   const loading = gamesQuery.isFetching || (bindMode && selectedGame != null && observationQuery.isFetching);
+  // The captains named another map than the log's: the bind gives the game the log's map.
+  const replacesMap =
+    bindMode && suggestion != null && selectedGame?.map_id != null && selectedGame.map_id !== suggestion.map_id;
   const canSubmit =
     selectedGame != null &&
     !loading &&
@@ -134,7 +167,7 @@ export function AttachLogDialog({
     !isPending &&
     (!bindMode || (mapComplete && revision != null && !observation?.is_historical));
 
-  const submitLabel = bindMode ? tx("bind") : t("attach");
+  const submitLabel = replacesMap ? tx("replaceMapAndBind") : bindMode ? tx("bind") : t("attach");
 
   return (
     <EntityFormDialog
@@ -155,7 +188,8 @@ export function AttachLogDialog({
         onBind({
           encounter_game_id: selectedGame.id,
           teams: Object.fromEntries(record.teams.map((team) => [team.key, Number(teamMap.get(team.key))])),
-          expected_revision: revision ?? 0
+          expected_revision: revision ?? 0,
+          ...(replacesMap && { replace_map: true })
         });
       }}
       submitLabel={submitLabel}
@@ -165,15 +199,19 @@ export function AttachLogDialog({
       submitDisabled={!canSubmit}
       contentClassName="sm:max-w-lg"
     >
+      {suggestionQuery.isFetching ? (
+        <p role="status" className="text-xs text-muted-foreground">{tx("suggesting")}</p>
+      ) : edited == null && suggestion?.encounter_id != null ? (
+        <p role="status" className="text-sm">
+          {tx(suggestion.encounter_game_id == null ? "suggestedEncounter" : "suggestedGame")}
+        </p>
+      ) : null}
       {pickTournament ? (
         <SearchableImageSelect
           value={tournamentValue}
-          onValueChange={(next) => {
-            setTournamentValue(next);
-            setValue(undefined);
-            setGameId(undefined);
-            setTeamMap(new Map());
-          }}
+          onValueChange={(next) =>
+            setEdited({ tournament: next, encounter: undefined, game: undefined, seats: NO_SEATS })
+          }
           disabled={isPending}
           ariaLabel={tx("pickTournament")}
           options={(tournamentsQuery.data?.results ?? []).map((tournament) => ({
@@ -186,11 +224,7 @@ export function AttachLogDialog({
       ) : null}
       <SearchableImageSelect
         value={value}
-        onValueChange={(next) => {
-          setValue(next);
-          setGameId(undefined);
-          setTeamMap(new Map());
-        }}
+        onValueChange={(next) => setEdited({ ...selection, encounter: next, game: undefined, seats: NO_SEATS })}
         disabled={isPending || (pickTournament && tournamentId === undefined)}
         ariaLabel={t("pickEncounter")}
         options={encounterOptions.map((encounter) => ({
@@ -202,10 +236,7 @@ export function AttachLogDialog({
       />
       <SearchableImageSelect
         value={selectedGame ? String(selectedGame.id) : undefined}
-        onValueChange={(next) => {
-          setGameId(next);
-          setTeamMap(new Map());
-        }}
+        onValueChange={(next) => setEdited({ ...selection, game: next, seats: NO_SEATS })}
         options={games.map((game) => ({
           value: String(game.id),
           label: t(game.state === "cancelled" ? "gameOptionCancelled" : "gameOption", {
@@ -256,14 +287,12 @@ export function AttachLogDialog({
                 </p>
                 <SearchableImageSelect
                   value={teamMap.get(team.key)}
-                  onValueChange={(next) =>
-                    setTeamMap((current) => {
-                      const map = new Map(current);
-                      if (next) map.set(team.key, next);
-                      else map.delete(team.key);
-                      return map;
-                    })
-                  }
+                  onValueChange={(next) => {
+                    const seatMap = new Map(teamMap);
+                    if (next) seatMap.set(team.key, next);
+                    else seatMap.delete(team.key);
+                    setEdited({ ...selection, seats: seatMap });
+                  }}
                   // A seat already given to another log team is not offered twice.
                   options={seats
                     .filter((seat) => String(seat) === teamMap.get(team.key) || !picked.includes(String(seat)))
@@ -283,6 +312,14 @@ export function AttachLogDialog({
           ) : revision ? (
             <p role="status" className="text-xs text-muted-foreground">
               {tx("willReplace", { revision })}
+            </p>
+          ) : null}
+          {replacesMap ? (
+            <p role="status" className="text-sm text-warning">
+              {tx("willReplaceMap", {
+                reported: selectedGame.map?.name ?? t("unknownMap"),
+                logged: suggestion.map_name ?? t("unknownMap")
+              })}
             </p>
           ) : null}
         </fieldset>

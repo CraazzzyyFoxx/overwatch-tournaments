@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  LogBindSuggestion,
   LogHistoryResponse,
   LogProcessingRecord,
   LogProcessingStats
@@ -28,6 +29,7 @@ const retryLogRecord = vi.fn();
 const getEncounter = vi.fn();
 const bindLogRecord = vi.fn();
 const getGameObservation = vi.fn();
+const getLogBindSuggestion = vi.fn();
 const getTournaments = vi.fn();
 const getEncounters = vi.fn();
 
@@ -48,6 +50,7 @@ vi.mock("@/services/admin.service", () => ({
     retryLogRecord: (...args: unknown[]) => retryLogRecord(...args),
     bindLogRecord: (...args: unknown[]) => bindLogRecord(...args),
     getGameObservation: (...args: unknown[]) => getGameObservation(...args),
+    getLogBindSuggestion: (...args: unknown[]) => getLogBindSuggestion(...args),
     processAllTournamentLogs: vi.fn()
   }
 }));
@@ -257,6 +260,7 @@ beforeEach(() => {
   vi.mocked(notify.apiError).mockClear();
   vi.mocked(notify.error).mockClear();
   bindLogRecord.mockReset();
+  getLogBindSuggestion.mockReset().mockRejectedValue(new ApiError(404, [{ msg: "none", code: "not_found" }]));
   getGameObservation.mockReset().mockResolvedValue({
     encounter_game_id: 801,
     match_id: null,
@@ -944,6 +948,82 @@ describe("TournamentLogsTab", () => {
     expect(Object.getOwnPropertyNames(teams).sort()).toEqual(["__proto__", "constructor"]);
     expect(Object.getOwnPropertyDescriptor(teams, "constructor")?.value).toBe(22);
     expect(Object.getOwnPropertyDescriptor(teams, "__proto__")?.value).toBe(11);
+  });
+
+  describe("with a suggestion", () => {
+    const BUSAN = { id: 30, name: "Busan" } as Encounter["games"][number]["map"];
+    const seats = [{ encounter_team_id: 11 }, { encounter_team_id: 22 }];
+
+    async function openBind(suggestion: Partial<LogBindSuggestion>) {
+      getEncounter.mockResolvedValue({
+        ...SEATED,
+        games: [
+          { ...game(801, 1), teams: seats },
+          { ...game(802, 2), map_id: 30, map: BUSAN, teams: seats }
+        ]
+      });
+      getLogBindSuggestion.mockResolvedValue({
+        encounter_id: 6662,
+        encounter_game_id: null,
+        teams: {},
+        map_id: 21,
+        map_name: "Ilios",
+        replaces_map: false,
+        ...suggestion
+      });
+      getLogHistory.mockResolvedValue({
+        items: [
+          record(17, {
+            status: "awaiting_link",
+            teams: [
+              { key: "alpha", source_position: 1, participants: [] },
+              { key: "beta", source_position: 2, participants: [] }
+            ]
+          })
+        ],
+        total: 1
+      });
+      bindLogRecord.mockResolvedValue({ id: 17, status: "done", error: null, binding: null });
+      const scope = await mount(78, [PLAYOFF]);
+      await click(scope.querySelector('button[aria-label="Actions for round_17.txt"]'));
+      await click(menuItem("Attach to game…"));
+      await settle();
+    }
+
+    it("fills in the encounter, the game and every seat, and binds them as they are", async () => {
+      await openBind({ encounter_game_id: 801, teams: { alpha: 22, beta: 11 } });
+      expect(getLogBindSuggestion).toHaveBeenCalledWith(17);
+      expect(document.body.textContent).toContain("This is a suggestion");
+      expect(document.body.textContent).not.toContain("The captains reported");
+      await click(button(document, "Bind and publish"));
+      expect(bindLogRecord).toHaveBeenCalledWith(17, {
+        encounter_game_id: 801,
+        teams: { alpha: 22, beta: 11 },
+        expected_revision: 0
+      });
+    });
+
+    it("names both maps and replaces the reported one", async () => {
+      await openBind({ encounter_game_id: 802, teams: { alpha: 11, beta: 22 }, replaces_map: true });
+      expect(document.body.textContent).toContain("The captains reported Busan, but the log says Ilios.");
+      expect(button(document, "Bind and publish")).toBeUndefined();
+      await click(button(document, "Replace the map and bind"));
+      expect(bindLogRecord).toHaveBeenCalledWith(17, {
+        encounter_game_id: 802,
+        teams: { alpha: 11, beta: 22 },
+        expected_revision: 0,
+        replace_map: true
+      });
+    });
+
+    it("lets the operator change the game, which empties the seats", async () => {
+      await openBind({ encounter_game_id: 802, teams: { alpha: 11, beta: 22 }, replaces_map: true });
+      await click(document.querySelector('button[aria-label="Pick a game"]'));
+      await click(commandItem("Game 1 · Ilios · #801"));
+      expect(document.body.textContent).not.toContain("This is a suggestion");
+      expect(document.body.textContent).not.toContain("The captains reported");
+      expect(button(document, "Bind and publish")?.disabled).toBe(true);
+    });
   });
 
   it("lets the workspace console bind a hintless job by picking tournament, encounter and game", async () => {

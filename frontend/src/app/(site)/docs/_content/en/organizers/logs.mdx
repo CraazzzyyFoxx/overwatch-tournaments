@@ -38,7 +38,17 @@ The list filters by these statuses, and search covers the file name, the error t
 
 ### Which encounter a log lands in
 
-If no encounter is named, the players of the log's two teams decide it. When the teams meet more than once — groups and then playoffs, a lower-bracket rematch — the map decides: the log goes to the encounter whose round map pool contains it. If both fit, the log gets the status **Awaiting link** and waits for you to attach it by hand.
+If no encounter is named, the players of the log's two teams decide it. When the teams meet more than once — groups and then playoffs, a lower-bracket rematch — the map decides: the log goes to the encounter whose round map pool contains it. If both fit, time helps: the platform compares the end of the map in the log with the moment the captains confirmed the result. For that, the same person must already have a log attached in the last 30 days: it shows which time zone their computer is in.
+
+If time gives no single answer either, the log gets the status **Awaiting link**. For the first day after the upload the platform tries to attach it again by itself whenever a series of the tournament gets a confirmed result. After that it waits for you to attach it by hand.
+
+### Attaching a log by hand
+
+1. In the row's **⋯** menu choose **Attach to game…**.
+2. Check the suggestion. The platform picks the encounter, the game and the teams from the line-ups and fills them in. You can change everything. If there is no suggestion, pick them yourself.
+3. Press **Bind and publish**.
+
+Sometimes the captains reported the wrong map. The dialog then shows both maps, and the button is called **Replace the map and bind**. The result will show the map from the log. The score, the outcome of the encounter and the bracket do not change.
 
 ## Logs that upload themselves after a map
 
@@ -95,7 +105,7 @@ The number of open rows shows as a badge on the **Unresolved names** tab.
 | --- | --- |
 | A log is stuck on **Queued** or **Processing** | Stalled files are requeued automatically; to skip the wait, press **Requeue log**. |
 | A log is **Failed** | Expand the error text on the row and press **Retry log**. |
-| A log is **Awaiting link** | Most often the teams meet more than once and the map fits both encounters. Open the row's **⋯** menu, choose **Attach to game…** and pick the right encounter and game. |
+| A log is **Awaiting link** | Most often the teams meet more than once and the map fits both encounters, or the captains reported another map. Attach the log by hand, as described above. |
 | An encounter has no logs | On **Encounters**, apply the **No logs** filter and upload what is missing. |
 | A map or hero is missing from the statistics | Check the **Unresolved names** queue — the name may not have been recognised. |
 | The same map appears twice | Identical files are skipped; if maps still doubled up, check **Parsed maps** and the provenance of each row. |
