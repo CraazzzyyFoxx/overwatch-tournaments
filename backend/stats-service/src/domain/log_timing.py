@@ -69,14 +69,16 @@ def refuted_by_time(ended: datetime | None, confirmed_at: datetime | None) -> bo
 def same_play(
     started: datetime | None, duration_s: float | None, other_started: datetime | None, other_duration_s: float | None
 ) -> bool:
-    """Whether two logs may be of one play of a map. PCs differ by whole hours, so only the minutes are compared; what
-    either log does not know differs in nothing."""
+    """Whether two logs may be of one play of a map. PCs differ by whole hours, never by more than the zones do, so the
+    minutes are compared; what either log does not know differs in nothing."""
     if None not in (duration_s, other_duration_s) and abs(duration_s - other_duration_s) > _SAME_DURATION_S:
         return False
     if started is None or other_started is None:
         return True
-    apart = (started - other_started) % timedelta(hours=1)
-    return min(apart, timedelta(hours=1) - apart) <= _SAME_START
+    gap = abs(started - other_started)
+    apart = gap % timedelta(hours=1)
+    zones = timedelta(hours=UTC_OFFSET_HOURS[-1] - UTC_OFFSET_HOURS[0])
+    return gap <= zones + _SAME_START and min(apart, timedelta(hours=1) - apart) <= _SAME_START
 
 
 def played_next_to(
