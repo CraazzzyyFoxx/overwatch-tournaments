@@ -57,23 +57,6 @@ export function useFlowEditor(tournamentId: number) {
     return () => clearTimeout(timer);
   }, [changes]);
 
-  const dryRun = useQuery({
-    // `read` asks again after somebody else's change.
-    queryKey: adminQueryKeys.flowDryRun(tournamentId, read, debounced),
-    queryFn: () => flowService.validate(tournamentId, debounced as FlowChanges),
-    // A new read rebases the draft at once and `debounced` only later: what it still holds may name nodes that are
-    // gone, as when the refetch overtakes the answer to our own Save.
-    enabled: dirty && debounced !== null && debounced === changes,
-    placeholderData: keepPreviousData
-  });
-
-  const keyed = useMemo(() => {
-    if (!draft || !read) return null;
-    return dirty && dryRun.data
-      ? keyedValidation(draft, dryRun.data.issues, dryRun.data.ports, dryRun.data.ref_ids, dryRun.data.new_edge_ids)
-      : keyedValidation(draft, dirty ? [] : read.issues, portsFromRead(read));
-  }, [draft, read, dirty, dryRun.data]);
-
   const save = useMutation({
     // The save bar says it.
     meta: { suppressErrorToast: true },
@@ -86,6 +69,23 @@ export function useFlowEditor(tournamentId: number) {
       void invalidateTournamentWorkspace(queryClient, tournamentId);
     }
   });
+
+  const dryRun = useQuery({
+    // `read` asks again after somebody else's change.
+    queryKey: adminQueryKeys.flowDryRun(tournamentId, read, debounced),
+    queryFn: () => flowService.validate(tournamentId, debounced as FlowChanges),
+    // The draft must not name nodes that are gone. Save may delete them before it answers, and a new read rebases the
+    // draft at once but `debounced` only later.
+    enabled: dirty && debounced !== null && debounced === changes && !save.isPending,
+    placeholderData: keepPreviousData
+  });
+
+  const keyed = useMemo(() => {
+    if (!draft || !read) return null;
+    return dirty && dryRun.data
+      ? keyedValidation(draft, dryRun.data.issues, dryRun.data.ports, dryRun.data.ref_ids, dryRun.data.new_edge_ids)
+      : keyedValidation(draft, dirty ? [] : read.issues, portsFromRead(read));
+  }, [draft, read, dirty, dryRun.data]);
 
   return {
     read,

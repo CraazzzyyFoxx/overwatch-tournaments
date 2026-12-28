@@ -151,6 +151,22 @@ describe("Flow tab", () => {
     expect(validate).not.toHaveBeenCalled();
   });
 
+  it("Save pressed before the dry run was due keeps it from asking about a draft that is being saved", async () => {
+    await mount();
+    await act(async () => button("Add Filter").click());
+    const answer = Promise.withResolvers<void>();
+    applyChanges.mockImplementationOnce(async () => {
+      await answer.promise;
+      return starterRead();
+    });
+    await act(async () => button("Save flow").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    await act(async () => answer.resolve());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    expect(applyChanges).toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
   it("a read that overtakes the answer to Save does not send the old draft to the dry run", async () => {
     const client = await mount();
     await act(async () => button("Add Filter").click());
