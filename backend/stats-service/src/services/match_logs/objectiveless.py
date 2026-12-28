@@ -191,7 +191,10 @@ async def resolve_encounter_maps(
             )
         )
     resolved = {}
-    decided = encounter.status == enums.EncounterStatus.COMPLETED and encounter.scoring_preset == "wins"
+    # A log bound after ``producers`` was read may be a raw 0:0 that is no result. Its own bind comes back here with a
+    # fresh read; until then nothing is inferred, and nothing inferred by it already is taken back.
+    fresh = all(row.ingest_job_id is None or row.ingest_job_id in producers for row, *_ in rows)
+    decided = fresh and encounter.status == enums.EncounterStatus.COMPLETED and encounter.scoring_preset == "wins"
     for pair, logged in groups.items():
         resolved.update(
             resolve_scores(
@@ -213,7 +216,7 @@ async def resolve_encounter_maps(
     repository = StatsMatchRepository()
     for row, *_ in rows:
         score = resolved.get(row.id) if row.id in writable - elsewhere else None
-        if score is None:
+        if score is None or not (fresh or any(score)):
             continue
         sides = by_match[row.id]
         if (sides[0].value, sides[1].value) == score:

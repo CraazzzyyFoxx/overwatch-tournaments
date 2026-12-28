@@ -26,8 +26,10 @@ from __future__ import annotations
 import importlib
 import sys
 import warnings
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
 
@@ -46,6 +48,7 @@ models = importlib.import_module("shared.models")
 enums = importlib.import_module("shared.core.enums")
 standings_service = importlib.import_module("src.services.standings.service")
 tournament_events = importlib.import_module("src.services.tournament.events")
+recalculation_events = importlib.import_module("src.services.tournament.recalculation_events")
 captain = importlib.import_module("src.services.encounter.captain")
 scrim_scope = importlib.import_module("shared.services.scrim_scope")
 ScrimRoom = importlib.import_module("shared.models.tournament.scrim").ScrimRoom
@@ -409,6 +412,23 @@ class RecalculationEnqueueTests(_DatabaseTestCase):
             await self.db.shim.commit()
             await tournament_events.enqueue_tournament_recalculation(self.db.shim, REAL_TOURNAMENT_ID)
         self.assertEqual(2, request.await_count)
+
+    async def test_the_event_of_a_scored_log_skips_the_container_too(self) -> None:
+        @asynccontextmanager
+        async def session():
+            yield self.db.shim
+
+        for tournament_id, requests in ((CONTAINER_ID, 0), (REAL_TOURNAMENT_ID, 1)):
+            with (
+                patch.object(recalculation_events.db, "async_session_maker", session),
+                patch.object(
+                    recalculation_events.jobs_service, "request_standings_recalculation", AsyncMock()
+                ) as request,
+            ):
+                await recalculation_events.process_standings_invalidated(
+                    {"tournament_id": tournament_id}, SimpleNamespace(headers={}, message_id=None, raw_message=None)
+                )
+            self.assertEqual(requests, request.await_count, tournament_id)
 
 
 class ScrimStandingsInventionTests(_DatabaseTestCase):

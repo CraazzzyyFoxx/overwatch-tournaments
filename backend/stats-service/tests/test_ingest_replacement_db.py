@@ -598,7 +598,7 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
                     )
                 )
 
-        async def resolve(preset):
+        async def resolve(preset, producers=None):
             async with db(env) as session:
                 await session.execute(
                     sa.update(models.ScoringRule)
@@ -611,7 +611,9 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
                     .values(preset=preset)
                 )
                 changed = await resolve_encounter_maps(
-                    session, case.encounter_id, producers={control_job: "canonical", push_job: "decoded"}
+                    session,
+                    case.encounter_id,
+                    producers=producers or {control_job: "canonical", push_job: "decoded"},
                 )
                 await session.commit()
             return changed
@@ -620,9 +622,14 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
         # the points of a lobby are no wins: nothing to exclude by
         assert await resolve("points") is True
         assert await scores(push_game) == [0.0, 0.0]
+        # a log bound since the producers were read is an input of unknown kind: nothing is excluded by it ...
+        assert await resolve("wins", {push_job: "decoded"}) is False
         assert await resolve("wins") is True
         # the canonical Control result is untouched and, as an observed map, lets exclusion decide the decoded Push
         assert await scores(case.game_id) == [1.0, 2.0]
+        assert await scores(push_game) == [0.0, 1.0]
+        # ... and a reader that late takes nothing back
+        assert await resolve("wins", {push_job: "decoded"}) is False
         assert await scores(push_game) == [0.0, 1.0]
         async with db(env) as session:
             await session.execute(
