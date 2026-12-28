@@ -640,6 +640,20 @@ def _assert_exact(actual, expected, path=()) -> None:
         assert actual == expected, f"{path}: {actual!r} != {expected!r}"
 
 
+def _decide_by_own_game(scores: dict) -> None:
+    """The legacy resolver looked a result up by map, so a map the series repeated stayed 0:0. Now the bound game
+    decides (the fixture gives a match the id of its game); a game without numbers still leaves 0:0."""
+    for name in ("accepted_reversed", "unknown"):
+        for moment in ("after", "after_repeat"):
+            state = scores[name][moment]
+            accepted = {
+                (row["game_id"], row["encounter_team_id"]): row["score"] for row in state["official"]["game_scores"]
+            }
+            for match in state["observed"]:
+                for side in match["scores"]:
+                    side["value"] = accepted[match["match_id"], side["encounter_team_id"]] or 0
+
+
 def _canonical_expected() -> dict:
     """Apply only independently frozen, exact canonical-order witness cells."""
     original = GOLDEN.read_bytes()
@@ -688,6 +702,7 @@ def _canonical_expected() -> dict:
             assert path[-1] == "value" and parent["hero_id"] is None
             assert parent["stat_code"] in {"impact_points", "overperformance_score"}
         parent[path[-1]] = canonical
+    _decide_by_own_game(expected["scores"])
     return expected
 
 

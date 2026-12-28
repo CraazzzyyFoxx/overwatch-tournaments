@@ -549,14 +549,6 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
             session.add(push_map)
             await session.flush()
             push_game = await add_game(session, case, map_id=push_map.id)
-            # tournament teams behind both seats, so the resolver can orient the logs
-            for index, seat in enumerate(case.team_ids):
-                team = models.Team(tournament_id=case.tournament_id, name=f"S{index}", balancer_name=f"S{index}")
-                session.add(team)
-                await session.flush()
-                await session.execute(
-                    sa.update(models.EncounterTeam).where(models.EncounterTeam.id == seat).values(team_id=team.id)
-                )
             await session.commit()
             push_slug = push_map.slug
 
@@ -606,15 +598,39 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
                     )
                 )
 
+        async def resolve(preset):
+            async with db(env) as session:
+                await session.execute(
+                    sa.update(models.ScoringRule)
+                    .where(
+                        models.ScoringRule.id
+                        == sa.select(models.Encounter.scoring_rule_id)
+                        .where(models.Encounter.id == case.encounter_id)
+                        .scalar_subquery()
+                    )
+                    .values(preset=preset)
+                )
+                changed = await resolve_encounter_maps(
+                    session, case.encounter_id, producers={control_job: "canonical", push_job: "decoded"}
+                )
+                await session.commit()
+            return changed
+
         assert await scores(case.game_id) == [1.0, 2.0] and await scores(push_game) == [1.0, 2.0]
-        async with db(env) as session:
-            changed = await resolve_encounter_maps(
-                session, case.encounter_id, producers={control_job: "canonical", push_job: "decoded"}
-            )
-            await session.commit()
-        assert changed is True
+        # the points of a lobby are no wins: nothing to exclude by
+        assert await resolve("points") is True
+        assert await scores(push_game) == [0.0, 0.0]
+        assert await resolve("wins") is True
         # the canonical Control result is untouched and, as an observed map, lets exclusion decide the decoded Push
         assert await scores(case.game_id) == [1.0, 2.0]
         assert await scores(push_game) == [0.0, 1.0]
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.EncounterTeam).where(models.EncounterTeam.id == case.team_ids[1]).values(active=False)
+            )
+            await session.commit()
+        # the series result is no longer about this pair
+        assert await resolve("wins") is True
+        assert await scores(push_game) == [0.0, 0.0]
 
     run(ingest_database, scenario)

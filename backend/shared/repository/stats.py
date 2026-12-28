@@ -586,7 +586,13 @@ class StatsMatchRepository:
             await _bulk_insert(session, model, rows)
         await session.flush()
 
-    async def _match(self, session: AsyncSession, match_id: int, discipline: str) -> models.StatsMatch:
+    async def _match(
+        self,
+        session: AsyncSession,
+        match_id: int,
+        discipline: str,
+        replaces: tuple[int | None, int | None] | None = None,
+    ) -> models.StatsMatch:
         match = (
             await session.scalars(
                 sa.select(models.StatsMatch)
@@ -596,7 +602,7 @@ class StatsMatchRepository:
         ).one_or_none()
         if match is None:
             raise ValueError("unknown match in discipline")
-        await _validate_match(session, match)
+        await _validate_match(session, match, replaces)
         return match
 
     async def replace_fact_codes(
@@ -641,10 +647,16 @@ class StatsMatchRepository:
         await session.flush()
 
     async def set_team_scores(
-        self, session: AsyncSession, *, match_id: int, discipline: str, scores: Mapping[int, float]
+        self,
+        session: AsyncSession,
+        *,
+        match_id: int,
+        discipline: str,
+        scores: Mapping[int, float],
+        replaces: tuple[int | None, int | None] | None = None,
     ) -> None:
         with session.no_autoflush:
-            match = await self._match(session, match_id, discipline)
+            match = await self._match(session, match_id, discipline, replaces)
             stat = models.StatDef.__table__
             score_id = await session.scalar(
                 sa.select(stat.c.id).where(

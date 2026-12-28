@@ -359,8 +359,8 @@ lists the selected disciplines' ingest queues.
    (`replace_map_unconfirmed`): the event of such a bind never decides a game. The observation is written
    here and `match.ingested` carries `replaced_map_id`/`replaced_mode_id`; the match layer, the only writer
    of `encounter.game`, then gives the game the document's map if it still names the replaced one. Until it
-   does, the observation is left out of the per-game statistics reads and of the Push/Clash score repair, which
-   runs on the completion event the match layer sends with the replacement. The audit row keeps both maps.
+   does, the observation is left out of the per-game statistics reads. Its Push/Clash score is the standing
+   result of the bound game, written with the bind. The audit row keeps both maps.
 
 **Result routing.** A Discord upload's `channel_id`/`message_id` (and `correlation_id`) ride the
 job's `ProcessIngestJobEvent` and come back on its `MatchLogProcessedEvent`, published to the
