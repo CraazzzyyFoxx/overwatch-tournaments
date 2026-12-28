@@ -61,7 +61,6 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
   if (query.isPending) {
     return (
       <div className={STATS_GRID} aria-busy>
-        <span className="sr-only">{t("profile.stats.loading")}</span>
         {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className={STAT_CELL}>
             <div className={EYEBROW}>
@@ -75,6 +74,8 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
             </div>
           </div>
         ))}
+        {/* After the cells: before them it would make the fourth an odd last one, stretched across. */}
+        <span className="sr-only">{t("profile.stats.loading")}</span>
       </div>
     );
   }
