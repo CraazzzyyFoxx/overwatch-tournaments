@@ -5210,7 +5210,7 @@
       "summary": "Recompute impact baselines"
     },
     "rpc.stats.ingest.bind": {
-      "description": "Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 422 `invalid_team_map`.",
+      "description": "Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet, unless `replace_map` is true: then a game that names another map (or mode) is accepted and takes the document's, its scores and result unchanged. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 422 `invalid_team_map`.",
       "request": {
         "array": false,
         "ref": "stats.BindIngestRequest"
@@ -5272,6 +5272,14 @@
         "ref": "stats.IngestJobRead"
       },
       "summary": "Submit a canonical match document"
+    },
+    "rpc.stats.ingest.suggestion": {
+      "description": "Permission: workspace `log.read` in the job's workspace. For an `awaiting_link` (or `failed`) job with a stored document: the encounter, game and seats its participants' rosters point at in the hinted tournament, whatever map the games name. Returns `{encounter_id, encounter_game_id, teams, map_id, map_name, replaces_map}`; what the evidence does not single out is null (`teams` empty). A game that already has an observation is never suggested. `replaces_map` = the suggested game names another map or mode than the document, so the bind needs `replace_map`. Read-only: nothing is bound. A job in another state answers 409 (`reparse_required`, `ingest_pending`, `ingest_busy`), one without a readable stored document 409 `stored_document_invalid`.",
+      "response": {
+        "array": false,
+        "ref": "stats.BindSuggestionRead"
+      },
+      "summary": "Suggest where an unbound log belongs"
     },
     "rpc.stats.logs.history": {
       "description": "Permission: `log.read` in the workspace named by the scope argument \u2014 `workspace_id`, else the tournament's, else the encounter's workspace \u2014 or global `log.read` when no scope argument is given. Lists match-log processing records filtered by tournament, encounter or workspace, plus optional status and free-text search, with pagination.",
@@ -32435,7 +32443,7 @@
     },
     "stats.BindIngestRequest": {
       "additionalProperties": false,
-      "description": "An operator's complete team map for one stored document: ``document team key -> encounter.team id``.\n\nThe document itself is never part of the request: bind retries the job's stored canonical document or raw source.\n``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly\nrevision ``n``. It is required when the target is occupied and compared again under the final lock.",
+      "description": "An operator's complete team map for one stored document: ``document team key -> encounter.team id``.\n\nThe document itself is never part of the request: bind retries the job's stored canonical document or raw source.\n``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly\nrevision ``n``. It is required when the target is occupied and compared again under the final lock.\n``replace_map`` accepts a target that names another map or mode than the document's and gives it the document's.",
       "properties": {
         "encounter_game_id": {
           "exclusiveMinimum": 0,
@@ -32454,6 +32462,11 @@
           ],
           "default": null,
           "title": "Expected Revision"
+        },
+        "replace_map": {
+          "default": false,
+          "title": "Replace Map",
+          "type": "boolean"
         },
         "teams": {
           "additionalProperties": {
@@ -32474,6 +32487,69 @@
         "teams"
       ],
       "title": "BindIngestRequest",
+      "type": "object"
+    },
+    "stats.BindSuggestionRead": {
+      "description": "Where an unbound log probably belongs, for an operator to confirm; a bind never uses it by itself.\n\n``teams`` maps document team keys to ``encounter.team`` ids and is empty when the rosters do not prove them.\n``replaces_map``: the suggested game names another map or mode, so the bind needs ``replace_map``.",
+      "properties": {
+        "encounter_game_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounter Game Id"
+        },
+        "encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounter Id"
+        },
+        "map_id": {
+          "title": "Map Id",
+          "type": "integer"
+        },
+        "map_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Map Name"
+        },
+        "replaces_map": {
+          "default": false,
+          "title": "Replaces Map",
+          "type": "boolean"
+        },
+        "teams": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Teams",
+          "type": "object"
+        }
+      },
+      "required": [
+        "map_id"
+      ],
+      "title": "BindSuggestionRead",
       "type": "object"
     },
     "stats.CareerAccount": {

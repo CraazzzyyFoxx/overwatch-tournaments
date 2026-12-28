@@ -10,21 +10,25 @@ participants:
 * at least one is (an all-unknown team identifies nothing, and a hint cannot stand in for evidence),
 * and the teams map one-to-one onto the game's seats. Team names and document order are never identity.
 
-A unique fitting game is the binding, occupied or not. Several fitting games leave the choice to an administrator;
-occupancy alone never decides. Without a hint nothing narrows the search, so the one fitting game must also hold every
+A unique fitting game is the binding, occupied or not. Several fitting games (the same teams met twice on one map) are
+told apart by time evidence only: every one of them has a confirmed result, and exactly one was confirmed right after
+the log's end under a UTC offset known from the same uploader's bound logs (:mod:`src.domain.log_timing`). Otherwise the
+choice is an administrator's; occupancy alone never decides. Without a hint nothing narrows the search, so the one fitting game must also hold every
 participant on the line-up of the seat their team maps to; a participant outside it (unknown, rostered after the
 line-up was taken, another team's member) leaves the document to an administrator. A hint (already validated by
 ``validate_document``) only narrows candidates: a locally valid hint the evidence contradicts is
 :class:`BindingMismatch`. An operator's map is checked against the line-ups (:func:`check_forced_teams`) and, for the
-participants no line-up places, against the tournament rosters (:func:`check_roster_owners`).
+participants no line-up places, against the tournament rosters (:func:`check_roster_owners`). What an administrator is
+offered for a parked log (:func:`suggest`) is weaker than a binding and never becomes one by itself.
 
 Everything here reads; locks and writes belong to the writer.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence, Set
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import sqlalchemy as sa
@@ -38,6 +42,7 @@ from shared.domain.pick_ban_config import pool_items
 from shared.repository.pick_ban import CONFIG_POOL_LOAD, PickBanConfigRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.schemas.match_doc import MatchDoc, MatchHint
+from src.domain.log_timing import confirmed_in_time, log_end, pick_by_time, uploader_offset
 from src.services.ingest.validation import ValidatedDocument
 
 __all__ = (
@@ -46,6 +51,7 @@ __all__ = (
     "MapMismatch",
     "MapNotInPool",
     "ModeNotInPool",
+    "Suggestion",
     "check_pool",
     "GameSeats",
     "bound_match",
@@ -56,9 +62,13 @@ __all__ = (
     "fits",
     "load_game_seats",
     "match_teams",
+    "rank_suggestion",
+    "suggest",
 )
 
 Verdict = Literal["bound", "unevidenced", "contradicted"]
+#: How far back an uploader's bound logs tell the UTC offset of their PC (daylight saving moves it).
+_OFFSET_EVIDENCE_AGE = timedelta(days=30)
 
 
 class BindingMismatch(ValueError):
@@ -105,6 +115,17 @@ class GameSeats:
     players: Mapping[int, frozenset[int]]
     #: seat -> workspace member ids of its roster
     members: Mapping[int, frozenset[int]]
+    confirmed_at: datetime | None = None
+    cancelled: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Suggestion:
+    """What an administrator is offered for a parked log; empty when the rosters single nothing out."""
+
+    encounter_id: int | None = None
+    game: GameSeats | None = None
+    teams: Mapping[str, int] = field(default_factory=dict)
 
 
 def fits(game: GameSeats, doc: ValidatedDocument) -> bool:
@@ -234,7 +255,9 @@ async def load_game_seats(
         .where(side.encounter_id == game.encounter_id, anchor.workspace_id == workspace_id)
     )
     query = (
-        sa.select(game.id, game.encounter_id, game.map_id, game.mode_id, game.result_version)
+        sa.select(
+            game.id, game.encounter_id, game.map_id, game.mode_id, game.result_version, game.confirmed_at, game.state
+        )
         .join(encounter, encounter.id == game.encounter_id)
         .where(encounter.workspace_id == workspace_id, encounter.discipline == discipline)
         .order_by(game.id)
@@ -289,6 +312,8 @@ async def load_game_seats(
             seats=tuple(seats[row.id]),
             players={seat: frozenset(roster_players[seat]) for seat in seats[row.id]},
             members={seat: frozenset(roster_members[seat]) for seat in seats[row.id]},
+            confirmed_at=row.confirmed_at,
+            cancelled=row.state == enums.EncounterGameState.CANCELLED,
         )
         for row in games
     ]
@@ -307,6 +332,30 @@ def bound_match(workspace_id: int, discipline: str, game: GameSeats, teams: Mapp
     )
 
 
+async def _uploader_offsets(session: AsyncSession, *, workspace_id: int, uploader_user_id: int | None) -> set[int]:
+    """The UTC offsets of the PCs this person uploads from, read off their recent logs that are already bound."""
+    if uploader_user_id is None:
+        return set()
+    job, match, game = models.IngestJob, models.StatsMatch, models.EncounterGame
+    offsets: set[int] = set()
+    for filename, duration_s, confirmed_at in await session.execute(
+        sa.select(job.filename, match.duration_s, game.confirmed_at)
+        .join(match, match.ingest_job_id == job.id)
+        .join(game, game.id == match.encounter_game_id)
+        .where(
+            job.workspace_id == workspace_id,
+            job.uploader_user_id == uploader_user_id,
+            job.created_at >= datetime.now(UTC) - _OFFSET_EVIDENCE_AGE,
+            game.confirmed_at.is_not(None),
+        )
+    ):
+        ended = log_end(filename, duration_s)
+        offset = None if ended is None else uploader_offset(ended, confirmed_at)
+        if offset is not None:
+            offsets.add(offset)
+    return offsets
+
+
 async def find_binding(
     session: AsyncSession,
     *,
@@ -315,11 +364,14 @@ async def find_binding(
     known_players: Mapping[str, int],
     hint: MatchHint | None = None,
     linked_game_id: int | None = None,
+    filename: str | None = None,
+    uploader_user_id: int | None = None,
 ) -> BoundMatch | None:
     """The one game ``doc`` provably belongs to, or ``None`` (unlinked or ambiguous -> awaiting an administrator).
 
     ``hint`` is the job's current candidate constraint (the stored document's hint may predate an operator edit);
-    ``linked_game_id`` pins a document whose observation already exists to that game.
+    ``linked_game_id`` pins a document whose observation already exists to that game. ``filename`` and
+    ``uploader_user_id`` are the job's: the time evidence that may tell several fitting games apart.
     """
     if not known_players:
         return None
@@ -381,6 +433,13 @@ async def find_binding(
                 raise ModeNotInPool("the mode is outside the configured pool of every matching encounter")
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
+    if len(fitting) > 1:
+        picked = pick_by_time(
+            log_end(filename, doc.doc.duration_s),
+            {game.game_id: game.confirmed_at for game, _ in fitting},
+            await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id),
+        )
+        fitting = [pair for pair in fitting if pair[0].game_id == picked]
     if len(fitting) != 1:
         return None
     game, teams = fitting[0]
@@ -392,6 +451,83 @@ async def find_binding(
 def _holds_everyone(doc: MatchDoc, known: Mapping[str, int], game: GameSeats, teams: Mapping[str, int]) -> bool:
     """Every participant is a known player on the line-up of the seat their team maps to."""
     return all(known.get(person.key) in game.players.get(teams[person.team], ()) for person in doc.participants)
+
+
+def rank_suggestion(
+    matched: Sequence[tuple[GameSeats, Mapping[str, int]]],
+    doc: ValidatedDocument,
+    *,
+    in_time: Set[int],
+    occupied: Set[int],
+) -> Suggestion:
+    """The best offer among the games whose rosters prove the document's teams.
+
+    In order: the one game time evidence names; the one free live game on the document's map; the one free live game
+    when all belong to one series; that series alone. A game that has an observation is never offered: when time
+    evidence names one, only its series is.
+    """
+    timed = [pair for pair in matched if pair[0].game_id in in_time]
+    free = [pair for pair in matched if not pair[0].cancelled and pair[0].game_id not in occupied]
+    on_map = [pair for pair in free if pair[0].map_id is not None and fits(pair[0], doc)]
+    one_series = len({game.encounter_id for game, _ in matched}) == 1
+    if len(timed) == 1:
+        game, teams = timed[0]
+    elif len(on_map) == 1:
+        game, teams = on_map[0]
+    elif one_series and len(free) == 1:
+        game, teams = free[0]
+    elif one_series:
+        game, teams = matched[0]
+        proven = all(other == teams for _, other in matched)
+        return Suggestion(game.encounter_id, None, teams if proven else {})
+    else:
+        return Suggestion()
+    return Suggestion(game.encounter_id, None if game.game_id in occupied else game, teams)
+
+
+async def suggest(
+    session: AsyncSession,
+    *,
+    workspace_id: int,
+    doc: ValidatedDocument,
+    known_players: Mapping[str, int],
+    hint: MatchHint | None,
+    filename: str | None,
+    uploader_user_id: int | None,
+) -> Suggestion:
+    """What to offer the administrator who binds this parked log: rosters over the hinted tournament, whatever map its
+    games name and cancelled positions included. A hinted encounter the rosters agree with narrows it."""
+    if hint is None or (hint.tournament_id is None and hint.encounter_id is None):
+        return Suggestion()
+    games = await load_game_seats(
+        session,
+        workspace_id=workspace_id,
+        discipline=doc.discipline,
+        tournament_id=hint.tournament_id,
+        encounter_id=hint.encounter_id if hint.tournament_id is None else None,
+        players=sorted(set(known_players.values())),
+        include_cancelled=True,
+    )
+    matched = [
+        (game, teams)
+        for game in games
+        for _, teams in (match_teams(doc.doc, known_players, game),)
+        if teams is not None
+    ]
+    matched = [pair for pair in matched if pair[0].encounter_id == hint.encounter_id] or matched
+    if not matched:
+        return Suggestion()
+    ended = log_end(filename, doc.doc.duration_s)
+    offsets = await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id)
+    in_time = {game.game_id for game, _ in matched if confirmed_in_time(ended, game.confirmed_at, offsets)}
+    occupied = set(
+        await session.scalars(
+            sa.select(models.StatsMatch.encounter_game_id).where(
+                models.StatsMatch.encounter_game_id.in_([game.game_id for game, _ in matched])
+            )
+        )
+    )
+    return rank_suggestion(matched, doc, in_time=in_time, occupied=occupied)
 
 
 async def bound_participants(

@@ -11,6 +11,7 @@ from shared.models import IngestJobStatus
 
 __all__ = (
     "BindIngestRequest",
+    "BindSuggestionRead",
     "GameObservationRead",
     "IngestBinding",
     "IngestError",
@@ -26,6 +27,7 @@ class BindIngestRequest(BaseModel):
     The document itself is never part of the request: bind retries the job's stored canonical document or raw source.
     ``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly
     revision ``n``. It is required when the target is occupied and compared again under the final lock.
+    ``replace_map`` accepts a target that names another map or mode than the document's and gives it the document's.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -36,6 +38,22 @@ class BindIngestRequest(BaseModel):
         Field(min_length=1),
     ]
     expected_revision: Annotated[int, Field(strict=True, ge=0)] | None = None
+    replace_map: bool = False
+
+
+class BindSuggestionRead(BaseModel):
+    """Where an unbound log probably belongs, for an operator to confirm; a bind never uses it by itself.
+
+    ``teams`` maps document team keys to ``encounter.team`` ids and is empty when the rosters do not prove them.
+    ``replaces_map``: the suggested game names another map or mode, so the bind needs ``replace_map``.
+    """
+
+    encounter_id: int | None = None
+    encounter_game_id: int | None = None
+    teams: dict[str, int] = {}
+    map_id: int
+    map_name: str | None = None
+    replaces_map: bool = False
 
 
 class GameObservationRead(BaseModel):
