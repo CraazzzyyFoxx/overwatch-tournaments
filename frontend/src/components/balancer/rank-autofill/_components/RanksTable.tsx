@@ -77,8 +77,10 @@ function onGridKeyDown(event: KeyboardEvent<HTMLTableElement>) {
 interface RankPlayerRowsProps {
   player: RegistrationRankAutofillPlayer;
   edits: PlayerRankEdits | undefined;
-  /** The saved ranks the organizer decided against; one that differs from the current was changed by someone else. */
+  /** The saved ranks under the typed ones, and those a refused save named: one that is no longer the current was
+   * changed by someone else. */
   seen: PlayerRankEdits | undefined;
+  refused: PlayerRankEdits | undefined;
   selected: boolean;
   /** A save would do something for this player. */
   selectable: boolean;
@@ -96,6 +98,7 @@ const RankPlayerRows = memo(function RankPlayerRows({
   player,
   edits,
   seen,
+  refused,
   selected,
   selectable,
   overwrite,
@@ -151,7 +154,9 @@ const RankPlayerRows = memo(function RankPlayerRows({
         next === startRank(role, overwrite) ? undefined : next,
         role.current_rank_value
       );
-    const changedByOthers = seen?.[key] !== undefined && seen[key] !== role.current_rank_value;
+    const changedByOthers = [seen?.[key], refused?.[key]].some(
+      (saved) => saved !== undefined && saved !== role.current_rank_value
+    );
 
     const suggestion = (column: SuggestionColumn, value: number | null | undefined, from?: string | null) => {
       if (value == null) return null;
@@ -222,6 +227,7 @@ const RankPlayerRows = memo(function RankPlayerRows({
               data-col="rank"
               // Only a floor, as in the player's card.
               min={floor}
+              typedOnly
               value={rank}
               // An emptied field keeps the saved rank, so it goes on showing it.
               placeholder={role.current_rank_value === null ? undefined : String(role.current_rank_value)}
@@ -266,6 +272,7 @@ interface RanksTableProps {
   selectedIds: ReadonlySet<number>;
   edits: RankEdits;
   seen: RankEdits;
+  refused: RankEdits;
   overwrite: boolean;
   /** The tournament's grid: every rank here is on it. */
   grid: DivisionGrid;
@@ -282,6 +289,7 @@ export function RanksTable({
   selectedIds,
   edits,
   seen,
+  refused,
   overwrite,
   grid,
   ontology,
@@ -353,6 +361,7 @@ export function RanksTable({
             player={player}
             edits={edits[player.registration_id]}
             seen={seen[player.registration_id]}
+            refused={refused[player.registration_id]}
             selected={selectedIds.has(player.registration_id)}
             selectable={isSelectable(player.registration_id)}
             overwrite={overwrite}

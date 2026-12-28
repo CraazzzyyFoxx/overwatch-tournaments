@@ -7,8 +7,8 @@ import type {
 /** One player's typed values by {@link roleKey}; `null` is a field the organizer emptied. */
 export type PlayerRankEdits = Readonly<Record<string, number | null>>;
 /**
- * Ranks by registration id: what the organizer typed (a field left at its starting rank has no entry), or the saved
- * ranks he saw while deciding.
+ * Ranks by registration id: what the organizer typed (a field left at its starting rank has no entry), or saved ranks
+ * he decided against.
  */
 export type RankEdits = Readonly<Record<number, PlayerRankEdits>>;
 
@@ -106,14 +106,19 @@ export function planPlayer(
   };
 }
 
-/** The ranks a save would change, each beside the saved rank it replaces. */
+/**
+ * The ranks a save would change, each beside the saved rank it replaces: for a typed one the rank `seen` when it was
+ * typed, whatever a later read says, so that the server refuses to write over a rank the organizer never decided on.
+ */
 export function typedRanks(
   player: RegistrationRankAutofillPlayer,
   edits: PlayerRankEdits | undefined,
+  seen: PlayerRankEdits | undefined,
   overwrite: boolean
 ): RegistrationTypedRank[] {
   return player.roles.flatMap((role) => {
     const rank = shownRank(role, edits, overwrite);
+    const saved = seen?.[roleKey(role)];
     return rank === null || !changesRank(role, rank)
       ? []
       : [
@@ -121,7 +126,7 @@ export function typedRanks(
             registration_id: player.registration_id,
             role: role.role,
             rank_value: rank,
-            expected_rank_value: role.current_rank_value
+            expected_rank_value: saved === undefined ? role.current_rank_value : saved
           }
         ];
   });

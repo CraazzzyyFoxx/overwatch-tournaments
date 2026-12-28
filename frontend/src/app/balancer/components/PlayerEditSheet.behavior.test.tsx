@@ -415,6 +415,7 @@ describe("owner-grid nested crests", () => {
         selectedIds={new Set()}
         edits={{}}
         seen={{}}
+        refused={{}}
         overwrite={false}
         grid={lol}
         ontology={LOL_METADATA}

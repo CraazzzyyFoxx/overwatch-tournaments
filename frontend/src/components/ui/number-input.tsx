@@ -18,6 +18,11 @@ interface NumberInputProps extends Omit<
   max?: number;
   /** Restrict to whole numbers (blocks the decimal point, rounds on commit). */
   integer?: boolean;
+  /**
+   * Focus alone writes nothing: until something is typed the field follows `value`, and leaving it reports only a
+   * clamp. For a field whose `value` may change under the reader; without it every blur reports the shown number.
+   */
+  typedOnly?: boolean;
 }
 
 function clampNumber(
@@ -43,13 +48,11 @@ function toRawValue(value: number | null | undefined): string {
 /**
  * Text-based numeric input with draft state: free typing (comma tolerated as a
  * decimal point), invalid characters rejected, and min/max clamping applied on
- * blur. Focus alone writes nothing: until something is typed the field follows
- * `value`, and leaving it reports only a clamp. Extracted from the balancer
- * settings sheet.
+ * blur. Extracted from the balancer settings sheet.
  */
 const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   (
-    { value, onValueChange, min, max, integer = false, className, onFocus, onBlur, ...props },
+    { value, onValueChange, min, max, integer = false, typedOnly = false, className, onFocus, onBlur, ...props },
     ref
   ) => {
     const [rawValue, setRawValue] = useState(() => toRawValue(value));
@@ -57,10 +60,10 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     const typed = useRef(false);
 
     useEffect(() => {
-      if (!isFocused || !typed.current) {
+      if (!isFocused || (typedOnly && !typed.current)) {
         setRawValue(toRawValue(value));
       }
-    }, [isFocused, value]);
+    }, [isFocused, typedOnly, value]);
 
     const sign = min === undefined || min < 0 ? "-?" : "";
     const pattern = integer ? new RegExp(`^${sign}\\d*$`) : new RegExp(`^${sign}\\d*(?:\\.\\d*)?$`);
@@ -87,8 +90,12 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
 
     const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(false);
-      // An emptied field reported its `null` while typing.
-      if (!typed.current || rawValue === "") {
+      if (typedOnly && !typed.current) {
+        onBlur?.(event);
+        return;
+      }
+      if (rawValue === "") {
+        if (!typedOnly) onValueChange(null);
         onBlur?.(event);
         return;
       }
@@ -103,7 +110,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
 
       const clamped = clampNumber(parsed, min, max, integer);
       setRawValue(String(clamped));
-      if (clamped !== parsed) onValueChange(clamped);
+      if (!typedOnly || clamped !== parsed) onValueChange(clamped);
       onBlur?.(event);
     };
 

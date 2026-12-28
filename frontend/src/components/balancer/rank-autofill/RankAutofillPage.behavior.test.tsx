@@ -422,6 +422,37 @@ describe("a rank someone else saved meanwhile", () => {
     expect(field("Ana, Tank").value).toBe("2600");
     expect(change("Ana, Tank")).toBe("someone cleared it");
   });
+
+  it("still counts as the old one for a rank typed before it, seen or not, until the save is refused", async () => {
+    preview.mockResolvedValue(response([ana(2000), PLAYERS[2]]));
+    await render();
+    await type(field("Ana, Tank"), "2600");
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search players…"], input[type="search"]')!;
+    await type(search, "cat");
+    expect(field("Ana, Tank")).toBeNull();
+    await refetch([ana(2400), PLAYERS[2]]);
+
+    apply.mockRejectedValue(new ApiError(409, [{ msg: "changed", code: "ranks_changed" }]));
+    await click(saveButton());
+    await settle();
+    expect(sentRanks()).toEqual([[1, "tank", 2600, 2000]]);
+    await type(search, "");
+    expect(change("Ana, Tank")).toBe("someone saved 2400");
+    await type(field("Ana, Tank"), "2650");
+    expect(change("Ana, Tank")).toBe("someone saved 2400");
+    await click(saveButton());
+    expect(sentRanks()).toEqual([[1, "tank", 2650, 2400]]);
+  });
+
+  it("keeps the old one under a rank typed further after the refetch", async () => {
+    preview.mockResolvedValue(response([ana(2000)]));
+    await render();
+    await type(field("Ana, Tank"), "260");
+    await refetch([ana(2400)]);
+    await type(field("Ana, Tank"), "2600");
+    await click(saveButton());
+    expect(sentRanks()).toEqual([[1, "tank", 2600, 2000]]);
+  });
 });
 
 describe("the save button", () => {

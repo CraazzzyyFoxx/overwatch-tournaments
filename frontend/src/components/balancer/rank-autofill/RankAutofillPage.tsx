@@ -133,8 +133,11 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
   const [mismatchOnly, setMismatchOnly] = useState(false);
   // Both are kept apart from the preview, so a refetch or a filter takes nothing the organizer did.
   const [edits, setEdits] = useState<RankEdits>({});
-  // The saved ranks he decided against. One that is no longer the saved rank marks its line.
+  // The saved rank under each typed one when he began typing: what a save says it replaces. Only a refused save, which
+  // names the players, moves it on.
   const [seen, setSeen] = useState<RankEdits>({});
+  // What a refused save took for the saved ranks: the lines where it was wrong stay marked while he looks again.
+  const [refused, setRefused] = useState<RankEdits>({});
   const [picked, setPicked] = useState<Readonly<Record<number, boolean>>>({});
 
   const previewRequest = useMemo<RegistrationRankAutofillRequest>(() => ({ stages }), [stages]);
@@ -191,19 +194,36 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
       ]);
       setEdits((current) => withoutPlayers(current, registration_ids));
       setSeen((current) => withoutPlayers(current, registration_ids));
+      setRefused({});
       // Left on, it would offer the chain's rank over the one just saved.
       setOverwrite(false);
     },
     onError: async (error, { ranks }) => {
       // Something it named has changed: show what is there now, beside what was typed.
       if (!(error instanceof ApiError) || (error.status !== 409 && error.status !== 404)) return;
-      setSeen((current) =>
-        ranks.reduce(
-          (all, rank) => withEdit(all, rank.registration_id, roleKey(rank), rank.expected_rank_value),
-          current
+      const fresh = await previewQuery.refetch();
+      if (error.status !== 409 || !fresh.isSuccess) return;
+      const saved = new Map(
+        fresh.data.players.flatMap((player) =>
+          player.roles.map((role) => [`${player.registration_id}:${roleKey(role)}`, role.current_rank_value])
         )
       );
-      await previewQuery.refetch();
+      setRefused(
+        ranks.reduce<RankEdits>(
+          (all, rank) => withEdit(all, rank.registration_id, roleKey(rank), rank.expected_rank_value),
+          {}
+        )
+      );
+      // He is told now: pressing again writes over what these lines show.
+      setSeen((current) =>
+        ranks.reduce((all, rank) => {
+          const key = roleKey(rank);
+          const now = saved.get(`${rank.registration_id}:${key}`);
+          return now === undefined || all[rank.registration_id]?.[key] === undefined
+            ? all
+            : withEdit(all, rank.registration_id, key, now);
+        }, current)
+      );
     },
     // The bar says it, next to the button that answers it.
     meta: { suppressErrorToast: true }
@@ -212,7 +232,11 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
   const setRank = useCallback(
     (registrationId: number, key: string, rank: number | null | undefined, saved: number | null) => {
       setEdits((current) => withEdit(current, registrationId, key, rank));
-      setSeen((current) => withEdit(current, registrationId, key, rank === undefined ? undefined : saved));
+      setSeen((current) =>
+        rank !== undefined && current[registrationId]?.[key] !== undefined
+          ? current
+          : withEdit(current, registrationId, key, rank === undefined ? undefined : saved)
+      );
     },
     []
   );
@@ -334,6 +358,7 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
                   selectedIds={selectedIds}
                   edits={edits}
                   seen={seen}
+                  refused={refused}
                   overwrite={overwrite}
                   grid={grid}
                   ontology={ontology}
@@ -388,6 +413,7 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
         onDiscard={() => {
           setEdits({});
           setSeen({});
+          setRefused({});
           setPicked({});
           saveMutation.reset();
         }}
@@ -396,7 +422,9 @@ function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readon
           saveMutation.mutate({
             registration_ids: selected.map((player) => player.registration_id),
             add_to_balancer: addToBalancer,
-            ranks: selected.flatMap((player) => typedRanks(player, edits[player.registration_id], overwrite))
+            ranks: selected.flatMap((player) =>
+              typedRanks(player, edits[player.registration_id], seen[player.registration_id], overwrite)
+            )
           });
         }}
       />
