@@ -13,7 +13,6 @@ dependencies = [
      "loguru>=0.7.3",
      "maturin>=1.8.2",
      "openskill>=6.1.3",
-     "orjson>=3.10.14",
      "pandas>=3.0",
      "pydantic-settings>=2.7.1",
      "pydantic[email]>=2.10.5",

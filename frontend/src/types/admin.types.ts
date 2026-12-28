@@ -1618,6 +1618,22 @@ export interface LogBindRequest {
   teams: Record<string, number>;
   /** 0 = the game has no observation, n = replace exactly revision n; required when it is occupied. */
   expected_revision?: number;
+  /** The game's map the operator agreed to replace with the log's; refused once the game names another one. */
+  replaced_map_id?: number;
+}
+
+/** Where an unbound log probably belongs; null and empty are "not proven". Never an occupied game. */
+export interface LogBindSuggestion {
+  encounter_id: number | null;
+  encounter_game_id: number | null;
+  /** Document team key -> `encounter.team` id. */
+  teams: Record<string, number>;
+  /** The log's own map. */
+  map_id: number;
+  map_name: string | null;
+  mode_id: number | null;
+  mode_name: string | null;
+  replaces_map: boolean;
 }
 
 /** Machine codes of a refused bind/reparse/retry (`ApiError.details[].code`). */
@@ -1627,6 +1643,7 @@ export type LogOperationErrorCode =
   | "stale_binding"
   | "binding_mismatch"
   | "binding_map_mismatch"
+  | "replace_map_unconfirmed"
   | "identity_conflict"
   | "invalid_team_map"
   | "binding_target_not_found"

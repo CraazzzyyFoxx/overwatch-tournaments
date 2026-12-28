@@ -441,7 +441,7 @@ class PlayerRepository(BaseRepository[models.Player]):
     async def rated_roster_rows(
         self, session: AsyncSession, tournament_id: int, workspace_member_id: int
     ) -> Sequence[tuple[int | None, int | None, str | None]]:
-        """``(team_id, rank, rated role code)`` of this member's roster rows in a tournament.
+        """``(team_id, rank, rated role code)`` of this member's roster rows in a tournament, main rows first.
 
         The rated leaf is the player's rated-dimension role, root or workspace sub-role alike
         (``rated_role_code`` only reports sub-roles).
@@ -461,9 +461,11 @@ class PlayerRepository(BaseRepository[models.Player]):
             .scalar_subquery()
         )
         result = await session.execute(
-            sa.select(models.Player.team_id, models.Player.rank, rated_leaf).where(
+            sa.select(models.Player.team_id, models.Player.rank, rated_leaf)
+            .where(
                 models.Player.tournament_id == tournament_id, models.Player.workspace_member_id == workspace_member_id
             )
+            .order_by(models.Player.is_substitution, models.Player.id)
         )
         return result.all()
 

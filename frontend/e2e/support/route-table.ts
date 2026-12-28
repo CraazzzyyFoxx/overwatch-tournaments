@@ -113,6 +113,7 @@ export const ROUTES: Route[] = [
   {"method":"POST","pattern":"/api/v1/admin/flow-nodes/{node_id}/transition","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/logs/{id}/bind","auth":"required","success":200,"table":"stats.Routes"},
   {"method":"POST","pattern":"/api/v1/admin/logs/{id}/retry","auth":"required","success":200,"table":"stats.Routes"},
+  {"method":"GET","pattern":"/api/v1/admin/logs/{id}/suggestion","auth":"required","success":200,"table":"stats.Routes"},
   {"method":"GET","pattern":"/api/v1/admin/logs/games/{id}/observation","auth":"required","success":200,"table":"stats.Routes"},
   {"method":"GET","pattern":"/api/v1/admin/logs/history","auth":"required","success":200,"table":"stats.Routes"},
   {"method":"GET","pattern":"/api/v1/admin/logs/queue-status","auth":"required","success":200,"table":"stats.Routes"},

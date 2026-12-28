@@ -97,6 +97,7 @@ import {
   VoiceStatus,
   LogBindRequest,
   LogBindResponse,
+  LogBindSuggestion,
   LogHistoryResponse,
   LogProcessingRecord,
   LogProcessingStats,
@@ -1468,6 +1469,12 @@ class AdminService {
       method: "POST",
       body: request
     });
+    return response.json();
+  }
+
+  /** Where an awaiting_link or failed job probably belongs, for the operator to check before binding. */
+  async getLogBindSuggestion(recordId: number): Promise<LogBindSuggestion> {
+    const response = await apiFetch(`/api/v1/admin/logs/${recordId}/suggestion`);
     return response.json();
   }
 
