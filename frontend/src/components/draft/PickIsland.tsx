@@ -34,7 +34,7 @@ import { getPlayerSlug } from "@/lib/player";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
 import { CareerStats, CareerTables } from "./island/PlayerCareer";
-import { RegistrationSection } from "./island/RegistrationSection";
+import { PlayerNote, RegistrationAnswers } from "./island/RegistrationSection";
 import { RoleTiles } from "./island/RoleTiles";
 import { actionBorder, clockColor, isMyTurnFor } from "./PickPill";
 
@@ -51,6 +51,8 @@ interface PickIslandProps {
   onSelectRole: (role: DraftRole) => void;
   onClose: () => void;
   actingTeam: TeamView | null;
+  /** The player's fit for the acting team; `undefined` without one. */
+  fitScore: number | undefined;
   overrideMode: boolean;
   /** captain_admin while another team is on the clock. */
   showTargets: boolean;
@@ -75,7 +77,7 @@ interface PickIslandProps {
  * closing on a successful pick.
  */
 export function PickIsland(props: Readonly<PickIslandProps>) {
-  const { board, docked, cardRef, gating, player, selection, onSelectRole, onClose, actingTeam, overrideMode } = props;
+  const { board, docked, cardRef, gating, player, selection, onSelectRole, onClose, actingTeam, fitScore, overrideMode } = props;
   const { showTargets, target, onTargetChange, queue, divisionGrid, ontology } = props;
   const t = useTranslations("draftRedesign");
   const [announcement, setAnnouncement] = useState("");
@@ -143,16 +145,16 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
           <RankCrest rank={player.effective_rank} grid={divisionGrid} size={48} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 id="pick-island-title" className="min-w-0 truncate font-onest text-title font-semibold">
+              <h2 id="pick-island-title" className="min-w-0 truncate font-display text-title font-bold">
                 {profileSlug ? (
                   <Link
                     href={`/users/${profileSlug}`}
-                    className="rounded hover:text-[color:var(--aqt-teal)] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-teal)]"
+                    className="rounded hover:text-[color:var(--aqt-teal)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-teal)]"
                   >
-                    <PersonLabel display={player.display} tag="hidden" />
+                    <PersonLabel display={player.display} />
                   </Link>
                 ) : (
-                  <PersonLabel display={player.display} tag="hidden" />
+                  <PersonLabel display={player.display} />
                 )}
               </h2>
               {player.is_captain && (
@@ -163,7 +165,7 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
                 />
               )}
             </div>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body text-[color:var(--aqt-fg-muted)]">
               <span
                 className="truncate"
                 style={available ? { color: "var(--aqt-teal)" } : undefined}
@@ -179,6 +181,14 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
               {draftedRole && showsRoles(ontology) && (
                 <PlayerRoleIcon role={draftedRole} ontology={ontology} size={16} />
               )}
+              {available && fitScore != null ? (
+                <span className="shrink-0 tabular-nums">
+                  <span aria-hidden className="me-1.5">
+                    ·
+                  </span>
+                  {t("island.fit", { score: fitScore })}
+                </span>
+              ) : null}
             </p>
           </div>
           {showTargets && (
@@ -221,7 +231,10 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
         </div>
 
         <div className="@container/card relative min-h-0 flex-1 divide-y divide-[color:var(--aqt-border)] overflow-y-auto overscroll-contain border-t border-[color:var(--aqt-border)]">
-          {tiles}
+          <div>
+            {tiles}
+            <PlayerNote player={player} />
+          </div>
           {hasAccount ? (
             <div>
               <CareerStats query={cardQuery} />
@@ -230,7 +243,7 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
           ) : (
             <p className="px-4 py-3 text-body text-[color:var(--aqt-fg-muted)]">{t("island.noAccount")}</p>
           )}
-          <RegistrationSection player={player} ontology={ontology} />
+          <RegistrationAnswers player={player} ontology={ontology} />
         </div>
 
         {actingTeam != null && available && (
@@ -256,6 +269,7 @@ interface IslandFooterProps extends PickIslandProps {
 
 function IslandFooter({
   board,
+  docked,
   gating,
   player,
   selection,
@@ -357,12 +371,15 @@ function IslandFooter({
         <p className="mb-2 text-label text-[color:var(--aqt-amber)]">{t("island.hint.override", { captain: captainTag })}</p>
       )}
       <div className="flex flex-wrap items-center gap-3.5 sm:flex-nowrap">
-        <span
-          className="min-w-12 font-onest text-ui font-bold tabular-nums"
-          style={{ color: clockColor(board, countdown.overtime) }}
-        >
-          {countdown.text ?? "—"}
-        </span>
+        {/* Beside the pool the stage above already holds the clock. */}
+        {docked ? null : (
+          <span
+            className="min-w-12 font-display text-title font-bold tabular-nums"
+            style={{ color: clockColor(board, countdown.overtime) }}
+          >
+            {countdown.text ?? "—"}
+          </span>
+        )}
 
         {overrideMode && board.session.allow_admin_override && (
           // The reason is the audit trail for taking a pick from a captain: required.

@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
@@ -42,7 +41,8 @@ import type { DraftBoard, DraftPick, DraftPickOptionsResponse, DraftPlayer, Draf
 import type { DivisionGrid } from "@/types/workspace.types";
 import { getHeroIconUrl } from "@/lib/player";
 
-import { POOL_GRID, PoolRow } from "./pool/PoolRow";
+import { POOL_GRID, poolLayout, PoolRow } from "./pool/PoolRow";
+import { SortHead } from "./SortHead";
 
 interface PlayerPoolProps {
   board: DraftBoard;
@@ -87,15 +87,16 @@ function RoleTile({
   tile,
   active,
   ontology,
-  onPress
-}: Readonly<{ tile: Tile; active: boolean; ontology: RoleOntology | null; onPress: () => void }>) {
+  onPress,
+  className
+}: Readonly<{ tile: Tile; active: boolean; ontology: RoleOntology | null; onPress: () => void; className?: string }>) {
   const t = useTranslations("draftRedesign");
   const { market } = tile;
   const hue = tile.role ? roleTint(ontology, tile.role) : "var(--aqt-teal)";
   const supply = market ? market.primary + market.secondary : 0;
   const reach = market ? Math.max(market.openSlots, supply, 1) : 1;
   const barColor = market?.deficit ? "var(--aqt-rose)" : hue;
-  // Shortage is a fact, not a hue: the word carries it, the colour only repeats it.
+  // Shortage is a fact, not a hue: the title carries it in words, the colour only repeats it.
   const shortage = market?.deficit ? "deficit" : market?.tight ? "tight" : null;
   const title = market
     ? `${t("pool.market.title", {
@@ -109,36 +110,35 @@ function RoleTile({
     <RowButton
       aria-pressed={active}
       aria-label={t("pool.chip.aria", { label: tile.label, count: tile.count })}
-      title={title}
+      title={title ?? tile.label}
       onClick={onPress}
-      className="relative flex min-w-0 flex-col justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-2 text-left"
-      style={{
-        borderColor: active ? tint(hue, 60) : "var(--aqt-border-2)",
-        background: active ? tint(hue, 14) : "var(--aqt-overlay-2)"
-      }}
+      className={cn(
+        "relative flex h-10 w-auto min-w-0 flex-auto items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-[color:var(--aqt-overlay-3)] px-3 max-sm:h-11 max-sm:gap-1.5 max-sm:px-2",
+        active && "ring-[1.5px] ring-inset ring-[color:var(--tile-hue)]",
+        className
+      )}
+      style={{ "--tile-hue": hue, background: active ? tint(hue, 16) : undefined } as CSSProperties}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
-        {tile.role && <PlayerRoleIcon role={tile.role} ontology={ontology} size={16} decorative />}
-        <span className="truncate">{tile.label}</span>
-      </span>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
-        <b className="text-ui font-semibold tabular-nums text-[color:var(--aqt-fg)]">{tile.count}</b>
+      {tile.role && <PlayerRoleIcon role={tile.role} ontology={ontology} size={18} decorative />}
+      <b className="text-ui font-semibold tabular-nums text-[color:var(--aqt-fg)]">{tile.count}</b>
+      <span
+        className={cn(
+          "min-w-0 truncate text-caption tabular-nums",
+          market?.deficit
+            ? "text-[color:var(--aqt-rose-text)]"
+            : market?.tight
+              ? "text-[color:var(--aqt-amber)]"
+              : "text-[color:var(--aqt-fg-muted)]"
+        )}
+      >
         {market ? (
-          <span
-            className={cn(
-              "truncate text-label tabular-nums",
-              market.deficit
-                ? "font-medium text-[color:var(--aqt-rose-text)]"
-                : market.tight
-                  ? "font-medium text-[color:var(--aqt-amber)]"
-                  : "text-[color:var(--aqt-fg-dim)]"
-            )}
-          >
-            {shortage
-              ? t(`pool.market.${shortage}Label`)
-              : t("pool.tile.slots", { count: market.openSlots })}
-          </span>
-        ) : null}
+          <>
+            <span className="@max-[600px]/tiles:hidden">{t("pool.tile.slots", { count: market.openSlots })}</span>
+            <span className="hidden @max-[600px]/tiles:inline">{t("pool.tile.slotsShort", { count: market.openSlots })}</span>
+          </>
+        ) : (
+          tile.label
+        )}
       </span>
       {market ? (
         <span aria-hidden className="absolute inset-x-0 bottom-0 flex h-[3px] bg-[color:var(--aqt-overlay-3)]">
@@ -147,31 +147,6 @@ function RoleTile({
         </span>
       ) : null}
     </RowButton>
-  );
-}
-
-function SortHead({
-  label,
-  active,
-  ascending = false,
-  onPress
-}: Readonly<{ label: string; active: boolean; ascending?: boolean; onPress: () => void }>) {
-  const Arrow = ascending ? ArrowUp : ArrowDown;
-  return (
-    <Button
-      type="button"
-      variant="link"
-      size="inline"
-      aria-pressed={active}
-      onClick={onPress}
-      className={cn(
-        "justify-self-start gap-1 font-medium max-sm:min-h-9",
-        active ? "text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-dim)]"
-      )}
-    >
-      {label}
-      {active ? <Arrow aria-hidden className="size-3.5" /> : null}
-    </Button>
   );
 }
 
@@ -339,29 +314,42 @@ export function PlayerPool({
   };
   const marketByRole = new Map(market.map((entry) => [entry.role, entry]));
   // "Who is left per role"; once the draft is over nobody is, and the tiles are plain filters. A second press lifts one.
-  const tiles: Tile[] = [
-    ...(actingTeam
-      ? [
-          {
-            key: "need" as const,
-            label: actingIsMine ? t("pool.tile.fits") : t("pool.chip.need", { team: actingTeam.team.name }),
-            count: pool.needCount ?? 0,
-            role: null
-          }
-        ]
-      : []),
-    ...(named
-      ? columns.map((role) => ({
-          key: role,
-          label: slotLabel(role),
-          count: finished
-            ? board.picks.filter((pick) => pick.picked_player_id != null && roleOf(pick.target_role) === role).length
-            : (pool.roleCounts[role] ?? 0),
-          role,
-          market: finished ? undefined : marketByRole.get(role)
-        }))
-      : [])
-  ];
+  const needTile: Tile | null = actingTeam
+    ? {
+        key: "need",
+        label: actingIsMine ? t("pool.tile.fits") : t("pool.chip.need", { team: actingTeam.team.name }),
+        count: pool.needCount ?? 0,
+        role: null
+      }
+    : null;
+  const roleTiles: Tile[] = named
+    ? columns.map((role) => ({
+        key: role,
+        label: slotLabel(role),
+        count: finished
+          ? board.picks.filter((pick) => pick.picked_player_id != null && roleOf(pick.target_role) === role).length
+          : (pool.roleCounts[role] ?? 0),
+        role,
+        market: finished ? undefined : marketByRole.get(role)
+      }))
+    : [];
+  const renderTile = (tile: Tile, className?: string) => (
+    <RoleTile
+      key={tile.key}
+      tile={tile}
+      active={viewParams.role === tile.key}
+      ontology={ontology}
+      onPress={() => onViewParamsChange({ role: viewParams.role === tile.key ? "all" : tile.key })}
+      className={className}
+    />
+  );
+  const layout = poolLayout(columns.length, actingTeam != null, queueEditable);
+  // The captain's list keeps its own order: nothing there is sorted.
+  const sortable = tab !== "shortlist";
+  // Filtered to one role the list is sorted by the rating on it, so the arrow stands at that role.
+  const sortedRole = columns.find((role) => role === viewParams.role) ?? null;
+  // One role needs no head of its own: the rating's is it.
+  const roleHeads = layout.columned && named && columns.length > 1;
   const filtersOn = viewParams.role !== "all" || viewParams.query !== "" || heroFilter.size > 0;
   const resetFilters = () => {
     setHeroFilter(new Set());
@@ -387,18 +375,18 @@ export function PlayerPool({
           <h2 id={headingId} className="sr-only">
             {t("pool.title")}
           </h2>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[color:var(--aqt-border)] px-4 pt-1">
-            <TabsList aria-label={t("pool.tabsLabel")} className="w-auto border-b-0">
+          <div className="flex flex-wrap items-center gap-x-3 border-b border-[color:var(--aqt-border)] px-4">
+            <TabsList aria-label={t("pool.tabsLabel")} className="-ms-3 w-auto">
               {DRAFT_POOL_TABS.filter((entry) =>
                 // A finished draft has nobody available and nothing left to queue: only everyone remains.
                 finished ? entry === "all" : entry !== "shortlist" || queue != null
               ).map((entry) => (
-                <TabsTrigger key={entry} value={entry} badge={tabCounts[entry]} className="h-11">
+                <TabsTrigger key={entry} value={entry} badge={tabCounts[entry]} className="h-12">
                   {finished ? t("stage.results.picks") : t(`pool.tab.${entry}`)}
                 </TabsTrigger>
               ))}
             </TabsList>
-            <div className="ms-auto flex min-w-0 flex-[1_1_190px] items-center justify-end gap-1.5 py-1.5">
+            <div className="ms-auto flex min-w-0 flex-[1_1_190px] items-center justify-end gap-1.5 py-2 xl:max-w-72">
               <SearchField
                 ref={searchRef}
                 label={t("pool.search")}
@@ -449,24 +437,22 @@ export function PlayerPool({
                   </CommandGroup>
                 </Combobox>
               ) : null}
+              {/* On a phone the roles keep their row to themselves. */}
+              {needTile ? renderTile(needTile, "max-w-[45%] flex-none sm:hidden") : null}
             </div>
           </div>
 
-          {tiles.length > 0 ? (
+          {needTile || roleTiles.length > 0 ? (
             <div
-              role="group"
-              aria-label={t("pool.roleFilter")}
-              className="grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3"
+              className={cn(
+                "@container/tiles border-b border-[color:var(--aqt-border)] px-4 py-3",
+                roleTiles.length === 0 && "max-sm:hidden"
+              )}
             >
-              {tiles.map((tile) => (
-                <RoleTile
-                  key={tile.key}
-                  tile={tile}
-                  active={viewParams.role === tile.key}
-                  ontology={ontology}
-                  onPress={() => onViewParamsChange({ role: viewParams.role === tile.key ? "all" : tile.key })}
-                />
-              ))}
+              <div role="group" aria-label={t("pool.roleFilter")} className="flex flex-wrap gap-2 max-sm:gap-1.5">
+                {needTile ? renderTile(needTile, "max-sm:hidden") : null}
+                {roleTiles.map((tile) => renderTile(tile))}
+              </div>
             </div>
           ) : null}
 
@@ -474,29 +460,78 @@ export function PlayerPool({
             value={tab}
             // `relative` keeps the rows' screen-reader text inside the box: unanchored it would stretch the page.
             className="@container/pool relative mt-0 min-h-0 flex-1 ring-offset-0 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)] focus-visible:ring-offset-0 xl:scroll-pb-[var(--draft-layer-h,0px)] xl:overflow-y-auto"
-            style={{ paddingBottom: bottomInset }}
+            style={{ ...layout.vars, paddingBottom: bottomInset }}
           >
             {finished || rows.length === 0 ? null : (
               <div
                 data-pinned=""
                 className={cn(
                   POOL_GRID,
-                  "sticky top-[var(--draft-tabs-h,0px)] z-10 h-9 items-center border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-4 text-caption text-[color:var(--aqt-fg-dim)]"
+                  "sticky top-[var(--draft-tabs-h,0px)] z-10 min-h-10 items-center border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-4 text-caption text-[color:var(--aqt-fg-dim)]",
+                  roleHeads && "@[540px]/pool:grid-rows-[22px_25px] @[540px]/pool:py-1"
                 )}
               >
-                <SortHead
-                  label={t("pool.col.player")}
-                  active={viewParams.sort === "name"}
-                  ascending
-                  onPress={() => onViewParamsChange({ sort: "name" })}
-                />
-                <SortHead
-                  label={t("rank")}
-                  active={viewParams.sort === "rank"}
-                  onPress={() => onViewParamsChange({ sort: "rank" })}
-                />
-                <span className="truncate text-right">{actingTeam && t("pool.col.fit")}</span>
-                <span />
+                {/* Each head stands on the left edge of its own values: the header reads the rows' grid. */}
+                {sortable ? (
+                  <SortHead
+                    label={t("pool.col.player")}
+                    active={viewParams.sort === "name"}
+                    ascending
+                    onPress={() => onViewParamsChange({ sort: "name" })}
+                    className={cn("col-start-1 justify-self-start", roleHeads && "@[540px]/pool:row-start-2")}
+                  />
+                ) : (
+                  <span className={cn("col-start-1", roleHeads && "@[540px]/pool:row-start-2")}>{t("pool.col.player")}</span>
+                )}
+                {layout.columned ? (
+                  <span className={cn("hidden @[540px]/pool:col-start-2 @[540px]/pool:block", roleHeads && "@[540px]/pool:row-start-2")}>
+                    {t("heroFilter")}
+                  </span>
+                ) : null}
+                <span
+                  className={cn(
+                    "col-start-2 row-start-1 flex justify-end",
+                    layout.columned && "@[540px]/pool:col-start-3 @[540px]/pool:col-end-[var(--pool-roles-end)] @[540px]/pool:ms-1.5 @[540px]/pool:justify-start",
+                    roleHeads && "@[540px]/pool:me-3 @[540px]/pool:self-stretch @[540px]/pool:border-b @[540px]/pool:border-[color:var(--aqt-border-2)]"
+                  )}
+                >
+                  {sortable ? (
+                    <SortHead
+                      label={t("rank")}
+                      title={sortedRole && named ? t("pool.col.rankOn", { role: slotLabel(sortedRole) }) : t("pool.col.rankTitle")}
+                      active={viewParams.sort === "rank"}
+                      onPress={() => onViewParamsChange({ sort: "rank" })}
+                    />
+                  ) : (
+                    t("rank")
+                  )}
+                </span>
+                {roleHeads
+                  ? columns.map((role, index) => (
+                      <span
+                        key={role}
+                        className={cn(
+                          // Centred over the 24px crest that opens every cell of the column.
+                          "row-start-2 hidden h-full items-center ps-[9px] @[540px]/pool:flex",
+                          sortedRole != null && sortedRole !== role && "opacity-50"
+                        )}
+                        style={{ gridColumnStart: 3 + index }}
+                      >
+                        <PlayerRoleIcon role={role} ontology={ontology} size={18} label={slotLabel(role)} />
+                      </span>
+                    ))
+                  : null}
+                {actingTeam ? (
+                  <span
+                    className={cn(
+                      "col-start-3 row-start-1 text-right",
+                      layout.columned && "@[540px]/pool:col-start-[var(--pool-fit)]",
+                      roleHeads && "@[540px]/pool:row-start-2"
+                    )}
+                  >
+                    {t("pool.col.fit")}
+                  </span>
+                ) : null}
               </div>
             )}
 
@@ -519,6 +554,7 @@ export function PlayerPool({
                       key={player.id}
                       player={player}
                       columns={columns}
+                      columned={layout.columned}
                       tab={tab}
                       roleFilter={viewParams.role}
                       teamViews={teamViews}

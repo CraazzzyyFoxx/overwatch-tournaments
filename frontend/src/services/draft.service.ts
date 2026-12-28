@@ -84,7 +84,7 @@ export default class draftService {
   }
 
   /** Organizer journal, newest first. */
-  static async getJournal(sessionId: number, limit = 100): Promise<DraftJournalResponse> {
+  static async getJournal(sessionId: number, limit = 500): Promise<DraftJournalResponse> {
     const res = await apiFetch(`/api/v1/balancer/draft/sessions/${sessionId}/journal`, {
       query: { limit }
     });

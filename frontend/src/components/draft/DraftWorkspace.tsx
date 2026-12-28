@@ -46,7 +46,7 @@ import type { DivisionGrid } from "@/types/workspace.types";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { slotCodeOrder, type LadderedOntology } from "@/lib/roster/ontology";
 
-import { AdminStrip } from "./AdminStrip";
+import { AdminActions } from "./AdminActions";
 import type { DraftOwner } from "./DraftBoard";
 import { DraftStage } from "./DraftStage";
 import { DRAFT_PANEL_HEIGHT_CLASS } from "./DraftRoomSkeleton";
@@ -111,6 +111,7 @@ export function DraftWorkspace({
   // One tree at a time: the pool is the heaviest list in the app, and mounting it
   // twice (desktop + tabs) doubled every re-render.
   const wide = useMediaQuery(DRAFT_WIDE_QUERY);
+  const phone = useMediaQuery("(max-width: 639px)");
 
   const [pendingSelection, setSelection] = useState<RoomSelection | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
@@ -160,6 +161,7 @@ export function DraftWorkspace({
     };
   }, [queueTeamId, queueLoaded, queueIds, mutateQueue]);
   const autopickPreview = queueQuery.data?.autopick_preview ?? null;
+  const autopickName = board.players.find((player) => player.id === autopickPreview?.player_id)?.display.name ?? null;
 
   const fitQuery = useDraftTeamFitQuery(sessionId, actingId, actingId != null);
   const fitScores = fitQuery.data?.scores;
@@ -395,16 +397,29 @@ export function DraftWorkspace({
     };
   }, [wide]);
 
+  // The foot repeats whose turn it is only once the stage that says so is off the screen.
+  const [stageGone, setStageGone] = useState(false);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header || wide) return;
+    const observer = new IntersectionObserver(([entry]) => setStageGone(!entry.isIntersecting), { rootMargin: "-56px 0px 0px" });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [wide]);
+  const pillShown = !wide && stageGone && subject == null && actingTeam != null && currentPick != null;
+
   // Beside the pool the card's own action row reaches the corner the chat's button stands in: the button steps above it.
   const actionInCorner = wide && subject?.status === "available" && actingTeam != null;
+  // On a phone the turn's bar is as wide as the screen, that corner included.
+  const dockLift = actionInCorner ? "76px" : pillShown && phone ? "58px" : null;
   useEffect(() => {
-    if (!actionInCorner) return;
+    if (dockLift == null) return;
     const root = document.documentElement;
-    root.style.setProperty("--dock-lift", "76px");
+    root.style.setProperty("--dock-lift", dockLift);
     return () => {
       root.style.removeProperty("--dock-lift");
     };
-  }, [actionInCorner]);
+  }, [dockLift]);
 
   const renderPool = (headingId: string) => (
     <PlayerPool
@@ -469,6 +484,7 @@ export function DraftWorkspace({
       onSelectRole={onSelectRole}
       onClose={dismiss}
       actingTeam={actingTeam}
+      fitScore={subject ? fit?.get(subject.id)?.score : undefined}
       overrideMode={overrideMode}
       showTargets={showTargets}
       target={target}
@@ -498,12 +514,21 @@ export function DraftWorkspace({
           followed={followed}
           onlineCaptainIds={onlineCaptainIds}
           autopickPreview={autopickPreview}
+          divisionGrid={divisionGrid}
           ontology={ontology}
+          actions={
+            gating.isAdmin ? (
+              <AdminActions
+                board={board}
+                mutations={mutations}
+                ontology={ontology}
+                divisionGrid={divisionGrid}
+                onOpenProfile={openProfile}
+              />
+            ) : null
+          }
         />
         <RoomBanner board={board} gating={gating} />
-        {gating.isAdmin && (
-          <AdminStrip board={board} mutations={mutations} onlineCaptainIds={onlineCaptainIds} ontology={ontology} />
-        )}
         {optionsLoading && gating.isMyPick && (
           // Heard, not shown: a line that comes and goes with every read moved the board under the captain's hand.
           <output className="sr-only">{t("checkingSafeOptions")}</output>
@@ -525,13 +550,13 @@ export function DraftWorkspace({
       </header>
 
       {wide ? (
-        // A finished draft is its rosters first; while it runs, whoever is left comes first. The player card stands in
-        // for the teams, which stay mounted under it and keep their place.
+        // The players take the wider half: they are what a captain decides on. A finished draft is its rosters first.
+        // The player card stands in for the teams, which stay mounted under it and keep their place.
         <div className={cn("flex items-start gap-3.5 pb-5", finished && "flex-row-reverse")}>
-          <div className={cn("min-w-0 grow basis-0", DRAFT_PANEL_HEIGHT_CLASS)}>
+          <div className={cn("min-w-0 basis-0", finished ? "grow" : "grow-[1.1]", DRAFT_PANEL_HEIGHT_CLASS)}>
             {renderPool("player-pool-heading")}
           </div>
-          <div className={cn("min-w-0 basis-0 grow-[1.6]", DRAFT_PANEL_HEIGHT_CLASS)}>
+          <div className={cn("min-w-0 basis-0", finished ? "grow-[1.4]" : "grow", DRAFT_PANEL_HEIGHT_CLASS)}>
             <div className={cn("h-full", subject && "hidden")}>{renderTeams("teams-panel-heading")}</div>
             {card}
           </div>
@@ -569,9 +594,15 @@ export function DraftWorkspace({
             <div className="pointer-events-none fixed bottom-0 end-0 start-[var(--aqt-page-start)] z-[60] flex justify-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div ref={layerRef} data-draft-layer className="pointer-events-auto w-full sm:w-[min(780px,100%)]">
                 {card}
-                {subject == null && actingTeam != null && currentPick != null && (
-                  <div className="pointer-events-none px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-0">
-                    <PickPill board={board} gating={gating} actingTeam={actingTeam} overrideMode={overrideMode} />
+                {pillShown && (
+                  <div className="pointer-events-none">
+                    <PickPill
+                      board={board}
+                      gating={gating}
+                      actingTeam={actingTeam}
+                      overrideMode={overrideMode}
+                      autopickName={gating.isMyPick ? autopickName : null}
+                    />
                   </div>
                 )}
               </div>

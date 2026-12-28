@@ -2,14 +2,12 @@
 
 import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { RankCrest } from "@/components/RankCrest";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDraftLayerPad } from "@/hooks/useDraftLayerPad";
 import { tint } from "@/lib/colors";
 import { getDivisionLabel, resolveDivisionFromRank } from "@/lib/divisions/grid";
@@ -26,12 +24,13 @@ import { HandleLabel } from "@/components/HandleLabel";
 import { PersonLabel } from "@/components/PlayerName";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { roleTint, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
-import { isRoleSlot, OPEN_SLOT_CODE, slotCodesOf, type SlotCode } from "@/lib/roster/shape";
+import { isRoleSlot, OPEN_SLOT_CODE, slotCodesOf } from "@/lib/roster/shape";
 import { cn } from "@/lib/utils";
 import type { DraftBoard, DraftRole } from "@/types/draft.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
-import { slotColor } from "./TeamSockets";
+import { slotColor } from "./slot-color";
+import { SortHead } from "./SortHead";
 
 interface TeamRostersProps {
   board: DraftBoard;
@@ -39,7 +38,6 @@ interface TeamRostersProps {
   /** Already filtered and sorted (`filterSortTeams`). */
   teams: readonly TeamView[];
   filter: TeamFilter;
-  onFilterChange: (filter: TeamFilter) => void;
   sort: TeamSort;
   onSortChange: (sort: TeamSort) => void;
   followed: ReadonlySet<number>;
@@ -55,25 +53,111 @@ interface TeamRostersProps {
   clockColor: string;
 }
 
-const TEAM_SORTS: readonly TeamSort[] = ["order", "next", "avg"];
-
-/** Consecutive runs of one slot code: the header spans one icon over each run. */
-function headerGroups(codes: readonly SlotCode[]): { code: SlotCode; span: number }[] {
-  const groups: { code: SlotCode; span: number }[] = [];
-  for (const code of codes) {
-    const last = groups.at(-1);
-    if (last?.code === code) last.span += 1;
-    else groups.push({ code, span: 1 });
-  }
-  return groups;
+interface TeamFiltersProps {
+  board: DraftBoard;
+  teamViews: ReadonlyMap<number, TeamView>;
+  filter: TeamFilter;
+  onFilterChange: (filter: TeamFilter) => void;
+  followed: ReadonlySet<number>;
+  myTeamId: number | null;
+  ontology: RoleOntology | null;
 }
+
+/** Which teams the rosters show: those still looking for a role, those the viewer follows. A second press shows all again. */
+export function TeamFilters({
+  board,
+  teamViews,
+  filter,
+  onFilterChange,
+  followed,
+  myTeamId,
+  ontology
+}: Readonly<TeamFiltersProps>) {
+  const t = useTranslations("draftRedesign");
+  const slotLabel = useSlotLabel(ontology);
+  const { session } = board;
+  // Nobody needs anyone once the draft is over, and a one-role game names no role.
+  const over = session.status === "completed" || session.status === "cancelled";
+  const roles = over || !showsRoles(ontology) ? [] : slotCodesOf(session.roster_shape.slots).filter(isRoleSlot);
+  const needs = roles
+    .map((role) => ({ role, count: teamsNeedingRole(teamViews, role) }))
+    .filter(({ role, count }) => count > 0 || filter === role);
+  const followCount = board.teams.filter((team) => followed.has(team.id) || team.id === myTeamId).length;
+
+  return (
+    <div role="group" aria-label={t("teams.chips.label")} className="-me-2 flex flex-wrap items-center gap-0.5">
+      {needs.length > 0 ? (
+        <span aria-hidden className="me-1 text-caption text-[color:var(--aqt-fg-dim)] @max-[640px]/teams:hidden">
+          {t("teams.chips.need")}
+        </span>
+      ) : null}
+      {needs.map(({ role, count }) => {
+        const label = t("teams.chips.needAria", { role, label: slotLabel(role), count });
+        return (
+          <FilterToggle
+            key={role}
+            active={filter === role}
+            hue={roleTint(ontology, role)}
+            label={label}
+            onPress={() => onFilterChange(filter === role ? "all" : role)}
+          >
+            <PlayerRoleIcon role={role} ontology={ontology} size={16} decorative />
+            {count}
+          </FilterToggle>
+        );
+      })}
+      {followCount > 0 || filter === "follow" ? (
+        <FilterToggle
+          active={filter === "follow"}
+          hue="var(--aqt-teal)"
+          label={t("teams.chips.followAria", { count: followCount })}
+          onPress={() => onFilterChange(filter === "follow" ? "all" : "follow")}
+        >
+          <Star aria-hidden />
+          <span className="@max-[560px]/teams:hidden">{t("teams.chips.follow")}</span>
+          {followCount}
+        </FilterToggle>
+      ) : null}
+    </div>
+  );
+}
+
+function FilterToggle({
+  active,
+  hue,
+  label,
+  onPress,
+  children
+}: Readonly<{ active: boolean; hue: string; label: string; onPress: () => void; children: ReactNode }>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={onPress}
+      className={cn(
+        "gap-1.5 px-2 font-medium tabular-nums @max-[560px]/teams:px-1.5 max-xl:h-11",
+        active ? "text-[color:var(--aqt-fg)] ring-1 ring-inset ring-[color:var(--toggle-hue)]" : "text-[color:var(--aqt-fg-muted)]"
+      )}
+      style={{ "--toggle-hue": hue, background: active ? tint(hue, 16) : undefined } as CSSProperties}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** The head and every team's first line: the seat, the team, its average, its turn. */
+const TEAM_LINE =
+  "grid grid-cols-[28px_minmax(0,1fr)_60px_102px] items-center gap-x-2 @[440px]/roster:grid-cols-[32px_minmax(0,1fr)_72px_104px]";
 
 export function TeamRosters({
   board,
   teamViews,
   teams,
   filter,
-  onFilterChange,
   sort,
   onSortChange,
   followed,
@@ -87,10 +171,7 @@ export function TeamRosters({
   clockColor
 }: Readonly<TeamRostersProps>) {
   const t = useTranslations("draftRedesign");
-  const slotLabel = useSlotLabel(ontology);
   const shape = board.session.roster_shape;
-  // A one-role game names no role here: no need chips, no slot heads, no role in a cell.
-  const named = showsRoles(ontology);
   const listRef = useRef<HTMLDivElement>(null);
   const hovering = useRef(false);
   useDraftLayerPad(listRef);
@@ -106,107 +187,51 @@ export function TeamRosters({
     if (row) list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2 + 24);
   }, [currentPickId, onClockId]);
 
-  // Columns: the shape's slots, widened when the server seated more than it holds.
-  const shapeCodes = slotCodesOf(shape.slots).flatMap((code) =>
-    Array.from({ length: shape.slots[code] ?? 0 }, () => code)
-  );
-  let columns = shapeCodes.length;
-  for (const view of teamViews.values()) columns = Math.max(columns, view.cells.length);
-  const columnCodes: SlotCode[] = [
-    ...shapeCodes,
-    ...Array.from({ length: columns - shapeCodes.length }, () => OPEN_SLOT_CODE)
-  ];
-  // Every seat gets the same share of what is left once the team has had its
-  // 150px: a BattleTag's name part is what these cells exist to show. In a panel
-  // under 720px the seats drop to their own row instead of shrinking into
-  // 4-character stubs.
+  // As many seats as the shape's slots, or as the widest roster the server seated.
+  let seats = slotCodesOf(shape.slots).reduce((sum, code) => sum + (shape.slots[code] ?? 0), 0);
+  for (const view of teamViews.values()) seats = Math.max(seats, view.cells.length);
   const over = board.session.status === "completed" || board.session.status === "cancelled";
-  const rowVars = {
-    "--roster-cols": `24px minmax(150px,1.35fr) repeat(${Math.max(columns, 1)}, minmax(0,1fr))`
-  } as CSSProperties;
-  const rowClass =
-    "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-1.5 px-4 @[720px]/roster:grid-cols-[var(--roster-cols)]";
-
-  const roleCodes = named ? slotCodesOf(shape.slots).filter(isRoleSlot) : [];
-  const followCount = board.teams.filter((team) => followed.has(team.id) || team.id === myTeamId).length;
-  const chips: { value: TeamFilter; label: string; count: number; aria: string; role: DraftRole | null }[] = [
-    { value: "all", label: t("teams.chips.all"), count: teamViews.size, aria: t("teams.chips.allAria", { count: teamViews.size }), role: null },
-    { value: "follow", label: t("teams.chips.follow"), count: followCount, aria: t("teams.chips.followAria", { count: followCount }), role: null },
-    // Nobody needs anyone once the draft is over.
-    ...(over ? [] : roleCodes).map((role) => {
-      const count = teamsNeedingRole(teamViews, role);
-      return { value: role, label: t("teams.chips.need"), count, aria: t("teams.chips.needAria", { role, label: slotLabel(role), count }), role };
-    })
-  ];
+  // In a room full of captains the ones missing stand out; before anybody has come the mark would only repeat itself.
+  const someoneOnline = board.teams.some(
+    (team) => team.captain_auth_user_id != null && onlineCaptainIds.has(team.captain_auth_user_id)
+  );
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
-        <FilterChipGroup label={t("teams.chips.label")}>
-          {chips.filter((chip) => chip.role == null || chip.count > 0 || chip.value === filter).map((chip) => (
-            <FilterChip
-              key={chip.value}
-              active={filter === chip.value}
-              accent={chip.role ? roleTint(ontology, chip.role) : undefined}
-              aria-label={chip.aria}
-              title={chip.role ? chip.aria : undefined}
-              count={chip.count}
-              onClick={() => onFilterChange(chip.value)}
-              className="min-h-11 max-w-full whitespace-nowrap sm:min-h-8"
-            >
-              {chip.role ? (
-                <PlayerRoleIcon role={chip.role} ontology={ontology} size={17} decorative />
-              ) : (
-                <span className="truncate">{chip.label}</span>
-              )}
-            </FilterChip>
-          ))}
-        </FilterChipGroup>
-        <ToggleGroup
-          variant="pill"
-          size="sm"
-          value={sort}
-          onValueChange={(value) => onSortChange(value as TeamSort)}
-          aria-label={t("teams.sort.label")}
-          className="ml-auto"
-        >
-          {TEAM_SORTS.filter((value) => !over || value !== "next").map((value) => (
-            <ToggleGroupItem key={value} value={value} className="min-h-11 whitespace-nowrap sm:min-h-0">
-              {t(`teams.sort.${value}`)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-
       <div
+        role="group"
+        aria-label={t("teams.sort.label")}
         className={cn(
-          rowClass,
-          "h-9 overflow-hidden border-b border-[color:var(--aqt-border)] text-caption text-[color:var(--aqt-fg-dim)] [scrollbar-gutter:stable]"
+          TEAM_LINE,
+          "min-h-10 overflow-hidden border-b border-[color:var(--aqt-border)] px-4 text-caption text-[color:var(--aqt-fg-dim)] xl:[scrollbar-gutter:stable]"
         )}
-        style={rowVars}
       >
-        <span>#</span>
+        <SortHead
+          label={t("teams.col.seat")}
+          title={t("teams.sort.order")}
+          active={sort === "order"}
+          ascending
+          onPress={() => onSortChange("order")}
+          className="justify-self-start"
+        />
         <span>{t("teams.col.team")}</span>
-        <span className="hidden @[720px]/roster:contents">
-          {headerGroups(columnCodes).map((group, index) => (
-            <span
-              key={`${group.code}-${index}`}
-              title={named ? slotLabel(group.code) : undefined}
-              className="flex justify-center"
-              style={{ gridColumn: `span ${group.span}` }}
-            >
-              {named ? (
-                <PlayerRoleIcon
-                  role={group.code === OPEN_SLOT_CODE ? null : group.code}
-                  ontology={ontology}
-                  size={16}
-                  color={slotColor(ontology, group.code)}
-                  label={slotLabel(group.code)}
-                />
-              ) : null}
-            </span>
-          ))}
-        </span>
+        <SortHead
+          label={t("teams.col.avg")}
+          title={t("teams.sort.avg")}
+          active={sort === "avg"}
+          onPress={() => onSortChange("avg")}
+          className="justify-self-start"
+        />
+        {over ? null : (
+          <SortHead
+            label={t("teams.col.turn")}
+            title={t("teams.sort.next")}
+            active={sort === "next"}
+            ascending
+            onPress={() => onSortChange("next")}
+            className="justify-self-end"
+          />
+        )}
       </div>
 
       <div
@@ -220,7 +245,7 @@ export function TeamRosters({
         onPointerLeave={() => {
           hovering.current = false;
         }}
-        className="relative min-h-0 flex-1 overflow-y-auto pb-[var(--draft-layer-h,0px)] outline-hidden xl:pb-14 [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)]"
+        className="relative min-h-0 flex-1 overflow-y-auto pb-[var(--draft-layer-h,0px)] outline-hidden xl:pb-14 xl:[scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)]"
       >
         {teams.map((view) => {
           const { team } = view;
@@ -244,15 +269,15 @@ export function TeamRosters({
               key={team.id}
               role="listitem"
               data-team={team.id}
-              className={cn(rowClass, "group/team min-h-12 border-b border-[color:var(--aqt-border)] py-1.5")}
+              className="group/team grid grid-cols-[minmax(0,1fr)] gap-1.5 border-b border-[color:var(--aqt-border)] px-4 pb-2 pt-1.5"
               style={{
-                ...rowVars,
                 // The on-clock wash is the clock's own colour, never a fixed
                 // teal: teal means "mine" everywhere else in the room.
-                background: isCur ? tint(clockColor, 10) : isMe ? "var(--aqt-overlay-3)" : "transparent",
-                boxShadow: isCur ? `inset 3px 0 0 ${clockColor}` : "none"
+                background: isCur ? tint(clockColor, 10) : undefined,
+                boxShadow: isCur ? `inset 3px 0 0 ${clockColor}` : undefined
               }}
             >
+              <div className={TEAM_LINE}>
               {/* The seat's number gives way to its star once the row is pointed at or the team is followed. */}
               <span className="relative grid h-6 items-center">
                 <span
@@ -282,49 +307,45 @@ export function TeamRosters({
                   <Star aria-hidden fill={isFollowed ? "currentColor" : "none"} />
                 </Button>
               </span>
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2">
-                  {over ? null : (
-                    /* Shape, not just hue: filled = the captain is here, hollow = not. */
-                    <span
-                      role="img"
-                      aria-label={online ? t("teams.captainOnline") : t("teams.captainOffline")}
-                      title={online ? t("teams.captainOnline") : t("teams.captainOffline")}
-                      className="size-2 flex-none rounded-full border"
-                      style={{
-                        background: online ? "var(--aqt-positive)" : "transparent",
-                        borderColor: online ? "var(--aqt-positive)" : "var(--aqt-fg-faint)"
-                      }}
-                    />
-                  )}
-                  <HandleLabel
-                    handle={team.name}
-                    title={team.name}
-                    className={cn("text-body font-semibold leading-tight", isMe && "text-[color:var(--aqt-teal)]")}
-                  />
-                </div>
-                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-label tabular-nums text-[color:var(--aqt-fg-dim)]">
+              <span className="flex min-w-0 items-center gap-2">
+                <HandleLabel
+                  handle={team.name}
+                  title={team.name}
+                  className={cn("text-ui font-semibold", isMe && "text-[color:var(--aqt-teal)]")}
+                  tagClassName="hidden"
+                />
+                {!over && someoneOnline && !online ? (
                   <span
-                    title={
-                      view.avgRank == null
-                        ? t("teams.avgEmpty")
-                        : [t("teams.col.avgTitle"), avgLabel].filter(Boolean).join(" · ")
-                    }
-                    className="flex shrink-0 items-center gap-1"
+                    title={t("teams.captainOffline")}
+                    className="shrink-0 whitespace-nowrap text-label text-[color:var(--aqt-amber)]"
                   >
-                    <RankCrest division={avgDivision} grid={divisionGrid} size={16} tooltip={false} />
-                    {view.avgRank == null ? "—" : Math.round(view.avgRank)}
+                    {t("teams.offline")}
                   </span>
-                  {turn ? (
-                    <span className="truncate" style={isCur ? { color: clockColor } : undefined}>
-                      {turn}
-                    </span>
-                  ) : null}
-                </div>
+                ) : null}
+              </span>
+              <span
+                title={
+                  view.avgRank == null
+                    ? t("teams.avgEmpty")
+                    : [t("teams.col.avgTitle"), avgLabel].filter(Boolean).join(" · ")
+                }
+                className="flex items-center gap-1 text-body font-medium tabular-nums"
+              >
+                <RankCrest division={avgDivision} grid={divisionGrid} size={18} tooltip={false} />
+                {view.avgRank == null ? "—" : Math.round(view.avgRank)}
+              </span>
+              <span
+                className={cn("truncate text-end text-caption tabular-nums", isCur ? "font-semibold" : "text-[color:var(--aqt-fg-muted)]")}
+                style={isCur ? { color: clockColor } : undefined}
+              >
+                {turn}
+              </span>
               </div>
-              {/* Wide: `contents` hands the seats straight to the row grid. Narrow:
-                  they wrap onto their own row under the team name. */}
-              <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-1 pb-0.5 ps-7 pt-1.5 @[720px]/roster:contents">
+              {/* A seat each, side by side; in a phone's width the open ones shrink to their glyph so the names fit. */}
+              <div
+                className="flex flex-wrap gap-1 @[440px]/roster:grid @[440px]/roster:grid-cols-[repeat(var(--seats),minmax(0,1fr))]"
+                style={{ "--seats": Math.max(seats, 1) } as CSSProperties}
+              >
                 {view.cells.map((cell, index) => (
                   <RosterCell
                     key={cell.player?.id ?? `open-${index}`}
@@ -337,13 +358,6 @@ export function TeamRosters({
                     ontology={ontology}
                   />
                 ))}
-                {/* Pad a team the server seated fewer cells for, so the avg column stays aligned. */}
-                {view.cells.length < columns && (
-                  <span
-                    className="hidden @[720px]/roster:block"
-                    style={{ gridColumn: `span ${columns - view.cells.length}` }}
-                  />
-                )}
               </div>
             </div>
           );
@@ -385,11 +399,14 @@ function RosterCell({
   if (cell.player == null) {
     const { code } = cell;
     const filterRole = onSlotFilter && named && isRoleSlot(code) ? code : null;
-    const boxClass = "grid h-8 min-w-0 place-items-center rounded-md border border-dashed";
-    const borderColor = tint(color, onClock ? 80 : 32);
+    const boxClass = cn(
+      "grid h-8 w-7 shrink-0 place-items-center rounded-md border @[440px]/roster:w-auto @[440px]/roster:min-w-0",
+      !onClock && "border-dashed"
+    );
+    const style = { borderColor: tint(color, onClock ? 75 : 32), background: onClock ? tint(color, 13) : undefined };
     const glyph = named ? (
       <span className={onClock ? undefined : "opacity-50"}>
-        <PlayerRoleIcon role={isRoleSlot(code) ? code : null} ontology={ontology} size={14} color={color} decorative />
+        <PlayerRoleIcon role={isRoleSlot(code) ? code : null} ontology={ontology} size={15} color={color} decorative />
       </span>
     ) : null;
     if (filterRole != null && onSlotFilter) {
@@ -399,7 +416,7 @@ function RosterCell({
           title={t("teams.cell.openFilter", { role: slotLabel })}
           onClick={() => onSlotFilter(filterRole)}
           className={cn(boxClass, "hover:bg-[color:var(--aqt-overlay-3)]")}
-          style={{ borderColor }}
+          style={style}
         >
           {glyph}
         </RowButton>
@@ -407,7 +424,7 @@ function RosterCell({
     }
     const label = named ? t("teams.cell.open", { role: slotLabel }) : t("teams.cell.openSeat");
     return (
-      <span title={label} className={boxClass} style={{ borderColor }}>
+      <span title={label} className={boxClass} style={style}>
         {glyph}
         <span className="sr-only">{label}</span>
       </span>
@@ -444,11 +461,11 @@ function RosterCell({
       aria-label={title}
       onClick={() => onOpenProfile(player.id)}
       className={cn(
-        "flex h-8 min-w-0 items-center gap-1 overflow-hidden rounded-md border border-transparent bg-[color:var(--aqt-overlay-2)] px-1 text-caption font-medium text-[color:var(--aqt-fg)] hover:bg-[color:var(--aqt-overlay-4)]",
+        "flex h-8 w-auto min-w-0 items-center gap-0.5 overflow-hidden rounded-md border border-transparent bg-[color:var(--aqt-overlay-3)] px-1 @[440px]/roster:gap-1 @[440px]/roster:px-1.5 text-caption text-[color:var(--aqt-fg)] hover:bg-[color:var(--aqt-overlay-4)]",
         cell.offRole && "border-dashed border-[color:var(--aqt-amber)]"
       )}
     >
-      <RankCrest division={division} grid={divisionGrid} size={17} tooltip={false} />
+      <RankCrest division={division} grid={divisionGrid} size={16} tooltip={false} />
       <PersonLabel display={player.display} tag="hidden" />
     </RowButton>
   );
