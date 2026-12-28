@@ -54,8 +54,11 @@ from shared import models  # noqa: E402
 from shared.core import enums  # noqa: E402
 from shared.core.social import SocialProvider, normalize_social_handle  # noqa: E402
 from shared.domain.roster_shape import RosterShape  # noqa: E402
+from shared.models.encounter.audit import EncounterResultAudit  # noqa: E402
 from shared.models.encounter.encounter import Encounter  # noqa: E402
 from shared.models.encounter.game import EncounterGame  # noqa: E402
+from shared.models.encounter.report import EncounterTeamReport  # noqa: E402
+from shared.models.encounter.room_event import EncounterRoomEvent  # noqa: E402
 from shared.models.encounter.team import EncounterTeam  # noqa: E402
 from shared.models.identity.rbac import (  # noqa: E402
     Permission,
@@ -88,6 +91,12 @@ TABLE_NAMES = (
     "encounter.encounter",
     "encounter.team",
     "encounter.game",
+    "encounter.team_member",
+    "encounter.scoring_rule",
+    "encounter.room_event",
+    "encounter.result_audit",
+    "encounter.team_report",
+    "encounter.team_report_result",
     "stats.match",
     "workspace",
     "players.user",
@@ -126,6 +135,8 @@ OPPONENT_AUTH = 503
 ORGANIZER_AUTH = 504
 DENIED_AUTH = 505
 SPECTATOR_AUTH = 506
+
+DISPUTED_AT = datetime(2026, 1, 1, 18, tzinfo=UTC)
 
 FIVE_STACK = RosterShape(entries=tuple({"tank": 1, "damage": 2, "support": 2}.items()))
 
@@ -640,9 +651,9 @@ class DisputedReportTests(_ProducerTestCase):
     (``map_report``) and the series report (``captain``).
 
     They are driven at the notifier, not through the whole claim: whether two
-    claims disagree is the reconciliation's own subject (the pregame suites),
-    and it needs the claim, game-team and room-journal tables this fixture does
-    not build. What is asserted here is who is told, and what the row says.
+    claims disagree, and when the organizers' delay runs out, is the subject of
+    ``test_encounter_result_flows.py``. What is asserted here is who is told,
+    and what the row says.
     """
 
     def setUp(self) -> None:
@@ -691,13 +702,28 @@ class DisputedReportTests(_ProducerTestCase):
         self.fx.session.flush()
 
     async def _dispute(self) -> None:
-        await dispute_review.notify_dispute(
+        """A game dispute the captains are told of at once and leave open past the organizers' delay."""
+        await dispute_review.notify_captains(
             self.fx.shim,
             self.encounter,
             game=self.game,
             seats=self.seats,
             actor_auth_user_id=CAPTAIN_AUTH,
         )
+        self.fx.session.add(
+            EncounterRoomEvent(
+                encounter_id=self.encounter.id,
+                action="game_disputed",
+                source="system",
+                data={"position": 1, "game_id": self.game.id},
+                created_at=DISPUTED_AT,
+            )
+        )
+        await self._page_organizers()
+
+    async def _page_organizers(self) -> None:
+        self.fx.session.flush()
+        await dispute_review.page_organizers(self.fx.shim, DISPUTED_AT + dispute_review.ORGANIZER_DELAY)
 
     async def test_disputed_game_claim_notifies_both_captains(self) -> None:
         await self._dispute()
@@ -777,9 +803,29 @@ class DisputedReportTests(_ProducerTestCase):
         """
         self.fx.staff(ORGANIZER_AUTH, role_name="referee")
 
-        await dispute_review.notify_dispute(
-            self.fx.shim, self.encounter, seats=self.seats, actor_auth_user_id=CAPTAIN_AUTH
+        self.game.state = enums.EncounterGameState.PLANNED
+        self.encounter.result_status = enums.EncounterResultStatus.DISPUTED
+        self.fx.session.add(
+            EncounterResultAudit(
+                encounter_id=self.encounter.id,
+                result_version=1,
+                snapshot_scope="encounter",
+                action=enums.EncounterResultAuditAction.AUTO_DISPUTE,
+                from_result_status=enums.EncounterResultStatus.PENDING_CONFIRMATION,
+                to_result_status=enums.EncounterResultStatus.DISPUTED,
+                before={},
+                after={},
+                source="series_claim",
+                created_at=DISPUTED_AT,
+            )
         )
+        self.fx.session.add_all(
+            EncounterTeamReport(
+                encounter_id=self.encounter.id, encounter_team_id=seat.id, basis_version=0, created_at=DISPUTED_AT
+            )
+            for seat in self.seats
+        )
+        await self._page_organizers()
 
         rows = self.fx.notifications("encounter.dispute_review")
         self.assertEqual([ORGANIZER_AUTH], [row.recipient_auth_user_id for row in rows])
