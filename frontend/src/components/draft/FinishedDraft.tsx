@@ -79,13 +79,16 @@ export function FinishedDraft({
   const [heroes, setHeroes] = useState<ReadonlySet<string>>(() => new Set());
   const [followedOnly, setFollowedOnly] = useState(false);
   const [pickedSort, setSort] = useState<OutcomeSort>("order");
-  const named = showsRoles(ontology);
+  // Under a shape of open slots nobody holds a role, whatever they registered for.
+  const named = showsRoles(ontology) && board.session.roster_shape.has_role_slots;
+  const roles = named ? slotCodesOf(board.session.roster_shape.slots).filter(isRoleSlot) : [];
   const tab: DraftTeamsTab = viewParams.teams === "order" ? "order" : "rosters";
   const byRounds = tab === "order";
   // A round is a column of the other view only.
   const sort = byRounds || typeof pickedSort !== "number" ? pickedSort : "order";
   const { query } = viewParams;
-  const role = viewParams.role === "need" ? "all" : viewParams.role;
+  // A filter left over from the live room counts only where a button here can lift it.
+  const role = roles.find((code) => code === viewParams.role) ?? "all";
 
   const rounds = useMemo(() => roundNumbers(board), [board]);
   const rows = useMemo(() => outcomeRows(board, teamViews, sort), [board, teamViews, sort]);
@@ -123,7 +126,7 @@ export function FinishedDraft({
   const tabsList = (
     <TabsList aria-label={t("finished.viewLabel")} className="-ms-3 w-auto flex-none">
       <TabsTrigger value="rosters" className="h-12 xl:h-13">
-        {named && board.session.roster_shape.has_role_slots ? t("finished.byRole") : t("teams.tabs.rosters")}
+        {named ? t("finished.byRole") : t("teams.tabs.rosters")}
       </TabsTrigger>
       <TabsTrigger value="order" className="h-12 xl:h-13">
         {t("finished.byRound")}
@@ -142,7 +145,6 @@ export function FinishedDraft({
     />
   );
   const heroFilter = <HeroFilter players={players} selected={heroes} onChange={setHeroes} />;
-  const roles = named ? slotCodesOf(board.session.roster_shape.slots).filter(isRoleSlot) : [];
   const toggles =
     roles.length > 0 || followCount > 0 ? (
       <div role="group" aria-label={t("finished.filterLabel")} className="-me-2 flex min-w-0 flex-wrap items-center gap-0.5 max-xl:-ms-2 xl:flex-none">
@@ -232,7 +234,8 @@ export function FinishedDraft({
           {byRounds ? (
             <>
               <span role="columnheader" className="ps-[11px]">
-                {t("captain")}
+                {/* A mix may have crowned somebody the team had picked: the first seat is then no captain's. */}
+                {rows.every(({ byRound: [seated] }) => seated?.player?.is_captain ?? true) ? t("captain") : t("finished.seated")}
               </span>
               {rounds.map((round) => {
                 const direction = roundDirection(board, round);
@@ -391,21 +394,24 @@ export function FinishedDraft({
               {toggles}
             </div>
           )}
-          <TabsContent
-            value={tab}
-            // `relative` keeps the rows' screen-reader text inside the box: unanchored it would stretch the page.
-            className="relative mt-0 focus-visible:ring-inset"
-          >
-            {byRounds && !wide ? (
-              pickList()
-            ) : shown.length === 0 ? (
-              <PoolEmpty kind="filtered" onReset={resetFilters} />
-            ) : wide ? (
-              table()
-            ) : (
-              blocks()
-            )}
-          </TabsContent>
+          {(["rosters", "order"] as const).map((value) => (
+            <TabsContent
+              key={value}
+              value={value}
+              // `relative` keeps the rows' screen-reader text inside the box: unanchored it would stretch the page.
+              className="relative mt-0 focus-visible:ring-inset"
+            >
+              {value !== tab ? null : byRounds && !wide ? (
+                pickList()
+              ) : shown.length === 0 ? (
+                <PoolEmpty kind="filtered" onReset={resetFilters} />
+              ) : wide ? (
+                table()
+              ) : (
+                blocks()
+              )}
+            </TabsContent>
+          ))}
         </section>
       </Card>
     </Tabs>

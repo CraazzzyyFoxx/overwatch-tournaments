@@ -90,7 +90,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function Room({ wide, params }: Readonly<{ wide: boolean; params: Partial<DraftViewParams> }>) {
+function Room({
+  wide,
+  params,
+  board
+}: Readonly<{ wide: boolean; params: Partial<DraftViewParams>; board: DraftBoard }>) {
   const [viewParams, setViewParams] = useState<DraftViewParams>({
     role: "all",
     sort: "rank",
@@ -118,10 +122,10 @@ function Room({ wide, params }: Readonly<{ wide: boolean; params: Partial<DraftV
   );
 }
 
-function open(params: Partial<DraftViewParams> = {}, wide = true) {
+function open(params: Partial<DraftViewParams> = {}, wide = true, snapshot = board) {
   const container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
-  act(() => root?.render(<Room wide={wide} params={params} />));
+  act(() => root?.render(<Room wide={wide} params={params} board={snapshot} />));
 }
 
 const teams = () => [...document.querySelectorAll<HTMLElement>("[data-team]")].map((row) => Number(row.dataset.team));
@@ -169,6 +173,17 @@ describe("FinishedDraft", () => {
     open({ query: "nobody" });
     expect(teams()).toEqual([]);
     expect(document.body.textContent).toContain("pool.empty.filteredTitle");
+  });
+
+  test("without role slots nobody holds a role, and a filter left from the live room does not dim them all", () => {
+    const allFlex = {
+      ...board,
+      session: { ...board.session, roster_shape: { slots: { flex: 3 }, team_size: 3, flex_slots: 3, has_role_slots: false } },
+      picks: board.picks.map((entry) => ({ ...entry, target_role: null }))
+    } as unknown as DraftBoard;
+    open({ role: "tank" }, true, allFlex);
+    expect(bright()).toHaveLength(6);
+    expect(seats().some((seat) => /Tank|Damage/i.test(seat.title))).toBe(false);
   });
 
   test("a narrow screen reads the rounds as one list in pick order", () => {

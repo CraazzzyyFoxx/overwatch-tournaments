@@ -298,6 +298,14 @@ export function DraftWorkspace({
     (saved?.isConnected ? saved : fallback)?.focus({ preventScroll: true });
   }, [subjectId]);
 
+  // On a wide screen the finished room holds the card in another place: the move drops the focus it had.
+  const finishedBefore = useRef(finished);
+  useEffect(() => {
+    if (finishedBefore.current === finished) return;
+    finishedBefore.current = finished;
+    if (subjectId != null && document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
+  }, [finished, subjectId]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;

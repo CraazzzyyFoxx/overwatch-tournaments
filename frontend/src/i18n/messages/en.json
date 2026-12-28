@@ -8379,7 +8379,8 @@
         "spread": "average spread {value}",
         "spreadTitle": "Between the highest and the lowest team average",
         "offRole": "{count, plural, one {# player} other {# players}} off-role"
-      }
+      },
+      "seated": "Before picks"
     }
   },
   "auth": {
