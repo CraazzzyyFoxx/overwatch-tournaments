@@ -24,6 +24,7 @@ from sqlalchemy.exc import DBAPIError
 
 from shared.core import enums
 from shared.models import MemberRank
+from shared.models.catalog.entity import CatalogEntity
 from shared.models.encounter import EncounterGame
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.room_event import EncounterRoomEvent
@@ -44,6 +45,7 @@ from shared.services.encounter import participants
 from shared.services.encounter.result import apply_result
 from shared.services.member_rank import member_rank_service
 from shared.services.realtime import Resource, Scope, emit
+from shared.testing import create_test_async_engine
 from shared.tests.encounter_writer_case import EncounterWriterCase
 from src import schemas
 from src.services.admin.tournament import tournament_service
@@ -413,6 +415,160 @@ class PrecedenceTests(EvidenceCase):
             await s.commit()
 
 
+class ReplacementCase(EvidenceCase):
+    """A game reported on Busan and an operator's bind that gives it the log's Toronto (``replaced_map_id``)."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as s:
+            tag = f"replace-{os.getpid()}-{next(_TAG)}"
+
+            def entity(kind: str, name: str, parent_id: int | None = None) -> CatalogEntity:
+                slug = f"{tag}-{name}"
+                row = CatalogEntity(
+                    discipline="overwatch", kind=kind, slug=slug, name=slug, attrs={}, parent_id=parent_id
+                )
+                s.add(row)
+                return row
+
+            modes = [entity("mode", "control"), entity("mode", "push")]
+            await s.flush()
+            maps = [
+                entity("map", "busan", modes[0].id),
+                entity("map", "toronto", modes[1].id),
+                entity("map", "nepal", modes[0].id),
+            ]
+            await s.flush()
+            self.control, self.push = (mode.id for mode in modes)
+            self.busan, self.toronto, self.nepal = (row.id for row in maps)
+            self.addAsyncCleanup(self._drop_catalog, [row.id for row in maps], [mode.id for mode in modes])
+            await encounter_game_service.name_map(s, await s.get_one(EncounterGame, self.game_id), self.busan)
+            await s.commit()
+
+    async def _drop_catalog(self, *groups: list[int]) -> None:
+        engine = create_test_async_engine()
+        async with engine.begin() as connection:
+            for ids in groups:
+                await connection.execute(sa.delete(CatalogEntity).where(CatalogEntity.id.in_(ids)))
+        await engine.dispose()
+
+    def replacing(self, revision: int = 1, *, basis: int = 1, **overrides) -> MatchIngestedEvent:
+        fields = {"map_id": self.toronto, "mode_id": self.push}
+        fields |= {"replaced_map_id": self.busan, "replaced_mode_id": self.control}
+        return self.event(revision, basis=basis, placements=(2, 1), **{**fields, **overrides})
+
+
+class OpenReplacementTests(ReplacementCase):
+    async def test_a_replacement_never_decides_an_open_game(self) -> None:
+        """The bind takes a confirmed game only; one reopened before the delivery is still not the log's to decide."""
+        self.assertEqual("result_locked", await self.deliver(self.replacing(basis=0)))
+
+        await self.assert_untouched()
+        game = await self.game()
+        self.assertEqual((self.toronto, self.push), (game.map_id, game.mode_id))
+        (receipt,) = await self.receipts()
+        self.assertEqual("map_replacement", receipt.reason)
+        async with self.Session() as s:
+            encounter = await s.get_one(Encounter, self.ids["e"], populate_existing=True)
+        self.assertEqual(enums.EncounterResultStatus.NONE, encounter.result_status)
+
+
+class MapReplacementTests(ReplacementCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as s:
+            encounter = await self.encounter(s)
+            game = await s.get_one(EncounterGame, self.game_id)
+            await encounter_game_service.record_result(
+                s,
+                encounter,
+                game,
+                results=[
+                    GameResultIn(encounter_team_id=self.teams[0], score=2),
+                    GameResultIn(encounter_team_id=self.teams[1], score=1),
+                ],
+                source=enums.EncounterGameResultSource.CAPTAIN_AGREEMENT,
+                actor_user_id=None,
+            )
+            await s.commit()
+
+    async def _name(self, map_id: int) -> None:
+        async with self.Session() as s:
+            await encounter_game_service.name_map(s, await s.get_one(EncounterGame, self.game_id), map_id)
+            await s.commit()
+
+    async def _state(self) -> tuple:
+        """Everything official about the series, and the recalculations asked for."""
+        async with self.Session() as s:
+            encounter = await s.get_one(Encounter, self.ids["e"], populate_existing=True)
+            game = await s.get_one(EncounterGame, self.game_id, populate_existing=True)
+            lines = await encounter_game_service.lines_by_game(s, [game])
+            jobs = await s.scalar(
+                sa.select(sa.func.count())
+                .select_from(TournamentComputationJob)
+                .where(TournamentComputationJob.tournament_id == self.ids["t"])
+            )
+        return (
+            (encounter.status, encounter.result_status, encounter.result_source, encounter.result_version),
+            (game.state, game.result_source, game.result_version, game.confirmed_at),
+            sorted((row.encounter_team_id, row.score, row.placement) for row in lines[game.id]),
+            jobs,
+        )
+
+    async def _announced(self) -> tuple[int, int]:
+        """(completion events, encounter invalidations) of this tournament so far."""
+        async with self.Session() as s:
+            completed = await s.scalar(
+                sa.select(sa.func.count())
+                .select_from(EventOutbox)
+                .where(_outbox_about(self.ids), EventOutbox.routing_key == "tournament.encounter.completed")
+            )
+            stale = await s.scalar(
+                sa.select(sa.func.count())
+                .select_from(WorkspaceEvent)
+                .where(
+                    WorkspaceEvent.tournament_id == self.ids["t"],
+                    WorkspaceEvent.event_type == "cache.invalidated",
+                    sa.cast(WorkspaceEvent.payload, sa.Text).contains("tournament.encounters"),
+                )
+            )
+        return completed, stale
+
+    async def test_a_confirmed_game_takes_the_logs_map_and_nothing_official_moves(self) -> None:
+        official, (completed, stale) = await self._state(), await self._announced()
+
+        self.assertEqual("result_locked", await self.deliver(self.replacing()))
+
+        game = await self.game()
+        self.assertEqual((self.toronto, self.push), (game.map_id, game.mode_id))
+        self.assertEqual(official, await self._state())
+        # The observation became readable only now: its readers and the completion's one consumer hear of it.
+        self.assertEqual((completed + 1, stale + 1), await self._announced())
+        (receipt,) = await self.receipts()
+        self.assertEqual((self.busan, self.toronto), (receipt.data["replaced_map_id"], receipt.data["map_id"]))
+
+    async def test_a_redelivery_and_a_later_revision_replace_nothing(self) -> None:
+        await self.deliver(self.replacing())
+        await self._name(self.busan)  # the organizer changed their mind
+
+        self.assertEqual("duplicate", await self.deliver(self.replacing()))
+        self.assertEqual(self.busan, (await self.game()).map_id)
+        # A reparse of the same job never carries the replaced map.
+        await self.deliver(self.replacing(2, replaced_map_id=None, replaced_mode_id=None))
+        self.assertEqual(self.busan, (await self.game()).map_id)
+
+    async def test_a_game_corrected_since_the_bind_keeps_its_map(self) -> None:
+        await self._name(self.nepal)
+        announced = await self._announced()
+
+        await self.deliver(self.replacing())
+
+        game = await self.game()
+        self.assertEqual((self.nepal, self.control), (game.map_id, game.mode_id))
+        self.assertEqual(announced, await self._announced())
+        self.assertNotIn("replaced_map_id", (await self.receipts())[0].data)
+
+
 class OrderingTests(EvidenceCase):
     async def test_rev2_then_rev1_keeps_rev2_and_journals_one_receipt(self) -> None:
         self.assertEqual("accepted", await self.deliver(self.event(2, placements=(2, 1))))
@@ -714,6 +870,24 @@ class RosterTests(EvidenceCase):
         self.assertEqual("owner_policy_refused", await self.deliver(self.event(extras=(self.extra("m2"),))))
         (receipt,) = await self.receipts()
         self.assertEqual("extra_member_other_team", receipt.reason)
+
+    async def test_a_registered_substitute_plays_whatever_other_team_they_are_on(self) -> None:
+        async with self.Session() as s:
+            for team, rank, substitute in (("team2", 1234, False), ("team0", 2100, True)):
+                s.add(
+                    Player(
+                        tournament_id=self.ids["t"],
+                        team_id=self.ids[team],
+                        workspace_member_id=self.ids["m2"],
+                        name="m2",
+                        rank=rank,
+                        is_substitution=substitute,
+                    )
+                )
+            await s.commit()
+        self.assertEqual("accepted", await self.deliver(self.event(extras=(self.extra("m2"),))))
+        (member,) = [row for row in await self.roster() if row.workspace_member_id == self.ids["m2"]]
+        self.assertEqual((self.teams[0], 2100, True), (member.encounter_team_id, member.rank, member.is_substitute))
 
 
 class MixOwnerTests(EvidenceCase):

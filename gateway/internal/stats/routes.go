@@ -84,6 +84,8 @@ var Routes = []edge.RouteSpec{
 	// Admin bind of an awaiting_link job to a game with the operator's complete team map (src/rpc/ingest.py).
 	// The target game's authoritative current observation (the bind's expected_revision), src/rpc/ingest.py.
 	{Method: "GET", Pattern: "/api/v1/admin/logs/games/{id}/observation", Queue: "rpc.stats.ingest.game_observation", IDParam: "id", Auth: edge.AuthRequired},
+	// Where an unbound log probably belongs, for the operator's bind to start from (src/rpc/ingest.py).
+	{Method: "GET", Pattern: "/api/v1/admin/logs/{id}/suggestion", Queue: "rpc.stats.ingest.suggestion", IDParam: "id", Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/admin/logs/{id}/bind", Queue: "rpc.stats.ingest.bind", IDParam: "id", Body: true, Auth: edge.AuthRequired},
 	// A pickup mix round's match imported by its external id (src/rpc/ingest.py); the mix's host, a co-host or
 	// workspace log.create, checked in the handler. {match_id} is the round's encounter.

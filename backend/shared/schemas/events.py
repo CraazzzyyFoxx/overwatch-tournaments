@@ -231,7 +231,8 @@ class MatchIngestedEvent(BaseEvent):
     Consumed by: the tournament match layer, which alone decides whether it is official. Carries no raw document,
     S3 reference or interpreted score facts: only opaque evidence identity, the game-result basis it was captured
     against, canonical placements, the extra participants the roster lacks and the observed map and mode (an accepted
-    result fills a game that named neither).
+    result fills a game that named neither). ``replaced_map_id``/``replaced_mode_id`` are set only by an operator's bind
+    that replaces the map: what the game named then. While it still names exactly those, it takes ``map_id``/``mode_id``.
     """
 
     event_type: str = Field(default="match_ingested", frozen=True)
@@ -247,6 +248,8 @@ class MatchIngestedEvent(BaseEvent):
     extra_participants: list[MatchIngestExtraParticipant] = Field(default_factory=list)
     map_id: int | None = Field(default=None, gt=0, description="catalog map the observation was played on")
     mode_id: int | None = Field(default=None, gt=0, description="catalog mode of the observation, when it has one")
+    replaced_map_id: int | None = Field(default=None, gt=0, description="map of the game an operator replaced")
+    replaced_mode_id: int | None = Field(default=None, gt=0, description="mode of the game an operator replaced")
 
 
 class CacheInvalidatedEvent(BaseEvent):

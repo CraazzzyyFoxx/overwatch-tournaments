@@ -9,6 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core import enums
 from shared.core.errors import BaseAPIException, Refusal
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE, PROCESS_TOURNAMENT_LOGS_QUEUE, ingest_queue
 from shared.messaging.outbox import enqueue_outbox_event
@@ -24,6 +25,9 @@ from src.services.match_logs.realtime import emit_logs_updated
 def compute_content_hash(raw_bytes: bytes) -> str:
     return hashlib.sha256(raw_bytes).hexdigest()
 
+
+#: An unbound log older than this is left to an administrator: a confirmed result no longer retries it.
+_AWAITING_RETRY_AGE = timedelta(hours=24)
 
 #: Plain-text failures and the structured ingest error JSON both fit here; the JSON encoder bounds itself below it.
 ERROR_MESSAGE_LIMIT = 16000
@@ -374,6 +378,40 @@ class LogRecordsService:
                 queue.append(job.id)
             await session.commit()
         return TournamentRequeue(discipline=discipline_code, queue=queue, replay=replay)
+
+    async def requeue_awaiting(self, session: AsyncSession, *, tournament_id: int, encounter_id: int) -> list[int]:
+        """Re-pend the tournament's fresh ``awaiting_link`` logs once ``encounter_id`` has a confirmed game nobody
+        observed yet: a log uploaded before the captains named the map may bind to it now. The caller commits.
+
+        ``SKIP LOCKED``: the caller may hold encounter and match locks, which the ingest path takes on the other side
+        of the job, so this must never wait; whoever holds a job is already working on it.
+        """
+        job, game, match = models.IngestJob, models.EncounterGame, models.StatsMatch
+        unobserved = sa.exists().where(
+            game.encounter_id == encounter_id,
+            game.state == enums.EncounterGameState.CONFIRMED,
+            ~sa.exists().where(match.encounter_game_id == game.id),
+        )
+        jobs = await session.scalars(
+            sa.select(job)
+            .where(
+                job.hint_tournament_id == tournament_id,
+                job.status == models.IngestJobStatus.AWAITING_LINK,
+                job.created_at >= datetime.now(UTC) - _AWAITING_RETRY_AGE,
+                unobserved,
+            )
+            .order_by(job.id)
+            .with_for_update(of=job, skip_locked=True)
+        )
+        queued: list[int] = []
+        for row in jobs.all():
+            try:
+                await reparse_observation(session, row)
+            except BaseAPIException:
+                continue
+            await self.transition(session, row, models.IngestJobStatus.PENDING, reset_attempts=True)
+            queued.append(row.id)
+        return queued
 
     async def request_tournament_reprocess(
         self, session: AsyncSession, *, tournament_id: int, user: models.AuthUser, data: dict[str, Any]

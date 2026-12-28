@@ -229,7 +229,9 @@ def _finite(value) -> bool:
         return False
 
 
-async def _validate_match(session: AsyncSession, match: models.StatsMatch) -> None:
+async def _validate_match(
+    session: AsyncSession, match: models.StatsMatch, replaces: tuple[int | None, int | None] | None = None
+) -> None:
     """Check persisted direct ownership and any proven game binding without flushing untrusted changes."""
     m, game, encounter = models.StatsMatch.__table__, models.EncounterGame.__table__, models.Encounter.__table__
     row = (
@@ -278,11 +280,16 @@ async def _validate_match(session: AsyncSession, match: models.StatsMatch) -> No
     ):
         raise ValueError("match workspace and discipline must agree with its encounter")
     # A game without a map yet (filled when the result applies) admits the observation's; modes differ only when both
-    # are known.
+    # are known. ``replaces`` is the game's map and mode the match layer is about to give up for this observation's.
     if match.encounter_game_id is not None and (
         row["game_encounter_id"] != match.encounter_id
-        or row["map_id"] not in (None, match.map_entity_id)
-        or (None not in (row["mode_id"], match.mode_entity_id) and row["mode_id"] != match.mode_entity_id)
+        or (
+            (row["map_id"], row["mode_id"]) != replaces
+            and (
+                row["map_id"] not in (None, match.map_entity_id)
+                or (None not in (row["mode_id"], match.mode_entity_id) and row["mode_id"] != match.mode_entity_id)
+            )
+        )
     ):
         raise ValueError("match encounter, map and mode must agree with its game")
     entity = models.CatalogEntity.__table__
@@ -538,6 +545,7 @@ class StatsMatchRepository:
         segments: Sequence[dict],
         facts: Sequence[dict],
         events: Sequence[dict],
+        replaces: tuple[int | None, int | None] | None = None,
     ) -> None:
         """Validate the complete replacement before the first DELETE. Caller owns revision/evidence/commit."""
         if match.encounter_game_id is None:
@@ -548,7 +556,7 @@ class StatsMatchRepository:
         facts = _rows(fact_rows, facts, match.id)
         events = _rows(models.StatsEvent.__table__, events, match.id)
         with session.no_autoflush:
-            await _validate_match(session, match)
+            await _validate_match(session, match, replaces)
             team_ids, member_teams = await _validate_teams_players(session, match, teams, players)
             segment_ids = _validate_segments(segments)
             await _validate_facts(session, match, facts, team_ids, member_teams, segment_ids)
