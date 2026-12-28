@@ -279,8 +279,8 @@ lists the selected disciplines' ingest queues.
    `INGESTORS[(discipline, source_kind)]` (unknown pair: `unsupported_ingestor`) and gets a
    `decoded` envelope. The document is validated against the workspace vocabulary, then
    `ingest/identity.py` looks its participants up **read-only** (provider-constrained exact handle;
-   a decoded Workshop name also matches the part before `#`; several players behind one identity
-   narrow to the workspace's own, else `identity_conflict`) and `ingest/binding.py` searches
+   a decoded Workshop name also matches the part before `#`; several players behind one identity are the
+   one who signed in with it, else narrow to the workspace's own, else `identity_conflict`) and `ingest/binding.py` searches
    non-cancelled games of the workspace/discipline on the document's map (a hinted or linked document
    may also take a game that names no map yet; a mode only has to agree when game and document both
    have one). A document team is
@@ -296,7 +296,18 @@ lists the selected disciplines' ingest queues.
    which at most half of the participants are on that seat's line-up or its tournament team's roster waits.
    Unless an operator hinted the encounter or the game, time also refutes a fitting game, the only one
    included: under every UTC offset (−12..+14) the log ends more than 15 minutes after the game's
-   confirmation or over 48 hours before it. A tie is never decided by such a refusal alone. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   confirmation or over 48 hours before it. A tie is never decided by such a refusal alone. Nor does a log
+   replace the observation of another play of the map (durations over 60 s or clock minutes over 5 min apart).
+   When no game on the map fits, a series with an official result counted in map wins still may
+   (`_find_off_map`), unless the same teams are playing another one right now. First the one confirmed game
+   without an observation that names another map, was confirmed −2 to +15 minutes after the log's end and was
+   won by the log's winner: the bind replaces its map through `match.ingested`. A log without a winner, or with
+   another score, does this only when the result counts no map the games leave out. Then a series reported whole:
+   its result minus the confirmed games and the logs already on cancelled positions leaves maps nobody named, and
+   the log takes a free cancelled position (kept by tournament-service, `keep_unrecorded_maps`) if its winner
+   still has a win left. Several such series are told apart by a position that names the map, then by a bound log
+   of the same uploader within 30 minutes. A hinted encounter, then a hinted tournament, where most of each team
+   never met is dropped for the next wider scope. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
@@ -379,8 +390,10 @@ their creation evidence share the writing transaction; both stats processes drai
 second. The reaper
 claims stalled `pending`/`processing` jobs with `FOR UPDATE SKIP LOCKED`; only entering processing
 costs an attempt. Exhausted claims become `failed`. `failed` is never retried automatically;
-`awaiting_link` is whenever the tournament side completes a series that has a confirmed game without
-an observation, the tournament's awaiting logs of the last 24 hours are queued again. Explicit admin retry resets the budget after ownership/hint validation.
+`awaiting_link` is: whenever the tournament side completes a series that has a confirmed game without
+an observation or was reported whole, the tournament's awaiting logs of the last 24 hours are queued again, and a
+bound log queues the awaiting ones its uploader recorded within 90 minutes of it. Explicit admin retry resets the
+budget after ownership/hint validation.
 
 **Maintenance cutover.** Drain the retired `process_match_log` queue (and its `.dlq`) before deploying
 the per-discipline queues: no consumer reads it afterwards and there is no compatibility adapter.

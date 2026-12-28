@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException, Refusal
+from shared.domain.log_clock import log_clock
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE, PROCESS_TOURNAMENT_LOGS_QUEUE, ingest_queue
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.repository.encounter import EncounterGameRepository
@@ -28,6 +29,8 @@ def compute_content_hash(raw_bytes: bytes) -> str:
 
 #: An unbound log older than this is left to an administrator: a confirmed result no longer retries it.
 _AWAITING_RETRY_AGE = timedelta(hours=24)
+#: How far from a bound log, either way, a log may still be of the same series.
+_SERIES_SPAN = timedelta(minutes=90)
 
 #: Plain-text failures and the structured ingest error JSON both fit here; the JSON encoder bounds itself below it.
 ERROR_MESSAGE_LIMIT = 16000
@@ -381,30 +384,59 @@ class LogRecordsService:
 
     async def requeue_awaiting(self, session: AsyncSession, *, tournament_id: int, encounter_id: int) -> list[int]:
         """Re-pend the tournament's fresh ``awaiting_link`` logs once ``encounter_id`` has a confirmed game nobody
-        observed yet: a log uploaded before the captains named the map may bind to it now. The caller commits.
-
-        ``SKIP LOCKED``: the caller may hold encounter and match locks, which the ingest path takes on the other side
-        of the job, so this must never wait; whoever holds a job is already working on it.
+        observed yet, or a result reported whole: a log uploaded before the captains named the map, or before the
+        series was decided, may bind to it now. The caller commits.
         """
-        job, game, match = models.IngestJob, models.EncounterGame, models.StatsMatch
+        job, encounter, game, match = models.IngestJob, models.Encounter, models.EncounterGame, models.StatsMatch
         unobserved = sa.exists().where(
             game.encounter_id == encounter_id,
             game.state == enums.EncounterGameState.CONFIRMED,
             ~sa.exists().where(match.encounter_game_id == game.id),
         )
-        jobs = await session.scalars(
+        reported_whole = sa.exists().where(
+            encounter.id == encounter_id, encounter.result_source != enums.EncounterResultSource.GAMES.value
+        )
+        jobs = await self._awaiting(
+            session,
+            job.hint_tournament_id == tournament_id,
+            job.created_at >= datetime.now(UTC) - _AWAITING_RETRY_AGE,
+            sa.or_(unobserved, reported_whole),
+        )
+        return await self._repend(session, jobs)
+
+    async def requeue_next_to(self, session: AsyncSession, bound: models.IngestJob) -> list[int]:
+        """Re-pend the ``awaiting_link`` logs the same uploader recorded around ``bound``: it tells which of several
+        series of the same teams they belong to. Each run follows one bind, so they end. The caller commits."""
+        started = log_clock(bound.filename)
+        if started is None or bound.uploader_user_id is None or bound.hint_tournament_id is None:
+            return []
+        jobs = await self._awaiting(
+            session,
+            models.IngestJob.hint_tournament_id == bound.hint_tournament_id,
+            models.IngestJob.uploader_user_id == bound.uploader_user_id,
+        )
+        clocks = ((job, log_clock(job.filename)) for job in jobs)
+        return await self._repend(
+            session, [job for job, clock in clocks if clock is not None and abs(clock - started) <= _SERIES_SPAN]
+        )
+
+    @staticmethod
+    async def _awaiting(session: AsyncSession, *where: sa.ColumnElement[bool]) -> list[models.IngestJob]:
+        """Locked ``awaiting_link`` jobs. ``SKIP LOCKED``: the caller may hold encounter and match locks, which the
+        ingest path takes on the other side of the job, so this must never wait; whoever holds a job is already working
+        on it."""
+        job = models.IngestJob
+        rows = await session.scalars(
             sa.select(job)
-            .where(
-                job.hint_tournament_id == tournament_id,
-                job.status == models.IngestJobStatus.AWAITING_LINK,
-                job.created_at >= datetime.now(UTC) - _AWAITING_RETRY_AGE,
-                unobserved,
-            )
+            .where(job.status == models.IngestJobStatus.AWAITING_LINK, *where)
             .order_by(job.id)
             .with_for_update(of=job, skip_locked=True)
         )
+        return list(rows)
+
+    async def _repend(self, session: AsyncSession, jobs: list[models.IngestJob]) -> list[int]:
         queued: list[int] = []
-        for row in jobs.all():
+        for row in jobs:
             try:
                 await reparse_observation(session, row)
             except BaseAPIException:
