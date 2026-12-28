@@ -176,19 +176,23 @@ async def _due_disputes(session: AsyncSession, now: datetime) -> list[tuple[Enco
         .correlate(Encounter)
         .scalar_subquery()
     )
-    # From the journal: a report row keeps its ``created_at`` when it is re-filed about another line-up.
-    reported_seats = (
-        sa.select(sa.func.count(sa.distinct(event.encounter_team_id)))
-        .join(EncounterTeam, EncounterTeam.id == event.encounter_team_id)
-        .where(
-            event.encounter_id == Encounter.id,
-            event.action == "series_reported",
-            event.created_at.between(line_up_since, now - ORGANIZER_DELAY),
-            EncounterTeam.active.is_(True),
+
+    def all_reported_by(moment: datetime) -> sa.ColumnElement[bool]:
+        # From the journal: a report row keeps its ``created_at`` when it is re-filed about another line-up.
+        reported = (
+            sa.select(sa.func.count(sa.distinct(event.encounter_team_id)))
+            .join(EncounterTeam, EncounterTeam.id == event.encounter_team_id)
+            .where(
+                event.encounter_id == Encounter.id,
+                event.action == "series_reported",
+                event.created_at.between(line_up_since, moment),
+                EncounterTeam.active.is_(True),
+            )
+            .correlate(Encounter)
+            .scalar_subquery()
         )
-        .correlate(Encounter)
-        .scalar_subquery()
-    )
+        return reported == Encounter.slot_count
+
     games = await session.execute(
         sa.select(Encounter, Tournament.workspace_id, EncounterGame)
         .join(Tournament, Tournament.id == Encounter.tournament_id)
@@ -206,8 +210,10 @@ async def _due_disputes(session: AsyncSession, now: datetime) -> list[tuple[Enco
         .join(Tournament, Tournament.id == Encounter.tournament_id)
         .where(
             Encounter.result_status == EncounterResultStatus.DISPUTED,
-            series_since.between(*due),
-            reported_seats == Encounter.slot_count,
+            series_since <= now - ORGANIZER_DELAY,
+            all_reported_by(now - ORGANIZER_DELAY),
+            # A line-up seated later has a dispute of its own, however old the first one is.
+            sa.or_(series_since >= now - _STALE_AFTER, sa.not_(all_reported_by(now - _STALE_AFTER))),
         )
         .order_by(Encounter.id)
     )

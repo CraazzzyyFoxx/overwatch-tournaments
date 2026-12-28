@@ -1080,16 +1080,22 @@ class DisputeNotificationTests(ResultFlowCase):
         await self.assert_paged(1)
 
     async def test_captains_of_a_new_line_up_get_their_own_two_minutes(self) -> None:
+        await self.dispute_after_a_reseat(timedelta(minutes=5))
+
+    async def test_a_new_line_ups_dispute_is_news_however_old_the_first_one_is(self) -> None:
+        await self.dispute_after_a_reseat(timedelta(days=2))
+
+    async def dispute_after_a_reseat(self, age: timedelta) -> None:
         await self.dispute_series()
         await self.reseat_first_slot()
         await self.report_series(0, winner=0)
-        # All of that was five minutes ago; only now does the other captain re-file, about the new team.
+        # All of that was ``age`` ago; only now does the other captain re-file, about the new team.
         async with self.Session() as s:
             for model in (EncounterTeam, EncounterTeamReport, EncounterRoomEvent, EncounterResultAudit):
                 await s.execute(
                     sa.update(model)
                     .where(model.encounter_id == self.ids["e"])
-                    .values(created_at=model.created_at - timedelta(minutes=5))
+                    .values(created_at=model.created_at - age)
                 )
             await s.commit()
         await self.report_series(1, winner=1)
