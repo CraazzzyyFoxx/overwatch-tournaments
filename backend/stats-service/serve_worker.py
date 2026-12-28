@@ -1,10 +1,10 @@
 """The stats worker process: every consumer and schedule, and no RPC handler.
 
 Consumes ``stats.ingest.<discipline>`` for the disciplines ``STATS_DISCIPLINES`` selects (every installed one when
-unset), the upload/tournament fanout, achievement evaluation, ``tournament.encounter.completed``, Discord member changes,
-``cache.invalidated`` (the public read caches and the hero-stats materialized view) and each selected discipline
-module's own jobs (the OverFast rank collector), and runs the reaper, failed-log retention, match-fetch (import by
-external id), subscription and outbox-drain schedules. Run: ``faststream run serve_worker:app``.
+unset), the upload/tournament fanout, achievement evaluation, ``tournament.encounter.completed`` and ``games_changed``,
+Discord member changes, ``cache.invalidated`` (the public read caches and the hero-stats materialized view) and each
+selected discipline module's own jobs (the OverFast rank collector), and runs the reaper, failed-log retention,
+match-fetch (import by external id), subscription and outbox-drain schedules. Run: ``faststream run serve_worker:app``.
 """
 
 from collections.abc import Awaitable
@@ -24,6 +24,7 @@ from shared.messaging.config import (
     DISCORD_MEMBER_CHANGED_DLQ,
     PROCESS_TOURNAMENT_LOGS_DLQ,
     TOURNAMENT_ENCOUNTER_COMPLETED_DLQ,
+    TOURNAMENT_ENCOUNTER_GAMES_CHANGED_DLQ,
     UPLOAD_MATCH_LOG_DLQ,
     ingest_dlq,
     ingest_replay_dlq,
@@ -81,6 +82,7 @@ _OWNED_DLQS = (
     ACHIEVEMENT_EVALUATE_DLQ,
     ACHIEVEMENT_EVALUATE_DEFERRED_DLQ,
     TOURNAMENT_ENCOUNTER_COMPLETED_DLQ,
+    TOURNAMENT_ENCOUNTER_GAMES_CHANGED_DLQ,
     DISCORD_MEMBER_CHANGED_DLQ,
     CACHE_INVALIDATION_STATS_DLQ,
 )
