@@ -8092,14 +8092,6 @@
         "deficit": "Игроков меньше, чем слотов — кто-то сыграет не свою роль.",
         "tight": "Основных игроков меньше, чем слотов — часть мест закроют вторые роли."
       },
-      "summary": {
-        "title": "Итоги драфта",
-        "spread": "Разброс команд",
-        "offRole": "Не своя роль",
-        "offRoleSub": "игроков в составах",
-        "autopicks": "Автопики",
-        "overrides": "Замены"
-      },
       "col": {
         "player": "Ник",
         "fit": "Подбор",
@@ -8150,8 +8142,7 @@
       "tabs": {
         "rosters": "Составы",
         "queue": "Очередь",
-        "order": "Порядок",
-        "orderCount": "{count, plural, one {# раунд} few {# раунда} many {# раундов} other {# раунда}}"
+        "order": "Порядок"
       },
       "chips": {
         "label": "Фильтр команд",
@@ -8324,13 +8315,6 @@
       "pick": "Пик {n}",
       "round": "Раунд {n}",
       "track": "Сделано {done} из {total, plural, one {# пика} other {# пиков}}",
-      "results": {
-        "picks": "Пики",
-        "teamSize": "по {count, plural, one {# игроку} few {# игрока} many {# игроков} other {# игрока}}",
-        "autopicks": "капитан не успел выбрать",
-        "overrides": "выбрал организатор",
-        "spread": "между средними рейтингами"
-      },
       "you": "вы",
       "notStarted": "Организатор запустит драфт, когда все будут готовы.",
       "made": "Взяли",
@@ -8366,6 +8350,37 @@
         "cancel": "Не удалось отменить драфт",
         "rollback": "Не удалось откатить пик"
       }
+    },
+    "finished": {
+      "viewLabel": "Как показать составы",
+      "byRole": "По ролям",
+      "byRound": "По раундам",
+      "players": "Игроки",
+      "picks": "Пики по порядку",
+      "filterLabel": "Подсветить пики и команды",
+      "roleAria": "Пики на роль «{role}»: {count}",
+      "captain": "капитан",
+      "made": {
+        "pick": "пик {n}",
+        "auto": "автопик {n}",
+        "override": "замена {n}"
+      },
+      "madeShort": {
+        "auto": "автопик",
+        "override": "замена"
+      },
+      "fact": {
+        "teams": "{count, plural, one {# команда} few {# команды} many {# команд} other {# команды}} по {size}",
+        "picks": "{count, plural, one {# пик} few {# пика} many {# пиков} other {# пика}} за {rounds, plural, one {# раунд} few {# раунда} many {# раундов} other {# раунда}}",
+        "autopicks": "{count, plural, one {# автопик} few {# автопика} many {# автопиков} other {# автопика}}",
+        "autopicksTitle": "Капитан не успел выбрать",
+        "overrides": "{count, plural, one {# замена} few {# замены} many {# замен} other {# замены}}",
+        "overridesTitle": "Выбрал организатор",
+        "spread": "разброс средних {value}",
+        "spreadTitle": "Между самым высоким и самым низким средним рейтингом команды",
+        "offRole": "{count, plural, one {# игрок} few {# игрока} many {# игроков} other {# игрока}} не на своей роли"
+      },
+      "seated": "До пиков"
     }
   },
   "auth": {

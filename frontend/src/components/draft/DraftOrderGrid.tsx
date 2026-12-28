@@ -29,6 +29,12 @@ interface DraftOrderGridProps {
   ontology: RoleOntology | null;
 }
 
+/** Which way a round runs, for the eye: whoever shows it also says it in words. */
+export function DirectionIcon({ direction }: Readonly<{ direction: RoundDirection }>) {
+  const Icon = direction === "pending" ? Hourglass : direction === "custom" ? Shuffle : ArrowRight;
+  return <Icon aria-hidden className={cn("size-3.5 flex-none", direction === "reverse" && "-scale-x-100")} />;
+}
+
 export function DraftOrderGrid({
   board,
   rounds,
@@ -78,16 +84,7 @@ export function DraftOrderGrid({
               style={{ color: round === liveRound ? clockColor : undefined }}
             >
               {t("teams.order.roundShort", { n: round })}
-              {direction === "pending" ? (
-                <Hourglass aria-hidden className="h-[13px] w-[13px] flex-none" />
-              ) : direction === "custom" ? (
-                <Shuffle aria-hidden className="h-[13px] w-[13px] flex-none" />
-              ) : (
-                <ArrowRight
-                  aria-hidden
-                  className={cn("h-[13px] w-[13px] flex-none", direction === "reverse" && "-scale-x-100")}
-                />
-              )}
+              <DirectionIcon direction={direction} />
               <span className="sr-only">{t("teams.order.roundTitle", { n: round, direction })}</span>
             </span>
           );

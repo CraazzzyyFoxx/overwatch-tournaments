@@ -8092,14 +8092,6 @@
         "deficit": "Fewer players than slots — someone will play off-role.",
         "tight": "Fewer main-role players than slots — secondary roles will fill the rest."
       },
-      "summary": {
-        "title": "Draft results",
-        "spread": "Team spread",
-        "offRole": "Off-role",
-        "offRoleSub": "players in rosters",
-        "autopicks": "Autopicks",
-        "overrides": "Overrides"
-      },
       "col": {
         "player": "Name",
         "fit": "Fit",
@@ -8150,8 +8142,7 @@
       "tabs": {
         "rosters": "Rosters",
         "queue": "Queue",
-        "order": "Order",
-        "orderCount": "{count, plural, one {# round} other {# rounds}}"
+        "order": "Order"
       },
       "chips": {
         "label": "Filter teams",
@@ -8169,7 +8160,7 @@
       "col": {
         "team": "Team",
         "avgTitle": "Average rating of filled slots",
-        "seat": "No.",
+        "seat": "#",
         "avg": "Average",
         "turn": "Turn"
       },
@@ -8324,13 +8315,6 @@
       "pick": "Pick {n}",
       "round": "Round {n}",
       "track": "{done} of {total, plural, one {# pick} other {# picks}} made",
-      "results": {
-        "picks": "Picks",
-        "teamSize": "{count, plural, one {# player} other {# players}} each",
-        "autopicks": "the captain ran out of time",
-        "overrides": "chosen by the organizer",
-        "spread": "between average ratings"
-      },
       "you": "you",
       "notStarted": "The organizer starts the draft when everyone is ready.",
       "made": "Taken",
@@ -8366,6 +8350,37 @@
         "cancel": "Could not cancel the draft",
         "rollback": "Could not roll the pick back"
       }
+    },
+    "finished": {
+      "viewLabel": "How to lay the rosters out",
+      "byRole": "By role",
+      "byRound": "By round",
+      "players": "Players",
+      "picks": "Picks in order",
+      "filterLabel": "Highlight picks and teams",
+      "roleAria": "Picks on {role}: {count}",
+      "captain": "captain",
+      "made": {
+        "pick": "pick {n}",
+        "auto": "autopick {n}",
+        "override": "override {n}"
+      },
+      "madeShort": {
+        "auto": "autopick",
+        "override": "override"
+      },
+      "fact": {
+        "teams": "{count, plural, one {# team} other {# teams}} of {size}",
+        "picks": "{count, plural, one {# pick} other {# picks}} in {rounds, plural, one {# round} other {# rounds}}",
+        "autopicks": "{count, plural, one {# autopick} other {# autopicks}}",
+        "autopicksTitle": "The captain ran out of time",
+        "overrides": "{count, plural, one {# override} other {# overrides}}",
+        "overridesTitle": "Chosen by the organizer",
+        "spread": "average spread {value}",
+        "spreadTitle": "Between the highest and the lowest team average",
+        "offRole": "{count, plural, one {# player} other {# players}} off-role"
+      },
+      "seated": "Before picks"
     }
   },
   "auth": {
