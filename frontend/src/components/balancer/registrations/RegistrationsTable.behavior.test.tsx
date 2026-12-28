@@ -33,6 +33,7 @@ const MESSAGES = {
     notReserve: "Not on call",
     reserveHint: "Plays as usual, and is fine being called in"
   },
+  adminTournament: en.adminTournament,
   kit: en.kit,
   kitAudit: en.kitAudit,
   kitTable: en.kitTable,
@@ -106,8 +107,9 @@ vi.mock("@/stores/workspace.store", () => ({
 }));
 // The toolbar and the kebab are permission-gated now; this suite is about what
 // the table renders for a viewer who holds them, not about the gate itself.
+let denied: string | null = null;
 vi.mock("@/hooks/usePermissions", () => ({
-  usePermissions: () => ({ canAccessPermission: () => true })
+  usePermissions: () => ({ canAccessPermission: (permission: string) => permission !== denied })
 }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
@@ -292,6 +294,19 @@ describe("RegistrationsTable toolbar", () => {
     expect(total?.closest("table")).toBeNull();
     const table = scope.querySelector("table");
     expect(table && total ? table.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
+  });
+
+  it("links to the ranks of the same registration node, for whoever may open that tab", async () => {
+    const link = (scope: Element) =>
+      scope.querySelector('a[href^="/admin/tournaments/80/registration/rank-autofill?node="]');
+    expect(link(await mount())?.textContent).toBe("Ranks");
+
+    denied = "team.read";
+    try {
+      expect(link(await mount())).toBeNull();
+    } finally {
+      denied = null;
+    }
   });
 
   it("fetches the whole pool once, so the pending count survives filtering", async () => {

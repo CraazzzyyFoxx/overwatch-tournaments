@@ -1,0 +1,141 @@
+import type {
+  RegistrationRankAutofillPlayer,
+  RegistrationRankAutofillRole,
+  RegistrationTypedRank
+} from "@/types/balancer-admin.types";
+
+/** One player's typed values by {@link roleKey}; `null` is a field the organizer emptied. */
+export type PlayerRankEdits = Readonly<Record<string, number | null>>;
+/** What the organizer typed, by registration id. A field left at its starting rank has no entry. */
+export type RankEdits = Readonly<Record<number, PlayerRankEdits>>;
+
+export interface RankTableOptions {
+  /** A field starts with the chain's rank even when the registration has its own. */
+  overwrite: boolean;
+  /** A player with a rank on some roles only is selected too. */
+  allowPartial: boolean;
+  addToBalancer: boolean;
+}
+
+export function roleKey(role: RegistrationRankAutofillRole): string {
+  return `${role.role.dimension}:${role.role.role}`;
+}
+
+/** What the field holds before anyone touches it. */
+export function startRank(role: RegistrationRankAutofillRole, overwrite: boolean): number | null {
+  return overwrite
+    ? (role.parsed_rank_value ?? role.current_rank_value)
+    : (role.current_rank_value ?? role.parsed_rank_value);
+}
+
+export function shownRank(
+  role: RegistrationRankAutofillRole,
+  edits: PlayerRankEdits | undefined,
+  overwrite: boolean
+): number | null {
+  const typed = edits?.[roleKey(role)];
+  return typed === undefined ? startRank(role, overwrite) : typed;
+}
+
+/** Whether saving `rank` would change the registration; an emptied field leaves its saved rank alone. */
+export function changesRank(role: RegistrationRankAutofillRole, rank: number | null): boolean {
+  return rank !== null && rank !== role.current_rank_value;
+}
+
+export function playerLabel(player: RegistrationRankAutofillPlayer): string {
+  return player.identity?.handle ?? player.display_name ?? `#${player.registration_id}`;
+}
+
+/** The saved rank of some role disagrees with the chain's. */
+export function hasMismatch(player: RegistrationRankAutofillPlayer): boolean {
+  return player.roles.some(
+    (role) =>
+      role.current_rank_value !== null &&
+      role.parsed_rank_value !== null &&
+      role.current_rank_value !== role.parsed_rank_value
+  );
+}
+
+export interface PlayerPlan {
+  /** Ranks a save would change. */
+  changes: number;
+  /** A save would put the player into the balancer. */
+  joins: boolean;
+  /** Something typed here is not saved yet. */
+  edited: boolean;
+  /** Whether the line is selected while the organizer has not decided it himself. */
+  selected: boolean;
+}
+
+export function planPlayer(
+  player: RegistrationRankAutofillPlayer,
+  edits: PlayerRankEdits | undefined,
+  { overwrite, allowPartial, addToBalancer }: RankTableOptions
+): PlayerPlan {
+  let changes = 0;
+  let missing = 0;
+  let edited = false;
+  for (const role of player.roles) {
+    const rank = shownRank(role, edits, overwrite);
+    if (rank === null) missing += 1;
+    if (!changesRank(role, rank)) continue;
+    changes += 1;
+    edited ||= edits?.[roleKey(role)] !== undefined;
+  }
+  const joins =
+    addToBalancer && player.can_join_balancer === true && player.roles.length > 0 && missing === 0;
+  return {
+    changes,
+    joins,
+    edited,
+    selected: edited || ((changes > 0 || joins) && (allowPartial || missing === 0))
+  };
+}
+
+/** Every number the player's fields show, as the save request names them. */
+export function typedRanks(
+  player: RegistrationRankAutofillPlayer,
+  edits: PlayerRankEdits | undefined,
+  overwrite: boolean
+): RegistrationTypedRank[] {
+  return player.roles.flatMap((role) => {
+    const rank = shownRank(role, edits, overwrite);
+    return rank === null
+      ? []
+      : [{ registration_id: player.registration_id, role: role.role, rank_value: rank }];
+  });
+}
+
+/** `edits` with one field set, or dropped when `rank` is `undefined` (back at its starting rank). */
+export function withEdit(
+  edits: RankEdits,
+  registrationId: number,
+  key: string,
+  rank: number | null | undefined
+): RankEdits {
+  const current = edits[registrationId];
+  if (current?.[key] === rank) return edits;
+  const { [key]: _dropped, ...rest } = current ?? {};
+  return { ...edits, [registrationId]: rank === undefined ? rest : { ...rest, [key]: rank } };
+}
+
+/**
+ * `edits` without the ones a fresh read already shows. Left in place they would read as unsaved
+ * again, and be written back, the moment someone else changes that rank.
+ */
+export function withoutSaved(
+  edits: RankEdits,
+  players: readonly RegistrationRankAutofillPlayer[],
+  overwrite: boolean
+): RankEdits {
+  return players.reduce(
+    (rest, player) =>
+      player.roles.reduce((left, role) => {
+        const key = roleKey(role);
+        return left[player.registration_id]?.[key] === startRank(role, overwrite)
+          ? withEdit(left, player.registration_id, key, undefined)
+          : left;
+      }, rest),
+    edits
+  );
+}

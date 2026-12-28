@@ -5,13 +5,12 @@ import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RankAutofillPreviewTables } from "@/components/balancer/rank-autofill/_components/RankAutofillPreviewTables";
+import { RanksTable } from "@/components/balancer/rank-autofill/_components/RanksTable";
 import { buildRegistrationUpdateFromPlayerPayload } from "@/components/balancer/registration-update-payload";
 import { PickBanTargetBoard } from "@/components/pick-ban/PickBanTargetBoard";
 import messages from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import adminService from "@/services/admin.service";
 import balancerAdminService from "@/services/balancer-admin.service";
 import userService from "@/services/user.service";
@@ -21,7 +20,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import { DEADLOCK_METADATA, LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
 import type {
   BalancerPlayerRecord,
-  RegistrationRankAutofillResponse
+  RegistrationRankAutofillPlayer
 } from "@/types/balancer-admin.types";
 import type { User, UserTournament, UserTournamentList } from "@/types/user.types";
 import type { DivisionGridVersion, Workspace } from "@/types/workspace.types";
@@ -376,62 +375,49 @@ describe("owner-grid receiving controls", () => {
 });
 
 describe("owner-grid nested crests", () => {
-  it("uses LoL crests and role glyphs for an autofill rank transition", async () => {
-    const preview: RegistrationRankAutofillResponse = {
-      total_registrations: 1,
-      updatable_registrations: 1,
-      applied_registrations: 0,
-      skipped_registrations: 0,
-      unchanged_registrations: 0,
-      unverified_registrations: 0,
-      role_updates: 1,
-      overwrite_existing: true,
-      add_to_balancer: false,
-      balancer_additions: 0,
-      ow_value: null,
-      players: [
+  it("uses LoL crests and role glyphs in the ranks table", async () => {
+    const registrant: RegistrationRankAutofillPlayer = {
+      registration_id: 8,
+      display_name: "Support",
+      identity: null,
+      status: "will_update",
+      reason: null,
+      will_add_to_balancer: false,
+      balancer_reason: null,
+      roles: [
         {
-          registration_id: 8,
-          display_name: "Support",
-          identity: null,
-          status: "will_update",
+          role: { dimension: "position", role: "support" },
+          current_rank_value: 400,
+          parsed_rank_value: null,
+          action: "unverified",
           reason: null,
-          will_add_to_balancer: false,
-          balancer_reason: null,
-          roles: [
-            {
-              role: { dimension: "position", role: "support" },
-              current_rank_value: 200,
-              parsed_rank_value: 400,
-              action: "overwrite",
-              reason: null,
-              platform: null,
-              division: null,
-              tier: null,
-              season: null,
-              captured_at: null,
-              source: "balancer",
-              division_history_rank_value: 400,
-              ow_rank_value: null,
-              ow_current_rank_value: null,
-              ow_peak_rank_value: null,
-              analytics_rank_value: null,
-              used_source: "division_history"
-            }
-          ]
+          platform: null,
+          division: null,
+          tier: null,
+          season: null,
+          captured_at: null,
+          source: "balancer",
+          division_history_rank_value: null,
+          ow_rank_value: null,
+          ow_current_rank_value: null,
+          ow_peak_rank_value: null,
+          analytics_rank_value: null,
+          used_source: null,
+          previous_rank_value: 200,
+          previous_tournament_name: "Cup"
         }
       ]
     };
-    client.setQueryData(disciplineQueryKeys.metadata(workspace.id, "lol"), LOL_METADATA);
     await render(
-      <RankAutofillPreviewTables
-        discipline="lol"
-        workspaceId={workspace.id}
-        preview={preview}
-        loading={false}
-        search=""
-        mismatchOnly={false}
-        selectedIds={new Set([8])}
+      <RanksTable
+        players={[registrant]}
+        plans={new Map()}
+        selectedIds={new Set()}
+        edits={{}}
+        overwrite={false}
+        grid={lol}
+        ontology={LOL_METADATA}
+        onRank={() => {}}
         onToggle={() => {}}
         onToggleAll={() => {}}
       />

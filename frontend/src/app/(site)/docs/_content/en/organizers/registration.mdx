@@ -1,6 +1,6 @@
 Registration is two things: the questionnaire a player fills in, and the list of entries an organizer works through afterwards. This page covers building the form, handling entries, filling in ranks, and admitting captain-registered teams.
 
-Everything lives on the tournament's **Registration** tab, which has the sections **Entries**, **Teams**, **Sheets feed** and **Rank autofill**. **Teams** only appears on tournaments whose teams are formed by team registration.
+Everything lives on the tournament's **Registration** tab, which has the sections **Entries**, **Teams**, **Sheets feed** and **Ranks**. **Teams** only appears on tournaments whose teams are formed by team registration.
 
 ## The form builder
 
@@ -114,11 +114,25 @@ Organizer actions: **Reject team** (with a mandatory reason the captain reads, a
 
 The screen also warns when some players are on no team at all: the export cannot place them.
 
-## Rank autofill
+## Ranks
 
-**Registration → Rank autofill** fills in ranks on entries.
+**Registration → Ranks** sets the ranks of every entry in one table: a row per player and role. The **Ranks** button above the entries list leads there too.
 
-In the **Source chain** block you drag sources into priority order, disable the ones you do not want, and optionally limit how recent a source may be:
+A row has three suggestions and the rank field:
+
+| Column | What it shows |
+|---|---|
+| **Now** | The player's rank in the game now |
+| **Best** | Their best rank in the game over the last 120 days |
+| **Last tournament** | The player's rank in their last tournament of this game. Your own tournaments come first; without one, the rosters of finished public tournaments of other communities |
+
+A game whose ranks are not collected has no first two columns. Press a suggestion to put it in the field, or type your own number. The field starts with the saved rank or, without one, with the source chain's. The **Change** column shows what is not saved yet.
+
+On the keyboard, Tab and Enter move to the next row, the up and down arrows move between rows, and the left arrow goes to the suggestions.
+
+The button at the bottom saves exactly what the fields show for the selected players. With **Add ready players to the balancer** ticked, approved players with a rank on every role go straight to the balancer. The search and **Mismatches only** just hide rows: what you typed and selected stays.
+
+The collapsed **Source chain** block decides which number a field holds until you touch it. Drag sources into priority order, disable the ones you do not want, and optionally limit how recent a source may be:
 
 | Source | Where the rank comes from |
 |---|---|
@@ -126,11 +140,9 @@ In the **Source chain** block you drag sources into priority order, disable the 
 | **Balancer history** | The latest rank from past balancer registrations |
 | **Analytics** | The latest rank from participation in past tournaments |
 
-The first source that has a rank wins, per role. Only the main BattleTag is used.
+The first source that has a rank wins, per role. The chain reads the main BattleTag only.
 
-The switches beside it: **Overwrite existing**, **Move eligible to balancer**, and **Partial** (fill the roles that were found even if some are missing).
-
-The **Preview** block shows exactly what would change: the lists **To assign**, **Skipped** and **Already set**, a **Mismatches only** filter, and the markers "mismatch", "partial" and "unverified". Select the rows you want and press **Apply to N** — the report then states how many players and how many ranks were updated, and how many were skipped.
+The checkboxes beside it: **Take the chain's rank even when one is already saved** and **Also select players who have a rank on some roles only**.
 
 ## Google Sheets import
 

@@ -252,8 +252,17 @@ export interface RegistrationRankAutofillStage {
   ow_value?: RankAutofillOwValue;
 }
 
+/** One rank the organizer put on one declared role. */
+export interface RegistrationTypedRank {
+  registration_id: number;
+  role: RoleRef;
+  rank_value: number;
+}
+
 export interface RegistrationRankAutofillRequest {
   registration_ids?: number[] | null;
+  /** Apply only: exactly these ranks are written and the chain fills nothing. */
+  ranks?: RegistrationTypedRank[] | null;
   overwrite_existing?: boolean;
   add_to_balancer?: boolean;
   /** Apply found role ranks even when other active roles have no parsed rank. */
@@ -282,6 +291,12 @@ export interface RegistrationRankAutofillRole {
   ow_peak_rank_value: number | null;
   analytics_rank_value: number | null;
   used_source: RegistrationRankAutofillUsedSource | null;
+  /** Suggestions beside the chain's pick, on the tournament's grid: the native rank now, its best of the last 120 days. */
+  native_rank_value?: number | null;
+  best_rank_value?: number | null;
+  /** The rank in the player's last earlier tournament of this game, and that tournament's name. */
+  previous_rank_value?: number | null;
+  previous_tournament_name?: string | null;
 }
 
 export interface RegistrationRankAutofillPlayer {
@@ -292,6 +307,8 @@ export interface RegistrationRankAutofillPlayer {
   reason: string | null;
   will_add_to_balancer: boolean;
   balancer_reason: string | null;
+  /** Approved and outside the pool: it joins once every role has a rank. */
+  can_join_balancer?: boolean;
   /** Some active roles were filled but others had no parsed rank (allow_partial). */
   partial?: boolean;
   roles: RegistrationRankAutofillRole[];
