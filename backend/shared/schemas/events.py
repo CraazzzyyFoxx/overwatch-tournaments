@@ -287,6 +287,18 @@ class EncounterCompletedEvent(BaseEvent):
     winner_team_id: int | None = Field(default=None, description="Winner team ID if determinable")
 
 
+class EncounterGamesChangedEvent(BaseEvent):
+    """A game of the encounter was confirmed, corrected or cancelled, or took another map.
+
+    Published by: tournament-service, through ``shared.services.encounter.events`` (transactional outbox).
+    Consumed by: stats-service, whose Push/Clash logs take their score from the game's result.
+    """
+
+    event_type: str = Field(default="encounter_games_changed", frozen=True)
+    tournament_id: int = Field(..., description="Tournament ID")
+    encounter_id: int = Field(..., description="Encounter ID")
+
+
 class PlayerRefreshRequestedEvent(BaseEvent):
     """Re-read one player's game data from the providers: their native ranks and their profile names.
 

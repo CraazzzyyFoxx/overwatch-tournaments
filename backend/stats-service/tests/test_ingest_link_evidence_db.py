@@ -722,13 +722,64 @@ def test_a_decoded_push_log_that_replaces_the_map_takes_the_standing_result_at_o
                 s3=env.s3,
             )
         assert read.status == Status.DONE
+
+        async def stored():
+            async with db(env) as session:
+                scores = team_scores(discipline="overwatch", stat_code="score")
+                rows = await session.execute(
+                    sa.select(scores.c.encounter_team_id, scores.c.value)
+                    .join(models.StatsMatch, models.StatsMatch.id == scores.c.match_id)
+                    .where(models.StatsMatch.encounter_game_id == case.game_id)
+                )
+                return dict(rows.tuples().all())
+
+        async def games_changed(**game):
+            """The match layer's write to the game, then its event; the event types the consumer staged."""
+            async with db(env) as session:
+                await session.execute(
+                    sa.update(models.EncounterGame).where(models.EncounterGame.id == case.game_id).values(**game)
+                )
+                await session.commit()
+                before = await session.scalar(sa.select(sa.func.max(models.EventOutbox.id))) or 0
+            with (
+                patch.object(consumers.db, "async_session_maker", env.sf),
+                patch.object(consumers, "s3_client", env.s3),
+            ):
+                await consumers.process_tournament_encounter_games_changed(
+                    {"tournament_id": case.tournament_id, "encounter_id": case.encounter_id},
+                    SimpleNamespace(headers={}, message_id=None, raw_message=None),
+                    logger=logger,
+                )
+            async with db(env) as session:
+                return set(
+                    await session.scalars(
+                        sa.select(models.EventOutbox.event_type).where(models.EventOutbox.id > before)
+                    )
+                )
+
+        assert await stored() == {first: 1.0, second: 0.0}
+
+        # The organizer corrects the open game before the match layer gave it the log's map.
         async with db(env) as session:
-            scores = team_scores(discipline="overwatch", stat_code="score")
-            stored = await session.execute(
-                sa.select(scores.c.encounter_team_id, scores.c.value)
-                .join(models.StatsMatch, models.StatsMatch.id == scores.c.match_id)
-                .where(models.StatsMatch.encounter_game_id == case.game_id)
-            )
-            assert dict(stored.tuples().all()) == {first: 1.0, second: 0.0}
+            for seat, score in zip(case.team_ids, (0, 1), strict=True):
+                await session.execute(
+                    sa.update(models.EncounterGameTeam)
+                    .where(
+                        models.EncounterGameTeam.game_id == case.game_id,
+                        models.EncounterGameTeam.encounter_team_id == seat,
+                    )
+                    .values(score=score)
+                )
+            await session.commit()
+        assert await games_changed(map_id=reported) == set()
+        assert await stored() == {first: 1.0, second: 0.0}, "the game still names another map"
+
+        staged = await games_changed(map_id=case.map_id)
+        assert await stored() == {first: 0.0, second: 1.0}
+        assert "cache_invalidated" in staged and "achievement_evaluate" not in staged
+        assert await games_changed(map_id=case.map_id) == set(), "a redelivery changes nothing"
+
+        await games_changed(state=enums.EncounterGameState.CANCELLED)
+        assert await stored() == {first: 0.0, second: 0.0}
 
     run(ingest_database, scenario)

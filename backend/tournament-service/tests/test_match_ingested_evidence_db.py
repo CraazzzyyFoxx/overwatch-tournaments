@@ -515,14 +515,17 @@ class MapReplacementTests(ReplacementCase):
             jobs,
         )
 
-    async def _announced(self) -> tuple[int, int]:
-        """(completion events, encounter invalidations) of this tournament so far."""
+    async def _announced(self) -> tuple[int, int, int]:
+        """(completion events, game changes, encounter invalidations) of this tournament so far."""
         async with self.Session() as s:
-            completed = await s.scalar(
-                sa.select(sa.func.count())
-                .select_from(EventOutbox)
-                .where(_outbox_about(self.ids), EventOutbox.routing_key == "tournament.encounter.completed")
-            )
+            completed, moved = [
+                await s.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(EventOutbox)
+                    .where(_outbox_about(self.ids), EventOutbox.routing_key == f"tournament.encounter.{kind}")
+                )
+                for kind in ("completed", "games_changed")
+            ]
             stale = await s.scalar(
                 sa.select(sa.func.count())
                 .select_from(WorkspaceEvent)
@@ -532,10 +535,10 @@ class MapReplacementTests(ReplacementCase):
                     sa.cast(WorkspaceEvent.payload, sa.Text).contains("tournament.encounters"),
                 )
             )
-        return completed, stale
+        return completed, moved, stale
 
     async def test_a_confirmed_game_takes_the_logs_map_and_nothing_official_moves(self) -> None:
-        official, (completed, stale) = await self._state(), await self._announced()
+        official, (completed, moved, stale) = await self._state(), await self._announced()
 
         self.assertEqual("result_locked", await self.deliver(self.replacing()))
 
@@ -543,7 +546,7 @@ class MapReplacementTests(ReplacementCase):
         self.assertEqual((self.toronto, self.push), (game.map_id, game.mode_id))
         self.assertEqual(official, await self._state())
         # The observation became readable only now: its readers and the completion's one consumer hear of it.
-        self.assertEqual((completed + 1, stale + 1), await self._announced())
+        self.assertEqual((completed + 1, moved + 1, stale + 1), await self._announced())
         (receipt,) = await self.receipts()
         self.assertEqual((self.busan, self.toronto), (receipt.data["replaced_map_id"], receipt.data["map_id"]))
 

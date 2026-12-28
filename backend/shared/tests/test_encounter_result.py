@@ -641,6 +641,49 @@ class ReopenTests(ResultWriterCase):
         self.assertEqual(3, (await self.reload()).result_version)
 
 
+class GamesChangedEventTests(ResultWriterCase):
+    async def _refresh(self, session, encounter) -> list[dict]:
+        """The events one recount stages; rolled back, so a shared table keeps nothing."""
+        last = await session.scalar(sa.select(sa.func.max(EventOutbox.id))) or 0
+        await result.refresh_from_games(
+            session,
+            encounter,
+            action=enums.EncounterResultAuditAction.GAME_CONFIRM,
+            audit_source="admin",
+            actor_user_id=None,
+            game=await self.confirm_game(session, 1, 0),
+        )
+        rows = await session.scalars(
+            sa.select(EventOutbox.payload_json).where(
+                EventOutbox.id > last, EventOutbox.routing_key == "tournament.encounter.games_changed"
+            )
+        )
+        return [row for row in rows if row["encounter_id"] == self.ids["e"]]
+
+    async def test_a_game_of_an_open_series_is_announced(self) -> None:
+        async with self.Session() as s:
+            (event,) = await self._refresh(s, await result.lock_encounter(s, self.ids["e"]))
+            await s.rollback()
+        self.assertEqual("encounter_games_changed", event["event_type"])
+
+    async def test_a_game_under_a_decided_result_is_announced_too(self) -> None:
+        async with self.Session() as s:
+            encounter = await result.lock_encounter(s, self.ids["e"])
+            await result.apply_result(
+                s,
+                encounter,
+                source=enums.EncounterResultSource.ADMIN,
+                totals=dict.fromkeys(self.seats, 1.0),
+                placements={self.seats[0]: 1, self.seats[1]: 2},
+                action=enums.EncounterResultAuditAction.CONFIRM,
+                audit_source="admin",
+                actor_user_id=None,
+                reason=None,
+            )
+            self.assertEqual(1, len(await self._refresh(s, encounter)))
+            await s.rollback()
+
+
 class CompletedEventTests(ResultWriterCase):
     """The winner the achievement rail is told about is the sole first place.
 
