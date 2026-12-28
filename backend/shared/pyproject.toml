@@ -15,7 +15,6 @@ dependencies = [
     "pydantic-settings>=2.7.1",
     "python-dotenv>=1.0.0",
     "loguru>=0.7.3",
-    "orjson>=3.10.14",
     # `socks` extra: the proxy sidecar (shared/core/config.py proxy_url) speaks SOCKS5, so every
     # httpx client built from it needs socksio; declared once here, not per service.
     "httpx[socks]>=0.28.1",
