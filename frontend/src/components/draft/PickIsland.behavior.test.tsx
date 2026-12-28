@@ -301,7 +301,7 @@ describe("spectator", () => {
     const dialog = body.querySelector("[role='dialog']");
     const titleId = dialog?.getAttribute("aria-labelledby");
     expect(titleId).toBeTruthy();
-    expect(body.querySelector(`#${titleId}`)?.textContent).toBe("Ana");
+    expect(body.querySelector(`#${titleId}`)?.textContent).toBe("Ana#1234");
     expect(buttonStartingWith("island.action")).toBeUndefined();
     expect(body.querySelector("[aria-label='island.queue.add']")).toBeNull();
     expect(body.querySelector("[role='radiogroup']")).toBeNull();
@@ -317,7 +317,7 @@ describe("spectator", () => {
     });
 
     const link = body.querySelector<HTMLAnchorElement>("#pick-island-title a");
-    expect(link?.textContent).toBe("Mid");
+    expect(link?.textContent).toBe("Mid#Lane");
     expect(link?.getAttribute("href")).toBe("/users/Legacy Owner-7");
   });
 
@@ -521,8 +521,9 @@ describe("career stats", () => {
     getDraftCard.mockResolvedValue(card({ maps: 6, maps_won: 5, maps_lost: 1 }));
     const { body } = await open({ subject: player({ user_id: 42 }) });
 
+    expect(body.innerHTML).toContain("island.stats.maps");
     expect(body.textContent).not.toContain("83%");
-    expect(body.innerHTML).toContain("island.stats.lowSample");
+    expect(body.innerHTML).not.toContain("island.stats.winrateTitle");
   });
 
   it("says it is the player's first tournament when there is no history", async () => {

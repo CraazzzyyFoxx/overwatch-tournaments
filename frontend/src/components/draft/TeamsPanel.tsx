@@ -22,7 +22,7 @@ import type { RoleOntology } from "@/lib/roster/ontology";
 
 import { DraftOrderGrid } from "./DraftOrderGrid";
 import { DraftQueue } from "./DraftQueue";
-import { TeamRosters } from "./TeamRosters";
+import { TeamFilters, TeamRosters } from "./TeamRosters";
 
 interface TeamsPanelProps {
   board: DraftBoard;
@@ -99,18 +99,19 @@ export function TeamsPanel({
   );
   const clockColor = clockAccent(board);
   const over = board.session.status === "completed" || board.session.status === "cancelled";
-  const tabs: { value: DraftTeamsTab; label: string; count: string }[] = [
-    { value: "rosters", label: t("teams.tabs.rosters"), count: String(teamViews.size) },
+  const shownTab = over && tab === "queue" ? "rosters" : tab;
+  const tabs: { value: DraftTeamsTab; label: string; count?: number }[] = [
+    { value: "rosters", label: t("teams.tabs.rosters"), count: teamViews.size },
     // Nothing is queued once the draft is over: its picks are the panel beside this one.
-    ...(over ? [] : [{ value: "queue" as const, label: t("teams.tabs.queue"), count: String(remaining.length) }]),
-    { value: "order", label: t("teams.tabs.order"), count: t("teams.tabs.orderCount", { count: rounds.length }) }
+    ...(over ? [] : [{ value: "queue" as const, label: t("teams.tabs.queue"), count: remaining.length }]),
+    { value: "order", label: t("teams.tabs.order") }
   ];
 
   return (
     <Card asChild className="flex min-h-0 flex-col overflow-hidden xl:h-full">
       <section aria-labelledby={headingId}>
         <Tabs
-          value={over && tab === "queue" ? "rosters" : tab}
+          value={shownTab}
           onValueChange={(value) => {
             if (isTeamsTab(value)) onTabChange(value);
           }}
@@ -119,14 +120,27 @@ export function TeamsPanel({
           <h2 id={headingId} className="sr-only">
             {t("teams.title")}
           </h2>
-          <div className="border-b border-[color:var(--aqt-border)] px-4 pt-1">
-            <TabsList aria-label={t("teams.tabsLabel")} className="w-auto border-b-0">
-              {tabs.map((entry) => (
-                <TabsTrigger key={entry.value} value={entry.value} badge={entry.count} className="h-11">
-                  {entry.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          <div className="@container/teams border-b border-[color:var(--aqt-border)] px-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <TabsList aria-label={t("teams.tabsLabel")} className="-ms-3 w-auto">
+                {tabs.map((entry) => (
+                  <TabsTrigger key={entry.value} value={entry.value} badge={entry.count} className="h-12">
+                    {entry.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {shownTab === "rosters" ? (
+                <TeamFilters
+                  board={board}
+                  teamViews={teamViews}
+                  filter={filter}
+                  onFilterChange={onFilterChange}
+                  followed={followed}
+                  myTeamId={myTeamId}
+                  ontology={ontology}
+                />
+              ) : null}
+            </div>
           </div>
 
           <TabsContent
@@ -138,7 +152,6 @@ export function TeamsPanel({
               teamViews={teamViews}
               teams={teams}
               filter={filter}
-              onFilterChange={onFilterChange}
               sort={sort}
               onSortChange={onSortChange}
               followed={followed}

@@ -11,6 +11,7 @@ import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import { tournamentHref } from "@/lib/tournament/url";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import draftService from "@/services/draft.service";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useDraftBoardQuery } from "@/hooks/useDraftData";
 import { FLOW_NODE_PARAM, useFlowNodeParam } from "@/hooks/useFlowNodeParam";
 import { draftFormationNode } from "@/lib/tournament/flow-nodes";
@@ -39,6 +40,7 @@ export default function PublicDraftRoomPage() {
   useEntityWorkspace(tournament?.workspace_id, tournament?.discipline);
   const { canAccessPermission } = usePermissions();
   const picture = useTournamentPicture(tournament);
+  const community = useWorkspaceStore((state) => state.workspaces.find((item) => item.id === tournament?.workspace_id));
   // The tournament's current draft (active, else the latest): the room is the session's.
   // `?node=` names a formation; without it the room follows the tournament's draft formation, as the overview does.
   const requestedNodeId = useFlowNodeParam(tournament, "formation");
@@ -131,6 +133,7 @@ export default function PublicDraftRoomPage() {
             name: tournament.name,
             href: tournamentHref(tournament),
             logoUrl: tournament.logo_url,
+            community,
             divisionGrid: tournament.division_grid_version?.tiers
               ? { tiers: tournament.division_grid_version.tiers }
               : null,

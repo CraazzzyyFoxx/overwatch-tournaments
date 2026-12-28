@@ -14,13 +14,13 @@ import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
 import type { DraftMutations } from "@/hooks/useDraftData";
 import type { DraftGating } from "@/lib/draft/logic";
-import { buildTeamViews, filterSortTeams } from "@/lib/draft/room-model";
+import { buildTeamViews } from "@/lib/draft/room-model";
 import type { RosterShape } from "@/lib/roster/shape";
 import { DEADLOCK_METADATA, LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
 import type { DraftBoard, DraftPick, DraftPlayer, DraftSession } from "@/types/draft.types";
 
 import { PickIsland } from "./PickIsland";
-import { TeamRosters } from "./TeamRosters";
+import { TeamFilters } from "./TeamRosters";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -264,25 +264,16 @@ describe("the pool", () => {
 describe("the team filters", () => {
   function needNames(messages: typeof en, locale: string, shape: RosterShape, ontology: typeof OW_METADATA) {
     const b = { ...board(shape, []), picks: [], current_pick: null };
-    const teamViews = buildTeamViews(b);
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <TeamRosters
+        <TeamFilters
           board={b}
-          teamViews={teamViews}
-          teams={filterSortTeams(b, teamViews, { filter: "all", sort: "order", followed: new Set(), myTeamId: null })}
+          teamViews={buildTeamViews(b)}
           filter="all"
           onFilterChange={() => {}}
-          sort="order"
-          onSortChange={() => {}}
           followed={new Set()}
-          onToggleFollow={() => {}}
           myTeamId={null}
-          onlineCaptainIds={new Set()}
-          onOpenProfile={() => {}}
-          divisionGrid={{ tiers: [] }}
           ontology={ontology}
-          clockColor="var(--aqt-fg)"
         />
       </NextIntlClientProvider>
     );
