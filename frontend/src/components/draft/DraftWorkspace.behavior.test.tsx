@@ -315,12 +315,33 @@ describe("DraftWorkspace banner", () => {
     expect(html).not.toContain("shell.banner.");
   });
 
-  test("a finished draft says so with its results, and stops naming a team on the clock", () => {
-    const html = render(spectator, board({ current_pick: null }, { status: "completed" }));
+  const finished = (session: Partial<DraftBoard["session"]> = {}) =>
+    board(
+      {
+        current_pick: null,
+        picks: [{ ...onClockPick, status: "completed", picked_player_id: 50, target_role: { dimension: "player_role", role: "support" } }],
+        players: [player(50, { status: "picked", drafted_by_team_id: 10 }), player(51)]
+      },
+      { status: "completed", ...session }
+    );
+
+  test("a finished draft shows its results once, and stops naming a team on the clock", () => {
+    const html = render(spectator, finished());
 
     expect(html).toContain("shell.status.completed");
-    expect(html).toContain("pool.summary.title");
+    expect(html).toContain('finished.fact.teams:{"count":2,"size":5}');
+    expect(html).not.toContain("finished.fact.autopicks:");
+    expect(html.match(/data-player-name="50"/g)).toHaveLength(1);
     expect(html).not.toContain('role="timer"');
     expect(html).not.toContain("shell.strip.picking");
+  });
+
+  test("a finished draft keeps the rollback behind the menu, and offers none where the server refuses it", () => {
+    const html = render(admin, finished());
+    expect(html).toContain("shell.admin.journal");
+    expect(html).toContain("admin.more");
+    expect(html).not.toContain("shell.admin.rollbackPick");
+
+    expect(render(admin, finished({ custom_game_id: 7 }))).not.toContain("admin.more");
   });
 });

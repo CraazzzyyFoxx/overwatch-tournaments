@@ -9,7 +9,6 @@ import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { ConnectionIndicator } from "@/components/realtime/ConnectionIndicator";
-import { StatBand } from "@/components/site/StatBand";
 import { Badge } from "@/components/ui/badge";
 import Image from "@/components/ui/image";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
@@ -92,11 +91,7 @@ export function DraftStage(props: Readonly<DraftStageProps>) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <StageTitle {...props} />
-      {status === "completed" ? (
-        <DraftResults board={board} teamViews={props.teamViews} />
-      ) : status === "cancelled" ? null : (
-        <TurnBand {...props} />
-      )}
+      {status === "completed" || status === "cancelled" ? null : <TurnBand {...props} />}
       <Announcer board={board} myTeamId={props.gating.myTeamId} />
     </div>
   );
@@ -108,6 +103,7 @@ function StageTitle({
   gating,
   presence,
   connectionState,
+  teamViews,
   onlineCaptainIds,
   actions
 }: Readonly<DraftStageProps>) {
@@ -118,8 +114,50 @@ function StageTitle({
   const myTeam = board.teams.find((team) => team.id === gating.myTeamId);
   const captains = captainsOnline(board, onlineCaptainIds);
 
-  const facts: { key: string; text: string }[] = [
+  const summary = useMemo(() => (status === "completed" ? draftSummary(board, teamViews) : null), [status, board, teamViews]);
+
+  const facts: { key: string; text: string; title?: string }[] = [
     { key: "draft", text: t("shell.title") },
+    // A finished draft in figures: there is no clock left to run. What never happened is not counted.
+    ...(summary
+      ? [
+          {
+            key: "teams",
+            text: t("finished.fact.teams", { count: board.teams.length, size: board.session.roster_shape.team_size })
+          },
+          { key: "picks", text: t("finished.fact.picks", { count: summary.picks, rounds: roundNumbers(board).length }) },
+          ...(summary.autopicks > 0
+            ? [
+                {
+                  key: "autopicks",
+                  text: t("finished.fact.autopicks", { count: summary.autopicks }),
+                  title: t("finished.fact.autopicksTitle")
+                }
+              ]
+            : []),
+          ...(summary.overrides > 0
+            ? [
+                {
+                  key: "overrides",
+                  text: t("finished.fact.overrides", { count: summary.overrides }),
+                  title: t("finished.fact.overridesTitle")
+                }
+              ]
+            : []),
+          ...(summary.offRole > 0
+            ? [{ key: "offRole", text: t("finished.fact.offRole", { count: summary.offRole }) }]
+            : []),
+          ...(summary.spread == null
+            ? []
+            : [
+                {
+                  key: "spread",
+                  text: t("finished.fact.spread", { value: Math.round(summary.spread) }),
+                  title: t("finished.fact.spreadTitle")
+                }
+              ])
+        ]
+      : []),
     ...(over
       ? []
       : [
@@ -179,7 +217,7 @@ function StageTitle({
               connection state announces itself. */}
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-y-0.5 text-body tabular-nums text-[color:color-mix(in_srgb,var(--aqt-fg)_74%,transparent)] max-sm:text-caption">
             {facts.map((fact, index) => (
-              <span key={fact.key} className="inline-flex min-w-0 items-center">
+              <span key={fact.key} title={fact.title} className="inline-flex min-w-0 items-center">
                 <span className="truncate">{fact.text}</span>
                 {index < facts.length - 1 ? (
                   <span aria-hidden className="mx-2 text-[color:var(--aqt-fg-dim)]">
@@ -558,62 +596,6 @@ function RoundTrack({
         );
       })}
     </div>
-  );
-}
-
-/** A finished draft in figures: there is no clock left to run. */
-function DraftResults({
-  board,
-  teamViews
-}: Readonly<{ board: DraftBoard; teamViews: ReadonlyMap<number, TeamView> }>) {
-  const t = useTranslations("draftRedesign");
-  const summary = useMemo(() => draftSummary(board, teamViews), [board, teamViews]);
-  return (
-    <StatBand
-      label={t("pool.summary.title")}
-      stats={[
-        {
-          key: "teams",
-          label: t("teams.title"),
-          value: board.teams.length,
-          note: t("stage.results.teamSize", { count: board.session.roster_shape.team_size })
-        },
-        {
-          key: "picks",
-          label: t("stage.results.picks"),
-          value: summary.picks,
-          note: t("teams.tabs.orderCount", { count: roundNumbers(board).length })
-        },
-        {
-          key: "autopicks",
-          label: t("pool.summary.autopicks"),
-          value: summary.autopicks,
-          note: t("stage.results.autopicks")
-        },
-        {
-          key: "overrides",
-          label: t("pool.summary.overrides"),
-          value: summary.overrides,
-          note: t("stage.results.overrides")
-        },
-        {
-          key: "spread",
-          label: t("pool.summary.spread"),
-          value: summary.spread == null ? "\u2014" : Math.round(summary.spread),
-          note: t("stage.results.spread")
-        },
-        ...(summary.offRole > 0
-          ? [
-              {
-                key: "offRole",
-                label: t("pool.summary.offRole"),
-                value: summary.offRole,
-                note: t("pool.summary.offRoleSub")
-              }
-            ]
-          : [])
-      ]}
-    />
   );
 }
 

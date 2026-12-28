@@ -31,6 +31,7 @@ import type { DivisionGrid } from "@/types/workspace.types";
 
 import { slotColor } from "./slot-color";
 import { SortHead } from "./SortHead";
+import { TeamSeat } from "./TeamSeat";
 
 interface TeamRostersProps {
   board: DraftBoard;
@@ -76,8 +77,8 @@ export function TeamFilters({
   const t = useTranslations("draftRedesign");
   const slotLabel = useSlotLabel(ontology);
   const { session } = board;
-  // Nobody needs anyone once the draft is over, and a one-role game names no role.
-  const over = session.status === "completed" || session.status === "cancelled";
+  // Nobody needs anyone once the draft is off, and a one-role game names no role.
+  const over = session.status === "cancelled";
   const roles = over || !showsRoles(ontology) ? [] : slotCodesOf(session.roster_shape.slots).filter(isRoleSlot);
   const needs = roles
     .map((role) => ({ role, count: teamsNeedingRole(teamViews, role) }))
@@ -122,7 +123,7 @@ export function TeamFilters({
   );
 }
 
-function FilterToggle({
+export function FilterToggle({
   active,
   hue,
   label,
@@ -190,7 +191,7 @@ export function TeamRosters({
   // As many seats as the shape's slots, or as the widest roster the server seated.
   let seats = slotCodesOf(shape.slots).reduce((sum, code) => sum + (shape.slots[code] ?? 0), 0);
   for (const view of teamViews.values()) seats = Math.max(seats, view.cells.length);
-  const over = board.session.status === "completed" || board.session.status === "cancelled";
+  const over = board.session.status === "cancelled";
   // In a room full of captains the ones missing stand out; before anybody has come the mark would only repeat itself.
   const someoneOnline = board.teams.some(
     (team) => team.captain_auth_user_id != null && onlineCaptainIds.has(team.captain_auth_user_id)
@@ -278,35 +279,7 @@ export function TeamRosters({
               }}
             >
               <div className={TEAM_LINE}>
-              {/* The seat's number gives way to its star once the row is pointed at or the team is followed. */}
-              <span className="relative grid h-6 items-center">
-                <span
-                  className={cn(
-                    "text-caption tabular-nums text-[color:var(--aqt-fg-faint)] pointer-fine:group-hover/team:opacity-0",
-                    isFollowed && "opacity-0"
-                  )}
-                >
-                  {team.draft_position}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-pressed={isFollowed}
-                  aria-label={
-                    isFollowed ? t("teams.unfollow", { team: team.name }) : t("teams.follow", { team: team.name })
-                  }
-                  title={t("teams.followTitle")}
-                  onClick={() => onToggleFollow(team.id)}
-                  className={cn(
-                    "absolute -start-1.5 top-0 size-6 focus-visible:opacity-100 group-hover/team:opacity-100",
-                    !isFollowed && "opacity-0"
-                  )}
-                  style={{ color: isFollowed ? "var(--aqt-follow)" : "var(--aqt-fg-faint)" }}
-                >
-                  <Star aria-hidden fill={isFollowed ? "currentColor" : "none"} />
-                </Button>
-              </span>
+              <TeamSeat team={team} followed={isFollowed} onToggleFollow={onToggleFollow} />
               <span className="flex min-w-0 items-center gap-2">
                 <HandleLabel
                   handle={team.name}
