@@ -11803,7 +11803,7 @@
       "summary": "Withdraw my registration"
     },
     "rpc.tournament.reg_rank_autofill_apply": {
-      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid.",
+      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid, or when the saved rank is no longer its `expected_rank_value` (409 `ranks_changed`).",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRankAutofillRequest"
@@ -49712,6 +49712,16 @@
           "title": "Partial",
           "type": "boolean"
         },
+        "pool_rule": {
+          "default": "every_role",
+          "enum": [
+            "every_role",
+            "any_role",
+            "ready"
+          ],
+          "title": "Pool Rule",
+          "type": "string"
+        },
         "reason": {
           "anyOf": [
             {
@@ -50003,6 +50013,11 @@
           ],
           "default": null,
           "title": "Division History Rank Value"
+        },
+        "is_ranked": {
+          "default": false,
+          "title": "Is Ranked",
+          "type": "boolean"
         },
         "native_rank_value": {
           "anyOf": [
@@ -50934,6 +50949,17 @@
     "tournament.BalancerRegistrationTypedRank": {
       "description": "One rank the organizer put on one declared role.",
       "properties": {
+        "expected_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Rank Value"
+        },
         "rank_value": {
           "maximum": 2147483647,
           "minimum": 0,
@@ -50951,7 +50977,8 @@
       "required": [
         "registration_id",
         "role",
-        "rank_value"
+        "rank_value",
+        "expected_rank_value"
       ],
       "title": "BalancerRegistrationTypedRank",
       "type": "object"

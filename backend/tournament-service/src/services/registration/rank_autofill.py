@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,8 +26,9 @@ from shared.core.errors import Refusal
 from shared.core.social import SocialProvider
 from shared.disciplines import discipline
 from shared.division_grid import DivisionGrid
-from shared.domain.roster import PlayerRoster
+from shared.domain.roster import PlayerRoster, flex_role_mode
 from shared.registration_statuses import is_balancer_status_excluded
+from shared.repository import RegistrationEntryRepository
 from shared.schemas.identity import PlayerIdentityRead
 from shared.services.roster import roster_engine
 from src.services.registration._common import (
@@ -37,6 +38,7 @@ from src.services.registration._common import (
     included_balancer_status,
     sync_included_balancer_status,
 )
+from src.services.registration.audit import label
 from src.services.registration.rank_sources import (
     OW_RANK_WEEK_WINDOW,
     RankSourcesService,
@@ -118,29 +120,31 @@ def _declared_role_rows(registration: models.Registration | Any, roster: PlayerR
     ]
 
 
+# How many players a refusal names before it only counts them.
+_NAMED_PLAYERS = 10
+
+
 def _typed_ranks(
     ranks: Sequence[Any],
     registrations: Sequence[models.Registration | Any],
     rosters: Mapping[int, PlayerRoster],
     grid: DivisionGrid,
+    *,
+    provider: str,
 ) -> dict[int, dict[str, _RankData]]:
     """The organizer's own numbers as ``{registration_id: {role code: rank}}``; refuses the whole request for one bad line.
 
-    ``ranks`` items are duck-typed (``registration_id``, ``role`` as a ``RoleRef``, ``rank_value``). A grid has a floor
-    and no ceiling: a rank above its top tier keeps its number. A rank already stored below the floor may be resent.
+    ``ranks`` items are duck-typed (``registration_id``, ``role`` as a ``RoleRef``, ``rank_value``,
+    ``expected_rank_value``) and name loaded ``registrations`` only. A grid has a floor and no ceiling: a rank above its
+    top tier keeps its number. ``expected_rank_value`` is the rank the organizer saw when he decided: when someone has
+    saved another one since, nothing is written over it. The caller holds the rows, so the comparison is final.
     """
     by_id = {registration.id: registration for registration in registrations}
     floor = min(tier.rank_min for tier in grid.tiers)
     typed: dict[int, dict[str, _RankData]] = {}
+    changed: dict[int, str] = {}
     for item in ranks:
-        registration = by_id.get(item.registration_id)
-        if registration is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=Refusal(
-                    "registration_entry_not_found", f"Registration entry not found: registration {item.registration_id}"
-                ),
-            )
+        registration = by_id[item.registration_id]
         role_entry = next(
             (
                 entry
@@ -156,14 +160,27 @@ def _typed_ranks(
                     "illegal_role", f"Registration {registration.id} does not declare the role {item.role.role!r}"
                 ),
             )
-        if item.rank_value < floor and item.rank_value != role_entry.rank_value:
+        if item.rank_value < floor:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=Refusal(
                     "rank_below_grid", f"Rank {item.rank_value} is below the division grid's lowest {floor}", min=floor
                 ),
             )
+        if role_entry.rank_value != item.expected_rank_value:
+            changed[registration.id] = label(registration, provider=provider) or f"#{registration.id}"
         typed.setdefault(registration.id, {})[role_entry.role] = _RankData(rank_value=item.rank_value)
+    if changed:
+        names = list(changed.values())
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=Refusal(
+                "ranks_changed",
+                f"Someone else changed the ranks of: {', '.join(names)}",
+                players=", ".join(names[:_NAMED_PLAYERS]),
+                more=max(len(names) - _NAMED_PLAYERS, 0),
+            ),
+        )
     return typed
 
 
@@ -306,20 +323,45 @@ def build_registration_rank_autofill_plan(
     return row, []
 
 
-def _roles_ranked_after_updates(
-    roster: PlayerRoster | None,
-    updates: list[tuple[Any, Any]],
-) -> bool:
-    """Would every declared role carry a rank once ``updates`` land?
+#: What makes a player ready for the pool: a rank on every listed role, a rank on any of them (where the form lets
+#: everyone play every role, the others take the strongest), or nothing more.
+PoolRule = Literal["every_role", "any_role", "ready"]
 
-    ``is_playable`` already folds in the inherited layers, so a role whose number
-    only exists as the workspace canon counts as ranked here: such a registration
-    must not be reported as missing role ranks and kept out of the pool.
-    """
-    if roster is None or not roster.roles:
-        return False
-    updated_roles = {getattr(role_entry, "role", None) for role_entry, _snapshot in updates}
-    return all(entry.is_playable or entry.role in updated_roles for entry in roster.roles)
+
+@dataclass(frozen=True)
+class _PoolReadiness:
+    """``PlayerRoster.is_ranked_complete`` told ahead of a write: the preview hands the same two facts to the page."""
+
+    rule: PoolRule
+    #: Per role the player lists, whether the pool already counts it as ranked, inherited ranks included.
+    ranked_by_role: Mapping[str, bool]
+
+    def after(self, updates: list[tuple[Any, Any]]) -> bool:
+        """Would the player be ready once ``updates`` land? A zero is no rank, and it hides an inherited one."""
+        if self.rule == "ready":
+            return True
+        written = {role_entry.role: (rank.rank_value or 0) > 0 for role_entry, rank in updates}
+        ranked = {**self.ranked_by_role, **written}.values()
+        return bool(ranked) and (any(ranked) if self.rule == "any_role" else all(ranked))
+
+
+def pool_readiness(
+    registration: models.Registration | Any, roster: PlayerRoster | None, *, flex_mode: str
+) -> _PoolReadiness:
+    own = {role_entry.role: role_entry.rank_value for role_entry in _declared_role_rows(registration, roster)}
+    ranked: dict[str, bool] = {}
+    for entry in roster.roles if roster is not None else ():
+        # A role no layer ranked wears the player's best rank in the roster ("none"), and so does a stored zero.
+        ranked[entry.role] = (
+            entry.is_playable
+            and entry.source != "none"
+            and (entry.source != "registration" or (own.get(entry.role) or 0) > 0)
+        )
+    listed = {role: ranked[role] for role in own}
+    if flex_mode == "optional":
+        return _PoolReadiness("every_role", listed)
+    unlisted = any(is_ranked for role, is_ranked in ranked.items() if role not in own)
+    return _PoolReadiness("ready" if unlisted else "any_role", listed)
 
 
 def _player_id_of(
@@ -339,10 +381,9 @@ def _can_join_balancer(entry: models.RegistrationEntry | Any) -> bool:
 
 def _rank_autofill_balancer_addition(
     entry: models.RegistrationEntry | Any,
-    updates: list[tuple[Any, Any]],
     *,
     add_to_balancer: bool,
-    roster: PlayerRoster | None = None,
+    ready: bool,
 ) -> tuple[bool, str | None]:
     if not add_to_balancer:
         return False, None
@@ -350,7 +391,7 @@ def _rank_autofill_balancer_addition(
         return False, "Registration must be approved before it can be added to balancer."
     if not is_balancer_status_excluded(getattr(entry, "balancer_status", None)):
         return False, "Registration is already in balancer."
-    if not _roles_ranked_after_updates(roster, updates):
+    if not ready:
         return False, "Registration will still be missing active role ranks."
     return True, None
 
@@ -405,9 +446,11 @@ class RankAutofillService:
         *,
         rank_sources: RankSourcesService = rank_sources_service,
         common: RegistrationCommonService = _common_service,
+        entries: RegistrationEntryRepository = RegistrationEntryRepository(),
     ) -> None:
         self.rank_sources = rank_sources
         self.common = common
+        self.entries = entries
 
     async def _autofill_lookback_tournament_ids(
         self, session: AsyncSession, target: models.Tournament, lookback_tournaments: int | None
@@ -442,16 +485,18 @@ class RankAutofillService:
         stages: Sequence[Any] | None = None,
         ranks: Sequence[Any] | None = None,
         apply: bool = False,
+        viewer: models.AuthUser | None = None,
     ) -> dict[str, Any]:
         """Preview the chain's picks, or with ``apply`` write them and commit.
 
         ``ranks`` are the organizer's own numbers (see ``_typed_ranks``): exactly those are written, over any stored
-        rank, and the chain fills nothing. The caller commits then: its audit row carries the ``rank_changes`` this
-        returns -- ``(registration, role code, old rank, new rank)`` -- and belongs in the same transaction.
+        rank, and the chain fills nothing; ``registration_ids`` then names who else may join the pool. The caller
+        commits: its audit row carries the ``rank_changes`` this returns -- ``(registration, role code, old rank, new
+        rank)`` -- and belongs in the same transaction. ``viewer`` is who the preview's tournament names are shown to.
         """
         resolved_stages = resolve_autofill_stages(mode, stages)
         if ranks is not None:
-            registration_ids = [item.registration_id for item in ranks]
+            registration_ids = [*(registration_ids or ()), *(item.registration_id for item in ranks)]
             overwrite_existing = allow_partial = True
             resolved_stages = []
         if registration_ids is not None:
@@ -475,9 +520,16 @@ class RankAutofillService:
         # inherited rank layer below is read through its workspace.
         workspace_id = getattr(tournament, "workspace_id", None)
 
+        if ranks is not None and registration_ids:
+            await self.entries.lock_with_roles(session, registration_node_id, registration_ids)
         registrations = await self.rank_sources._load_rank_autofill_registrations(
             session, tournament_id, registration_node_id, registration_ids
         )
+        if ranks is not None and len(registrations) < len(registration_ids or ()):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=Refusal("registration_entry_not_found", "Registration entry not found"),
+            )
         # The balancer pool state these rows are filled into is the entry's, in the node being filled.
         entries = await entries_of(session, registration_node_id, registrations)
         accounts_by_key = await self.rank_sources._load_primary_accounts_by_key(
@@ -495,15 +547,22 @@ class RankAutofillService:
         user_ids += member_player_ids.values()
         # One resolve for the whole run: the role SET the plan fills, and the
         # "would this be complete" verdict, both come from these rosters.
+        form = await self.common.get_registration_form(session, tournament_id)
+        flex_mode = flex_role_mode(form)
         rosters = await roster_engine.resolve(
             session,
             registrations,
             workspace_id=workspace_id,
             tournament_id=tournament_id,
+            form=form,
             grid=grid,
             entries=entries,
         )
-        typed_ranks = _typed_ranks(ranks, registrations, rosters, grid) if ranks is not None else {}
+        typed_ranks = (
+            _typed_ranks(ranks, registrations, rosters, grid, provider=provider)
+            if ranks is not None and provider is not None
+            else {}
+        )
 
         # Only load a source when its stage is enabled (skips its DB query otherwise). A disabled
         # source contributes no candidate, so it can never win the priority chain.
@@ -568,6 +627,7 @@ class RankAutofillService:
                 normalizer,
                 grid,
                 now,
+                viewer,
             )
 
         players: list[dict[str, Any]] = []
@@ -623,15 +683,18 @@ class RankAutofillService:
                 typed=ranks is not None,
                 suggestions_by_role=suggestions.get(registration.id),
             )
+            readiness = pool_readiness(registration, roster, flex_mode=flex_mode)
             will_add_to_balancer, balancer_reason = _rank_autofill_balancer_addition(
                 entries[registration.id],
-                updates,
                 add_to_balancer=add_to_balancer,
-                roster=roster,
+                ready=readiness.after(updates),
             )
             row["will_add_to_balancer"] = will_add_to_balancer
             row["balancer_reason"] = balancer_reason
             row["can_join_balancer"] = _can_join_balancer(entries[registration.id])
+            row["pool_rule"] = readiness.rule
+            for role_row in row["roles"]:
+                role_row["is_ranked"] = readiness.ranked_by_role[role_row["role"]["parent"] or role_row["role"]["role"]]
 
             changed = False
             if apply and updates:

@@ -24,13 +24,22 @@ from src.services.registration.lifecycle import lifecycle_service
 from tests._rpc_fakes import CapturingBroker, make_identity
 
 NOW = datetime.now(UTC)
-#: Division 2 is the low one, 1 the open-topped high one; the communities share the numbers, not the ranks.
-HOME_TIERS = ((2, 1000, 1999), (1, 2000, None))
-AWAY_TIERS = ((2, 100, 199), (1, 200, None))
+#: Division 3 is the low one, 1 the open-topped high one; the communities share the numbers, not the ranks.
+HOME_TIERS = ((3, 1000, 1999), (2, 2000, 2999), (1, 3000, None))
+AWAY_TIERS = ((3, 100, 199), (2, 200, 299), (1, 300, None))
 
 
 def _role(code: str) -> dict[str, str]:
     return {"dimension": "player_role", "role": code}
+
+
+def _line(registration_id: int, code: str, rank: int, seen: int | None) -> dict[str, Any]:
+    return {
+        "registration_id": registration_id,
+        "role": _role(code),
+        "rank_value": rank,
+        "expected_rank_value": seen,
+    }
 
 
 class RanksTableTests(IsolatedAsyncioTestCase):
@@ -169,12 +178,14 @@ class RanksTableTests(IsolatedAsyncioTestCase):
         )
         await s.flush()
 
-    async def _call(self, method: str, payload: dict[str, Any], *actions: str) -> dict[str, Any]:
+    async def _call(
+        self, method: str, payload: dict[str, Any], *actions: str, roles: tuple[str, ...] = ()
+    ) -> dict[str, Any]:
         identity = make_identity(
             workspaces=[
                 {
                     "workspace_id": self.home,
-                    "rbac_roles": [],
+                    "rbac_roles": list(roles),
                     "rbac_permissions": [
                         {"resource": "registration", "action": action}
                         for action in actions or ("read", "update", "roles")
@@ -225,8 +236,8 @@ class RanksTableTests(IsolatedAsyncioTestCase):
             {
                 "add_to_balancer": True,
                 "ranks": [
-                    {"registration_id": self.ana, "role": _role("tank"), "rank_value": 1650},
-                    {"registration_id": self.bob, "role": _role("support"), "rank_value": 2050},
+                    _line(self.ana, "tank", 1650, 1500),
+                    _line(self.bob, "support", 2050, None),
                 ],
             },
         )
@@ -249,12 +260,14 @@ class RanksTableTests(IsolatedAsyncioTestCase):
             other = await self._tournament(s, self.home, self.home_grid, "other", days_ago=0)
             other_node = await registration_node(s, other.id)
             foreign = await self._register(s, "Eve", node_id=other_node, tank=1200)
-        good = {"registration_id": self.bob, "role": _role("support"), "rank_value": 1300}
-        ana_tank = {"registration_id": self.ana, "role": _role("tank"), "rank_value": 1700}
+        good = _line(self.bob, "support", 1300, None)
+        ana_tank = _line(self.ana, "tank", 1700, 1500)
         for bad, code in (
             ({**ana_tank, "registration_id": foreign}, "registration_entry_not_found"),
             ({**ana_tank, "role": _role("support")}, "illegal_role"),
             ({**ana_tank, "rank_value": 999}, "rank_below_grid"),
+            ({**ana_tank, "expected_rank_value": 1400}, "ranks_changed"),
+            ({**ana_tank, "expected_rank_value": None}, "ranks_changed"),
             (good, None),
         ):
             with self.subTest(bad=bad):
@@ -268,14 +281,31 @@ class RanksTableTests(IsolatedAsyncioTestCase):
         assert await self._balancer_status(self.bob) == "not_in_balancer"
         assert await self._audit_rows() == []
 
+    async def test_a_stale_batch_is_refused_by_the_names_of_the_changed_players(self) -> None:
+        envelope = await self._call(
+            "apply", {"ranks": [_line(self.ana, "tank", 1700, 1400), _line(self.bob, "support", 1300, None)]}
+        )
+        (refusal,) = envelope["error"]["details"]["fields"]
+        assert (refusal["code"], refusal["players"], refusal["more"]) == ("ranks_changed", f"Ana{self.tag}#1111", 0)
+
+    async def test_a_player_whose_ranks_are_all_saved_joins_without_a_rank_to_write(self) -> None:
+        async with self.Session() as s:
+            cat = await self._register(s, "Cat", tank=1200)
+        envelope = await self._call(
+            "apply", {"add_to_balancer": True, "registration_ids": [cat, self.ana], "ranks": []}
+        )
+        assert (envelope["data"]["role_updates"], envelope["data"]["balancer_additions"]) == (0, 1)
+        assert await self._balancer_status(cat) == "ready"
+        assert await self._balancer_status(self.ana) == "not_in_balancer"
+
     async def test_typed_ranks_need_the_roles_grant(self) -> None:
-        line = {"registration_id": self.bob, "role": _role("support"), "rank_value": 1300}
+        line = _line(self.bob, "support", 1300, None)
         envelope = await self._call("apply", {"ranks": [line]}, "read", "update")
         assert envelope["error"]["code"] == "forbidden"
         assert await self._ranks(self.bob) == {"support": None}
 
-    async def _suggested(self, registration_id: int, role: str) -> dict[str, Any]:
-        envelope = await self._call("preview", {})
+    async def _suggested(self, registration_id: int, role: str, *, roles: tuple[str, ...] = ()) -> dict[str, Any]:
+        envelope = await self._call("preview", {}, roles=roles)
         assert envelope["ok"], envelope
         (player,) = (p for p in envelope["data"]["players"] if p["registration_id"] == registration_id)
         (row,) = (r for r in player["roles"] if r["role"]["role"] == role)
@@ -290,8 +320,8 @@ class RanksTableTests(IsolatedAsyncioTestCase):
                     discipline="overwatch", social_account_id=account.id, handle=account.username, last_success_at=NOW
                 )
             )
-            # 2500 was gone before the window opened; 2300 was reached earlier still in force then; 1400 is the rank now.
-            for days_ago, rank in ((300, 2500), (200, 2300), (100, 1700), (1, 1400)):
+            # 3500 was gone before the window opened; 2300, reached before it too, still held then; 1400 is the rank now.
+            for days_ago, rank in ((300, 3500), (200, 2300), (100, 1700), (1, 1400)):
                 s.add(
                     models.UserRankSnapshot(
                         discipline="overwatch",
@@ -308,7 +338,7 @@ class RanksTableTests(IsolatedAsyncioTestCase):
             await s.commit()
 
         row = await self._suggested(self.bob, "support")
-        # On the tournament's grid, like the chain's numbers: 1400 is division 2, 2300 division 1.
+        # On the tournament's grid, like the chain's numbers; the expired 3500 would read as 3000.
         assert (row["native_rank_value"], row["best_rank_value"]) == (1000, 2000)
 
     async def test_the_previous_tournament_is_this_communitys_before_anyone_elses(self) -> None:
@@ -332,8 +362,22 @@ class RanksTableTests(IsolatedAsyncioTestCase):
         own = await self._suggested(self.ana, "tank")
         assert (own["previous_rank_value"], own["previous_tournament_name"]) == (1830, "mine")
         elsewhere = await self._suggested(self.bob, "support")
-        # 250 is division 1 there, and division 1 starts at 2000 here.
+        # 250 is division 2 there, and division 2 starts at 2000 here.
         assert (elsewhere["previous_rank_value"], elsewhere["previous_tournament_name"]) == (2000, "public")
+
+    async def test_a_hidden_tournament_of_this_community_is_named_only_to_who_may_see_it(self) -> None:
+        async with self.Session() as s:
+            ana = await self._player_id(s, self.ana)
+            hidden = await self._tournament(s, self.home, self.home_grid, "hidden", days_ago=9, is_hidden=True)
+            await self._play(s, hidden, ana, "tank", 2100)
+            await self._register(s, "Bob", node_id=await registration_node(s, hidden.id), support=2200)
+            await s.commit()
+
+        for registration_id, role, rank in ((self.ana, "tank", 2100), (self.bob, "support", 2200)):
+            staff = await self._suggested(registration_id, role)
+            assert (staff["previous_rank_value"], staff["previous_tournament_name"]) == (None, None)
+            admin = await self._suggested(registration_id, role, roles=("admin",))
+            assert (admin["previous_rank_value"], admin["previous_tournament_name"]) == (rank, "hidden")
 
     async def test_another_communitys_registration_is_never_a_suggestion(self) -> None:
         async with self.Session() as s:

@@ -1113,7 +1113,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_rank_autofill_apply": {
         "summary": "Apply rank autofill",
-        "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid.",
+        "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid, or when the saved rank is no longer its `expected_rank_value` (409 `ranks_changed`).",
     },
     "rpc.tournament.reg_user_rank_history": {
         "summary": "Get user rank history",

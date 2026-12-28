@@ -439,6 +439,7 @@ class RankSourcesService:
         normalizer: DivisionGridNormalizer | None,
         grid: DivisionGrid,
         now: datetime,
+        viewer: models.AuthUser | None,
     ) -> dict[int, dict[str, dict[str, Any]]]:
         """What the ranks table offers beside the field, per registration id and role code: the native rank now, the best
         one of ``BEST_NATIVE_RANK_WINDOW`` and the previous tournament's, all on ``grid``.
@@ -452,7 +453,7 @@ class RankSourcesService:
             session, registrations, discipline_code=code, grid=grid, since=now - BEST_NATIVE_RANK_WINDOW
         )
         previous = await self._load_previous_tournament_ranks(
-            session, sorted(set(player_ids.values())), tournament, normalizer, grid
+            session, sorted(set(player_ids.values())), tournament, normalizer, grid, viewer
         )
         suggestions: dict[int, dict[str, dict[str, Any]]] = {}
         for registration in registrations:
@@ -474,23 +475,26 @@ class RankSourcesService:
         tournament: models.Tournament,
         normalizer: DivisionGridNormalizer | None,
         grid: DivisionGrid,
+        viewer: models.AuthUser | None,
     ) -> dict[int, dict[str, tuple[int, str]]]:
         """``{user_id: {role code: (rank on ``grid``, tournament name)}}`` from the last tournament before this one.
 
         This community's own tournaments first: the registration's rank there, else the roster's. A role with none
         there takes the last finished public tournament of the game elsewhere, from its rosters only: a roster is
-        public, another community's registrations are not.
+        public, another community's registrations are not. The name is shown, so ``viewer`` gets only the tournaments
+        of this community they may see.
         """
         if not user_ids:
             return {}
         before = sa.tuple_(*tournament_chrono_key()) < sa.tuple_(*chrono_sort_key(tournament))
         here = models.Tournament.workspace_id == tournament.workspace_id
+        own_visible = (here, before, visible_tournaments_predicate(viewer))
         version_id = tournament_effective_version_id_expr(models.Tournament.id).label("version_id")
-        registered = self._balancer_history_query(user_ids, tournament.id, version_id).where(here, before)
+        registered = self._balancer_history_query(user_ids, tournament.id, version_id).where(*own_visible)
         played = self._tournament_history_query(user_ids, tournament.id, version_id)
         elsewhere = (sa.not_(here), models.Tournament.is_finished.is_(True), visible_tournaments_predicate(None))
 
-        own = [row for stmt in (registered, played.where(here, before)) for row in await session.execute(stmt)]
+        own = [row for stmt in (registered, played.where(*own_visible)) for row in await session.execute(stmt)]
         # Stable: in one tournament the registration's rank stays ahead of the roster's.
         own.sort(key=chrono_sort_key, reverse=True)
         latest: dict[tuple[int, str], Any] = {}

@@ -1289,6 +1289,7 @@ def register(broker: Any, logger: Any) -> None:
                 mode=body.mode,
                 stages=body.stages,
                 apply=False,
+                viewer=ctx.user,
             )
             return _dump(schemas.BalancerRegistrationRankAutofillResponse(**result))
 
@@ -1348,6 +1349,7 @@ def register(broker: Any, logger: Any) -> None:
                     before={"ranks": before},
                     after={
                         "registration_node_id": node_id,
+                        "registration_ids": body.registration_ids,
                         "add_to_balancer": body.add_to_balancer,
                         "balancer_additions": result["balancer_additions"],
                         "ranks_written": len(changes),

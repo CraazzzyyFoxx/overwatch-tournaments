@@ -6203,7 +6203,7 @@ export interface paths {
         put?: never;
         /**
          * Apply rank autofill
-         * @description Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid.
+         * @description Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid, or when the saved rank is no longer its `expected_rank_value` (409 `ranks_changed`).
          *
          *     RPC subject: `rpc.tournament.reg_rank_autofill_apply`
          */
@@ -31895,6 +31895,12 @@ export interface components {
              */
             partial: boolean;
             /**
+             * Pool Rule
+             * @default every_role
+             * @enum {string}
+             */
+            pool_rule: TournamentBalancerRegistrationRankAutofillPlayerPool_rule;
+            /**
              * Reason
              * @default null
              */
@@ -32020,6 +32026,11 @@ export interface components {
              * @default null
              */
             division_history_rank_value: number | null;
+            /**
+             * Is Ranked
+             * @default false
+             */
+            is_ranked: boolean;
             /**
              * Native Rank Value
              * @default null
@@ -32461,6 +32472,8 @@ export interface components {
          * @description One rank the organizer put on one declared role.
          */
         "tournament.BalancerRegistrationTypedRank": {
+            /** Expected Rank Value */
+            expected_rank_value: number | null;
             /** Rank Value */
             rank_value: number;
             /** Registration Id */
@@ -93682,6 +93695,11 @@ export enum TournamentBalancerRankAutofillStageSource {
     ow = "ow",
     division_history = "division_history",
     analytics = "analytics"
+}
+export enum TournamentBalancerRegistrationRankAutofillPlayerPool_rule {
+    every_role = "every_role",
+    any_role = "any_role",
+    ready = "ready"
 }
 export enum TournamentBalancerRegistrationRankAutofillPlayerStatus {
     will_update = "will_update",

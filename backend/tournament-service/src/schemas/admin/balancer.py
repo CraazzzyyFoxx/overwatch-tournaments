@@ -306,12 +306,14 @@ class BalancerRegistrationTypedRank(BaseModel):
     role: RoleRef
     # The division grid's floor is checked by the service; the bound here is the column's.
     rank_value: int = Field(ge=0, le=2**31 - 1)
+    # The saved rank the organizer saw while deciding. Another one there now refuses the whole request.
+    expected_rank_value: int | None
 
 
 class BalancerRegistrationRankAutofillRequest(BaseModel):
     registration_ids: list[int] | None = Field(None, max_length=500)
-    # Apply only: exactly these ranks are written, over any stored one, for exactly these registrations. The chain
-    # fills nothing then, so of the fields below only ``add_to_balancer`` still counts.
+    # Apply only: exactly these ranks are written, over any stored one. The chain fills nothing then: of the other
+    # fields only ``add_to_balancer`` still counts, and ``registration_ids`` for who may join the pool as they are.
     ranks: list[BalancerRegistrationTypedRank] | None = Field(None, max_length=2500)
     overwrite_existing: bool = False
     add_to_balancer: bool = False
@@ -360,6 +362,8 @@ class BalancerRegistrationRankAutofillRole(BaseModel):
     # The rank in the player's last earlier tournament of this game, and that tournament's name.
     previous_rank_value: int | None = None
     previous_tournament_name: str | None = None
+    # Whether the balancer already counts this role as ranked: by the registration's own rank or an inherited one.
+    is_ranked: bool = False
 
 
 class BalancerRegistrationRankAutofillPlayer(BaseModel):
@@ -370,8 +374,10 @@ class BalancerRegistrationRankAutofillPlayer(BaseModel):
     reason: str | None = None
     will_add_to_balancer: bool = False
     balancer_reason: str | None = None
-    # Approved and outside the pool: it joins once every role has a rank.
+    # Approved and outside the pool: it joins once it is ready, which takes a rank above zero on ``every_role`` listed,
+    # on ``any_role`` of them, or nothing more (``ready``).
     can_join_balancer: bool = False
+    pool_rule: Literal["every_role", "any_role", "ready"] = "every_role"
     # True when some active roles were filled but others had no parsed rank (allow_partial).
     partial: bool = False
     roles: list[BalancerRegistrationRankAutofillRole] = Field(default_factory=list)

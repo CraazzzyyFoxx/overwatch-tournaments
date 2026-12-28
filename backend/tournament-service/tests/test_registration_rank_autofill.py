@@ -94,9 +94,8 @@ def _plan(registration: SimpleNamespace, snapshots: dict, **kwargs):
 
 
 def _balancer_addition(registration: SimpleNamespace, updates: list, **kwargs):
-    return rank_autofill._rank_autofill_balancer_addition(
-        registration, updates, roster=_roster_for(registration), **kwargs
-    )
+    readiness = rank_autofill.pool_readiness(registration, _roster_for(registration), flex_mode="optional")
+    return rank_autofill._rank_autofill_balancer_addition(registration, ready=readiness.after(updates), **kwargs)
 
 
 def test_autofill_keeps_existing_rank_without_overwrite() -> None:
