@@ -18,7 +18,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import type { RosterSlotMap } from "@/lib/roster/shape";
+import registrationTeamService from "@/services/registration-team.service";
 import type { RegistrationForm } from "@/types/registration.types";
 import type { Tournament } from "@/types/tournament.types";
 
@@ -55,7 +57,7 @@ vi.mock("@/services/registration-team.service", () => ({
 vi.mock("@/services/me.service", () => ({
   default: { getSocialAccounts: async () => ({ id: 7, social_accounts: [] }) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/stores/account-settings-modal.store", () => ({
@@ -228,6 +230,36 @@ describe("founding a team on an all-flex roster", () => {
       en.rosterShape.slotCodes.support
     ]);
   });
+});
+
+it("keeps the wizard open while the team is being created, so a refusal is read", async () => {
+  const answer = Promise.withResolvers<never>();
+  vi.mocked(registrationTeamService.create).mockReturnValue(answer.promise);
+  await mount({ flex: 3 });
+  await openWizard();
+  const name = document.querySelector<HTMLInputElement>("#regteam-name")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Wolves");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (candidate) => candidate.textContent?.trim() === label
+    );
+  await act(async () => button(en.common.submit)!.click());
+  await settle();
+  expect(registrationTeamService.create).toHaveBeenCalledTimes(1);
+
+  expect(button(en.common.cancel)?.disabled).toBe(true);
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await act(async () => answer.reject(new ApiError(409, [{ code: "team_name_taken", msg: "Name is taken" }])));
+  await settle();
+
+  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+    en.registrationTeams.errors.team_name_taken
+  );
 });
 
 describe("founding a team on a role roster", () => {

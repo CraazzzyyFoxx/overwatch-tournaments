@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { rbacService } from "@/services/rbac.service";
 import type { OAuthConnectionAdmin, OAuthProvider } from "@/types/rbac.types";
@@ -53,13 +53,14 @@ export function OAuthConnectionsBrowser() {
   const [pendingDelete, setPendingDelete] = useState<OAuthConnectionAdmin | null>(null);
 
   const defs = useOAuthConnectionFilterDefs(providerLabel);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const providerFilter = String(filters.values.provider ?? "");
 
   const openRow = pageRows.find((row) => String(row.id) === openId) ?? null;
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: to("removeError"), errorRow: (connectionId: number) => connectionId },
     mutationFn: (connectionId: number) => rbacService.deleteOAuthConnection(connectionId),
     onSuccess: async () => {
       const removed = pendingDelete;
@@ -67,8 +68,7 @@ export function OAuthConnectionsBrowser() {
       setPendingDelete(null);
       if (removed && String(removed.id) === openId) setParams({ id: null });
       notify.success(to("removed"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useOAuthConnectionColumns({

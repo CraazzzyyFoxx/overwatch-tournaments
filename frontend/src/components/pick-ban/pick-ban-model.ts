@@ -363,6 +363,13 @@ export function stepSubmissions(
   return rows.filter((row) => row.attempt === attempt);
 }
 
+/** Names the turn on the clock for the turn alert: each step, and each reopening of one, is a turn of its own. */
+export function turnKey(state: PickBanState): string {
+  const step = state.current_step_index;
+  const attempt = step == null ? 0 : (stepSubmissions(state.submissions, step)[0]?.attempt ?? 1);
+  return `${state.session?.id}:${step}:${attempt}`;
+}
+
 /**
  * The viewer's own submission on the step in play, or null (no step, spectator, nothing sent). On a member step it is
  * the answer of `memberId`, the player being picked for: a teammate's lock is not theirs. A team step never reads a

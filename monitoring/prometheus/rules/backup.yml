@@ -1,11 +1,12 @@
 groups:
   # Metrics come from ops/backup/backup.sh via the node-exporter textfile
-  # collector (/var/lib/node_exporter/textfile/owt_backup.prom), so the job is `node`.
+  # collector (/var/lib/node_exporter/textfile/owt_backup.prom, the hourly run's owt_backup_hourly.prom),
+  # so the job is `node`.
   #
   # Silence is a failure too. If cron did not fire (host reboot, docker down)
   # the metric stops updating — only an age check catches that.
   #
-  # Cloud S3 already replicates; there is no second-site confirmation.
+  # The second copy is pulled by this host itself (ops/backup/mirror.sh), which pushes its one metric here.
   - name: backup
     rules:
       - alert: BackupMissing
@@ -22,16 +23,44 @@ groups:
             owt_backup_last_success_timestamp_seconds has not updated in 30+ hours.
             Check: crontab -l; tail -n 100 /var/log/pg-backup.log.
 
+      - alert: BackupHourlyMissing
+        # Cron at :30; 3 hours = two misses plus slack.
+        expr: |
+          time() - max(owt_backup_hourly_last_success_timestamp_seconds) > 3 * 3600
+          or absent(owt_backup_hourly_last_success_timestamp_seconds)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No hourly Postgres dump for over 3 hours"
+          description: >-
+            Losing the database now would cost everything since the last dump.
+            Check: crontab -l; tail -n 100 /var/log/pg-backup.log.
+
+      - alert: BackupMirrorMissing
+        # One pushed sample a day, hence the lookback. 50 hours = one miss plus slack.
+        expr: |
+          time() - max(max_over_time(owt_backup_mirror_last_success_timestamp_seconds[7d])) > 50 * 3600
+          or absent_over_time(owt_backup_mirror_last_success_timestamp_seconds[7d])
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The second copy of the backups is over two days old"
+          description: >-
+            ops/backup/mirror.sh on the monitoring host has not finished in 50+ hours: dumps and
+            uploads exist at Timeweb only. Check that host's crontab and the script's log.
+
       - alert: BackupRunFailed
-        expr: max(owt_backup_last_status) == 0
+        expr: max(owt_backup_last_status) == 0 or max(owt_backup_hourly_last_status) == 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Last backup run failed"
           description: >-
-            owt_backup_last_status=0. See /var/log/pg-backup.log.
-            Previous success: {{ with query "max(owt_backup_last_success_timestamp_seconds)" }}{{ . | first | value | humanizeTimestamp }}{{ end }}.
+            The last daily or hourly run did not finish. See /var/log/pg-backup.log.
+            Previous daily success: {{ with query "max(owt_backup_last_success_timestamp_seconds)" }}{{ . | first | value | humanizeTimestamp }}{{ end }}.
 
       - alert: BackupDumpSuspiciouslySmall
         # A dump that suddenly halves in size is a silent broken dump

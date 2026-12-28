@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.tournament.player_role import assignment_of
 from shared.repository import (
     PlayerRepository,
@@ -71,19 +72,19 @@ def _validate_related_player_scope(
     if player_id is not None and related_player.id == player_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Player cannot reference itself as related player",
+            detail=Refusal("replaced_player_self", "Player cannot reference itself as related player"),
         )
 
     if related_player.team_id != team_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Related player must belong to the same team",
+            detail=Refusal("replaced_player_wrong_team", "Related player must belong to the same team"),
         )
 
     if related_player.tournament_id != tournament_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Related player must belong to the same tournament",
+            detail=Refusal("replaced_player_wrong_tournament", "Related player must belong to the same tournament"),
         )
 
 
@@ -247,7 +248,7 @@ class AdminTeamService:
             ):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Captain must belong to the current team roster",
+                    detail=Refusal("captain_not_in_roster", "Captain must belong to the current team roster"),
                 )
 
         update_data = _prepare_team_update_data(team, data)
@@ -318,7 +319,7 @@ class AdminTeamService:
         if team.tournament_id != data.tournament_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="team_id does not belong to the specified tournament",
+                detail=Refusal("team_wrong_tournament", "team_id does not belong to the specified tournament"),
             )
 
         related_player = await self._get_related_player(session, related_player_id=data.related_player_id)

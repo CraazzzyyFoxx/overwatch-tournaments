@@ -1,33 +1,31 @@
 from shared.domain.objectiveless_maps import AcceptedGame, LoggedMap, Series, resolve_scores
 
-#: Two participations, and the source tournament teams the logs name.
+#: Two participations.
 FIRST, SECOND = 101, 102
-HOME, AWAY = 10, 20
-CONTROL, ESCORT, PUSH, CLASH = 1, 2, 3, 4
+CONTROL, ESCORT, PUSH, CLASH = "control", "escort", "push", "clash"
 OBJECTIVELESS = {PUSH, CLASH}
 
 
 def series(first: int, second: int, *, completed: bool = True) -> Series:
     return Series(
-        teams={FIRST: HOME, SECOND: AWAY},
         completed=completed,
         scores={FIRST: float(first), SECOND: float(second)},
     )
 
 
-def game(map_id: int | None, first: int | None, second: int | None) -> AcceptedGame:
-    return AcceptedGame(map_id=map_id, scores={FIRST: first, SECOND: second})
+def game(number: int, first: int | None, second: int | None) -> AcceptedGame:
+    return AcceptedGame(game_id=number, scores={FIRST: first, SECOND: second})
 
 
-def logged(match_id: int, map_id: int, score: tuple[int, int] = (0, 0), *, flipped: bool = False) -> LoggedMap:
-    """``flipped``: the log lists the encounter's second seat first."""
+def logged(number: int, mode: str, score: tuple[int, int] = (0, 0), *, flipped: bool = False) -> LoggedMap:
+    """The log of game ``number``. ``flipped``: it lists the encounter's second seat first."""
     return LoggedMap(
-        match_id=match_id,
-        map_id=map_id,
-        home_team_id=AWAY if flipped else HOME,
+        match_id=number,
+        game_id=number,
+        home_seat_id=SECOND if flipped else FIRST,
         home_score=score[0],
         away_score=score[1],
-        objectiveless=map_id in OBJECTIVELESS,
+        objectiveless=mode in OBJECTIVELESS,
     )
 
 
@@ -35,7 +33,7 @@ def test_accepted_game_decides_the_map_in_the_logs_orientation() -> None:
     scores = resolve_scores(
         series(0, 0, completed=False),
         [logged(1, PUSH, flipped=True)],
-        [game(PUSH, 1, 0)],
+        [game(1, 1, 0)],
     )
     assert scores == {1: (0, 1)}
 
@@ -64,9 +62,16 @@ def test_several_unknown_maps_are_decided_only_when_one_side_takes_them_all() ->
 def test_accepted_game_count_must_match_the_logs() -> None:
     # Wins add up (2:0), but three games were played: a drawn map has no log.
     maps = [logged(1, CONTROL, (2, 0)), logged(2, PUSH)]
-    games = [game(None, 1, 0)] * 2 + [game(None, 0, 0)]
+    games = [game(1, 2, 0), game(2, None, None), game(3, 0, 0)]
     assert resolve_scores(series(2, 0), maps, games) == {2: (0, 0)}
     assert resolve_scores(series(2, 0), maps, games[:2]) == {2: (1, 0)}
+
+
+def test_the_log_of_a_cancelled_game_never_takes_a_win() -> None:
+    # 2:1. The second's win has no log, and the cancelled Push has one: as many logs as games, but not the same games.
+    maps = [logged(1, CONTROL, (2, 0)), logged(2, ESCORT, (3, 1)), logged(9, PUSH)]
+    games = [game(1, 2, 0), game(2, 3, 1), game(3, 0, 1)]
+    assert resolve_scores(series(2, 1), maps, games) == {9: (0, 0)}
 
 
 def test_open_series_is_never_decided_by_exclusion() -> None:
@@ -75,21 +80,21 @@ def test_open_series_is_never_decided_by_exclusion() -> None:
     }
 
 
-def test_map_played_twice_is_decided_by_neither_game() -> None:
-    games = [game(PUSH, 1, 0), game(PUSH, 0, 1)]
-    assert resolve_scores(series(1, 1, completed=False), [logged(1, PUSH)], games) == {1: (0, 0)}
+def test_each_play_of_a_repeated_map_is_decided_by_its_own_game() -> None:
+    games = [game(1, 1, 0), game(2, 0, 1)]
+    maps = [logged(1, PUSH), logged(2, PUSH)]
+    assert resolve_scores(series(1, 1, completed=False), maps, games) == {1: (1, 0), 2: (0, 1)}
 
 
 def test_a_game_missing_a_seats_number_decides_nothing() -> None:
     """``game_team.score`` is nullable: a position with no numbers entered for
     one seat is not a result, and must not be read as a 0."""
-    assert resolve_scores(series(0, 0, completed=False), [logged(1, PUSH)], [game(PUSH, 1, None)]) == {1: (0, 0)}
+    assert resolve_scores(series(0, 0, completed=False), [logged(1, PUSH)], [game(1, 1, None)]) == {1: (0, 0)}
 
 
 def test_a_lobby_is_never_resolved_by_exclusion() -> None:
     """Exclusion is a two-sided argument; three seats have no home/away at all."""
     lobby = Series(
-        teams={FIRST: HOME, SECOND: AWAY, 103: 30},
         completed=True,
         scores={FIRST: 1.0, SECOND: 1.0, 103: 1.0},
     )

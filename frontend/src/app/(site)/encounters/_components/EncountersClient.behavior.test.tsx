@@ -34,33 +34,29 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // `vi.mock` factories run before the file's static imports exist, hence the import inside.
-vi.mock("next/navigation", async () => {
-  const { nextNavigationMock } = await import("@/test/url-navigation");
-  const router = nextNavigationMock.useRouter();
-  // The app router moves the address bar with a push (the pill, "Show all games"), as the page's URL mirror expects.
-  const addressBarRouter = {
-    ...router,
-    push: (url: string) => {
-      window.history.pushState(null, "", url);
-      router.push(url);
-    }
-  };
-  return { ...nextNavigationMock, useRouter: () => addressBarRouter };
-});
+vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
 vi.mock("@/services/encounter.service", () => ({
   default: { getAll: mocks.getAll, getOverview: mocks.getOverview, getSavedViews: mocks.getSavedViews }
 }));
 vi.mock("@/services/tournament.service", () => ({ default: { lookup: mocks.lookup } }));
 vi.mock("@/services/discipline.service", () => ({ default: { list: mocks.list } }));
-// The rows are the subject; the table's cells are covered by its own suite. `data-marked` is whether the page asked
-// the table to name each row's game.
-vi.mock("@/components/EncountersTable", () => ({
-  EncountersDataTable: ({ rows, games }: { rows: Encounter[]; games?: Map<string, unknown> }) => (
+// The rows are the subject; how the list draws them is covered by its own suite. `data-marked` is whether the page
+// asked the list to name each row's game.
+vi.mock("./EncountersList", () => ({
+  EncountersList: ({ rows, games }: { rows: Encounter[]; games?: Map<string, unknown> }) => (
     <ul data-marked={games ? "yes" : "no"}>
       {rows.map((row) => (
         <li key={row.id} data-row={row.id} data-game={row.discipline} />
       ))}
     </ul>
+  ),
+  EncountersListSkeleton: () => null,
+  LiveEncounters: ({ rows }: { rows: Encounter[] }) => (
+    <ol>
+      {rows.map((row) => (
+        <li key={row.id} data-live={row.id} />
+      ))}
+    </ol>
   )
 }));
 // The picker's options are the subject (the Radix select only renders them while open); `data-game-bound` is whether
@@ -98,7 +94,7 @@ const pageOf = (game: string | null, page = 1): PaginatedResponse<Encounter> => 
   const codes = game === null ? ["overwatch", "lol"] : [game];
   return {
     page,
-    per_page: 15,
+    per_page: 30,
     total: codes.length,
     results: codes.map((code) => ({ id: code === "lol" ? 2 : 1, discipline: code }) as Encounter)
   };
@@ -193,11 +189,11 @@ const listRead = (game: string | null, page = 1) =>
     page,
     "",
     null,
-    15,
+    30,
     "played_at",
     "desc",
     "all",
-    expect.objectContaining({ discipline: game }),
+    expect.objectContaining({ discipline: game, known_only: true }),
     { signal: expect.any(AbortSignal) }
   ] as const;
 
@@ -236,7 +232,9 @@ describe("the encounters index across games", () => {
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead(null));
     // The hero's global overview and the toolbar's counts are one read while nothing narrows.
     expect(mocks.getOverview).toHaveBeenCalledTimes(1);
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: null }, "all", { signal: expect.any(AbortSignal) });
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: null }, "all", {
+      signal: expect.any(AbortSignal)
+    });
     expect(rows()).toEqual(["overwatch", "lol"]);
     expect(marked()).toBe("yes");
     // The tournament/stage pickers are one game's: under every game they give way to the hint, and nothing is looked up.
@@ -244,6 +242,22 @@ describe("the encounters index across games", () => {
     expect(mocks.lookup).not.toHaveBeenCalled();
     expect(navigation.replaces).toEqual([]);
     expect(navigation.pushes).toEqual([]);
+  });
+
+  it("shows what is played now over the untouched list, once, and leaves it to the rows under a filter", async () => {
+    mocks.getOverview.mockResolvedValue({ ...OVERVIEW, live: [{ id: 2, discipline: "lol" } as Encounter] });
+    const onTop = () => [...container.querySelectorAll("[data-live]")].map((row) => row.getAttribute("data-live"));
+    navigation.reset("/encounters");
+    await mount(null);
+    expect(onTop()).toEqual(["2"]);
+    expect(rows()).toEqual(["overwatch"]);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    navigation.reset("/encounters?best_of=3");
+    await mount(null, 1, { ...DEFAULT_FILTERS, best_of: 3 });
+    expect(onTop()).toEqual([]);
+    expect(rows()).toEqual(["overwatch", "lol"]);
   });
 
   it("reads one game when the URL names it, with no row marks and every filter offered", async () => {
@@ -274,7 +288,6 @@ describe("the encounters index across games", () => {
     );
     const url = "/encounters?discipline=overwatch&page=2&tournament_id=11&stage_id=5";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(seedOf("overwatch", 2), 2, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5 });
 
     // The server's read is this game's: shown as is, not read again.
@@ -291,7 +304,7 @@ describe("the encounters index across games", () => {
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead("lol", 1));
     expect((mocks.getAll.mock.calls[0] as ListArgs)[7]).toMatchObject({ tournament_id: null, stage_id: null });
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: "lol" }, "all", {
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: "lol" }, "all", {
       signal: expect.any(AbortSignal)
     });
     expect(rows()).toEqual([]);
@@ -370,7 +383,6 @@ describe("the encounters index across games", () => {
   it("a game picked in the scope pill drops this page's tournament/stage params and keeps the rest", async () => {
     const url = "/encounters?tournament_id=11&stage_id=5&best_of=3";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 1, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5, best_of: 3 });
 
     await act(async () => {
@@ -389,24 +401,24 @@ describe("the encounters index across games", () => {
   it("under every game no tournament/stage reaches a read or the URL, not even the landing URL's", async () => {
     const url = "/encounters?tournament_id=11&best_of=3";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 1, { ...DEFAULT_FILTERS, tournament_id: 11, best_of: 3 });
 
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead(null));
     expect((mocks.getAll.mock.calls[0] as ListArgs)[7]).toMatchObject({ tournament_id: null, best_of: 3 });
     // The counts are this filter set's; the hero's stay global.
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { best_of: 3, discipline: null }, "all", {
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { best_of: 3, known_only: true, discipline: null }, "all", {
       signal: expect.any(AbortSignal)
     });
-    expect(mocks.getOverview).toHaveBeenCalledWith("", { discipline: null }, "all", { signal: expect.any(AbortSignal) });
+    expect(mocks.getOverview).toHaveBeenCalledWith("", { known_only: true, discipline: null }, "all", {
+      signal: expect.any(AbortSignal)
+    });
     expect(window.location.search).toBe("?best_of=3");
   });
 
   it("leaving an unknown requested game for every game drops its tournament/stage and starts on the first page", async () => {
     const url = "/encounters?discipline=xx&page=2&tournament_id=11&stage_id=5&best_of=3";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 2, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5, best_of: 3 });
 
     const showAll = [...container.querySelectorAll("button")].find(
@@ -426,12 +438,10 @@ describe("the encounters index across games", () => {
   it("a game changed in the URL to an unknown one leaves that URL as typed until the viewer recovers", async () => {
     const url = "/encounters?discipline=overwatch&page=2&tournament_id=11&stage_id=5&best_of=3";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(seedOf("overwatch", 2), 2, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5, best_of: 3 });
 
     // A link or the address bar names a game that is not installed; the router moves the address bar with it.
     const invalid = "/encounters?discipline=xx&page=3&tournament_id=11&stage_id=5&best_of=3";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
 
@@ -453,12 +463,10 @@ describe("the encounters index across games", () => {
   it("returning from an unknown game to every game, the scope before it, starts on the first page", async () => {
     const url = "/encounters?page=2";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(seedOf(null, 2), 2);
     expect(rows()).toEqual(["overwatch", "lol"]);
 
     const invalid = "/encounters?discipline=xx&page=2";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
     const showAll = [...container.querySelectorAll("button")].find(
@@ -476,11 +484,9 @@ describe("the encounters index across games", () => {
   it("returning from an unknown game to the game before it, picked in the pill, leaves its tournament/stage behind", async () => {
     const url = "/encounters?discipline=overwatch&tournament_id=11&stage_id=5";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(seedOf("overwatch"), 1, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5 });
 
     const invalid = "/encounters?discipline=xx&tournament_id=11&stage_id=5";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
     await act(async () => {
@@ -499,20 +505,17 @@ describe("the encounters index across games", () => {
   it("Back from an unknown game restores the previous game's page and tournament/stage, and its URL as it was", async () => {
     const url = "/encounters?discipline=overwatch&tournament_id=11&stage_id=5&page=3";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 3, { ...DEFAULT_FILTERS, tournament_id: 11, stage_id: 5 });
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect(mocks.getAll).toHaveBeenCalledWith(...listRead("overwatch", 3));
     expect((mocks.getAll.mock.calls[0] as ListArgs)[7]).toMatchObject({ tournament_id: 11, stage_id: 5 });
 
     const invalid = "/encounters?discipline=xx";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
     expect(container.textContent).toContain('"xx" is not an installed game.');
 
     // Back: the browser shows the previous entry again, and the router follows.
-    window.history.replaceState(null, "", url);
     await act(async () => navigation.back());
     await tick();
 
@@ -526,11 +529,9 @@ describe("the encounters index across games", () => {
   it("a search read back from the URL on leaving an unknown game is read at once, not after the typing debounce", async () => {
     const url = "/encounters?search=old";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 1, { ...DEFAULT_FILTERS, query: "old" });
 
     const invalid = "/encounters?discipline=xx&search=new";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
     const showAll = [...container.querySelectorAll("button")].find(
@@ -555,19 +556,16 @@ describe("the encounters index across games", () => {
   ])("Back from an unknown game reads the URL's search, not a term typed before it that %s", async (_, settlesFirst) => {
     const url = "/encounters?discipline=overwatch&search=old";
     navigation.reset(url);
-    window.history.replaceState(null, "", url);
     await mount(null, 1, { ...DEFAULT_FILTERS, query: "old" });
 
     await act(async () => {
       container.querySelector("[data-type-search]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     const invalid = "/encounters?discipline=xx";
-    window.history.pushState(null, "", invalid);
     await act(async () => navigation.push(invalid));
     await tick();
     if (settlesFirst) await settle();
 
-    window.history.replaceState(null, "", url);
     await act(async () => navigation.back());
     await tick();
     await settle();

@@ -569,6 +569,8 @@ interface UserCompareBaselineInfo {
   mode: UserCompareBaselineMode;
   sample_size: number;
   target_user: UserCompareUser | null;
+  /** Decided encounters the subject played against the target user; `null` without one. */
+  head_to_head: { wins: number; losses: number; draws: number } | null;
   role: RoleRef | null;
   div_min: number | null;
   div_max: number | null;
@@ -597,9 +599,10 @@ export interface UserCompareResponse {
 
 interface UserCharacterCompareMetric {
   stat: string;
-  left_value: number;
-  right_value: number;
-  delta: number;
+  /** `null`: that side played the character for less than 10 minutes. */
+  left_value: number | null;
+  right_value: number | null;
+  delta: number | null;
   delta_percent: number | null;
   better_worse: UserCompareBetterWorse | null;
   higher_is_better: boolean;

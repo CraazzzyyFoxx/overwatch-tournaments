@@ -63,7 +63,7 @@
       "summary": "Explain player"
     },
     "rpc.analytics.feedback_list": {
-      "description": "Permission: global `analytics.read`. Returns all anomaly-feedback rows recorded for a tournament.",
+      "description": "Permission: global `analytics.update`. Returns all anomaly-feedback rows recorded for a tournament.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -100,7 +100,7 @@
       "summary": "Get algorithm"
     },
     "rpc.analytics.get_analytics": {
-      "description": "Permission: public; no authentication required. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing.",
+      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -131,7 +131,7 @@
       "summary": "Tournament analytics"
     },
     "rpc.analytics.get_streaks": {
-      "description": "Permission: public; no authentication required. Returns players' placement streaks across recent tournaments for the given tournament_id.",
+      "description": "Permission: public; authentication optional. Returns players' placement streaks across recent tournaments for the given tournament_id; 404 if the tournament is hidden from the caller.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -235,7 +235,7 @@
       "summary": "List algorithms"
     },
     "rpc.analytics.match_quality": {
-      "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id.",
+      "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id. `anomaly_flags` are null unless the caller also holds global `analytics.update`.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -283,7 +283,7 @@
       "summary": "Performance rows"
     },
     "rpc.analytics.player_anomalies": {
-      "description": "Permission: global `analytics.read`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -415,7 +415,7 @@
       "summary": "Update workspace"
     },
     "rpc.app.admin_user_notification_preferences_update": {
-      "description": "Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id \u2014 the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.",
+      "description": "Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id \u2014 the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in or an `invite_workspaces` key of no workspace. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.",
       "request": {
         "array": false,
         "ref": "app.NotificationPreferencesUpdate"
@@ -427,7 +427,7 @@
       "summary": "Update one account's Discord DM preferences"
     },
     "rpc.app.admin_user_notifications_get": {
-      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
+      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
       "response": {
         "array": false,
         "ref": "app.AdminUserNotificationsRead"
@@ -1407,8 +1407,24 @@
       },
       "summary": "Retire notifications a workspace produced"
     },
+    "rpc.app.notification_discord_dm_check": {
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own account only. Sends the last refused direct message again and answers `checking`; the read above says how it went. A message whose notification was retired, expired or switched off since is passed over. 409 when the last message was not refused, its check is still on its way or nothing refused is worth sending, 429 within 30 seconds of the last attempt.",
+      "response": {
+        "array": false,
+        "ref": "app.NotificationDiscordDmRead"
+      },
+      "summary": "Send the caller the direct message Discord refused"
+    },
+    "rpc.app.notification_discord_dm_get": {
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own account only. `state` is `blocked` when Discord refused the bot's last direct message because the caller does not accept them, `checking` while a message sent after that refusal is on its way, and `ok` otherwise, an account with no Discord connection included. A message that failed for any other reason leaves the state as it was. `can_check` is true when a refused message is still worth sending, so the check below has something to send.",
+      "response": {
+        "array": false,
+        "ref": "app.NotificationDiscordDmRead"
+      },
+      "summary": "Read whether the bot can write to the caller in Discord"
+    },
     "rpc.app.notification_preferences_get": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches (`tournament`, `matches`, `team`, `staff`) with the defaults filled in: a group the user never touched is on, so a new group reaches everybody without a backfill. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.",
       "response": {
         "array": false,
         "ref": "app.NotificationPreferencesRead"
@@ -1416,7 +1432,7 @@
       "summary": "Read the caller's Discord DM preferences"
     },
     "rpc.app.notification_preferences_update": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. Answers with the same effective shape as the read. In-app notifications are not switchable \u2014 this only governs delivery to Discord.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable \u2014 this only governs delivery to Discord.",
       "request": {
         "array": false,
         "ref": "app.NotificationPreferencesUpdate"
@@ -1652,10 +1668,10 @@
       "summary": "Unfavorite a player"
     },
     "rpc.app.users.me_favorites_list": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id + name), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Returns the caller's own favorited players (id, name and avatar), newest favorite first. Scoped to the caller's auth account, not a linked player, so it works even without one.",
       "response": {
         "array": true,
-        "ref": "app.LookupItem"
+        "ref": "app.FavoritePlayerItem"
       },
       "summary": "List my favorite players"
     },
@@ -5194,7 +5210,7 @@
       "summary": "Recompute impact baselines"
     },
     "rpc.stats.ingest.bind": {
-      "description": "Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `identity_conflict`, 422 `invalid_team_map`.",
+      "description": "Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet, unless `replaced_map_id` is given: the map of the game the operator was shown. While the game still names it (else 409 `binding_map_mismatch`) and its result is confirmed (else 409 `replace_map_unconfirmed`), it is accepted and takes the document's map and mode, its scores and result unchanged; a game the document already fits has no map to replace (409 `binding_stale`). A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 409 `participant_other_team` (a participant the tournament rosters have on another team only; the error names `participant`, `played_for` and `rostered_on`), 422 `invalid_team_map`.",
       "request": {
         "array": false,
         "ref": "stats.BindIngestRequest"
@@ -5256,6 +5272,14 @@
         "ref": "stats.IngestJobRead"
       },
       "summary": "Submit a canonical match document"
+    },
+    "rpc.stats.ingest.suggestion": {
+      "description": "Permission: workspace `log.read` in the job's workspace. For an `awaiting_link` (or `failed`) job with a stored document: the encounter, game and seats its participants' rosters point at in the hinted tournament, whatever map the games name. Returns `{encounter_id, encounter_game_id, teams, map_id, map_name, mode_id, mode_name, replaces_map}`, the map and mode being the document's; what the evidence does not single out is null (`teams` empty). A game that already has an observation is never suggested, nor is one on another map without a confirmed result. `replaces_map` = the suggested game names another map or mode than the document, so the bind needs `replaced_map_id`. Read-only: nothing is bound. A job in another state answers 409 (`reparse_required`, `ingest_pending`, `ingest_busy`), one without a readable stored document 409 `stored_document_invalid`.",
+      "response": {
+        "array": false,
+        "ref": "stats.BindSuggestionRead"
+      },
+      "summary": "Suggest where an unbound log belongs"
     },
     "rpc.stats.logs.history": {
       "description": "Permission: `log.read` in the workspace named by the scope argument \u2014 `workspace_id`, else the tournament's, else the encounter's workspace \u2014 or global `log.read` when no scope argument is given. Lists match-log processing records filtered by tournament, encounter or workspace, plus optional status and free-text search, with pagination.",
@@ -7888,7 +7912,7 @@
       "summary": "List broadcast files"
     },
     "rpc.stream.cast_control": {
-      "description": "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite.",
+      "description": "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite. `crew` lists the accounts that hold `cast.control` in the community, by name, at most 50: whom the caster can name as casting.",
       "response": {
         "array": false,
         "ref": "stream.CastControlRead"
@@ -7896,7 +7920,7 @@
       "summary": "Get the caster's panel"
     },
     "rpc.stream.cast_current_style": {
-      "description": "Permission: public; no authentication required. Returns the style document the community's OBS scenes draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of `tournament_id` when it is given. Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither it nor an earlier tournament of the community chose a style. An unknown or inactive workspace answers 404, as does a `tournament_id` that is hidden, unknown or of another community.",
+      "description": "Permission: public; no authentication required. Returns the style document the community's OBS scenes draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of `tournament_id` when it is given. A tournament that wears a theme as it is answers with `id` and `revision` 0, the theme's name and a document of the theme alone. Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither it nor an earlier tournament of the community chose a style. An unknown or inactive workspace answers 404, as does a `tournament_id` that is hidden, unknown or of another community.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -7930,7 +7954,7 @@
       "summary": "Report the game's log"
     },
     "rpc.stream.cast_obs": {
-      "description": "Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.",
+      "description": "Permission: public. A scene page reports the OBS it runs in: the current scene, which of our scenes exist, whether it is streaming, the page's permission level and whether it is the one layer that changes the scenes itself (`live`). The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.",
       "request": {
         "array": false,
         "ref": "stream.CastObsReport"
@@ -7938,7 +7962,7 @@
       "summary": "Report what OBS shows"
     },
     "rpc.stream.cast_state": {
-      "description": "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes and the style. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.",
+      "description": "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes, who casts and the style, or the theme a tournament without a style of its own wears. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.",
       "response": {
         "array": false,
         "ref": "stream.CastStateRead"
@@ -7954,7 +7978,7 @@
       "summary": "Get a broadcast style"
     },
     "rpc.stream.cast_style_create": {
-      "description": "Permission: workspace `cast.style`. Stores a new style document. Every uploaded file it names must be a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`.",
+      "description": "Permission: workspace `cast.style`. Stores a new style document. A scene it leaves out is drawn as its `theme` has it, and without a theme as the platform's template has it. Every uploaded file it names must be a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`.",
       "request": {
         "array": false,
         "ref": "stream.CastStyleCreate"
@@ -7990,7 +8014,7 @@
       "summary": "List broadcast styles"
     },
     "rpc.stream.cast_tournament_style": {
-      "description": "Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template` or `style`) and the style its scenes render as a result; a null effective style is the platform's template.",
+      "description": "Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template`, `theme` or `style`) and the style or the theme its scenes render as a result; with both null it is the platform's template.",
       "response": {
         "array": false,
         "ref": "stream.CastTournamentStyleRead"
@@ -7998,7 +8022,7 @@
       "summary": "Get a tournament's broadcast style"
     },
     "rpc.stream.cast_tournament_style_set": {
-      "description": "Permission: workspace `cast.style`. `style` picks one of the community's styles, `template` the platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous one that has a choice. Later tournaments that inherit change with it; when the one on air does, open scenes are told to redraw.",
+      "description": "Permission: workspace `cast.style`. `style` picks one of the community's styles by `style_id`, `theme` one of the platform's themes by `theme`, `template` the platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous one that has a choice. Later tournaments that inherit change with it; when the one on air does, open scenes are told to redraw.",
       "request": {
         "array": false,
         "ref": "stream.CastTournamentStyleWrite"
@@ -8010,7 +8034,7 @@
       "summary": "Choose a tournament's broadcast style"
     },
     "rpc.stream.cast_update": {
-      "description": "Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.",
+      "description": "Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. The break runs for `pause_minutes` from now or until `pause_until`, one or the other; `pause_until` must be in the future and within 24 hours (422 `cast_pause_until`). `casters` names at most four people who cast: one of the crew by `user_id` (422 `cast_caster_unknown` for anyone else) or a guest by `name`. They stay when the tournament or the match changes, and are public even while the tournament is hidden. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.",
       "request": {
         "array": false,
         "ref": "stream.CastUpdate"
@@ -8164,7 +8188,7 @@
       "summary": "Create team"
     },
     "rpc.tournament.admin.create#tournament": {
-      "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.",
+      "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the setup of a past one, in one transaction, instead of the starter registration \u2192 formation pair: texts and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log channel and the Challonge link are not taken. Without `is_hidden` the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's.",
       "request": {
         "array": false,
         "ref": "tournament.TournamentCreate"
@@ -8843,7 +8867,7 @@
       "summary": "Record a technical loss"
     },
     "rpc.tournament.admin_game_result": {
-      "description": "Permission: workspace `match.result` on the encounter's workspace. Writes one series position's numbers as an `admin` result \u2014 one `results` line per live participation (`encounter_team_id`, optional score, placement and `column_values`) \u2014 and journals the mandatory `reason`; this is the only way a `confirmed` game (locked against captains with 409 `result_locked`) ever changes. When the room's result rotation (`result_*` first-ban rotation) opened the next round off this position and the correction changes who opens it, that round is scrapped and re-opened for the corrected opener in the same commit \u2014 provided nobody used it yet; 409 `dependent_round_started` (nothing written, no audit row) when it was already used: a submission on one of its steps, or its game given a side, claimed or confirmed. The way out is to undo that round (captains) or reset the room first. The response is `{game, reset_downstream}`. Also 409 `side_pick_pending` while the position's side step is open, 409 `side_pick_required` while a room that picks this game's sides left them incomplete, 409 `map_not_selected` while the position still has no map (an organizer names it through the pick-ban or the captain map choice first), and 404 when the game belongs to another encounter or is cancelled. When the encounter is confirmed after the correction and linked to a Challonge match, the corrected result is queued for the push to Challonge.",
+      "description": "Permission: workspace `match.result` on the encounter's workspace. Writes one series position's numbers as an `admin` result \u2014 one `results` line per live participation (`encounter_team_id`, optional score, placement and `column_values`) \u2014 and journals the mandatory `reason`; this is the only way a `confirmed` game (locked against captains with 409 `result_locked`) ever changes. When the next round was opened off this position's result (a `result_*` first-ban rotation, or steps the previous map's winner or loser takes) and the correction changes who takes its steps, that round is scrapped and re-opened in the same commit \u2014 provided nobody used it yet; 409 `dependent_round_started` (nothing written, no audit row) when it was already used: a submission on one of its steps, or its game given a side, claimed or confirmed. The way out is to undo that round (captains) or reset the room first. The response is `{game, reset_downstream}`. Also 409 `side_pick_pending` while the position's side step is open, 409 `side_pick_required` while a room that picks this game's sides left them incomplete, 409 `map_not_selected` while the position still has no map (an organizer names it through the pick-ban or the captain map choice first), and 404 when the game belongs to another encounter or is cancelled. When the encounter is confirmed after the correction and linked to a Challonge match, the corrected result is queued for the push to Challonge.",
       "request": {
         "array": false,
         "ref": "tournament.AdminGameResultInput"
@@ -9072,7 +9096,7 @@
       "summary": "Delete pick-ban config"
     },
     "rpc.tournament.admin_pick_ban_config_list": {
-      "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` \u2014 all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round \u2014, `revision` \u2014 a fingerprint of their content that admin_pick_ban_rules_save takes back \u2014 and `sources` \u2014 `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.",
+      "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` \u2014 all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round; `stage_type` is the format the stage had when a round's config was last saved, so one that differs from the stage's own was chosen for another match \u2014, `revision` \u2014 a fingerprint of their content that admin_pick_ban_rules_save takes back \u2014 and `sources` \u2014 `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.",
       "summary": "List pick-ban configs"
     },
     "rpc.tournament.admin_pick_ban_config_upsert": {
@@ -9124,7 +9148,7 @@
       "summary": "Preview a tournament's pick-ban rules"
     },
     "rpc.tournament.admin_pick_ban_rules_save": {
-      "description": "Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.",
+      "description": "Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. The entries of a stage deleted meanwhile are dropped, the rest is saved. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.",
       "request": {
         "array": false,
         "ref": "tournament.PickBanRulesSave"
@@ -9174,7 +9198,7 @@
       "summary": "Read a pre-game room's journal"
     },
     "rpc.tournament.admin_pregame_rooms": {
-      "description": "Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config or already has a session, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.",
+      "description": "Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config, already has a session or has map rules without the maps to play, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `maps_missing`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.",
       "response": {
         "array": false,
         "ref": "tournament.PregameRoomsRead"
@@ -9226,7 +9250,7 @@
       "summary": "Elect the next round's opener"
     },
     "rpc.tournament.captain_pick_ban_state": {
-      "description": "Permission: public; no authentication required \u2014 gated only by the tournament's visibility rule; a mix match's room is public. Returns the live pick/ban room for an encounter and the `kind` path segment ('map' or 'hero', 422 otherwise): the resolved steps, the candidate pool, which sides still owe the current step, both sides' readiness, any open undo request, and for maps the captains' per-map result claims. A captain additionally gets their own side annotated, their eligible items, why their draft cannot be locked yet, and their own unrevealed draft \u2014 a blind step never serializes the other side's. When no session can exist yet the payload names why (teams unknown, bracket still a preview, no pick-ban configured, slot count mismatch, sides not ready, waiting on the map round) instead of erroring. A mix room also lists `members` (seats in pick order), the member step's `acting_member_ids`, whom the viewer may pick for (`viewer_member_ids`; a member owes their own pick, a captain also their team's) and each member's choosable heroes (`member_eligible`, Fearless applied).",
+      "description": "Permission: public; no authentication required \u2014 gated only by the tournament's visibility rule; a mix match's room is public. Returns the live pick/ban room for an encounter and the `kind` path segment ('map' or 'hero', 422 otherwise): the resolved steps, the candidate pool, which sides still owe the current step, both sides' readiness, any open undo request, and for maps the captains' per-map result claims. A captain additionally gets their own side annotated, their eligible items, why their draft cannot be locked yet, and their own unrevealed draft \u2014 a blind step never serializes the other side's. When no session can exist yet the payload names why (teams unknown, bracket still a preview, no pick-ban configured, slot count mismatch, sides not ready, waiting on the map round) instead of erroring. `playable` lists the maps of the series only the named heroes are played on, `{round, item_ids, bans}` each (`item_ids`: less the heroes a ban keeps off that map; `bans`: whether the captains ban on it): the saved rules' until the map veto opens, the room's own copy from then on. A mix room also lists `members` (seats in pick order), the member step's `acting_member_ids`, whom the viewer may pick for (`viewer_member_ids`; a member owes their own pick, a captain also their team's) and each member's choosable heroes (`member_eligible`, Fearless applied).",
       "summary": "Get pick-ban room state"
     },
     "rpc.tournament.captain_pick_ban_submit": {
@@ -9866,6 +9890,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -10190,6 +10223,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -10279,7 +10321,7 @@
       "summary": "Get a tournament's flow (admin)"
     },
     "rpc.tournament.flow_node_schedule_set": {
-      "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open.",
+      "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open. With `only_if_unscheduled` nothing is replaced: 409 `node_already_scheduled` when the node already has a schedule or has started.",
       "request": {
         "array": false,
         "ref": "tournament.FlowNodeScheduleSet"
@@ -11039,6 +11081,15 @@
             "default": null,
             "title": "Discipline"
           }
+        },
+        {
+          "name": "known_only",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Known Only",
+            "type": "boolean"
+          }
         }
       ],
       "response": {
@@ -11284,7 +11335,7 @@
       "summary": "List teams"
     },
     "rpc.tournament.list_tournaments": {
-      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.",
       "query_params": [
         {
           "name": "page",
@@ -11406,6 +11457,15 @@
           "schema": {
             "default": false,
             "title": "Registration Open",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "underway",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Underway",
             "type": "boolean"
           }
         },
@@ -11718,6 +11778,14 @@
       "description": "Permission: public; no authentication required \u2014 gated only by the tournament's visibility rule. Returns the live public registration list for a tournament with tournament-history and division grids.",
       "summary": "List public registrations"
     },
+    "rpc.tournament.reg_pub_previous": {
+      "description": "Permission: authenticated user; self-service \u2014 resolved from the caller's own token, never from a supplied id. Returns what a new sign-up opens with: the roles, accounts, stream POV and on-call answers of the caller's newest entry in another tournament of the same game (any community), cut to what this tournament's form asks and would accept, with that tournament's name and the submission time; null when nothing carries over. Notes, the organizer's own questions and ranks are never included.",
+      "response": {
+        "array": false,
+        "ref": "tournament.PreviousAnswersRead"
+      },
+      "summary": "Get the answers of my last entry"
+    },
     "rpc.tournament.reg_pub_recheck_me": {
       "description": "Permission: authenticated user; self-service \u2014 the caller's own registration only. Forces a live subscription check and queues a re-fetch of the registration's BattleTags, each only when the tournament requires it; returns 204 and the client refetches its registration. One call per user per 60 seconds: a repeat answers 429 with Retry-After.",
       "summary": "Re-check my profile and subscriptions"
@@ -11743,7 +11811,7 @@
       "summary": "Withdraw my registration"
     },
     "rpc.tournament.reg_rank_autofill_apply": {
-      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change.",
+      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid, or when the saved rank is no longer its `expected_rank_value` (409 `ranks_changed`).",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRankAutofillRequest"
@@ -11755,7 +11823,7 @@
       "summary": "Apply rank autofill"
     },
     "rpc.tournament.reg_rank_autofill_preview": {
-      "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing.",
+      "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing. Each role also carries the suggestions of the ranks table: the native rank now, the best one of the last 120 days and the rank of the player's previous tournament.",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRankAutofillRequest"
@@ -11767,7 +11835,11 @@
       "summary": "Preview rank autofill"
     },
     "rpc.tournament.reg_reject": {
-      "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer) and broadcasts a realtime change.",
+      "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer), notifies the registrant and broadcasts a realtime change. The optional `reason` (up to 1000 characters) is visible to the registrant and the organizers only.",
+      "request": {
+        "array": false,
+        "ref": "tournament.RegistrationRejectRequest"
+      },
       "response": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRead"
@@ -11795,7 +11867,7 @@
       "summary": "Set balancer status"
     },
     "rpc.tournament.reg_update": {
-      "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and \u2014 when the body changes `status` \u2014 `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change.",
+      "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and \u2014 when the body changes `status` \u2014 `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change. `status_reason` is what the player is told about an `insufficient_data` or `rejected` entry: an empty one clears it, any other status ignores it, and a new status drops the old one's. An entry that becomes `insufficient_data`, or whose reason changes while it stays so, notifies the registrant.",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationUpdateRequest"
@@ -12606,6 +12678,10 @@
       },
       "summary": "Save a custom bracket layout"
     },
+    "rpc.tournament.stage_encounters_clear": {
+      "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.",
+      "summary": "Delete a stage's matches"
+    },
     "rpc.tournament.stage_generate": {
       "description": "Permission: workspace `stage.update` on the stage's workspace. Enqueues a bracket-generation job (202 Accepted) for the stage.",
       "response": {
@@ -12635,7 +12711,7 @@
       "summary": "Get stage progress"
     },
     "rpc.tournament.stage_regenerate": {
-      "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.",
+      "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_have_activity` for matches with activity.",
       "response": {
         "array": false,
         "ref": "tournament.TournamentComputationJobRead"
@@ -12844,8 +12920,33 @@
       },
       "summary": "Archive or unarchive a tournament"
     },
+    "rpc.tournament.tournament_copy_sources": {
+      "description": "Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.",
+      "query_params": [
+        {
+          "name": "workspace_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "discipline",
+          "required": true,
+          "schema": {
+            "description": "Explicit discipline code.",
+            "type": "string"
+          }
+        }
+      ],
+      "response": {
+        "array": true,
+        "ref": "tournament.TournamentCopySource"
+      },
+      "summary": "List tournaments to copy from"
+    },
     "rpc.tournament.tournament_readiness": {
-      "description": "Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.",
+      "description": "Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, pre-game rules (the duel rounds, generated or not, whose room would not open, and `pregame_stages`: how many of them each stage has, beside the rounds whose rules were chosen for another format), duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.",
       "response": {
         "array": false,
         "ref": "tournament.TournamentReadiness"
@@ -12869,7 +12970,7 @@
       "summary": "Upload tournament image"
     },
     "rpc.tournament.tournaments_facets": {
-      "description": "Permission: public; no authentication required \u2014 every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter.",
+      "description": "Permission: public; no authentication required \u2014 every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter, and `registration_open` and `underway`, the counts behind the list's filters of the same names.",
       "query_params": [
         {
           "name": "workspace_id",
@@ -14662,6 +14763,14 @@
           "title": "Discord Linked",
           "type": "boolean"
         },
+        "invite_workspaces": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/app.NotificationInviteWorkspace"
+          },
+          "title": "Invite Workspaces",
+          "type": "array"
+        },
         "recent_deliveries": {
           "default": [],
           "items": {
@@ -16176,6 +16285,10 @@
           "title": "Catalog Sync",
           "type": "boolean"
         },
+        "character_leaderboard": {
+          "title": "Character Leaderboard",
+          "type": "boolean"
+        },
         "discord_logs": {
           "title": "Discord Logs",
           "type": "boolean"
@@ -16220,6 +16333,7 @@
         "lobby_bot",
         "ingest_status",
         "achievement_conditions",
+        "character_leaderboard",
         "analytics"
       ],
       "title": "DisciplineCapabilities",
@@ -16556,6 +16670,36 @@
       "title": "EventTypeRead",
       "type": "object"
     },
+    "app.FavoritePlayerItem": {
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avatar Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "FavoritePlayerItem",
+      "type": "object"
+    },
     "app.FormatDimensionWire": {
       "properties": {
         "dimension": {
@@ -16714,24 +16858,6 @@
         "default_region"
       ],
       "title": "LobbyBotRead",
-      "type": "object"
-    },
-    "app.LookupItem": {
-      "properties": {
-        "id": {
-          "title": "Id",
-          "type": "integer"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ],
-      "title": "LookupItem",
       "type": "object"
     },
     "app.NativeTierRead": {
@@ -16981,6 +17107,30 @@
       "title": "NotificationDeliveryItem",
       "type": "object"
     },
+    "app.NotificationDiscordDmRead": {
+      "description": "Whether the bot can write to the caller. ``blocked``: Discord refused its last message to them; ``checking``:\none sent after that refusal has not been answered yet. A message that failed for another reason changes nothing. ``ok`` also for an account with no Discord linked.",
+      "properties": {
+        "can_check": {
+          "default": false,
+          "title": "Can Check",
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "ok",
+            "blocked",
+            "checking"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "NotificationDiscordDmRead",
+      "type": "object"
+    },
     "app.NotificationDmGroups": {
       "description": "The Discord-DM group switches, defaults already filled in.\n\nSpelled out as fields rather than a free dict because this is a public\nresponse shape: the client renders one toggle per group and the generated\nOpenAPI has to name them. ``test_notification_preferences_rpc`` pins the\nfield set against ``NOTIFICATION_GROUPS``, so a new group cannot be\nadded upstream without this following.",
       "properties": {
@@ -16988,8 +17138,16 @@
           "title": "Favorites",
           "type": "boolean"
         },
+        "invites": {
+          "title": "Invites",
+          "type": "boolean"
+        },
         "matches": {
           "title": "Matches",
+          "type": "boolean"
+        },
+        "platform": {
+          "title": "Platform",
           "type": "boolean"
         },
         "staff": {
@@ -17010,7 +17168,9 @@
         "matches",
         "team",
         "staff",
-        "favorites"
+        "favorites",
+        "invites",
+        "platform"
       ],
       "title": "NotificationDmGroups",
       "type": "object"
@@ -17031,6 +17191,18 @@
           "default": null,
           "title": "Favorites"
         },
+        "invites": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Invites"
+        },
         "matches": {
           "anyOf": [
             {
@@ -17042,6 +17214,18 @@
           ],
           "default": null,
           "title": "Matches"
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform"
         },
         "staff": {
           "anyOf": [
@@ -17115,6 +17299,30 @@
         "unread_count"
       ],
       "title": "NotificationInboxRead",
+      "type": "object"
+    },
+    "app.NotificationInviteWorkspace": {
+      "description": "One workspace whose new tournaments this account is invited to, and its own ``invites`` DM switch.",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "enabled"
+      ],
+      "title": "NotificationInviteWorkspace",
       "type": "object"
     },
     "app.NotificationItem": {
@@ -17231,6 +17439,14 @@
           "title": "Discord Linked",
           "type": "boolean"
         },
+        "invite_workspaces": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/app.NotificationInviteWorkspace"
+          },
+          "title": "Invite Workspaces",
+          "type": "array"
+        },
         "staff_workspaces": {
           "default": [],
           "items": {
@@ -17252,6 +17468,14 @@
       "properties": {
         "discord_dm": {
           "$ref": "#/components/schemas/app.NotificationDmGroupsUpdate"
+        },
+        "invite_workspaces": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "title": "Invite Workspaces",
+          "type": "object"
         },
         "staff_workspaces": {
           "additionalProperties": {
@@ -32219,7 +32443,7 @@
     },
     "stats.BindIngestRequest": {
       "additionalProperties": false,
-      "description": "An operator's complete team map for one stored document: ``document team key -> encounter.team id``.\n\nThe document itself is never part of the request: bind retries the job's stored canonical document or raw source.\n``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly\nrevision ``n``. It is required when the target is occupied and compared again under the final lock.",
+      "description": "An operator's complete team map for one stored document: ``document team key -> encounter.team id``.\n\nThe document itself is never part of the request: bind retries the job's stored canonical document or raw source.\n``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly\nrevision ``n``. It is required when the target is occupied and compared again under the final lock.\n``replaced_map_id`` is the map of the target the operator was shown and agreed to replace: a target on another map\nor mode than the document's is accepted only while it still names that one, and takes the document's.",
       "properties": {
         "encounter_game_id": {
           "exclusiveMinimum": 0,
@@ -32238,6 +32462,19 @@
           ],
           "default": null,
           "title": "Expected Revision"
+        },
+        "replaced_map_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaced Map Id"
         },
         "teams": {
           "additionalProperties": {
@@ -32258,6 +32495,93 @@
         "teams"
       ],
       "title": "BindIngestRequest",
+      "type": "object"
+    },
+    "stats.BindSuggestionRead": {
+      "description": "Where an unbound log probably belongs, for an operator to confirm; a bind never uses it by itself.\n\n``teams`` maps document team keys to ``encounter.team`` ids and is empty when the rosters do not prove them.\n``map_id``/``mode_id`` are the document's. ``replaces_map``: the suggested game names another map or mode, so the\nbind needs ``replaced_map_id``.",
+      "properties": {
+        "encounter_game_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounter Game Id"
+        },
+        "encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounter Id"
+        },
+        "map_id": {
+          "title": "Map Id",
+          "type": "integer"
+        },
+        "map_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Map Name"
+        },
+        "mode_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode Id"
+        },
+        "mode_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode Name"
+        },
+        "replaces_map": {
+          "default": false,
+          "title": "Replaces Map",
+          "type": "boolean"
+        },
+        "teams": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Teams",
+          "type": "object"
+        }
+      },
+      "required": [
+        "map_id"
+      ],
+      "title": "BindSuggestionRead",
       "type": "object"
     },
     "stats.CareerAccount": {
@@ -35603,6 +35927,22 @@
           "title": "Error",
           "type": "string"
         },
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fields"
+        },
         "filename": {
           "anyOf": [
             {
@@ -35613,11 +35953,16 @@
             }
           ],
           "title": "Filename"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
         }
       },
       "required": [
         "filename",
-        "error"
+        "error",
+        "status"
       ],
       "title": "LogUploadError",
       "type": "object"
@@ -38123,6 +38468,17 @@
     },
     "stats.PlayerLeaderboardRow": {
       "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
         "display": {
           "$ref": "#/components/schemas/stats.PersonDisplayRead"
         },
@@ -38170,6 +38526,7 @@
         "rank",
         "id",
         "display",
+        "avatar_url",
         "titles",
         "tournaments",
         "maps_won",
@@ -38821,6 +39178,17 @@
     },
     "stats.SeasonRow": {
       "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
         "counted": {
           "items": {
             "$ref": "#/components/schemas/stats.SeasonCountedTournament"
@@ -38860,6 +39228,7 @@
         "rank",
         "id",
         "display",
+        "avatar_url",
         "points",
         "tournaments",
         "titles",
@@ -40430,8 +40799,15 @@
           "title": "Better Worse"
         },
         "delta": {
-          "title": "Delta",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta"
         },
         "delta_percent": {
           "anyOf": [
@@ -40449,12 +40825,26 @@
           "type": "boolean"
         },
         "left_value": {
-          "title": "Left Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Left Value"
         },
         "right_value": {
-          "title": "Right Value",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Right Value"
         },
         "stat": {
           "title": "Stat",
@@ -40707,6 +41097,17 @@
             }
           ],
           "title": "Div Min"
+        },
+        "head_to_head": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.UserHeadToHead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "mode": {
           "enum": [
@@ -41410,6 +41811,30 @@
         "tournaments_won"
       ],
       "title": "UserGameSummary",
+      "type": "object"
+    },
+    "stats.UserHeadToHead": {
+      "description": "Decided encounters the subject played against the target user.",
+      "properties": {
+        "draws": {
+          "title": "Draws",
+          "type": "integer"
+        },
+        "losses": {
+          "title": "Losses",
+          "type": "integer"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wins",
+        "losses",
+        "draws"
+      ],
+      "title": "UserHeadToHead",
       "type": "object"
     },
     "stats.UserMap": {
@@ -43185,7 +43610,7 @@
         "fill": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -43425,7 +43850,7 @@
         },
         "color": {
           "default": "a",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Color",
           "type": "string"
         },
@@ -43659,7 +44084,7 @@
         "fill": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -43672,7 +44097,7 @@
         "fill_to": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -43692,6 +44117,11 @@
           ],
           "title": "Lean",
           "type": "string"
+        },
+        "mirror": {
+          "default": false,
+          "title": "Mirror",
+          "type": "boolean"
         },
         "radius": {
           "default": 0,
@@ -43713,7 +44143,7 @@
         },
         "card": {
           "default": "#14161e",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Card",
           "type": "string"
         },
@@ -43754,7 +44184,7 @@
         },
         "lines": {
           "default": "#ffffff5c",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Lines",
           "type": "string"
         },
@@ -43774,7 +44204,7 @@
         },
         "live_color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Live Color",
           "type": "string"
         },
@@ -43819,7 +44249,7 @@
         "rounds": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -43831,20 +44261,20 @@
         },
         "rounds_color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Rounds Color",
           "type": "string"
         },
         "score": {
           "default": "transparent",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Score",
           "type": "string"
         },
         "strip": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -43870,7 +44300,7 @@
         },
         "winner": {
           "default": "event",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Winner",
           "type": "string"
         },
@@ -43896,6 +44326,184 @@
         "type"
       ],
       "title": "CastBracketLayer",
+      "type": "object"
+    },
+    "stream.CastCasterRead": {
+      "description": "Somebody who casts, as the scenes name him.",
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "avatar_url"
+      ],
+      "title": "CastCasterRead",
+      "type": "object"
+    },
+    "stream.CastCasterWrite": {
+      "additionalProperties": false,
+      "description": "One of the crew by his account, or a guest who is only a name.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Id"
+        }
+      },
+      "title": "CastCasterWrite",
+      "type": "object"
+    },
+    "stream.CastCastersLayer": {
+      "additionalProperties": false,
+      "description": "Who casts, a frame for each: the avatar until somebody puts a camera over it in OBS.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "gap": {
+          "default": 40,
+          "maximum": 400,
+          "minimum": -200,
+          "title": "Gap",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "look": {
+          "default": "frames",
+          "enum": [
+            "frames",
+            "print",
+            "slants"
+          ],
+          "title": "Look",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "casters",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastCastersLayer",
       "type": "object"
     },
     "stream.CastColors": {
@@ -43955,6 +44563,13 @@
           "title": "Aired",
           "type": "array"
         },
+        "crew": {
+          "items": {
+            "$ref": "#/components/schemas/stream.CastCrewRead"
+          },
+          "title": "Crew",
+          "type": "array"
+        },
         "invite_tag": {
           "anyOf": [
             {
@@ -43992,9 +44607,41 @@
         "obs",
         "invite_tag",
         "aired",
-        "players"
+        "players",
+        "crew"
       ],
       "title": "CastControlRead",
+      "type": "object"
+    },
+    "stream.CastCrewRead": {
+      "description": "Somebody of the community who may run its broadcast.",
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "avatar_url",
+        "user_id"
+      ],
+      "title": "CastCrewRead",
       "type": "object"
     },
     "stream.CastInviteRead": {
@@ -44407,7 +45054,7 @@
         "fill": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -44507,6 +45154,11 @@
           "title": "Level",
           "type": "integer"
         },
+        "live": {
+          "default": false,
+          "title": "Live",
+          "type": "boolean"
+        },
         "replay": {
           "default": false,
           "title": "Replay",
@@ -44522,6 +45174,9 @@
                 "result",
                 "bracket",
                 "draft",
+                "casters",
+                "teams",
+                "soon",
                 "pause"
               ],
               "type": "string"
@@ -44541,11 +45196,14 @@
               "result",
               "bracket",
               "draft",
+              "casters",
+              "teams",
+              "soon",
               "pause"
             ],
             "type": "string"
           },
-          "maxItems": 7,
+          "maxItems": 10,
           "title": "Scenes",
           "type": "array"
         },
@@ -44579,6 +45237,11 @@
           "title": "Level",
           "type": "integer"
         },
+        "live": {
+          "default": false,
+          "title": "Live",
+          "type": "boolean"
+        },
         "replay": {
           "default": false,
           "title": "Replay",
@@ -44594,6 +45257,9 @@
                 "result",
                 "bracket",
                 "draft",
+                "casters",
+                "teams",
+                "soon",
                 "pause"
               ],
               "type": "string"
@@ -44613,11 +45279,14 @@
               "result",
               "bracket",
               "draft",
+              "casters",
+              "teams",
+              "soon",
               "pause"
             ],
             "type": "string"
           },
-          "maxItems": 7,
+          "maxItems": 10,
           "title": "Scenes",
           "type": "array"
         },
@@ -44693,7 +45362,7 @@
         },
         "row": {
           "default": "#171922",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Row",
           "type": "string"
         },
@@ -44936,7 +45605,7 @@
         },
         "row": {
           "default": "#171922",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Row",
           "type": "string"
         },
@@ -44986,9 +45655,21 @@
         },
         "captain_color": {
           "default": "a",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Captain Color",
           "type": "string"
+        },
+        "gap": {
+          "default": 6,
+          "maximum": 200,
+          "minimum": -200,
+          "title": "Gap",
+          "type": "integer"
+        },
+        "gray": {
+          "default": false,
+          "title": "Gray",
+          "type": "boolean"
         },
         "h": {
           "maximum": 3840,
@@ -45011,6 +45692,16 @@
           "title": "Locked",
           "type": "boolean"
         },
+        "look": {
+          "default": "rows",
+          "enum": [
+            "rows",
+            "tiles",
+            "slants"
+          ],
+          "title": "Look",
+          "type": "string"
+        },
         "name": {
           "anyOf": [
             {
@@ -45031,6 +45722,19 @@
           "minimum": 0,
           "title": "Opacity",
           "type": "number"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
         },
         "show_heroes": {
           "default": true,
@@ -45097,10 +45801,32 @@
     "stream.CastScene": {
       "additionalProperties": false,
       "properties": {
+        "backdrop": {
+          "anyOf": [
+            {
+              "enum": [
+                "sun",
+                "dusk",
+                "dots",
+                "dots-ink",
+                "dots-paper",
+                "dots-split",
+                "beams",
+                "beams-teams"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backdrop"
+        },
         "background": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
               "type": "string"
             },
             {
@@ -45154,6 +45880,12 @@
               },
               {
                 "$ref": "#/components/schemas/stream.CastPicksLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastCastersLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastTeamsLayer"
               }
             ]
           },
@@ -45170,12 +45902,40 @@
     },
     "stream.CastScenes": {
       "additionalProperties": false,
+      "description": "``None`` is drawn as the document's theme has it, and without a theme as the platform's sample has it.",
       "properties": {
         "bans": {
-          "$ref": "#/components/schemas/stream.CastScene"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "bracket": {
-          "$ref": "#/components/schemas/stream.CastScene"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "casters": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "draft": {
           "anyOf": [
@@ -45189,10 +45949,26 @@
           "default": null
         },
         "match": {
-          "$ref": "#/components/schemas/stream.CastScene"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "pause": {
-          "$ref": "#/components/schemas/stream.CastScene"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "result": {
           "anyOf": [
@@ -45206,16 +45982,39 @@
           "default": null
         },
         "rosters": {
-          "$ref": "#/components/schemas/stream.CastScene"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "soon": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "teams": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
-      "required": [
-        "match",
-        "rosters",
-        "bans",
-        "bracket",
-        "pause"
-      ],
       "title": "CastScenes",
       "type": "object"
     },
@@ -45518,6 +46317,13 @@
           "title": "Caster Hosts",
           "type": "boolean"
         },
+        "casters": {
+          "items": {
+            "$ref": "#/components/schemas/stream.CastCasterRead"
+          },
+          "title": "Casters",
+          "type": "array"
+        },
         "encounter_id": {
           "anyOf": [
             {
@@ -45607,6 +46413,9 @@
                 "result",
                 "bracket",
                 "draft",
+                "casters",
+                "teams",
+                "soon",
                 "pause"
               ],
               "type": "string"
@@ -45664,6 +46473,22 @@
           "title": "Swapped",
           "type": "boolean"
         },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "sunset",
+                "poster",
+                "arena"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Theme"
+        },
         "tournament_id": {
           "anyOf": [
             {
@@ -45709,7 +46534,9 @@
         "wait_until",
         "caster_hosts",
         "banner",
+        "casters",
         "replay_command",
+        "theme",
         "style_id",
         "style_revision",
         "server_time"
@@ -45752,6 +46579,26 @@
         "scenes": {
           "$ref": "#/components/schemas/stream.CastScenes"
         },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "sunset",
+                "poster",
+                "arena"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Theme"
+        },
+        "transition": {
+          "$ref": "#/components/schemas/stream.CastTransition"
+        },
         "version": {
           "const": 1,
           "default": 1,
@@ -45766,6 +46613,7 @@
       "type": "object"
     },
     "stream.CastStyleRead": {
+      "description": "``id`` and ``revision`` are 0 for a theme a tournament wears as it is: nobody saved it.",
       "properties": {
         "assets": {
           "items": {
@@ -45887,6 +46735,130 @@
       "title": "CastStyleUpdate",
       "type": "object"
     },
+    "stream.CastTeamsLayer": {
+      "additionalProperties": false,
+      "description": "Every team of the tournament with its players. What does not fit comes page after page.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "gap": {
+          "default": 28,
+          "maximum": 400,
+          "minimum": -200,
+          "title": "Gap",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "look": {
+          "default": "cards",
+          "enum": [
+            "cards",
+            "list",
+            "flags",
+            "ticker"
+          ],
+          "title": "Look",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "row_color": {
+          "default": "#ffffff",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
+          "title": "Row Color",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "teams",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastTeamsLayer",
+      "type": "object"
+    },
     "stream.CastTextLayer": {
       "additionalProperties": false,
       "description": "A caption. ``{placeholders}`` are filled from the match on air; the list lives in the frontend.",
@@ -46001,7 +46973,7 @@
         },
         "color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$",
           "title": "Color",
           "type": "string"
         },
@@ -46016,9 +46988,14 @@
         },
         "font": {
           "default": "onest",
-          "pattern": "^(onest|inter|asset:[1-9][0-9]{0,15})$",
+          "pattern": "^(onest|inter|wide|slim|asset:[1-9][0-9]{0,15})$",
           "title": "Font",
           "type": "string"
+        },
+        "glow": {
+          "default": false,
+          "title": "Glow",
+          "type": "boolean"
         },
         "lean": {
           "default": false,
@@ -46032,7 +47009,7 @@
         },
         "size": {
           "default": 40,
-          "maximum": 600,
+          "maximum": 1200,
           "minimum": 8,
           "title": "Size",
           "type": "integer"
@@ -46070,6 +47047,7 @@
           "enum": [
             "inherit",
             "template",
+            "theme",
             "style"
           ],
           "title": "Choice",
@@ -46086,6 +47064,22 @@
           ],
           "title": "Effective Style Id"
         },
+        "effective_theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "sunset",
+                "poster",
+                "arena"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective Theme"
+        },
         "style_id": {
           "anyOf": [
             {
@@ -46096,12 +47090,30 @@
             }
           ],
           "title": "Style Id"
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "sunset",
+                "poster",
+                "arena"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Theme"
         }
       },
       "required": [
         "choice",
         "style_id",
-        "effective_style_id"
+        "theme",
+        "effective_style_id",
+        "effective_theme"
       ],
       "title": "CastTournamentStyleRead",
       "type": "object"
@@ -46113,6 +47125,7 @@
           "enum": [
             "inherit",
             "template",
+            "theme",
             "style"
           ],
           "title": "Choice",
@@ -46131,12 +47144,58 @@
           ],
           "default": null,
           "title": "Style Id"
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "sunset",
+                "poster",
+                "arena"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Theme"
         }
       },
       "required": [
         "choice"
       ],
       "title": "CastTournamentStyleWrite",
+      "type": "object"
+    },
+    "stream.CastTransition": {
+      "additionalProperties": false,
+      "description": "How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video.",
+      "properties": {
+        "asset_id": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asset Id"
+        },
+        "switch_ms": {
+          "default": 750,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Switch Ms",
+          "type": "integer"
+        }
+      },
+      "title": "CastTransition",
       "type": "object"
     },
     "stream.CastUpdate": {
@@ -46165,6 +47224,22 @@
           ],
           "default": null,
           "title": "Caster Hosts"
+        },
+        "casters": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/stream.CastCasterWrite"
+              },
+              "maxItems": 4,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Casters"
         },
         "encounter_id": {
           "anyOf": [
@@ -46250,6 +47325,19 @@
           "default": null,
           "title": "Pause Minutes"
         },
+        "pause_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause Until"
+        },
         "scene": {
           "anyOf": [
             {
@@ -46260,6 +47348,9 @@
                 "result",
                 "bracket",
                 "draft",
+                "casters",
+                "teams",
+                "soon",
                 "pause"
               ],
               "type": "string"
@@ -48696,6 +49787,11 @@
           "default": null,
           "title": "Balancer Reason"
         },
+        "can_join_balancer": {
+          "default": false,
+          "title": "Can Join Balancer",
+          "type": "boolean"
+        },
         "display_name": {
           "anyOf": [
             {
@@ -48723,6 +49819,16 @@
           "default": false,
           "title": "Partial",
           "type": "boolean"
+        },
+        "pool_rule": {
+          "default": "every_role",
+          "enum": [
+            "every_role",
+            "any_role",
+            "ready"
+          ],
+          "title": "Pool Rule",
+          "type": "string"
         },
         "reason": {
           "anyOf": [
@@ -48795,6 +49901,22 @@
           "default": false,
           "title": "Overwrite Existing",
           "type": "boolean"
+        },
+        "ranks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/tournament.BalancerRegistrationTypedRank"
+              },
+              "maxItems": 2500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ranks"
         },
         "registration_ids": {
           "anyOf": [
@@ -48939,6 +50061,18 @@
           "default": null,
           "title": "Analytics Rank Value"
         },
+        "best_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Best Rank Value"
+        },
         "captured_at": {
           "anyOf": [
             {
@@ -48987,6 +50121,23 @@
           ],
           "default": null,
           "title": "Division History Rank Value"
+        },
+        "is_ranked": {
+          "default": false,
+          "title": "Is Ranked",
+          "type": "boolean"
+        },
+        "native_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Rank Value"
         },
         "ow_current_rank_value": {
           "anyOf": [
@@ -49047,6 +50198,30 @@
           ],
           "default": null,
           "title": "Platform"
+        },
+        "previous_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Rank Value"
+        },
+        "previous_tournament_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Tournament Name"
         },
         "reason": {
           "anyOf": [
@@ -49389,6 +50564,18 @@
         },
         "status_meta": {
           "$ref": "#/components/schemas/tournament.StatusMetaRead"
+        },
+        "status_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
         },
         "submitted_at": {
           "anyOf": [
@@ -49867,6 +51054,43 @@
       "title": "BalancerRegistrationStatusUpdate",
       "type": "object"
     },
+    "tournament.BalancerRegistrationTypedRank": {
+      "description": "One rank the organizer put on one declared role.",
+      "properties": {
+        "expected_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Rank Value"
+        },
+        "rank_value": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Rank Value",
+          "type": "integer"
+        },
+        "registration_id": {
+          "title": "Registration Id",
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/components/schemas/tournament.RoleRef"
+        }
+      },
+      "required": [
+        "registration_id",
+        "role",
+        "rank_value",
+        "expected_rank_value"
+      ],
+      "title": "BalancerRegistrationTypedRank",
+      "type": "object"
+    },
     "tournament.BalancerRegistrationUpdateRequest": {
       "properties": {
         "admin_notes": {
@@ -49977,6 +51201,19 @@
           ],
           "default": null,
           "title": "Status"
+        },
+        "status_reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
         }
       },
       "title": "BalancerRegistrationUpdateRequest",
@@ -52254,6 +53491,22 @@
           "default": null,
           "title": "Error"
         },
+        "error_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Fields"
+        },
         "finished_at": {
           "anyOf": [
             {
@@ -54208,6 +55461,18 @@
           "title": "Count",
           "type": "integer"
         },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Path"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -55318,6 +56583,11 @@
           ],
           "default": null,
           "title": "Is Upset"
+        },
+        "known_only": {
+          "default": false,
+          "title": "Known Only",
+          "type": "boolean"
         },
         "only_count": {
           "default": false,
@@ -57013,8 +58283,13 @@
       "type": "object"
     },
     "tournament.FlowNodeScheduleSet": {
-      "description": "A node's whole schedule; replaces the stored one.",
+      "description": "A node's whole schedule; replaces the stored one.\n\nWith ``only_if_unscheduled`` the write is refused once the node has a schedule or has started.",
       "properties": {
+        "only_if_unscheduled": {
+          "default": false,
+          "title": "Only If Unscheduled",
+          "type": "boolean"
+        },
         "schedule": {
           "items": {
             "$ref": "#/components/schemas/tournament.FlowNodeScheduleEntry"
@@ -61894,6 +63169,7 @@
               "result_disputed",
               "awaiting_choice",
               "overdue",
+              "maps_missing",
               "late_not_ready"
             ],
             "type": "string"
@@ -62103,6 +63379,32 @@
         "rooms"
       ],
       "title": "PregameRoomsRead",
+      "type": "object"
+    },
+    "tournament.PreviousAnswersRead": {
+      "description": "The answers of the caller's last entry in this game that this tournament's form asks and would take.",
+      "properties": {
+        "answers": {
+          "additionalProperties": true,
+          "title": "Answers",
+          "type": "object"
+        },
+        "submitted_at": {
+          "format": "date-time",
+          "title": "Submitted At",
+          "type": "string"
+        },
+        "tournament_name": {
+          "title": "Tournament Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tournament_name",
+        "submitted_at",
+        "answers"
+      ],
+      "title": "PreviousAnswersRead",
       "type": "object"
     },
     "tournament.PrizePlace": {
@@ -63052,6 +64354,18 @@
           "default": null,
           "title": "Status Meta"
         },
+        "status_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
+        },
         "submitted_at": {
           "anyOf": [
             {
@@ -63136,6 +64450,25 @@
         "display"
       ],
       "title": "RegistrationRead",
+      "type": "object"
+    },
+    "tournament.RegistrationRejectRequest": {
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "RegistrationRejectRequest",
       "type": "object"
     },
     "tournament.RegistrationRoleRead": {
@@ -65791,6 +67124,30 @@
       "title": "StagePairingMode",
       "type": "string"
     },
+    "tournament.StagePregameGaps": {
+      "description": "What keeps the pre-game rules of one duel stage from being ready.",
+      "properties": {
+        "rounds_blocked": {
+          "title": "Rounds Blocked",
+          "type": "integer"
+        },
+        "rounds_outdated": {
+          "title": "Rounds Outdated",
+          "type": "integer"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_id",
+        "rounds_blocked",
+        "rounds_outdated"
+      ],
+      "title": "StagePregameGaps",
+      "type": "object"
+    },
     "tournament.StageRead": {
       "properties": {
         "best_of": {
@@ -66851,6 +68208,14 @@
             }
           ],
           "title": "Buchholz"
+        },
+        "bye_rounds": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Bye Rounds",
+          "type": "array"
         },
         "draw": {
           "title": "Draw",
@@ -68709,12 +70074,56 @@
       "title": "TournamentComputationJobRead",
       "type": "object"
     },
+    "tournament.TournamentCopySource": {
+      "description": "One tournament ``copy_from_id`` may name.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "start_date"
+      ],
+      "title": "TournamentCopySource",
+      "type": "object"
+    },
     "tournament.TournamentCreate": {
       "properties": {
         "auto_transitions_enabled": {
           "default": true,
           "title": "Auto Transitions Enabled",
           "type": "boolean"
+        },
+        "copy_from_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Copy From Id"
         },
         "description": {
           "anyOf": [
@@ -68819,13 +70228,18 @@
         "total": {
           "title": "Total",
           "type": "integer"
+        },
+        "underway": {
+          "title": "Underway",
+          "type": "integer"
         }
       },
       "required": [
         "total",
         "live",
         "by_status",
-        "registration_open"
+        "registration_open",
+        "underway"
       ],
       "title": "TournamentFacets",
       "type": "object"
@@ -69265,6 +70679,11 @@
           },
           "title": "Status",
           "type": "array"
+        },
+        "underway": {
+          "default": false,
+          "title": "Underway",
+          "type": "boolean"
         },
         "workspace_id": {
           "anyOf": [
@@ -69866,6 +71285,20 @@
           ],
           "title": "Pregame Rounds Blocked"
         },
+        "pregame_stages": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/tournament.StagePregameGaps"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pregame Stages"
+        },
         "registration_form_configured": {
           "anyOf": [
             {
@@ -70022,6 +71455,7 @@
         "standings_recalc_pending",
         "pregame_configured",
         "pregame_rounds_blocked",
+        "pregame_stages",
         "registration_form_configured",
         "registrations_pending",
         "registrations_approved",

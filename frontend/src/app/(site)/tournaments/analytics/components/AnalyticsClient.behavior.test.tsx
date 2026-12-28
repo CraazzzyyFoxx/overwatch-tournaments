@@ -173,7 +173,13 @@ describe("tournament analytics host", () => {
     expect(registry.loadAnalyticsUI).toHaveBeenCalledWith("overwatch");
     expect(container.querySelector("[data-testid=board]")?.textContent).toBe("board of 20");
     const props = seen.props as SlotProps["analytics"];
-    expect(props).toMatchObject({ tournamentId: 20, workspaceId: OW_WORKSPACE, canReadV2: true, canUpdate: false });
+    expect(props).toMatchObject({
+      tournamentId: 20,
+      workspaceId: OW_WORKSPACE,
+      canReadV2: true,
+      canUpdate: false,
+      canSeeFlags: true
+    });
     expect(props.metadata.discipline.code).toBe("overwatch");
     // The host's hero carries the board's controls and counts, and the tournament's own identity.
     expect(container.textContent).toContain("Overwatch Cup");

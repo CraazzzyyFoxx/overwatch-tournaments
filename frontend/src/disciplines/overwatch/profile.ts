@@ -13,6 +13,7 @@ const overwatch: DisciplineUI<ProfileSlot> = {
     tournamentSummary: lazy(() => import("./character/AvgMvpCell")),
     lobbyRankTiles: lazy(() => import("./character/LobbyRankTiles")),
     characterCompare: lazy(() => import("./character/compare/CharacterCompare")),
+    characterFacts: lazy(() => import("./character/compare/CharacterFacts")),
     careerTab: lazy(() => import("./career/CareerTab")),
     sessionsTab: lazy(() => import("./sessions/SessionsTab")),
     careerOverview: lazy(() => import("./career/CareerOverviewCard"))

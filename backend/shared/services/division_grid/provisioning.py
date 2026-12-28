@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import discipline as discipline_spec
 from shared.division_grid import stamp_canonical_numbers
 from shared.domain.division_grid_defaults import (
@@ -57,7 +58,9 @@ async def create_workspace_grid(
     if slug is None:
         slug = unique_slug(slug_base or f"{discipline}-grid", taken)
     elif slug in taken:
-        raise HTTPException(status_code=400, detail="Division grid slug already exists in workspace")
+        raise HTTPException(
+            status_code=400, detail=Refusal("slug_taken", "Division grid slug already exists in workspace")
+        )
     if source is None:
         label, tiers = default_version_label(discipline), native_ladder_tiers(discipline)
     else:

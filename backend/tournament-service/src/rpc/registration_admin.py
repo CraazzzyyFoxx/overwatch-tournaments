@@ -31,7 +31,8 @@ soft_delete / set_balancer_status / bulk_add_to_balancer / check_in /
 uncheck_in) and so do all status_catalog
 mutations (create/update/delete custom, upsert/reset builtin override) and
 ``form_service.upsert``. The rank-autofill service commits internally on
-``apply=True`` when something changed (preview never writes). The one commit a
+``apply=True`` when something changed (preview never writes), except for ``ranks``
+the organizer typed: those the handler commits, with their audit row. The one other commit a
 handler adds is ``_registration_response``'s, which releases the staged
 realtime event.
 """
@@ -44,6 +45,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES, identity_provider, rated_role_codes
 from shared.registration_statuses import get_status_metas_map
 from shared.rpc.identity import ensure_workspace_permission
@@ -115,7 +117,10 @@ def _bulk_ids(payload: dict[str, Any], key: str = "registration_ids") -> list[in
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"{key} must be a list of integers") from exc
     if len(ids) > _MAX_BULK_IDS:
-        raise HTTPException(status_code=422, detail=f"{key} accepts at most {_MAX_BULK_IDS} items")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal("too_many_registrations", f"{key} accepts at most {_MAX_BULK_IDS} items", max=_MAX_BULK_IDS),
+        )
     return ids
 
 
@@ -306,6 +311,9 @@ async def _stage_transition(
     current = await lifecycle.lifecycle_service.get_entry(session, node.node_id, ctx.id)
     if "status" in after:
         _ensure_status_permission(ctx, after["status"], current=current.status)
+        if current.status_reason is not None and after["status"] != current.status:
+            # The reason belongs to the status being left: the transition drops it unless it brings its own.
+            after = {"status_reason": None, **after}
     after = {**after, "registration_node_id": node.node_id}
     await reg_audit.audit_service.stage(
         session,
@@ -323,7 +331,15 @@ async def _stage_transition(
     return current
 
 
-async def _stage_bulk(session: Any, data: dict[str, Any], ctx: _Ctx, *, action: str, after: dict[str, Any]) -> None:
+async def _stage_bulk(
+    session: Any,
+    data: dict[str, Any],
+    ctx: _Ctx,
+    *,
+    action: str,
+    after: dict[str, Any],
+    before: dict[str, Any] | None = None,
+) -> None:
     """Stage the audit row for a request that touches many registrations at once.
 
     Filed on the TOURNAMENT (``ctx.id``), never fanned out per registration: it is
@@ -340,6 +356,7 @@ async def _stage_bulk(session: Any, data: dict[str, Any], ctx: _Ctx, *, action: 
         data=data,
         entity_id=ctx.id,
         entity_type="tournament",
+        before=before,
         after=after,
     )
 
@@ -972,6 +989,7 @@ def register(broker: Any, logger: Any) -> None:
                 roles=[role.model_dump() for role in body.roles] if body.roles is not None else None,
                 auth_user_id=body.auth_user_id,
                 exclude_reason=body.exclude_reason,
+                status_reason=body.status_reason,
                 pin=body.pin,
                 clear_pin=body.clear_pin,
                 registration=current,
@@ -1007,14 +1025,21 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             node = await _registration_node_ctx(session, data, "reject")
             ctx = node.ctx
+            body = schemas.RegistrationRejectRequest.model_validate(_payload(data) or {})
+            reason = body.reason or None
             current = await _stage_transition(
-                session, data, node, action="registration.reject", after={"status": "rejected"}
+                session,
+                data,
+                node,
+                action="registration.reject",
+                after={"status": "rejected", **({"status_reason": reason} if reason else {})},
             )
             entry = await lifecycle.lifecycle_service.reject_registration(
                 session,
                 node.node_id,
                 ctx.id,
                 reviewed_by=ctx.user.id,
+                reason=reason,
                 entry=current,
             )
             return await _registration_response(session, ctx, entry)
@@ -1264,6 +1289,7 @@ def register(broker: Any, logger: Any) -> None:
                 mode=body.mode,
                 stages=body.stages,
                 apply=False,
+                viewer=ctx.user,
             )
             return _dump(schemas.BalancerRegistrationRankAutofillResponse(**result))
 
@@ -1282,20 +1308,21 @@ def register(broker: Any, logger: Any) -> None:
             # many registrations as the request names, so the parameters it ran
             # with are the audit. `registration_ids: None` means every
             # registration in the tournament (the service's own default).
-            await _stage_bulk(
-                session,
-                data,
-                ctx,
-                action="registration.rank_autofill",
-                after={
-                    "registration_node_id": node_id,
-                    "registration_ids": body.registration_ids,
-                    "overwrite_existing": body.overwrite_existing,
-                    "add_to_balancer": body.add_to_balancer,
-                    "mode": body.mode,
-                    "stages": [stage.model_dump() for stage in body.stages] if body.stages else None,
-                },
-            )
+            if body.ranks is None:
+                await _stage_bulk(
+                    session,
+                    data,
+                    ctx,
+                    action="registration.rank_autofill",
+                    after={
+                        "registration_node_id": node_id,
+                        "registration_ids": body.registration_ids,
+                        "overwrite_existing": body.overwrite_existing,
+                        "add_to_balancer": body.add_to_balancer,
+                        "mode": body.mode,
+                        "stages": [stage.model_dump() for stage in body.stages] if body.stages else None,
+                    },
+                )
             result = await rank_autofill.rank_autofill_service.autofill_registration_ranks_from_parsed(
                 session,
                 ctx.id,
@@ -1306,8 +1333,29 @@ def register(broker: Any, logger: Any) -> None:
                 allow_partial=body.allow_partial,
                 mode=body.mode,
                 stages=body.stages,
+                ranks=body.ranks,
                 apply=True,
             )
+            if body.ranks is not None:
+                # Typed ranks are audited value by value. The service knows the old ones and leaves the commit to us.
+                changes = result["rank_changes"]
+                discipline = await reg_common._common_service.get_tournament_discipline(session, ctx.id)
+                before, after = reg_audit.rank_changes(changes, provider=identity_provider(discipline))
+                await _stage_bulk(
+                    session,
+                    data,
+                    ctx,
+                    action="registration.rank_autofill",
+                    before={"ranks": before},
+                    after={
+                        "registration_node_id": node_id,
+                        "registration_ids": body.registration_ids,
+                        "add_to_balancer": body.add_to_balancer,
+                        "balancer_additions": result["balancer_additions"],
+                        "ranks_written": len(changes),
+                        "ranks": after,
+                    },
+                )
             await emit_balancer_registrations_changed(session, ctx.id, actor_user_id=ctx.user.id)
             await session.commit()
             return _dump(schemas.BalancerRegistrationRankAutofillResponse(**result))
@@ -1330,7 +1378,10 @@ def register(broker: Any, logger: Any) -> None:
             if not discipline_code:
                 raise HTTPException(status_code=422, detail="discipline is required")
             if discipline_code not in DISCIPLINES:
-                raise HTTPException(status_code=422, detail=f"discipline_not_installed: {discipline_code!r}")
+                raise HTTPException(
+                    status_code=422,
+                    detail=Refusal("discipline_not_installed", f"discipline_not_installed: {discipline_code!r}"),
+                )
             entries = await rank_sources.rank_sources_service.load_user_balancer_rank_history(
                 session,
                 user_id=user_id,

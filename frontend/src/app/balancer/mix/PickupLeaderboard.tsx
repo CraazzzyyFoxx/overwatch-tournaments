@@ -54,7 +54,8 @@ type BoardProps = {
   /** The signed-in reader's own row, ranked or not; `null` when they have none. */
   viewer: RatedPlayer | null;
   loading: boolean;
-  error: boolean;
+  /** Why the matches could not be read; `null` when they were. */
+  error: Error[] | null;
   onRetry: () => void;
   period: StatsPeriodKey;
   onPeriodChange: (period: StatsPeriodKey) => void;
@@ -187,7 +188,7 @@ function BoardState({
       <PageStateCard
         state="error"
         title={t("errorTitle")}
-        description={t("errorDescription")}
+        error={error}
         actionLabel={common("retry")}
         onAction={onRetry}
         className="border-0 bg-transparent px-4 py-10"

@@ -102,4 +102,30 @@ describe("InlineEditText", () => {
     );
     expect(button(scope, "Edit group name")).toBeNull();
   });
+
+  it("stays open with the draft when saving fails", async () => {
+    const scope = await mount(
+      <InlineEditText value="Group 1" label="group name" onSave={vi.fn().mockRejectedValue(new Error("boom"))} />
+    );
+
+    await click(button(scope, "Edit group name"));
+    await typeInto(input(scope)!, "Group B");
+    await click(button(scope, "Save group name"));
+
+    expect(input(scope)?.value).toBe("Group B");
+  });
+
+  it("shows what belongs to the value only while it is read", async () => {
+    const scope = await mount(
+      <InlineEditText value="Group 1" label="group name" onSave={() => {}}>
+        <button type="button">Copy</button>
+      </InlineEditText>
+    );
+
+    expect(scope.textContent).toContain("Copy");
+    await click(button(scope, "Edit group name"));
+    expect(scope.textContent).not.toContain("Copy");
+    await click(button(scope, "Cancel group name edit"));
+    expect(scope.textContent).toContain("Copy");
+  });
 });

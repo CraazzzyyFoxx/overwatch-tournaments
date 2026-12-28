@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -16,7 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Armchair } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { TONE_CLASS } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { cn } from "@/lib/utils";
 import workspaceService from "@/services/workspace.service";
@@ -36,6 +36,7 @@ import {
   canPlayerPlayRole,
   findBalancePlayerLocation,
   moveBalancePlayer,
+  parseInternalBalancePlayerId,
   resolveBalanceDropTarget,
   type BalanceActiveDrag,
 } from "./balance-editor-helpers";
@@ -48,10 +49,9 @@ type BalanceEditorProps = {
   divisionGrid: DivisionGrid;
   /** The tournament owner's role dictionary: role names, glyphs and the order of the buckets. `null` while it loads. */
   ontology: RoleOntology | null;
+  /** The player whose card is open: their row is marked and brought into view, wherever they were picked from. */
   selectedPlayerId?: number | null;
   onSelectPlayer?: (playerId: number | null) => void;
-  collapsedTeamIds?: number[];
-  onToggleTeam?: (teamId: number) => void;
   /** Realtime topic for broadcasting live-drag ghosts to other viewers. */
   realtimeTopic?: string | null;
   /** Current user's auth id — used to ignore our own broadcast echoes. */
@@ -60,23 +60,22 @@ type BalanceEditorProps = {
   workspaceId?: number | null;
 };
 
-export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(function BalanceEditor(
-  {
-    value,
-    onChange,
-    divisionGrid,
-    ontology,
-    selectedPlayerId = null,
-    onSelectPlayer,
-    collapsedTeamIds = [],
-    onToggleTeam,
-    realtimeTopic = null,
-    currentUserId = null,
-    workspaceId = null,
-  },
-  ref,
-) {
+/** Enter is left to the row, which opens its player with it; dnd-kit would lift on both. */
+const DRAG_KEYS = { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter", "Tab"] };
+
+export function BalanceEditor({
+  value,
+  onChange,
+  divisionGrid,
+  ontology,
+  selectedPlayerId = null,
+  onSelectPlayer,
+  realtimeTopic = null,
+  currentUserId = null,
+  workspaceId = null,
+}: Readonly<BalanceEditorProps>) {
   const t = useTranslations("balancerTool.editor");
+  const rootRef = useRef<HTMLDivElement>(null);
   const [activePlayer, setActivePlayer] = useState<{
     player: InternalBalancePlayer;
     roleKey: BalancerRosterKey;
@@ -87,7 +86,7 @@ export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(func
   // way to move anybody was a mouse drag.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { keyboardCodes: DRAG_KEYS }),
   );
   const teamCards = useMemo(() => value?.teams ?? [], [value]);
   // The buckets this tournament's roster shape actually fields (a 1-2-2 shape
@@ -131,6 +130,22 @@ export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(func
       playableRoles: bucketKeys.filter((role) => canPlayerPlayRole(activePlayer.player, role)),
     };
   }, [activePlayer, bucketKeys]);
+
+  // Picked in the pool, the player may sit in a team below the fold; and their card, opening beside the teams, sets
+  // the teams in fewer columns. So the row is brought into view on both; one already on screen does not move. Only a
+  // new width counts: a team growing a line (somebody's live drag) must not pull the reader back.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (selectedPlayerId === null || !root) return;
+    let width = 0;
+    const observer = new ResizeObserver(() => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
+      root.querySelector(`[data-player-id="${selectedPlayerId}"]`)?.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [selectedPlayerId]);
 
   if (!value || teamCards.length === 0) {
     return (
@@ -202,19 +217,34 @@ export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(func
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div ref={ref} className="space-y-4">
+      <div ref={rootRef} className="space-y-4">
         {benchedPlayers.length > 0 ? (
           // Spare, not excluded: the pool is short of one more full team. Amber says "notice", not "error".
-          <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3", TONE_CLASS.warning)}>
+          <div
+            className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3", TONE_CLASS.warning)}
+          >
             <span className="inline-flex items-center gap-1.5 text-label font-medium uppercase tracking-label">
               <Armchair className="h-3.5 w-3.5" aria-hidden />
               {t("unassigned")}
             </span>
-            {benchedPlayers.map((player) => (
-              <Badge key={player.uuid} shape="pill" tone="warning">
-                {player.name}
-              </Badge>
-            ))}
+            {benchedPlayers.map((player) => {
+              const playerId = parseInternalBalancePlayerId(player);
+              return (
+                <Button
+                  key={player.uuid}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-player-id={playerId ?? undefined}
+                  disabled={playerId === null || !onSelectPlayer}
+                  title={player.name}
+                  onClick={() => onSelectPlayer?.(playerId)}
+                  className={cn("rounded-full", TONE_CLASS.warning)}
+                >
+                  {player.name}
+                </Button>
+              );
+            })}
           </div>
         ) : null}
 
@@ -227,13 +257,11 @@ export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(func
               bucketKeys={bucketKeys}
               divisionGrid={divisionGrid}
               selectedPlayerId={selectedPlayerId}
-              collapsed={collapsedTeamIds.includes(team.id)}
               activeDrag={activeDrag}
               ontology={ontology}
               remoteDrags={remoteDrags.filter((drag) => drag.overTeamIndex === teamIndex)}
               resolveActorName={resolveActorName}
               onSelectPlayer={onSelectPlayer}
-              onToggleTeam={onToggleTeam}
             />
           ))}
         </div>
@@ -251,4 +279,4 @@ export const BalanceEditor = forwardRef<HTMLDivElement, BalanceEditorProps>(func
       </DragOverlay>
     </DndContext>
   );
-});
+}

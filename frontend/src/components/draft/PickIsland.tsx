@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDraftPlayerCardQuery, type DraftMutations } from "@/hooks/useDraftData";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { usePickCountdown } from "@/hooks/usePickCountdown";
-import { describeApiError } from "@/lib/api/error";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import type { DraftGating } from "@/lib/draft/logic";
 import {
   turnsUntil,
@@ -24,7 +24,7 @@ import {
   type TeamView
 } from "@/lib/draft/room-model";
 import { rosterRoleForPlayer } from "@/lib/draft/workspace-model";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsRoles, type LadderedOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { DraftAutopickPreview, DraftBoard, DraftPlayer, DraftRole } from "@/types/draft.types";
@@ -272,6 +272,7 @@ function IslandFooter({
   ontology
 }: Readonly<IslandFooterProps>) {
   const t = useTranslations("draftRedesign");
+  const describeError = useDescribeError();
   const slotLabel = useSlotLabel(ontology);
   const [note, setNote] = useState("");
   const current = board.current_pick;
@@ -294,10 +295,8 @@ function IslandFooter({
         : t(`island.action.${kind}Player`, { player: displayName });
 
   const announceError = (error: unknown) => {
-    // Both: the toast is what a sighted captain notices, the live region is what a screen reader gets.
-    const described = describeApiError(error);
-    onAnnounce([described.title, described.description].filter(Boolean).join(". "));
-    notify.apiError(error);
+    // The mutation's toast is what a sighted captain notices, the live region is what a screen reader gets.
+    onAnnounce(describeError(error).message);
   };
 
   const confirm = () => {

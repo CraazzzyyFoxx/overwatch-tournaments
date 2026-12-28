@@ -39,7 +39,7 @@ vi.mock("@/hooks/useDraftData", () => ({
   useDraftPlayerCardQuery: (userId: number | null) =>
     useQuery({ queryKey: ["card", userId], queryFn: () => null, enabled: false })
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
 
 const OW_SHAPE: RosterShape = {
   dimension: "player_role",

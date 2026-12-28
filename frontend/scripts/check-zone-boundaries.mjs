@@ -111,7 +111,7 @@ const edges = new Map();
 const MESSAGES = join(SRC, "i18n/messages/en.json");
 const EN = JSON.parse(readFileSync(MESSAGES, "utf8"));
 const NAMESPACES = Object.keys(EN);
-const isTest = (id) => /\.(test|spec)\.|\.behavior\./.test(id);
+const isTest = (id) => /\.(test|spec)(\.|$)|\.behavior\./.test(id);
 /** Z6/Z7's exemption, exactly: `*.test.ts(x)` (incl. `*.behavior.test.tsx`) and the shared test support in `src/test/`. */
 const isTestCode = (id) => /\.test$/.test(id) || id.startsWith("test/");
 
@@ -165,13 +165,14 @@ const MENTION = NAMESPACES.map((ns) => [ns, new RegExp(`["'\`]${ns}[."'\`]`)]);
  * subtrees -- the whole namespace only when one of them names it bare. The mix
  * header and account settings render in the tools and root zones and need two
  * labels and the preset names, not the ~33 kB constructor and room copy; the
- * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool. `cast` is the editor for the admin and
- * the scenes for OBS.
+ * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool; the markdown editor needs
+ * `adminBracket.markdownEditor`, not the bracket's. `cast` is the editor for the admin and the scenes for OBS.
+ * The admin's draft controls need `draftRedesign.failed`, not the room.
  *
  * A dotted literal with no message under it is another vocabulary (`"cast.control"` is a permission) and ships nothing.
  */
 const SPLIT = new Map(
-  ["pickBan", "balancerTool", "cast"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
+  ["pickBan", "balancerTool", "cast", "adminBracket", "draftRedesign"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
 );
 
 /** The deepest message node a dotted literal names: a full key ships itself, a literal past the tree its parent. */
@@ -282,6 +283,8 @@ const seeds = { web: [], admin: [], tools: [], cast: [], root: [] };
 for (const id of edges.keys()) {
   if (isTest(id) || !id.startsWith("app/")) continue;
   if (SHARED_APP_DIRS.some((d) => id.startsWith(d))) continue;
+  // They answer crawlers with a file and render no component.
+  if (id === "app/sitemap" || id === "app/robots") continue;
   seeds[zoneOf(id)]?.push(id);
 }
 

@@ -15,7 +15,7 @@ import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { getSingleLinkedPlayer } from "@/lib/auth/profile-links";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { rbacService } from "@/services/rbac.service";
 import type { AuthAdminUser } from "@/types/rbac.types";
@@ -63,7 +63,7 @@ export function AccountsBrowser() {
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
 
   const defs = useAccountFilterDefs(roles);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const roleFilter = String(filters.values.role ?? "");
   const excludeRoleIds = Array.isArray(filters.values.exclude_role)
     ? filters.values.exclude_role.map(Number).filter((id) => Number.isInteger(id))
@@ -75,6 +75,7 @@ export function AccountsBrowser() {
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: ta("deleteError"), errorRow: (userId: number) => userId },
     mutationFn: (userId: number) => rbacService.deleteUser(userId),
     onSuccess: async () => {
       const removed = pendingDelete;
@@ -82,8 +83,7 @@ export function AccountsBrowser() {
       setPendingDelete(null);
       if (removed && String(removed.id) === openId) setParams({ id: null });
       notify.success(ta("accountDeleted"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useAccountColumns({ canReadPeople, isSuperuser, onDelete: setPendingDelete });

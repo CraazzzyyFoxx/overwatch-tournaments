@@ -36,7 +36,7 @@ vi.mock("@/hooks/useCurrentWorkspace", () => ({
 }));
 // `vi.mock` factories are hoisted above the static imports, so the fixture is imported inside the factory.
 vi.mock("@/services/discipline.service", async () => (await import("@/test/discipline-metadata")).disciplineServiceMock);
-vi.mock("@/lib/notify", () => ({ notify: { apiError, error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError, error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 
 /** The gateway's relay of the worker's `HTTPException(422, "division_grid_required: …")`. */
 const REFUSAL = "division_grid_required: 'lol' needs a division grid of its own with tiers";
@@ -103,7 +103,7 @@ it("tells the all-communities view to choose a community instead of printing the
   // No workspace grid applies across communities: no organizer line, no settings link.
   expect(notice?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("division_grid_required");
-  expect(container.textContent).not.toContain(en.users.list.errors.overview);
+  expect(container.textContent).not.toContain(en.common.pageState.error.title);
   // Asked once, on the axis the page browses; never retried, never toasted.
   expect(overviewReads()).toHaveLength(1);
   expect(overviewReads()[0]).toContain("workspace_id=all");

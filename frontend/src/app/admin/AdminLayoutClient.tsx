@@ -26,6 +26,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { PageStateCard } from "@/components/ui/page-state-card";
+import { useAdminRefusals } from "@/hooks/useAdminRefusals";
 import { hasAdminPanelAccessForProfile, usePermissions } from "@/hooks/usePermissions";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { SIDEBAR_COOKIE_NAMES } from "@/lib/site/sidebar-cookies";
@@ -171,6 +172,7 @@ export function AdminLayoutClient({ children, defaultSidebarOpen }: Readonly<Adm
   const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
   const user = useAuthProfileStore((s) => s.user);
   const { isLoaded, canAccessAdminRoute, getAdminWorkspaceIds } = usePermissions();
+  useAdminRefusals();
 
   // The workspace cookie is shared with the public site, where any community
   // can be picked (and `fetchWorkspaces` falls back to the first of ALL of

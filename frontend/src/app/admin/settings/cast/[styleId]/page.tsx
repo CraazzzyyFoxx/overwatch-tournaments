@@ -118,7 +118,7 @@ function LoadedStyle({ workspaceId, styleId }: Readonly<{ workspaceId: number; s
   if (query.isError) {
     return (
       <EditorDetour>
-        <PageStateCard state="error" headingLevel={1} onAction={() => void query.refetch()} />
+        <PageStateCard state="error" headingLevel={1} error={query.error} onAction={() => void query.refetch()} />
       </EditorDetour>
     );
   }

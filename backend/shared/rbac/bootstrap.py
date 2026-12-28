@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.messaging.config import WORKSPACE_MEMBER_CHANGED_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.models.identity.rbac import Permission, Role, user_roles
@@ -18,7 +18,9 @@ from shared.schemas.events import WorkspaceMemberChangedEvent
 from .catalog import PERMISSION_CATALOG, WORKSPACE_SYSTEM_ROLE_NAMES, permission_names_for_workspace_role
 
 # Q2: the ``owner`` role is the one grant a role or member permission alone does not cover.
-OWNER_ROLE_CHANGE_FORBIDDEN = "Only a workspace owner can grant or revoke the owner role"
+OWNER_ROLE_CHANGE_FORBIDDEN = Refusal(
+    "owner_role_change_forbidden", "Only a workspace owner can grant or revoke the owner role"
+)
 
 
 async def stage_rbac_change(

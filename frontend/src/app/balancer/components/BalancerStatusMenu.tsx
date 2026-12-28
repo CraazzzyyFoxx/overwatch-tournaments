@@ -59,8 +59,8 @@ type StatusPickerProps = {
   onChange?: (status: string) => void;
 };
 
-/** Dropdown-menu status picker. `size` controls the trigger's max width for
- * the compact (table row) vs default (card) layouts. */
+/** Dropdown-menu status picker. The `compact` trigger (a pool row) is cut to the
+ * room its line has left; the full name is in its title. */
 export function BalancerStatusMenu({
   value,
   statusOptions,
@@ -83,7 +83,10 @@ export function BalancerStatusMenu({
           variant="outline"
           size="sm"
           disabled={disabled}
-          className={cn("h-7 justify-start px-2", size === "compact" ? "max-w-[128px]" : "max-w-[110px]")}
+          className={cn(
+            "h-7 justify-start px-2",
+            size === "compact" ? "min-w-11 max-w-[128px] shrink" : "max-w-[110px]",
+          )}
           title={t("title", { status: statusName })}
         >
           <span className="truncate">{statusName}</span>

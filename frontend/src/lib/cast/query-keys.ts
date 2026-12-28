@@ -6,12 +6,18 @@ import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 export const castQueryKeys = {
   all: (workspaceId: KeyPart) => ["cast", workspaceId] as const,
   state: (workspaceId: KeyPart) => ["cast", workspaceId, "state"] as const,
+  /** A press of the panel on its way: the key of a mutation. */
+  update: (workspaceId: KeyPart) => ["cast", workspaceId, "update"] as const,
   /** Keyed by the style the state names, so a saved or re-chosen style is a new read. */
   currentStyle: (workspaceId: KeyPart, styleId: KeyPart, revision: KeyPart) =>
     ["cast", workspaceId, "current-style", styleId, revision] as const,
   /** What a tournament renders, whatever is on air. */
   pinnedStyle: (workspaceId: KeyPart, tournamentId: KeyPart) =>
     ["cast", workspaceId, "pinned-style", tournamentId] as const,
+  /** The colour of a community without one of its own. By the picture: another logo is another colour. */
+  logoColor: (url: KeyPart) => ["cast-logo-color", url] as const,
+  /** What stands in the middle of a transition: the uploaded picture, else the logo. */
+  doorPicture: (assetUrl: KeyPart, logoUrl: KeyPart) => ["cast-door-picture", assetUrl, logoUrl] as const,
   obs: (workspaceId: KeyPart) => ["cast", workspaceId, "obs"] as const,
   /** What only the panel may know, as its own read brings it. */
   crew: (workspaceId: KeyPart) => ["cast", workspaceId, "crew"] as const,

@@ -5,14 +5,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isNotFoundError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
-import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
+import { themeDocument } from "@/lib/cast/template";
 import { readAfresh } from "@/lib/realtime/read-afresh";
 import castService from "@/services/cast.service";
-import type { CastState, CastStyle } from "@/types/cast.types";
+import type { CastState, CastStyle, CastThemeKey } from "@/types/cast.types";
 
 export type CastSceneStyle = Pick<CastStyle, "document" | "assets">;
 
-const TEMPLATE: CastSceneStyle = { document: TEMPLATE_DOCUMENT, assets: [] };
+const TEMPLATE: CastSceneStyle = { document: themeDocument(null), assets: [] };
+/** The looks that are here with the page: nothing to read for them. */
+const THEMES = {
+  sunset: { document: themeDocument("sunset"), assets: [] },
+  poster: { document: themeDocument("poster"), assets: [] },
+  arena: { document: themeDocument("arena"), assets: [] }
+} satisfies Record<CastThemeKey, CastSceneStyle>;
 
 const retryDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 15_000);
 
@@ -26,7 +32,7 @@ const PINNED_REFRESH_MS = 5 * 60_000;
  * after it was shown.
  */
 export function useCastStyle(
-  { workspace_id, style_id, style_revision }: CastState,
+  { workspace_id, theme, style_id, style_revision }: CastState,
   tournamentId: number | null = null
 ): CastSceneStyle | null {
   const queryClient = useQueryClient();
@@ -65,7 +71,7 @@ export function useCastStyle(
     retryDelay,
     meta: { suppressErrorToast: true }
   });
-  const fresh = style_id === null ? TEMPLATE : onAir.data;
+  const fresh = style_id !== null ? onAir.data : theme === null ? TEMPLATE : THEMES[theme];
   const [last, setLast] = useState<CastSceneStyle | null>(fresh ?? null);
   if (fresh && fresh !== last) setLast(fresh);
   return tournamentId === null ? (fresh ?? last) : (pinned.data ?? null);

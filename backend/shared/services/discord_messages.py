@@ -33,6 +33,7 @@ from shared.schemas.events import DiscordCommandEvent
 from shared.services.realtime import DomainEvent, Resource, Scope, emit
 
 __all__ = (
+    "DM_CLOSED_ERROR",
     "SIGNUP_SLOT",
     "delete_commands",
     "effective_status",
@@ -48,6 +49,10 @@ __all__ = (
 )
 
 repository = DiscordMessageRepository()
+
+#: The ``error`` of a DM Discord refused because its reader closed theirs, or shares no server with the bot. Written by
+#: discord-service, matched by app-service to tell the reader.
+DM_CLOSED_ERROR = "the user does not accept DMs from the bot"
 
 #: A ``pending`` row older than the command's own TTL on ``discord_commands``
 #: will never be sent: RabbitMQ dropped the command. Reported as ``lost``

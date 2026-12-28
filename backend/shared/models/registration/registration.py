@@ -19,7 +19,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from sqlalchemy.sql import ColumnElement
 
 from shared.core import db
@@ -323,6 +323,9 @@ class RegistrationEntry(db.TimeStampIntegerMixin):
         ForeignKey("registration.registration.id", ondelete="CASCADE"), index=True
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="pending", default="pending")
+    #: Why the entry is ``insufficient_data`` or ``rejected``, in the organizer's words. Private: only the registrant's
+    #: own read, their notification and the organizers' reads carry it.
+    status_reason: Mapped[str | None] = mapped_column(Text(), nullable=True)
     checked_in: Mapped[bool] = mapped_column(Boolean(), nullable=False, server_default="false", default=False)
     checked_in_at: Mapped[db.DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     checked_in_by: Mapped[int | None] = mapped_column(ForeignKey("auth.user.id", ondelete="SET NULL"), nullable=True)
@@ -333,8 +336,8 @@ class RegistrationEntry(db.TimeStampIntegerMixin):
     # pulled from the pool).
     exclude_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: "Call me in if a replacement is needed." The registrant's OWN declaration, answered through the ``reserve``
-    #: builtin question. It is not a pool state: membership stays ``balancer_status``. Also imposed by the schedule --
-    #: a sign-up past the open window's ``ends_at`` is a reserve whatever the answer said.
+    #: builtin question. It is not a pool state: membership stays ``balancer_status``. Nor does the schedule
+    #: set it: a late sign-up keeps the registrant's answer.
     is_reserve: Mapped[bool] = mapped_column(Boolean(), nullable=False, server_default="false", default=False)
     # Bench member. Exported as ``Player.is_substitution=True`` with a NULL ``related_player_id`` (nobody has been
     # replaced yet); ``Team.avg_sr`` / ``total_sr`` filter on ``is_substitution`` alone, so that stays correct.
@@ -347,6 +350,13 @@ class RegistrationEntry(db.TimeStampIntegerMixin):
     registration: Mapped[Registration] = relationship(back_populates="entries")
     reviewer: Mapped[AuthUser | None] = relationship(foreign_keys=[reviewed_by])
     checked_in_by_user: Mapped[AuthUser | None] = relationship(foreign_keys=[checked_in_by])
+
+    @validates("status")
+    def _drop_reason_of_the_old_status(self, _key: str, value: str) -> str:
+        """The reason belongs to the status it was given with, whoever changes it; a new one is written after."""
+        if self.status_reason is not None and value != self.status:
+            self.status_reason = None
+        return value
 
 
 class RegistrationIdentity(db.TimeStampIntegerMixin):

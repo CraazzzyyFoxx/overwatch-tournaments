@@ -30,7 +30,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.balancer_subrole_catalog import resolve_subrole_catalog
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import normalize_social_handle
 from shared.disciplines import DISCIPLINES, identity_provider
@@ -260,6 +260,14 @@ class SheetSyncResult:
     locked: bool = False
 
 
+def _kept(reason: object) -> str:
+    """``feed.last_error``: a named refusal as ``code: text``, for the admin to say in the reader's language.
+
+    The column has no room for values, and a translated sentence cannot do without them: such a refusal is kept as text.
+    """
+    return f"{reason.code}: {reason}" if isinstance(reason, Refusal) and not reason.values else str(reason)
+
+
 class SheetSyncService:
     def __init__(
         self,
@@ -341,13 +349,16 @@ class SheetSyncService:
         if issues:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "message": "Invalid mapping configuration",
-                    "errors": [
+                # "error" is the message this refusal has always had on the wire.
+                detail=Refusal(
+                    "sheet_mapping_invalid",
+                    "error",
+                    message="Invalid mapping configuration",
+                    errors=[
                         {"code": issue.code, "target": issue.target, "column": issue.column, "message": issue.message}
                         for issue in issues
                     ],
-                },
+                ),
             )
 
     async def upsert_google_sheet_feed(
@@ -432,7 +443,10 @@ class SheetSyncService:
         feed = await self.get_google_sheet_feed(session, tournament_id)
         url = source_url or (feed.source_url if feed else None)
         if not url:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google Sheets URL is required")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("sheet_url_required", "Google Sheets URL is required"),
+            )
         rows = await fetch_google_sheet_rows(url)
         headers = rows[0]
         schema = await self._registration_schema(session, tournament_id)
@@ -485,7 +499,10 @@ class SheetSyncService:
         feed = await self.get_google_sheet_feed(session, tournament_id)
         url = source_url or (feed.source_url if feed else None)
         if not url:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google Sheets URL is required")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("sheet_url_required", "Google Sheets URL is required"),
+            )
 
         limit = max(1, min(int(sample_rows or 1), 50))
         rows = await fetch_google_sheet_rows(url)
@@ -978,7 +995,7 @@ class SheetSyncService:
                 summary = f"Synced with {skipped} skipped row(s)"
                 if row_errors:
                     summary += f" and {len(row_errors)} field error(s)"
-                feed.last_error = summary
+                feed.last_error = _kept(Refusal("sheet_rows_skipped", summary))
             else:
                 feed.last_error = None
             if created or updated or withdrawn:
@@ -1003,15 +1020,17 @@ class SheetSyncService:
             await session.rollback()
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            feed.last_error = str(exc.detail)
+            feed.last_error = _kept(exc.detail)
             await session.commit()
             raise
         except httpx.HTTPError as exc:
+            logger.warning("Failed to fetch the Google Sheet of tournament %s: %r", tournament_id, exc)
+            refusal = Refusal("sheet_fetch_failed", "Failed to fetch Google Sheet")
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            feed.last_error = str(exc)
+            feed.last_error = _kept(refusal)
             await session.commit()
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to fetch Google Sheet") from exc
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=refusal) from exc
 
 
 sheet_sync_service = SheetSyncService()

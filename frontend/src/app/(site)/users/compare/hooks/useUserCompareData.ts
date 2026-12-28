@@ -9,7 +9,7 @@ import userService from "@/services/user.service";
 import { UserCompareBaselineMode } from "@/types/user.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import { CompareRow } from "@/app/(site)/users/compare/types";
-import { compareRoleFilter, getMapIconSrc, normalizeNumber } from "@/app/(site)/users/compare/utils";
+import { compareRoleFilter, normalizeNumber } from "@/app/(site)/users/compare/utils";
 import {
   buildHeroCompareQueryOptions,
   buildOverallCompareQueryOptions,
@@ -19,13 +19,10 @@ import {
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { useCatalogEntities, useCatalogSelection } from "@/hooks/useCatalogEntities";
 import { useCurrentWorkspaceId, useDivisionGrid } from "@/hooks/useCurrentWorkspace";
-import { divisionRangeEnds } from "@/components/DivisionRangePicker";
-import { useRoleName } from "@/hooks/useRoleName";
-import { findRole } from "@/lib/roster/ontology";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
 import type { StatsScope } from "@/lib/site/stats-scope";
 
-/** The overall metrics that are 0–1 shares. The hero ones are all rates per 10 minutes. */
+/** The overall metrics that are 0–1 shares. */
 const SHARES = new Set(["maps_winrate", "avg_closeness"]);
 
 interface UseUserCompareDataParams {
@@ -91,7 +88,6 @@ export const useUserCompareData = ({
   // A cohort role resolves against the game's own ontology; a read naming one waits for it rather than running wide.
   const roleFilter = useMemo(() => compareRoleFilter(metadata, role), [metadata, role]);
   const roleReady = role === undefined || metadata !== null;
-  const nameOf = useRoleName();
 
   const overallOptions = buildOverallCompareQueryOptions({
     isHeroScope,
@@ -128,10 +124,10 @@ export const useUserCompareData = ({
   // Statistics are shown only for selections that were CHECKED valid: pending, invalid and failed checks all withhold
   // them, so another game's cached results never stand in while the scoped lookup is out.
   const selectionsSettled = selections.every((selection) => selection.status === "none" || selection.status === "valid");
-  const selectionError = selections.some((selection) => selection.status === "error");
+  const failedSelections = selections.filter((selection) => selection.status === "error");
   const selectionPending = selections.some((selection) => selection.status === "loading");
   const retrySelections = () => {
-    for (const selection of selections) if (selection.status === "error") selection.refetch();
+    for (const selection of failedSelections) selection.refetch();
   };
 
   const tournamentsQuery = useQuery({
@@ -169,31 +165,13 @@ export const useUserCompareData = ({
 
   const leftHero = leftSelection.entity ?? undefined;
   const rightHero = rightSelection.entity ?? undefined;
-  const selectedMap = mapSelection.entity ?? undefined;
 
   const heroCompareData = selectionsSettled ? heroCompareQuery.data : undefined;
-  const selectedSubjectName = compareQuery.data?.subject.name ?? heroCompareData?.subject.name;
-  const selectedTargetName = compareQuery.data?.baseline.target_user?.name ?? heroCompareData?.target?.name;
-
-  const baselineSummary = useMemo(() => {
-    if (effectiveBaseline === "target_user") {
-      return selectedTargetName
-        ? t("users.compare.comparingAgainstUser", { name: selectedTargetName })
-        : t("users.compare.comparingAgainstSelected");
-    }
-
-    if (effectiveBaseline === "cohort") {
-      const roleNode = roleFilter && metadata ? findRole(metadata, roleFilter) : null;
-      const roleText = roleNode ? nameOf(roleNode) : t("users.compare.allRoles");
-      const rangeText =
-        divisionRangeEnds(divisionGrid, divMin, divMax)
-          .map((tier) => tier.name)
-          .join(" – ") || t("common.any");
-      return t("users.compare.comparingAgainstCohort", { role: roleText, range: rangeText });
-    }
-
-    return t("users.compare.comparingAgainstGlobal");
-  }, [effectiveBaseline, selectedTargetName, roleFilter, metadata, nameOf, divMin, divMax, divisionGrid, t]);
+  // The comparison names its players. While another one loads, the previous names stand for nobody on screen.
+  const people = [compareQuery.data, heroCompareData].flatMap((data) =>
+    data ? [data.subject, ...(data.baseline.target_user ? [data.baseline.target_user] : [])] : []
+  );
+  const nameOfPlayer = (id: number | undefined) => people.find((person) => person.id === id)?.name;
 
   const rows = useMemo<CompareRow[]>(() => {
     // In the reader's language; the API and the game's metadata name them in English only.
@@ -207,14 +185,11 @@ export const useUserCompareData = ({
           `matches.stat.${metric.stat.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`,
           metadata?.stat_defs.find((def) => def.code === metric.stat)?.name ?? metric.stat
         ),
-        share: false,
+        share: metadata?.stat_defs.find((def) => def.code === metric.stat)?.value_format === "percent",
         subjectValue: normalizeNumber(metric.left_value),
         baselineValue: normalizeNumber(metric.right_value),
-        delta: normalizeNumber(metric.delta),
-        deltaPercent: normalizeNumber(metric.delta_percent),
         percentile: null,
-        betterWorse: metric.better_worse,
-        higherIsBetter: metric.higher_is_better
+        betterWorse: metric.better_worse
       }));
     }
 
@@ -225,11 +200,8 @@ export const useUserCompareData = ({
       share: SHARES.has(metric.key),
       subjectValue: normalizeNumber(metric.subject_value),
       baselineValue: normalizeNumber(metric.baseline_value),
-      delta: normalizeNumber(metric.delta),
-      deltaPercent: normalizeNumber(metric.delta_percent),
       percentile: normalizeNumber(metric.subject_percentile),
-      betterWorse: metric.better_worse,
-      higherIsBetter: metric.higher_is_better
+      betterWorse: metric.better_worse
     }));
   }, [isHeroScope, compareQuery.data, heroCompareData, metadata, t]);
 
@@ -240,22 +212,6 @@ export const useUserCompareData = ({
     isFetching: activeFetching
   });
   const activeError = isHeroScope ? heroCompareQuery.error : compareQuery.error;
-  const activeErrorMessage =
-    activeError instanceof Error ? activeError.message : t("users.compare.loadError");
-
-  const compareDisplayName = useMemo(() => {
-    if (effectiveBaseline === "target_user") {
-      return selectedTargetName ?? t("users.compare.selectedUser");
-    }
-
-    if (effectiveBaseline === "cohort") {
-      return t("users.compare.cohortAverage");
-    }
-
-    return t("users.compare.allPlayersAverage");
-  }, [effectiveBaseline, selectedTargetName, t]);
-
-  const selectedMapIcon = getMapIconSrc(selectedMap);
 
   return {
     compareQuery,
@@ -268,24 +224,19 @@ export const useUserCompareData = ({
     tournaments,
     leftHero,
     rightHero,
-    selectedMap,
-    selectedMapIcon,
-    selectedSubjectName,
-    selectedTargetName,
-    baselineSummary,
+    nameOfPlayer,
     rows,
     activeLoading,
     activeRefreshing,
     activeError,
-    activeErrorMessage,
-    compareDisplayName,
     divisionGrid,
     /** The workspace every read on the page is pinned to, or the cross-workspace sentinel. */
     workspaceId,
     /** An id in the URL that is not in the scoped discipline's catalog: show it, request and render nothing. */
     selectionInvalid,
     selectionsSettled,
-    selectionError,
+    /** Why the checks that failed did; empty when none did. */
+    selectionErrors: failedSelections.map((selection) => selection.error),
     selectionPending,
     retrySelections
   };

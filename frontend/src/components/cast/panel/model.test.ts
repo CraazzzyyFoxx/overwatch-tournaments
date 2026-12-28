@@ -5,7 +5,17 @@ import type { PregameRoomRow } from "@/types/admin.types";
 import type { CastMark } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
 
-import { groupMatches, lastMarked, markFor, matchStage, sceneBlock, selectableTournaments } from "./model";
+import {
+  groupMatches,
+  lastMarked,
+  markFor,
+  matchStage,
+  plannedStart,
+  sceneBlock,
+  selectableTournaments,
+  shownScene,
+  tellsScene
+} from "./model";
 
 const RED = 71;
 const BLUE = 72;
@@ -198,11 +208,43 @@ describe("the list of matches", () => {
 });
 
 describe("scene buttons", () => {
-  const obs = { scene: null, scenes: ["match" as const], streaming: false, level: 4, seen_at: "" };
+  const obs = {
+    scene: null,
+    scenes: ["match" as const],
+    streaming: false,
+    replay: false,
+    level: 4,
+    live: false,
+    seen_at: ""
+  };
   it("name what is missing: OBS, its permission, the scene", () => {
     expect(sceneBlock(null, "match")).toBe("offline");
     expect(sceneBlock({ ...obs, level: 3 }, "match")).toBe("access");
     expect(sceneBlock(obs, "pause")).toBe("missing");
     expect(sceneBlock(obs, "match")).toBeNull();
+  });
+
+  it("need nothing of an OBS that has the layer: it shows whatever was asked for last", () => {
+    const layer = { ...obs, scenes: [], level: 1, live: true };
+    expect(sceneBlock(layer, "teams")).toBeNull();
+    expect([tellsScene(layer), shownScene(layer, { scene: "teams" })]).toEqual([true, "teams"]);
+    // Beside the old scenes, which OBS switches itself, the layer still has the last word.
+    expect(shownScene({ ...layer, scene: "pause", level: 4 }, { scene: "teams" })).toBe("teams");
+  });
+});
+
+describe("the planned start", () => {
+  const at = (scheduled_at: string | null, overrides: object = {}) => encounter({ scheduled_at, ...overrides });
+  it("is of the first match nobody has begun", () => {
+    const [played, first, second] = ["16:00", "18:00", "19:00"].map((time) => `2026-01-01T${time}:00Z`);
+    const matches = [
+      at(second),
+      at(first),
+      at(null),
+      at(played, { status: "completed" }),
+      at(played, { is_live: true })
+    ];
+    expect(plannedStart(matches)).toBe(Date.parse(first));
+    expect(plannedStart([at(null)])).toBeNull();
   });
 });

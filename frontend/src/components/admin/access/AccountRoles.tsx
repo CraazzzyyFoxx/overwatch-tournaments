@@ -10,7 +10,7 @@ import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
 import { FilterChip } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { accessQueryKeys } from "@/lib/access/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { RbacRole } from "@/types/rbac.types";
@@ -54,21 +54,21 @@ export function AccountRoles({
   };
 
   const assign = useMutation({
+    meta: { errorTitle: t("assignError"), errorRow: (roleId: number) => roleId },
     mutationFn: (roleId: number) => rbacService.assignRole({ user_id: userId, role_id: roleId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("assigned"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const remove = useMutation({
+    meta: { errorTitle: t("removeError"), errorRow: (roleId: number) => roleId, retrySafe: true },
     mutationFn: (roleId: number) => rbacService.removeRole({ user_id: userId, role_id: roleId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("removed"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const assigned = new Set(roles.map((role) => role.id));

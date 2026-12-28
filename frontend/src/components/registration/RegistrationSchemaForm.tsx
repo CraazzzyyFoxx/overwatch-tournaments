@@ -11,6 +11,7 @@ import {
   AuthUserSearchCombobox,
   type AuthUserOption
 } from "@/components/kit/UserSearchCombobox";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import {
@@ -23,22 +24,26 @@ import {
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { useFormatter } from "@/lib/datetime/client";
 import { identityProvider } from "@/lib/forms/builtin-keys";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
 import { visibleFields } from "@/lib/forms/visible-when";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { roleOf, subRoleSlugOf, toRoleRef, type RoleRef } from "@/lib/roster/role-ref";
 import { ratedDimension, registrationRoles, showsRoles } from "@/lib/roster/ontology";
 import { isSignUpLate, nodesOfKind, registrationNodeConfig } from "@/lib/tournament/flow-nodes";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { userQueryKeys } from "@/lib/users/query-keys";
 import { BUILTIN_STATUS_MESSAGE_KEYS } from "@/lib/registration/balancer-statuses";
+import meService from "@/services/me.service";
 import registrationService from "@/services/registration.service";
 import { rbacService } from "@/services/rbac.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import type { AdminRegistration, AdminRegistrationRoleInput } from "@/types/balancer-admin.types";
 import type { Answers, FormField, FormSchema } from "@/types/forms.types";
 import type {
+  PreviousAnswers,
   Registration,
   RegistrationForm,
   RegistrationSubmitInput,
@@ -46,6 +51,7 @@ import type {
 } from "@/types/registration.types";
 import type { User } from "@/types/user.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
+import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useRoleName } from "@/hooks/useRoleName";
@@ -61,6 +67,7 @@ import FieldLabel from "@/components/forms/FieldLabel";
 import TextField from "@/components/forms/FormField";
 import SubscriptionRuleNotice from "./SubscriptionRuleNotice";
 import { useRequirementDescription } from "./useRequirementDescription";
+import { carriedHandles, carriedRoles } from "./carriedAnswers";
 import { defaultRoleAnswer, rolesParams } from "./fields/RolesField";
 import { registrationRenderers } from "./registrationRenderers";
 import { fromRoleSelections, toRoleSelections, type RoleCode } from "./types";
@@ -78,11 +85,17 @@ export interface AdminExtras {
   admin_notes: string | null;
   status: string;
   balancer_status: string;
+  /** Sent only for a stored entry in a status that takes a reason. */
+  status_reason?: string;
   /** Absent when the viewer may not touch roles or ranks — the server would
    *  refuse the whole write with `registration.roles required`. */
   roles?: AdminRegistrationRoleInput[];
   auth_user_id: number | null;
 }
+
+/** The statuses whose reason the player is told; the server ignores one for any other. */
+const REASONED_STATUSES: Record<string, true> = { insufficient_data: true, rejected: true };
+const STATUS_REASON_MAX = 1000;
 
 export type RegistrationFormSubmit = RegistrationSubmitInput & { admin?: AdminExtras };
 
@@ -183,14 +196,18 @@ function roleInputsFrom(roles: readonly StoredRole[]): RoleInput[] {
  * answer has — and `roles` takes the flex mode's starting matrix. The four
  * hand-copied per-provider branches this replaces had to be edited in lockstep,
  * and adding VK meant remembering all of them.
+ *
+ * `previous` are the answers of the registrant's last entry, for a fresh sign-up:
+ * they take the place of the defaults, behind the linked accounts.
  */
 function initialAnswers(
-  schema: FormSchema,
+  { form_schema: schema, subrole_catalog: subroleCatalog }: RegistrationForm,
   mode: "public" | "admin",
   initial: Registration | AdminRegistration | null | undefined,
   userProfile: User | undefined,
   roleCodes: readonly RoleCode[],
-  lockedRole: RoleCode | null
+  lockedRole: RoleCode | null,
+  previous: Answers | null
 ): Answers {
   const answers: Answers = { ...(initial?.answers ?? {}) };
   const accounts = mode === "public" ? (userProfile?.social_accounts ?? []) : [];
@@ -203,15 +220,28 @@ function initialAnswers(
             toRoleSelections(roleCodes, roleInputsFrom(initial.roles)),
             lockedRole
           )
-        : defaultRoleAnswer(rolesParams(field), roleCodes, lockedRole);
+        : Array.isArray(previous?.roles)
+          ? fromRoleSelections(
+              roleCodes,
+              carriedRoles(roleCodes, previous.roles as RoleInput[], rolesParams(field), subroleCatalog),
+              lockedRole
+            )
+          : defaultRoleAnswer(rolesParams(field), roleCodes, lockedRole);
       continue;
     }
     if (answers[field.key] !== undefined) continue;
 
+    const carried = previous?.[field.key];
     const provider = identityProvider(field.key);
-    const handle = provider
-      ? accounts.find((account) => account.provider === provider)?.username
-      : undefined;
+    if (!provider) {
+      if (carried !== undefined) answers[field.key] = carried;
+      continue;
+    }
+    if (Array.isArray(carried)) {
+      answers[field.key] = carriedHandles(field, provider, accounts, carried as string[]);
+      continue;
+    }
+    const handle = accounts.find((account) => account.provider === provider)?.username;
     if (handle) answers[field.key] = [handle];
   }
   return answers;
@@ -235,6 +265,8 @@ function initialRanks(
  * used to throw the whole answer document away. Keyed per tournament and NOT
  * per form version: a schema bump mid-typing must keep what was typed, the same
  * reason the stale-version recovery in `submit` refetches instead of resetting.
+ * Keyed per account too: the next one to sign in on this browser must not open
+ * with somebody else's answers.
  *
  * Admin mode has no draft — it would belong to whichever registration row the
  * organizer happened to have open, and reinstate it over the next one. Neither
@@ -244,9 +276,12 @@ function initialRanks(
 function draftKeyFor(
   mode: "public" | "admin",
   tournamentId: number,
+  viewerId: number | null,
   isEditing: boolean
 ): string | null {
-  return mode === "public" && !isEditing ? `aqt:registration-draft:${tournamentId}` : null;
+  return mode === "public" && !isEditing && viewerId !== null
+    ? `aqt:registration-draft:${tournamentId}:${viewerId}`
+    : null;
 }
 
 function readDraft(key: string, roleCodes: readonly RoleCode[], lockedRole: RoleCode | null): Answers | null {
@@ -287,34 +322,49 @@ function dropDraft(key: string | null): void {
  * game whose roles, characters and identity provider every question is asked in. Its scoped metadata
  * loads first, because the answer document opens with a role matrix seeded from that game's roles; a
  * form never opens against another game's vocabulary while that request is in flight or after it failed.
+ *
+ * A signed-in viewer's fresh sign-up also waits for the answers of their last entry, and for the linked accounts
+ * those go behind. Neither is worth an error: without them the form opens the way a first sign-up does.
  */
 export default function RegistrationSchemaForm(props: Readonly<RegistrationSchemaFormProps>) {
   const t = useTranslations("common.roleOntology");
-  const tCommon = useTranslations("common");
   const metadata = useDisciplineMetadata(props.form.workspace_id, props.form.discipline);
+  const { user: viewer } = useAuthProfile();
+  const viewerId = viewer?.id ?? null;
+  const isFresh = props.mode === "public" && !props.initial && props.writableKeys === undefined && viewerId !== null;
+  const previous = useQuery({
+    queryKey: tournamentQueryKeys.registrationPrevious(props.tournamentId, viewerId),
+    queryFn: () => registrationService.getPreviousAnswers(props.tournamentId),
+    enabled: isFresh,
+    // Read once per opening: the next one must see an entry submitted elsewhere in between.
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    meta: { suppressErrorToast: true }
+  });
+  // The registrant's own accounts, as the profile settings list them. Under the shared prefix, so linking an account
+  // refreshes them, and with the viewer, so they do not outlive an account switch.
+  const profile = useQuery({
+    queryKey: [...userQueryKeys.mySocial(), viewerId],
+    queryFn: () => meService.getSocialAccounts(),
+    enabled: isFresh,
+    staleTime: 60_000,
+    gcTime: 0
+  });
   if (metadata.isError) {
-    return (
-      <div role="alert" className="grid gap-2 text-sm text-destructive">
-        <p>{t("loadError")}</p>
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          className="w-fit"
-          onClick={() => void metadata.refetch()}
-        >
-          {tCommon("retry")}
-        </Button>
-      </div>
-    );
+    return <LoadErrorNote title={t("loadError")} error={metadata.error} onRetry={() => void metadata.refetch()} />;
   }
-  if (!metadata.data) {
+  if (!metadata.data || previous.isLoading || profile.isLoading) {
     return <RegistrationSchemaFormSkeleton showTitle={props.mode !== "admin" && !props.hideTitle} />;
   }
   return (
     <RegistrationSchemaFormBody
-      key={`${props.form.discipline}:${metadata.data.workspace_id}`}
+      // An organizer's edit is nobody's own, so it survives a session that drops and comes back.
+      key={`${props.form.discipline}:${metadata.data.workspace_id}:${props.mode === "public" ? viewerId : ""}`}
       {...props}
+      viewerId={viewerId}
+      userProfile={isFresh ? profile.data : props.userProfile}
+      previous={isFresh ? (previous.data ?? null) : null}
       metadata={metadata.data}
     />
   );
@@ -394,9 +444,18 @@ function RegistrationSchemaFormBody({
   hideTitle = false,
   writableKeys,
   rolesLocked = false,
+  viewerId,
+  previous,
   metadata
-}: Readonly<RegistrationSchemaFormProps & { metadata: DisciplineMetadata }>) {
+}: Readonly<
+  RegistrationSchemaFormProps & {
+    viewerId: number | null;
+    previous: PreviousAnswers | null;
+    metadata: DisciplineMetadata;
+  }
+>) {
   const t = useTranslations();
+  const format = useFormatter();
   const roles = registrationRoles(metadata);
   const nameOf = useRoleName();
   const roleCodes = roles.map((role) => role.code);
@@ -449,15 +508,41 @@ function RegistrationSchemaFormBody({
     lockedFields.roles = t("registration.edit.rolesLocked");
   }
 
-  const draftKey = draftKeyFor(mode, tournamentId, isEditing);
+  const draftKey = draftKeyFor(mode, tournamentId, viewerId, isEditing);
   // The draft is read at INIT, not in an effect: every host mounts this form
   // client-side only (the invite page waits for the URL fragment, the two
   // dialogs for a click), so there is no server render to diverge from.
-  const [answers, setAnswers] = useState<Answers>(() => ({
-    ...initialAnswers(schema, mode, initial, userProfile, roleCodes, seededRole),
-    ...(draftKey ? readDraft(draftKey, roleCodes, seededRole) : null)
-  }));
+  const [draft] = useState(() => (draftKey ? readDraft(draftKey, roleCodes, seededRole) : null));
+  /** The last entry this form opened with; a draft wins over it, and starting over lets go of it. */
+  const [carried, setCarried] = useState(draft ? null : previous);
+  const openingAnswers = (source: PreviousAnswers | null) =>
+    initialAnswers(form, mode, initial, userProfile, roleCodes, seededRole, source?.answers ?? null);
+  const [answers, setAnswers] = useState<Answers>(() => ({ ...openingAnswers(carried), ...draft }));
+  /** Whether the registrant changed anything. What the form merely opened with is not a draft. */
+  const [touched, setTouched] = useState(false);
+  // The captain picks the slot above an already open form. Coming back to one brings back what was on it; a new one
+  // keeps what is already answered about its role, else it opens like the first did: the old slot's role must not be
+  // submitted in its place.
+  const [answeredRole, setAnsweredRole] = useState(seededRole);
+  const [rowsBySlot, setRowsBySlot] = useState<Readonly<Record<string, RoleInput[]>>>({});
+  if (answeredRole !== seededRole) {
+    setAnsweredRole(seededRole);
+    const rows = Array.isArray(answers.roles) ? (answers.roles as RoleInput[]) : [];
+    // An open slot fixes no role: its rows are kept under an empty code.
+    setRowsBySlot({ ...rowsBySlot, [answeredRole ?? ""]: rows });
+    setAnswers({
+      ...answers,
+      roles:
+        rowsBySlot[seededRole ?? ""] ??
+        (rows.some((row) => row.role === seededRole)
+          ? fromRoleSelections(roleCodes, toRoleSelections(roleCodes, rows), seededRole)
+          : openingAnswers(carried).roles)
+    });
+  }
   const [step, setStep] = useState(0);
+  // Compared, not assumed: an invite's slot can leave nothing of the last entry in the form.
+  const showsCarried =
+    carried !== null && step === 0 && JSON.stringify(openingAnswers(carried)) !== JSON.stringify(openingAnswers(null));
   // Objections stay hidden until the registrant tries to advance: the form used
   // to open with a red "BattleTag is required" and a dead Next button.
   const [showErrors, setShowErrors] = useState(false);
@@ -467,9 +552,17 @@ function RegistrationSchemaFormBody({
   const [displayName, setDisplayName] = useState(adminInitial?.display_name ?? "");
   const [adminNotes, setAdminNotes] = useState(adminInitial?.admin_notes ?? "");
   const [status, setStatus] = useState(adminInitial?.status ?? "approved");
+  const [statusReason, setStatusReason] = useState(adminInitial?.status_reason ?? "");
   const [balancerStatus, setBalancerStatus] = useState(
     adminInitial?.balancer_status ?? "not_in_balancer"
   );
+  // A new entry has no reason yet: the server takes one only for a stored entry.
+  const takesReason = adminInitial !== null && REASONED_STATUSES[status] === true;
+  const changeStatus = (next: string) => {
+    setStatus(next);
+    // The reason belongs to the status it was given with.
+    setStatusReason(next === adminInitial?.status ? (adminInitial.status_reason ?? "") : "");
+  };
   const [ranks, setRanks] = useState<Record<string, number | null>>(() =>
     initialRanks(roleCodes, initial?.roles)
   );
@@ -481,13 +574,13 @@ function RegistrationSchemaFormBody({
   // Persisting is the only thing left for an effect: writing the document out
   // to storage is exactly the "sync React state to an external system" case.
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey || !touched) return;
     try {
       window.localStorage.setItem(draftKey, JSON.stringify(answers));
     } catch {
       // Quota or blocked storage: a lost draft must not break registering.
     }
-  }, [draftKey, answers]);
+  }, [draftKey, answers, touched]);
 
   const rolesField = allFields(schema).find((field) => field.key === "roles");
   const topHeroesEnabled = rolesField ? rolesParams(rolesField).top_heroes.enabled : false;
@@ -535,6 +628,7 @@ function RegistrationSchemaFormBody({
         // Close registration and open account settings on the Profile tab;
         // linking there redirects through OAuth and returns via
         // `?settings=profile`.
+        if (submitPending) return;
         onCancel();
         openAccountSettings("profile");
       };
@@ -551,7 +645,19 @@ function RegistrationSchemaFormBody({
     t: tErrors
   };
 
+  const startOver = () => {
+    setCarried(null);
+    setRowsBySlot({});
+    setTouched(true);
+    setAnswers(openingAnswers(null));
+    setServerErrors({});
+    setShowErrors(false);
+    // The button goes with the notice; the keyboard stays in the form.
+    stepRef.current?.focus();
+  };
+
   const updateAnswer = (key: string, value: unknown) => {
+    setTouched(true);
     setAnswers((prev) => ({ ...prev, [key]: value }));
     // A rejection the registrant has since answered is stale advice.
     setServerErrors((prev) => {
@@ -653,6 +759,7 @@ function RegistrationSchemaFormBody({
         admin_notes: adminNotes || null,
         status,
         balancer_status: balancerStatus,
+        ...(takesReason ? { status_reason: statusReason.trim() } : {}),
         ...(adminRoles ? { roles: adminRoles } : {}),
         auth_user_id: authUserId ?? null
       };
@@ -677,7 +784,9 @@ function RegistrationSchemaFormBody({
             queryKey: tournamentQueryKeys.registrationFormPublic(form.tournament_id)
           })
         ]);
-        notify.error(mapped.form ?? tErrors("form_version_stale"));
+        notify.error(t("registrationOrganizer.form.saveFailed"), {
+          description: mapped.form ?? tErrors("form_version_stale")
+        });
         return;
       }
 
@@ -697,7 +806,7 @@ function RegistrationSchemaFormBody({
       if (target >= 0) setStep(target + (isAdmin ? 1 : 0));
       // A field-less rejection stays with the host: all three wizards already
       // render one banner, and the admin table has none — so it gets a toast.
-      if (mapped.form && isAdmin) notify.error(mapped.form);
+      if (mapped.form && isAdmin) notify.apiError(error, { title: t("registrationOrganizer.form.saveFailed") });
     }
   };
 
@@ -758,7 +867,7 @@ function RegistrationSchemaFormBody({
           t={tOrganizer}
           label={t("registrationOrganizer.form.registrationStatus")}
           value={status}
-          onChange={setStatus}
+          onChange={changeStatus}
           options={STATUS_OPTIONS}
           custom={
             adminInitial?.status_meta?.kind === "custom"
@@ -784,6 +893,14 @@ function RegistrationSchemaFormBody({
           }
         />
       </div>
+
+      {takesReason ? (
+        <TextField
+          label={t("registrationOrganizer.form.statusReason")}
+          value={statusReason}
+          onChange={(next) => setStatusReason(next.slice(0, STATUS_REASON_MAX))}
+        />
+      ) : null}
 
       {roles.map((role) => {
         const accent = roleRankAccent(metadata, role.code);
@@ -853,6 +970,7 @@ function RegistrationSchemaFormBody({
         <Button
           type="button"
           variant="outline"
+          disabled={submitPending}
           onClick={() => {
             if (!state.canGoBack) {
               onCancel();
@@ -914,7 +1032,7 @@ function RegistrationSchemaFormBody({
   );
 
   return (
-    <div className="flex flex-col gap-4" ref={stepRef}>
+    <div className="flex flex-col gap-4 focus-visible:outline-hidden" ref={stepRef} tabIndex={-1}>
       {!isAdmin && !hideTitle && (
         <h2 className="text-lg font-semibold text-[color:var(--aqt-fg)]">
           {tournamentName
@@ -938,6 +1056,19 @@ function RegistrationSchemaFormBody({
             >
               {t("registration.reserve.lateNotice")}
             </p>
+          )}
+          {showsCarried && (
+            <div className="grid justify-items-start gap-1 text-caption text-[color:var(--aqt-fg-muted)]">
+              <p className="wrap-anywhere">
+                {t("registration.previous.notice", {
+                  tournament: carried.tournament_name,
+                  date: format.dateTime(new Date(carried.submitted_at), { dateStyle: "medium" })
+                })}
+              </p>
+              <Button type="button" variant="link" size="inline" onClick={startOver}>
+                {t("registration.previous.startOver")}
+              </Button>
+            </div>
           )}
           {accounts.length === 0 && onLinkAccounts && (
             <RowButton

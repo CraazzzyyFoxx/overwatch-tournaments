@@ -1,6 +1,14 @@
-import type { BalancerPlayerRecord, InternalBalancePayload, InternalBalancePlayer } from "@/types/balancer-admin.types";
+import type {
+  BalancerPlayerRecord,
+  BalancerPlayerRoleEntry,
+  BalancerRoleCode,
+  BalancerRosterKey,
+  InternalBalancePayload,
+  InternalBalancePlayer
+} from "@/types/balancer-admin.types";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 import { getActiveRoleEntries } from "@/components/balancer/workspace-helpers";
+import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 
 export type { PlayerValidationIssue };
 
@@ -71,15 +79,10 @@ export const TEAM_BADGE_ACCENTS = [
 
 /**
  * Secondary-control chrome for the whole tool. `rounded-lg` steps down from the
- * `rounded-xl` panels these sit in, and every surface is a token: the previous
- * `bg-black/15` / `hover:bg-white/[0.05]` pair was re-typed by hand in nine
- * files and workspace theming cannot reach a raw alpha wash.
+ * `rounded-xl` panels these sit in, and every surface is a token workspace theming reaches.
  */
 export const MUTED_BUTTON_CLASS =
   "rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]";
-
-/** `MUTED_BUTTON_CLASS` for the tool's dense toolbar; pair with `Button size="sm"`. */
-export const TOOLBAR_BUTTON_CLASS = `px-3 ${MUTED_BUTTON_CLASS}`;
 
 /** Square icon-button chrome shared by both balancer sidebars. */
 export const ICON_BUTTON_CLASS =
@@ -87,6 +90,19 @@ export const ICON_BUTTON_CLASS =
 
 export function createVariantLabel(index: number): string {
   return `Balance ${index}`;
+}
+
+/** What a pool card draws of a player's roles, in priority order: the ones with a rank, and the entry that speaks for the player. */
+export function poolPlayerRoles(player: BalancerPlayerRecord): {
+  rankedRoles: BalancerRoleCode[];
+  primary: BalancerPlayerRoleEntry | null;
+} {
+  const entries = [...player.role_entries_json].sort((left, right) => left.priority - right.priority);
+  const ranked = entries.filter((entry) => entry.is_active && entry.rank_value !== null);
+  return {
+    rankedRoles: [...new Set(ranked.map((entry) => entry.role))],
+    primary: ranked[0] ?? entries[0] ?? null
+  };
 }
 
 function getPrimaryDivision(player: BalancerPlayerRecord): number {
@@ -145,19 +161,17 @@ export function countTeamPlayers(team: InternalBalancePayload["teams"][number]):
   return teamPlayers(team).length;
 }
 
+/** On a role other than their first. An open slot names no role, so nobody is off-role on it (the server's `_is_off_role`). */
+export function isOffRole(player: InternalBalancePlayer, roleKey: BalancerRosterKey): boolean {
+  const preferredRole = player.role_preferences[0];
+  return !player.is_flex && roleKey !== OPEN_SLOT_CODE && Boolean(preferredRole) && preferredRole !== roleKey;
+}
+
 export function calculateOffRoleCountFromPayload(
   team: InternalBalancePayload["teams"][number]
 ): number {
   return Object.entries(team.roster).reduce(
-    (sum, [roleKey, players]) =>
-      sum +
-      players.filter((player) => {
-        if (player.is_flex) {
-          return false;
-        }
-        const preferredRole = player.role_preferences[0];
-        return Boolean(preferredRole) && preferredRole !== roleKey;
-      }).length,
+    (sum, [roleKey, players]) => sum + players.filter((player) => isOffRole(player, roleKey)).length,
     0
   );
 }

@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import {
   Select,
@@ -15,9 +16,9 @@ import {
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import FieldShell from "@/components/forms/FieldShell";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
-import { BLANK_DOCUMENT, TEMPLATE_DOCUMENT } from "@/lib/cast/template";
+import { BLANK_DOCUMENT, TEMPLATE_DOCUMENT, themeDocument } from "@/lib/cast/template";
+import { CAST_THEME_KEYS } from "@/lib/cast/themes";
 import castService from "@/services/cast.service";
 import type { CastStyleDocument, CastStyleSummary } from "@/types/cast.types";
 import { STYLE_NAME_MAX } from "./style-names";
@@ -43,6 +44,8 @@ export function StyleFormDialog({
   onClose: () => void;
 }>) {
   const t = useTranslations("cast.styles.form");
+  const tTheme = useTranslations("cast.themes");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
   const initialName =
@@ -59,6 +62,8 @@ export function StyleFormDialog({
   const documentOf = async (): Promise<CastStyleDocument> => {
     if (source === TEMPLATE) return TEMPLATE_DOCUMENT;
     if (source === BLANK) return BLANK_DOCUMENT;
+    const theme = CAST_THEME_KEYS.find((key) => key === source);
+    if (theme) return themeDocument(theme);
     return (await castService.getStyle(workspaceId, Number(source))).document;
   };
 
@@ -92,7 +97,7 @@ export function StyleFormDialog({
         submit.error
           ? hasErrorCode(submit.error, "cast_style_changed")
             ? t("changed")
-            : getApiErrorMessage(submit.error)
+            : describeError(submit.error).message
           : undefined
       }
       onSubmit={(event) => {
@@ -120,6 +125,11 @@ export function StyleFormDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={TEMPLATE}>{t("fromTemplate")}</SelectItem>
+                {CAST_THEME_KEYS.map((theme) => (
+                  <SelectItem key={theme} value={theme}>
+                    {t("fromTheme", { name: tTheme(theme) })}
+                  </SelectItem>
+                ))}
                 <SelectItem value={BLANK}>{t("fromBlank")}</SelectItem>
                 {styles.map((style) => (
                   <SelectItem key={style.id} value={String(style.id)}>

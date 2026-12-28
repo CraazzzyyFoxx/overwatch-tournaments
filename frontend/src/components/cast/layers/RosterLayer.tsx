@@ -7,6 +7,7 @@ import { FitText } from "./FitText";
 import { LayerFrame } from "./LayerFrame";
 import { Picture } from "./Picture";
 import { textStyle, useCastRender } from "./render-context";
+import { RosterTiles } from "./RosterTiles";
 
 /** The row this layer was drawn for; everything in a row scales with the size of the names. */
 const DESIGN_ROW = 74;
@@ -14,7 +15,7 @@ const DESIGN_SIZE = 38;
 const HERO = 62;
 const HERO_GAP = 4;
 
-/** One team, a row per player: role, rank, name, heroes. */
+/** One team, a row per player: role, rank, name, heroes. Or a portrait for each (`RosterTiles`). */
 export function RosterLayer({ layer }: Readonly<{ layer: CastRosterLayer }>) {
   const { data, palette } = useCastRender();
   const captainColor = resolveCastColor(layer.captain_color, palette);
@@ -27,6 +28,13 @@ export function RosterLayer({ layer }: Readonly<{ layer: CastRosterLayer }>) {
   );
   const players = data?.match?.teams[layer.side].players ?? [];
   if (players.length === 0) return null;
+  if (layer.look === "tiles" || layer.look === "slants") {
+    return (
+      <LayerFrame layer={layer}>
+        <RosterTiles layer={layer} players={players} />
+      </LayerFrame>
+    );
+  }
 
   const row = Math.min((DESIGN_ROW * layer.style.size) / DESIGN_SIZE, layer.h / players.length);
   const k = row / DESIGN_ROW;
@@ -58,7 +66,7 @@ export function RosterLayer({ layer }: Readonly<{ layer: CastRosterLayer }>) {
                 height: 34 * k,
                 marginRight: 20 * k,
                 background: player.roleIconUrl ? soft : undefined,
-                mask: player.roleIconUrl
+                WebkitMask: player.roleIconUrl
                   ? `url(${JSON.stringify(player.roleIconUrl)}) center / contain no-repeat`
                   : undefined
               }}

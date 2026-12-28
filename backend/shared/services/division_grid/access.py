@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import discipline as discipline_spec
 from shared.division_grid import DEFAULT_GRID, DivisionGrid, DivisionTier, division_case_expr, ladder_grid
 from shared.models.division_grid import DivisionGrid as DivisionGridModel
@@ -166,7 +167,10 @@ def runtime_fallback_grid(discipline: str | None) -> DivisionGrid:
     if grid is None:
         raise HTTPException(
             status_code=422,
-            detail=f"division_grid_required: {discipline!r} needs a division grid of its own with tiers",
+            detail=Refusal(
+                "division_grid_required",
+                f"division_grid_required: {discipline!r} needs a division grid of its own with tiers",
+            ),
         )
     return grid
 
@@ -182,7 +186,12 @@ async def grid_version_discipline(session: AsyncSession, version_id: int) -> str
 async def require_event_grid(session: AsyncSession, *, version_id: int | None, discipline: str) -> None:
     """Validate explicit pins even for games with ladders; ladder-less events need nonempty tiers."""
     if version_id is not None and await grid_version_discipline(session, version_id) != discipline:
-        raise HTTPException(status_code=422, detail="division_grid_discipline_mismatch: grid and owner differ")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal(
+                "division_grid_discipline_mismatch", "division_grid_discipline_mismatch: grid and owner differ"
+            ),
+        )
     if discipline_spec(discipline).native_ladder:
         return
     has_tiers = version_id is not None and await session.scalar(
@@ -191,7 +200,10 @@ async def require_event_grid(session: AsyncSession, *, version_id: int | None, d
     if not has_tiers:
         raise HTTPException(
             status_code=422,
-            detail=f"division_grid_required: a {discipline!r} event needs a division grid of its own with tiers",
+            detail=Refusal(
+                "division_grid_required",
+                f"division_grid_required: a {discipline!r} event needs a division grid of its own with tiers",
+            ),
         )
 
 
@@ -266,7 +278,12 @@ async def get_workspace_division_grid_version_id(
     if assignment is not None:
         version_id, grid_discipline, grid_workspace_id = assignment
         if grid_discipline != discipline or grid_workspace_id not in (None, workspace_id):
-            raise HTTPException(status_code=422, detail="division_grid_discipline_mismatch: invalid workspace default")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal(
+                    "division_grid_discipline_mismatch", "division_grid_discipline_mismatch: invalid workspace default"
+                ),
+            )
     else:
         version_id = await get_default_division_grid_version_id(session, discipline)
     await division_grid_cache.set_workspace_default_version_id(workspace_id, version_id, discipline)
@@ -379,7 +396,12 @@ async def get_effective_division_grid_version_ids(
             version_id = None
         elif row[1] is not None:
             if row[4] != row[3] or row[5] not in (None, row[2]):
-                raise HTTPException(status_code=422, detail="division_grid_discipline_mismatch: invalid tournament pin")
+                raise HTTPException(
+                    status_code=422,
+                    detail=Refusal(
+                        "division_grid_discipline_mismatch", "division_grid_discipline_mismatch: invalid tournament pin"
+                    ),
+                )
             version_id = int(row[1])
         else:
             scope = (int(row[2]), row[3])

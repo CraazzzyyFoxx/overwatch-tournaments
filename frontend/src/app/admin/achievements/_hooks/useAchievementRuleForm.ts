@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import adminService from "@/services/admin.service";
 import { achievementQueryKeys } from "@/lib/achievements/query-keys";
 import { hasUnsavedChanges } from "@/lib/form-change";
@@ -65,6 +66,7 @@ export function useAchievementRuleForm(
   selectedDiscipline: string | null
 ): AchievementRuleForm {
   const t = useTranslations("adminAchievements");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -83,6 +85,7 @@ export function useAchievementRuleForm(
   };
 
   const createMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: async (data: AchievementRuleCreateInput) => {
       const created = await adminService.createAchievementRule(workspaceId!, data);
       if (imageFile && created.slug) {
@@ -93,8 +96,9 @@ export function useAchievementRuleForm(
       }
       return created;
     },
+    // The rule may be stored though its badge failed, so a failure refreshes the lists too.
+    onSettled: (_created, _error, data) => invalidateRules(data.discipline),
     onSuccess: (created) => {
-      invalidateRules(created.discipline);
       setCreateDialogOpen(false);
       setFormData(emptyAchievementForm(selectedDiscipline ?? created.discipline));
       setImageFile(null);
@@ -103,7 +107,8 @@ export function useAchievementRuleForm(
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: AchievementRuleUpdateInput }) => {
+    meta: { suppressErrorToast: true },
+    mutationFn: async ({ rule: { id }, data }: { rule: AchievementRule; data: AchievementRuleUpdateInput }) => {
       const updated = await adminService.updateAchievementRule(workspaceId!, id, data);
       if (imageFile && updated.slug) {
         const uploadResult = await adminService.uploadAchievementImage(updated.slug, imageFile, workspaceId!);
@@ -111,9 +116,11 @@ export function useAchievementRuleForm(
       }
       return updated;
     },
+    onSettled: (_updated, _error, { rule }) => {
+      invalidateRules(rule.discipline);
+      queryClient.invalidateQueries({ queryKey: achievementQueryKeys.rule(workspaceId, rule.id) });
+    },
     onSuccess: (updated) => {
-      invalidateRules(updated.discipline);
-      queryClient.invalidateQueries({ queryKey: achievementQueryKeys.rule(workspaceId, updated.id) });
       setEditingRule(null);
       setFormData(emptyAchievementForm(selectedDiscipline ?? updated.discipline));
       setImageFile(null);
@@ -166,13 +173,14 @@ export function useAchievementRuleForm(
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingRule) {
-      updateMutation.mutate({ id: editingRule.id, data: formData as AchievementRuleUpdateInput });
+      updateMutation.mutate({ rule: editingRule, data: formData as AchievementRuleUpdateInput });
     } else {
       createMutation.mutate(formData as AchievementRuleCreateInput);
     }
   };
 
   const open = createDialogOpen || !!editingRule;
+  const saveError = editingRule ? updateMutation.error : createMutation.error;
   const draftDiscipline = (formData as AchievementRuleCreateInput).discipline;
   const discipline = editingRule ? editingRule.discipline : createDialogOpen ? draftDiscipline : null;
   const formInitial = editingRule
@@ -189,9 +197,7 @@ export function useAchievementRuleForm(
     imageError,
     isDirty: open && hasUnsavedChanges(formData, formInitial),
     isSubmitting: createMutation.isPending || updateMutation.isPending,
-    error: (editingRule ? updateMutation.error : createMutation.error) instanceof Error
-      ? (editingRule ? updateMutation.error : createMutation.error)?.message
-      : undefined,
+    error: saveError ? describeError(saveError).message : undefined,
     openCreate,
     openEdit,
     chooseDiscipline,

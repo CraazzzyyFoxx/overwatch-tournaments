@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.balancer_subrole_catalog import resolve_subrole_catalog
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import GAME_PROVIDERS, normalize_social_handle
 from shared.disciplines import identity_provider as discipline_identity_provider
@@ -58,6 +58,7 @@ from src.services.admission.participants import participants_count_expr
 from src.services.admission.resolve import resolve_admission
 from src.services.registration._common import (
     _common_service,
+    shown_status_reason,
 )
 from src.services.registration.answers import answer_service
 from src.services.registration.read_model import (
@@ -239,8 +240,13 @@ class RegistrationService:
         session: AsyncSession,
         registration_node_id: int,
         auth_user_id: int,
+        *,
+        for_update: bool = False,
     ) -> models.RegistrationEntry | None:
         """The account's live entry in the node, with its registration loaded for ``_reg_to_read``.
+
+        ``for_update`` holds the profile and the entry and reads both again, like the organizer's
+        ``lifecycle_service.get_entry``: an edit takes these rows before the lock on its game handle.
 
         ``registration_read_loaders()`` carries the nested hero catalog, the tournament, the member's player and the
         team brief, none of which may lazy-load in async code.
@@ -256,7 +262,12 @@ class RegistrationService:
             )
             .options(*entry_read_loaders())
         )
-        return result.scalar_one_or_none()
+        entry = result.scalar_one_or_none()
+        if entry is None or not for_update:
+            return entry
+        await self.entry_repo.lock(session, entry)
+        await self._reload_for_read(session, entry)
+        return entry if entry.deleted_at is None else None
 
     async def _find_user_by_handles(
         self,
@@ -894,7 +905,8 @@ class RegistrationService:
         advisory lock per (tournament, provider, handle): a concurrent writer of
         the same handle waits here until this transaction ends, then sees its row.
         Taken in ``GAME_PROVIDERS`` order, so two multi-handle writers cannot
-        deadlock.
+        deadlock. For the same reason a writer of an existing registration holds
+        its rows BEFORE it calls this.
         """
         for provider in GAME_PROVIDERS:
             handles = values.get(identity_key(provider)) or []
@@ -920,7 +932,10 @@ class RegistrationService:
                 filters.append(models.Registration.id != exclude_registration_id)
             if await self.registration_repo.exists(session, filters=filters):
                 raise HTTPException(
-                    status_code=409, detail="A registration with this handle already exists in this tournament"
+                    status_code=409,
+                    detail=Refusal(
+                        "registration_handle_taken", "A registration with this handle already exists in this tournament"
+                    ),
                 )
 
     async def get_registration_count_by_tournament(
@@ -993,6 +1008,7 @@ class RegistrationService:
         # themselves afterwards silently invalidates a composed roster, so
         # self-withdrawal is final here. Organizers can still withdraw them through
         # the admin path (lifecycle_service.withdraw_registration), which owns that call.
+        await self.entry_repo.lock(session, entry)
         if entry.checked_in:
             raise HTTPException(status_code=409, detail="Cannot withdraw after check-in")
         entry.status = "withdrawn"
@@ -1146,6 +1162,8 @@ class RegistrationService:
                 models.Registration.deleted_at.is_(None),
             )
             .options(*registration_load_options())
+            # Held before the lock on the game handle, the order an edit of this profile takes them in.
+            .with_for_update(key_share=True, of=models.Registration)
         )
         existing_status = (
             await session.scalar(
@@ -1297,6 +1315,7 @@ class RegistrationService:
                 if schema is not None
                 else None
             ),
+            status_reason=shown_status_reason(entry),
             submitted_late=submitted_late(entry, schedule),
         )
 

@@ -17,7 +17,7 @@ from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigItem
 from src.services.encounter import pick_ban_config
 from src.services.encounter.pick_ban_action import pick_ban_action_service
 from src.services.encounter.pick_ban_session import pick_ban_session_service
-from tests.test_pregame_room_loop import LoopCase
+from tests.test_pregame_room_loop import CorrectionCase, LoopCase
 
 MAPS = (1_930_000_001, 1_930_000_002, 1_930_000_003, 1_930_000_004, 1_930_000_005)
 BAN_A, BAN_B, FIRST, SECOND, THIRD = MAPS
@@ -142,6 +142,38 @@ class LoserPicksANewModeTests(ProgressivePoolCase):
         state = await self.map_state()
         self.assertEqual((3, [self.slot1]), (state["current_round"], state["acting_team_ids"]))
         self.assertEqual({push}, await self.offered(3))
+
+
+class CorrectedLoserPicksTheNextMapTests(ProgressivePoolCase, CorrectionCase):
+    """The rules keep a fixed opener and name the loser in the step itself."""
+
+    async def open_map_two(self) -> None:
+        await self.open_map_room(ruleset=LOSER_NEW_MODE)
+        await self.map_act(self.slot1, FIRST, "pick")
+        await self.confirm_position(1, winner=self.slot1)
+        await self.reconcile()
+        self.assertEqual([self.slot2], (await self.map_state())["acting_team_ids"])
+
+    async def test_an_untouched_pick_goes_to_the_new_loser(self) -> None:
+        await self.open_map_two()
+        offered = await self.offered(2)
+        await self.correct(1, winner=self.slot2)
+        state = await self.map_state()
+        self.assertEqual((2, [self.slot1]), (state["current_round"], state["acting_team_ids"]))
+        self.assertEqual(offered, await self.offered(2))
+
+    async def test_a_score_that_keeps_the_winner_leaves_the_pick_alone(self) -> None:
+        await self.open_map_two()
+        before = await self.round_entries(2)
+        await self.correct(1, winner=self.slot1, score=4)
+        self.assertEqual([self.slot2], (await self.map_state())["acting_team_ids"])
+        self.assertEqual(before, await self.round_entries(2))
+
+    async def test_a_picked_map_refuses_the_correction(self) -> None:
+        await self.open_map_two()
+        await self.map_act(self.slot2, THIRD, "pick")
+        self.assertEqual("dependent_round_started", await self.refused(self.correct(1, winner=self.slot2)))
+        self.assertEqual([], self.audited)
 
 
 class OpenStepOfTwoTests(ProgressivePoolCase):

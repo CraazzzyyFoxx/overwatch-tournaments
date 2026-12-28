@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pause, Play } from "lucide-react";
 
-import { useTurnAlert } from "@/app/balancer/mix/_hooks/useTurnAlert";
+import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { teamAccent } from "@/app/balancer/mix/pickup-chrome";
 import type { MixOwner } from "@/app/balancer/mix/pickup-lineup";
 import { PersonLabel } from "@/components/PlayerName";
@@ -21,7 +21,7 @@ import { usePickCountdown } from "@/hooks/usePickCountdown";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { canConfirmPick, type DraftGating } from "@/lib/draft/logic";
 import { playerRoles } from "@/lib/draft/workspace-model";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { CustomGamePlayer } from "@/services/custom-game.service";
 import type { DraftBoard, DraftPickOptionsResponse } from "@/types/draft.types";
@@ -126,17 +126,14 @@ export function RoomDraftStage({
         role: chosenRole,
         dimension: session.roster_shape.dimension
       },
-      { onSuccess: () => setSelection(null), onError: (error) => notify.apiError(error) }
+      { onSuccess: () => setSelection(null) }
     );
   };
 
   const start = () =>
     mutations.lifecycle.mutate(
       { sessionId: session.id, action: "start" },
-      {
-        onSuccess: () => notify.success(tDraft("started")),
-        onError: (error) => notify.apiError(error)
-      }
+      { onSuccess: () => notify.success(tDraft("started")) }
     );
 
   const headline = setup

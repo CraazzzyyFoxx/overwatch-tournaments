@@ -100,6 +100,9 @@ export const adminQueryKeys = {
   tournamentVoice: (tournamentId: KeyPart) =>
     ["admin", "tournament", tournamentId, "voice"] as const,
   tournamentFlow: (tournamentId: KeyPart) => ["admin", "tournament", tournamentId, "flow"] as const,
+  /** Not under the tournament's prefix: Save invalidates that, and the draft it just saved names nodes that are gone. */
+  flowDryRun: (tournamentId: KeyPart, read: unknown, changes: unknown) =>
+    ["admin", "flow-dry-run", tournamentId, read, changes] as const,
   tournamentTeamFormat: (tournamentId: KeyPart, workspaceId: KeyPart, discipline: KeyPart) =>
     ["admin", "tournament", tournamentId, "team-format", workspaceId, discipline] as const,
   tournamentEncountersCount: (tournamentId: KeyPart) =>
@@ -138,4 +141,6 @@ export const adminQueryKeys = {
   /** A tournament's encounters, as the log bind dialog's picker lists them. */
   logLinkEncounters: (workspaceId: KeyPart, tournamentId: KeyPart) =>
     ["admin", "log-link", "encounters", workspaceId, tournamentId] as const,
+  /** Outside the log history key: a refetch must not move the operator's selection under them. */
+  logBindSuggestion: (recordId: KeyPart) => ["admin", "log-link", "suggestion", recordId] as const,
 };

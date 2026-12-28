@@ -76,6 +76,26 @@ describe.each(["banner", "mvp"] as const)("the plate of a %s", (kind) => {
   });
 });
 
+it("offers for a roster only what its look draws", async () => {
+  const labels = () => [...document.querySelectorAll("label")].map((label) => label.textContent);
+  await open(createLayer("roster", { id: "roster" }));
+  expect(labels()).toContain("Ranks");
+  expect(labels()).not.toContain("Greyscale");
+  await press(field("Look"));
+  await press("Portraits");
+  expect(layer).toMatchObject({ look: "tiles" });
+  expect(labels()).toContain("Greyscale");
+  expect(labels()).not.toContain("Ranks");
+});
+
+it("takes the plate under a caster's name off and puts it back", async () => {
+  await open(createLayer("casters", { id: "casters" }));
+  await press(field("Plate under the name"));
+  expect(layer).toMatchObject({ row: null });
+  await press(field("Plate under the name"));
+  expect(layer).toMatchObject({ row: expect.stringMatching(/./) });
+});
+
 it("keeps the picks within the rows the server takes", async () => {
   await open(createLayer("picks", { id: "picks" }));
   await type("Rows", "20");

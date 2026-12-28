@@ -2,6 +2,8 @@
 
 import { ChevronDown, RefreshCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
+import { storedRefusal } from "@/lib/api/error";
 import { useFormatter } from "@/lib/datetime/client";
 
 import { StatusPill } from "@/components/kit/StatusPill";
@@ -73,7 +75,12 @@ export function SourceSyncTab({
 }: Readonly<SourceSyncTabProps>) {
   const t = useTranslations("sheetsFeed.source");
   const format = useFormatter();
+  const describeError = useDescribeError();
   const headers = feed?.header_row_json ?? [];
+  // A named refusal is kept as "code: text", anything else as a plain sentence.
+  const lastError = feed?.last_error;
+  const reason =
+    lastError && describeError(storedRefusal({ detail: lastError, code: /^([a-z0-9_]+): /.exec(lastError)?.[1] }));
 
   return (
     <Card>
@@ -167,7 +174,7 @@ export function SourceSyncTab({
           </Label>
         </div>
 
-        {feed?.last_error ? <p className="text-sm text-danger">{feed.last_error}</p> : null}
+        {reason ? <p className="text-sm text-danger">{reason.generic ? lastError : reason.message}</p> : null}
 
         {headers.length > 0 ? (
           <details className="group/disclosure">

@@ -27,6 +27,11 @@ COMPOSE_FILE="docker-compose.production.yml"
 
 cd "$REPO_DIR"
 
+# One deploy at a time from here to the end: a second one, started by hand or left over from a cancelled workflow run,
+# would move this checkout under the first.
+exec 7>/run/lock/owt-deploy.lock
+flock -n 7 || { echo "another deploy is running on this host" >&2; exit 1; }
+
 # The tag decides the code AND the images. Checking it out keeps the compose
 # file, the Makefile and the migrations in step with what CI built; a dirty tree
 # fails here on purpose instead of being forced over -- host-specific knobs
@@ -44,7 +49,7 @@ export IMAGE_TAG="${TAG}"
 # and stop. The running stack, the checkout and nginx.conf stay as they are; the
 # compose file is read from the tag itself, so a service the release adds gets
 # fetched too. The later real deploy of the same tag finds every image on disk
-# and is down to migrations plus `prod-up`.
+# and is down to migrations plus the rollout.
 if [ "${PULL_ONLY:-false}" = "true" ]; then
     PREFETCH_FILE="$(mktemp -p "$REPO_DIR" .prefetch.XXXXXX.yml)"
     trap 'rm -f "$PREFETCH_FILE"; docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
@@ -65,7 +70,7 @@ git checkout --detach "refs/tags/${TAG}"
 # pulled, and a GHCR failure still stops the deploy at `up`.
 docker compose -f "${COMPOSE_FILE}" pull --quiet --policy missing
 
-# `make prod-up` recreates nginx whenever nginx.conf changed (the Makefile stamps
+# The rollout recreates nginx whenever nginx.conf changed (the Makefile stamps
 # its hash on the service), and a broken file would then take the whole site
 # down. Test the checked-out file in a throwaway container of the same image
 # first; `set -e` stops the deploy here, before migrations, with the old stack
@@ -79,10 +84,14 @@ docker run --rm -v "${REPO_DIR}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" "${NG
 # project ships is additive, so old code tolerates the new schema, while new
 # code cannot tolerate the old one.
 #
+# Under the lock ops/backup/backup.sh holds: an ALTER TABLE queues behind a
+# running pg_dump, and every read queues behind the ALTER.
+#
 # `-T` and `</dev/null`: `run` attaches the container to this script's stdin
 # otherwise, and when the script itself arrives on stdin the container swallows
 # the rest of it.
-docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
+flock -w 900 /run/lock/owt-db.lock \
+    docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
 
 # Statements prepared before the migration would fail on a retyped column until
 # their pgBouncer backend is recycled: RECONNECT the bundled pooler (`db`
@@ -106,7 +115,7 @@ docker compose -f "${COMPOSE_FILE}" exec -T rabbitmq sh -c '
     rabbitmqctl list_queues -q name durable | awk "\$2 == \"false\" && \$1 ~ /^rpc\\./ {print \$1}" |
         while read -r q; do rabbitmqctl -q delete_queue "$q" >/dev/null; done' </dev/null
 
-make prod-up PROD_SIZE="${PROD_SIZE}"
+make prod-rollout PROD_SIZE="${PROD_SIZE}" </dev/null
 
 docker compose -f "${COMPOSE_FILE}" ps --format '{{.Service}}|{{.State}}|{{.Health}}' | sort
 

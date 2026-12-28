@@ -63,6 +63,7 @@ export function AccountInspector({
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={accountQuery.error}
         onAction={() => void accountQuery.refetch()}
       />
     );
@@ -83,7 +84,7 @@ export function AccountInspector({
         canOpenPerson={canReadPeople}
       />
       <AccountSignInMethods userId={account.id} />
-      <AccountNotifications userId={account.id} canEdit={canUpdateAccount} />
+      <AccountNotifications userId={account.id} isSuperuser={account.is_superuser} canEdit={canUpdateAccount} />
       <AccountRestrictions userId={account.id} canEdit={canAssignRoles} />
       <AccountPermissions permissions={account.effective_permissions} />
     </div>

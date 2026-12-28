@@ -1,10 +1,10 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 import { IntlErrorCode } from "next-intl";
-import { en as kitEn, ru as kitRu } from "@craazzzyyfoxx/admin-kit/messages";
 
 import { TIME_ZONE_COOKIE, resolveTimeZone } from "@/lib/datetime";
 
+import { loadDictionary } from "./dictionary";
 import { resolveLocale } from "./resolve-locale";
 
 export default getRequestConfig(async () => {
@@ -13,20 +13,13 @@ export default getRequestConfig(async () => {
     cookieStore.get("NEXT_LOCALE")?.value,
     headerStore.get("accept-language"),
   );
-  // Runtime-selected specifier: the locale comes from a cookie / Accept-Language,
-  // so this cannot be a static import.
-  const appMessages = (await import(`./messages/${locale}.json`)).default;
-  // The kit's strings sit under `adminKit`; zone bundles pick them up like any other namespace.
-  const messages = { ...appMessages, ...{ en: kitEn, ru: kitRu }[locale] };
-  // The WHOLE tree, deliberately. Server rendering costs no payload for a
-  // message it does not render, and `getTranslations` in any zone reads from
-  // here. Narrowing happens where it is actually observable — at each
-  // `NextIntlClientProvider`, which serialises its `messages` into the RSC
-  // payload. See `src/i18n/zones.ts`.
 
   return {
     locale,
-    messages,
+    // The WHOLE tree, deliberately. Server rendering costs no payload for a
+    // message it does not render, and `getTranslations` in any zone reads from
+    // here. What the browser gets is cut by zone: see `src/i18n/zones.ts`.
+    messages: await loadDictionary(locale),
     // The viewer's zone, not the server's: every client provider inherits it,
     // so SSR and hydration print the same local time.
     timeZone: resolveTimeZone(cookieStore.get(TIME_ZONE_COOKIE)?.value),

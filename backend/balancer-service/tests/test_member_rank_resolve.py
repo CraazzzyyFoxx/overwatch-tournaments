@@ -173,5 +173,5 @@ class MemberRankResolveTests(IsolatedAsyncioTestCase):
                 author_user_id=_HOST,
             )
         self.assertEqual(result[(1, "support")], ResolvedRank(2775, "native"))
-        lol_native.assert_awaited_once_with(self.session, [10])
+        lol_native.assert_awaited_once_with(self.session, [10], None)
         fetch.assert_not_awaited()

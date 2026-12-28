@@ -60,6 +60,8 @@ class StandingRead(BaseRead):
     is_pinned: bool = False
     #: Swiss with thresholds: the team is through / out and paired no more.
     swiss_status: Literal["qualified", "eliminated"] | None = None
+    #: The Swiss rounds this team sat out, ascending. Byes recorded before rounds were tracked are left out.
+    bye_rounds: list[int] = []
     ranking_context: dict[str, str | int | float | None] | None = None
     tb_metrics: dict[str, int | float | None] | None = None
     source_rule_profile: str | None = None

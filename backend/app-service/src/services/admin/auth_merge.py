@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.core.social import oauth_handle_candidates, social_provider_for_oauth
 from shared.models.identity.rbac import user_roles
 from shared.repository.auth_merge import (
@@ -614,17 +614,27 @@ async def apply_auth_merge(
     plan = _build_plan(state, source, target, preview.policy, operator_auth_user_id)
     fresh = plan.preview
     if fresh.state_fingerprint != preview.state_fingerprint:
-        raise BaseAPIException(409, "Auth merge state changed. Preview the merge again.")
+        raise BaseAPIException(
+            409, Refusal("merge_preview_stale", "Auth merge state changed. Preview the merge again.")
+        )
     if fresh.issues:
-        raise BaseAPIException(409, "; ".join(fresh.issues))
+        raise BaseAPIException(409, Refusal("merge_blocked", "; ".join(fresh.issues)))
     if any(conflict.key not in fresh.policy.conflict_choices for conflict in fresh.data_conflicts):
-        raise BaseAPIException(409, "Resolve every auth data conflict before merging.")
+        raise BaseAPIException(
+            409, Refusal("merge_conflicts_unresolved", "Resolve every auth data conflict before merging.")
+        )
     if not confirm_auth_changes:
-        raise BaseAPIException(409, "Explicit auth changes confirmation is required.")
+        raise BaseAPIException(
+            409, Refusal("merge_confirmation_required", "Explicit auth changes confirmation is required.")
+        )
     if plan.donor_id is not None and not confirm_auth_deletion:
-        raise BaseAPIException(409, "Explicit auth account deletion confirmation is required.")
+        raise BaseAPIException(
+            409, Refusal("merge_confirmation_required", "Explicit auth account deletion confirmation is required.")
+        )
     if fresh.permission_changes and not confirm_permission_changes:
-        raise BaseAPIException(409, "Explicit permission changes confirmation is required.")
+        raise BaseAPIException(
+            409, Refusal("merge_confirmation_required", "Explicit permission changes confirmation is required.")
+        )
     # All rejection paths above precede any destructive operation.
     survivor_id = fresh.policy.surviving_auth_user_id
     # Apply before the parent's social selection: both players' proofs are

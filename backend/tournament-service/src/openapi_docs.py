@@ -125,11 +125,11 @@ DOCS: dict[str, dict] = {
     # ── public reads (paginated) ───────────────────────────────────────────
     "rpc.tournament.list_tournaments": {
         "summary": "List tournaments",
-        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.",
     },
     "rpc.tournament.tournaments_facets": {
         "summary": "Tournament facet counts",
-        "description": "Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter.",
+        "description": "Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter, and `registration_open` and `underway`, the counts behind the list's filters of the same names.",
     },
     "rpc.tournament.list_encounters": {
         "summary": "List encounters",
@@ -155,7 +155,19 @@ DOCS: dict[str, dict] = {
     # ── generic CRUD engine: tournament ────────────────────────────────────
     "rpc.tournament.admin.create#tournament": {
         "summary": "Create tournament",
-        "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.",
+        "description": (
+            "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that "
+            "a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the "
+            "setup of a past one, in one transaction, instead of the starter registration → formation pair: texts "
+            "and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when "
+            "it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and "
+            "the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice "
+            "settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that "
+            "would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log "
+            "channel and the Challonge link are not taken. Without `is_hidden` "
+            "the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same "
+            "workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's."
+        ),
     },
     "rpc.tournament.admin.get#tournament": {
         "summary": "Get tournament (admin)",
@@ -522,6 +534,11 @@ DOCS: dict[str, dict] = {
         "summary": "Delete tournament sponsor logo",
         "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.",
     },
+    # ── bespoke: sources of a new tournament ───────────────────────────────
+    "rpc.tournament.tournament_copy_sources": {
+        "summary": "List tournaments to copy from",
+        "description": "Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.",
+    },
     # ── bespoke: tournament archive ────────────────────────────────────────
     "rpc.tournament.tournament_archive": {
         "summary": "Archive or unarchive a tournament",
@@ -590,7 +607,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.flow_node_schedule_set": {
         "summary": "Set a flow node's schedule",
-        "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open.",
+        "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open. With `only_if_unscheduled` nothing is replaced: 409 `node_already_scheduled` when the node already has a schedule or has started.",
     },
     # ── bespoke: pick-ban live-session admin overrides (map + hero) ────────
     "rpc.tournament.admin_pick_ban_session_reset": {
@@ -637,7 +654,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.admin_pregame_rooms": {
         "summary": "List pre-game rooms",
-        "description": "Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config or already has a session, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.",
+        "description": "Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config, already has a session or has map rules without the maps to play, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `maps_missing`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.",
     },
     "rpc.tournament.admin_pregame_room_history": {
         "summary": "Read a pre-game room's journal",
@@ -646,7 +663,7 @@ DOCS: dict[str, dict] = {
     # ── bespoke: admin correction of one series position's result ──────────
     "rpc.tournament.admin_game_result": {
         "summary": "Correct a game result",
-        "description": "Permission: workspace `match.result` on the encounter's workspace. Writes one series position's numbers as an `admin` result — one `results` line per live participation (`encounter_team_id`, optional score, placement and `column_values`) — and journals the mandatory `reason`; this is the only way a `confirmed` game (locked against captains with 409 `result_locked`) ever changes. When the room's result rotation (`result_*` first-ban rotation) opened the next round off this position and the correction changes who opens it, that round is scrapped and re-opened for the corrected opener in the same commit — provided nobody used it yet; 409 `dependent_round_started` (nothing written, no audit row) when it was already used: a submission on one of its steps, or its game given a side, claimed or confirmed. The way out is to undo that round (captains) or reset the room first. The response is `{game, reset_downstream}`. Also 409 `side_pick_pending` while the position's side step is open, 409 `side_pick_required` while a room that picks this game's sides left them incomplete, 409 `map_not_selected` while the position still has no map (an organizer names it through the pick-ban or the captain map choice first), and 404 when the game belongs to another encounter or is cancelled. When the encounter is confirmed after the correction and linked to a Challonge match, the corrected result is queued for the push to Challonge.",
+        "description": "Permission: workspace `match.result` on the encounter's workspace. Writes one series position's numbers as an `admin` result — one `results` line per live participation (`encounter_team_id`, optional score, placement and `column_values`) — and journals the mandatory `reason`; this is the only way a `confirmed` game (locked against captains with 409 `result_locked`) ever changes. When the next round was opened off this position's result (a `result_*` first-ban rotation, or steps the previous map's winner or loser takes) and the correction changes who takes its steps, that round is scrapped and re-opened in the same commit — provided nobody used it yet; 409 `dependent_round_started` (nothing written, no audit row) when it was already used: a submission on one of its steps, or its game given a side, claimed or confirmed. The way out is to undo that round (captains) or reset the room first. The response is `{game, reset_downstream}`. Also 409 `side_pick_pending` while the position's side step is open, 409 `side_pick_required` while a room that picks this game's sides left them incomplete, 409 `map_not_selected` while the position still has no map (an organizer names it through the pick-ban or the captain map choice first), and 404 when the game belongs to another encounter or is cancelled. When the encounter is confirmed after the correction and linked to a Challonge match, the corrected result is queued for the push to Challonge.",
     },
     # ── a game's match imported by external id (src/rpc/match_import.py) ──
     "rpc.tournament.captain_match_import": {
@@ -692,11 +709,11 @@ DOCS: dict[str, dict] = {
     # ── bespoke: generic pick-ban config CRUD (map + hero) ──────────────────
     "rpc.tournament.admin_pick_ban_config_list": {
         "summary": "List pick-ban configs",
-        "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.",
+        "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round; `stage_type` is the format the stage had when a round's config was last saved, so one that differs from the stage's own was chosen for another match —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.",
     },
     "rpc.tournament.admin_pick_ban_rules_save": {
         "summary": "Save all pick-ban rules of a tournament",
-        "description": "Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.",
+        "description": "Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. The entries of a stage deleted meanwhile are dropped, the rest is saved. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.",
     },
     "rpc.tournament.admin_pick_ban_config_upsert": {
         "summary": "Upsert pick-ban config",
@@ -774,7 +791,11 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.stage_regenerate": {
         "summary": "Regenerate stage bracket",
-        "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.",
+        "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_have_activity` for matches with activity.",
+    },
+    "rpc.tournament.stage_encounters_clear": {
+        "summary": "Delete a stage's matches",
+        "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.",
     },
     "rpc.tournament.stage_apply_best_of": {
         "summary": "Apply best-of to existing matches",
@@ -1044,7 +1065,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_update": {
         "summary": "Update registration",
-        "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change.",
+        "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change. `status_reason` is what the player is told about an `insufficient_data` or `rejected` entry: an empty one clears it, any other status ignores it, and a new status drops the old one's. An entry that becomes `insufficient_data`, or whose reason changes while it stays so, notifies the registrant.",
     },
     "rpc.tournament.reg_approve": {
         "summary": "Approve registration",
@@ -1052,7 +1073,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_reject": {
         "summary": "Reject registration",
-        "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer) and broadcasts a realtime change.",
+        "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer), notifies the registrant and broadcasts a realtime change. The optional `reason` (up to 1000 characters) is visible to the registrant and the organizers only.",
     },
     "rpc.tournament.reg_include_balancer": {
         "summary": "Include registration in balancer",
@@ -1088,11 +1109,11 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_rank_autofill_preview": {
         "summary": "Preview rank autofill",
-        "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing.",
+        "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing. Each role also carries the suggestions of the ranks table: the native rank now, the best one of the last 120 days and the rank of the player's previous tournament.",
     },
     "rpc.tournament.reg_rank_autofill_apply": {
         "summary": "Apply rank autofill",
-        "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change.",
+        "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid, or when the saved rank is no longer its `expected_rank_value` (409 `ranks_changed`).",
     },
     "rpc.tournament.reg_user_rank_history": {
         "summary": "Get user rank history",
@@ -1365,7 +1386,9 @@ DOCS: dict[str, dict] = {
             "cannot be locked yet, and their own unrevealed draft — a blind step never serializes the other "
             "side's. When no session can exist yet the payload names why (teams unknown, bracket still a "
             "preview, no pick-ban configured, slot count mismatch, sides not ready, waiting on the map round) "
-            "instead of erroring."
+            "instead of erroring. `playable` lists the maps of the series only the named heroes are played on, "
+            "`{round, item_ids, bans}` each (`item_ids`: less the heroes a ban keeps off that map; `bans`: whether "
+            "the captains ban on it): the saved rules' until the map veto opens, the room's own copy from then on."
             " A mix room also lists `members` (seats in pick order), the member step's `acting_member_ids`, whom the"
             " viewer may pick for (`viewer_member_ids`; a member owes their own pick, a captain also their team's)"
             " and each member's choosable heroes (`member_eligible`, Fearless applied)."
@@ -1574,6 +1597,10 @@ DOCS: dict[str, dict] = {
     "rpc.tournament.reg_pub_get_me": {
         "summary": "Get my registration",
         "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns the calling user's registration for a tournament, or null if none.",
+    },
+    "rpc.tournament.reg_pub_previous": {
+        "summary": "Get the answers of my last entry",
+        "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns what a new sign-up opens with: the roles, accounts, stream POV and on-call answers of the caller's newest entry in another tournament of the same game (any community), cut to what this tournament's form asks and would accept, with that tournament's name and the submission time; null when nothing carries over. Notes, the organizer's own questions and ranks are never included.",
     },
     "rpc.tournament.reg_pub_update_me": {
         "summary": "Update my registration",
@@ -1879,8 +1906,10 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the"
             " living readiness checklist for one tournament, telling its organisers what is still missing before it can"
-            " run: schedule/grid/stage-slot configuration, bracket, duel log coverage and pending standings"
-            " recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the"
+            " run: schedule/grid/stage-slot configuration, bracket, pre-game rules (the duel rounds, generated or"
+            " not, whose room would not open, and `pregame_stages`: how many of them each stage has, beside the rounds"
+            " whose rules were chosen for another format), duel log coverage and pending standings recalculation"
+            " (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the"
             " overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status"
             " (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that"
             " gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or"

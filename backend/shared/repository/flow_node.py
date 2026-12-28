@@ -28,6 +28,16 @@ class FlowNodeRepository(BaseRepository[models.FlowNode]):
             .execution_options(populate_existing=True)
         )
 
+    async def get_for_update(self, session: AsyncSession, node_id: int) -> models.FlowNode | None:
+        """The node row ``FOR NO KEY UPDATE``, re-read: serializes the writes of one node with each other and with
+        its status transitions."""
+        return await session.scalar(
+            self.select()
+            .where(self.model.id == node_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+
 
 class FlowNodeScheduleRepository(BaseRepository[models.FlowNodeSchedule]):
     def __init__(self) -> None:

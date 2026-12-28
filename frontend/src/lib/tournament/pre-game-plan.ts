@@ -431,6 +431,18 @@ const toCells = (slots: PickBanConfig["slots"]): MapCell[] =>
     .sort((left, right) => left.position - right.position)
     .map((slot) => ({ maps: [...slot.candidates], reserve: slot.reserve_item_id }));
 
+/** A saved row as a save sends it. */
+export const rowInput = ({
+  id: _id,
+  tournament_id: _tournament,
+  stage_type: _format,
+  slots,
+  ...row
+}: PickBanConfig): PickBanConfigUpsertInput => ({
+  ...row,
+  slots: slots.map(({ candidates, reserve_item_id }) => ({ candidates, reserve_item_id }))
+});
+
 export function readPlan(configs: readonly PickBanConfig[], context: PlanContext): PreGamePlan {
   const { rounds, lobbyStageIds, heroIds, groupOf } = context;
   const isKept = (row: PickBanConfig) =>
@@ -443,10 +455,7 @@ export function readPlan(configs: readonly PickBanConfig[], context: PlanContext
   let plan: PreGamePlan = {
     scopes: [{ scope: WHOLE_TOURNAMENT, map: maps.base, hero: heroes.base }],
     cells: {},
-    kept: configs.filter(isKept).map(({ id: _id, tournament_id: _tournament, slots, ...row }) => ({
-      ...row,
-      slots: slots.map(({ candidates, reserve_item_id }) => ({ candidates, reserve_item_id }))
-    }))
+    kept: configs.filter(isKept).map(rowInput)
   };
   for (const { scope, rules } of maps.exceptions)
     plan = setRules(addScope(plan, scope), "map", scope, rules);
@@ -781,7 +790,7 @@ export interface PlanLayout {
 /**
  * Another tournament's plan laid over this one: stages match by their place in the order, rounds by their place in
  * the stage. What has no counterpart is dropped, what finds none stays empty. A pool that left heroes out is not
- * copied: it named the heroes of its day.
+ * copied: it named the heroes of its day. The heroes of the first map are: the rules name them.
  */
 export function copyPlan(
   source: PreGamePlan,

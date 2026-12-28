@@ -17,6 +17,8 @@ import type { DivisionGridVersion, Workspace } from "@/types/workspace.types";
 
 interface SampleInput {
   workspace: Workspace | null;
+  /** The community's, its own or its logo's. */
+  color: string | null;
   maps: readonly CatalogEntityRead[];
   heroes: readonly CatalogEntityRead[];
   metadata: DisciplineMetadata | null;
@@ -33,6 +35,16 @@ const NAMES: Record<CastSide, string[]> = {
   b: ["Falcon", "Marlow", "Sable", "Orchid", "Juniper"]
 };
 const RANKS: Record<CastSide, number[]> = { a: [4400, 3400, 3100, 4000, 3400], b: [4600, 3500, 2800, 3800, 3600] };
+/** The teams that do not play in the final, in the order of `TEAMS`. */
+const OTHERS = [
+  ["Pixel", "Basil", "Cedar", "Flint", "Hazel"],
+  ["Mirage", "Indigo", "Jasper", "Kestrel", "Linden"],
+  ["Nova", "Maple", "Nimbus", "Onyx", "Poppy"],
+  ["Ember", "Quill", "Raven", "Saffron", "Thistle"],
+  ["Quartz", "Umber", "Violet", "Willow", "Zephyr"],
+  ["Drift", "Aspen", "Birch", "Clover", "Dune"]
+];
+const CASTERS = ["Rowan", "Sage"];
 /** The four played maps, then the one in play. */
 const SCORES: [number, number][] = [
   [1, 3],
@@ -71,7 +83,17 @@ function sampleBracket(): BracketMatch[] {
 }
 
 /** A Bo5 final at 2:2 with the last map about to start, made of the game's own maps and heroes. */
-export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, until, t, roundLabel }: SampleInput): CastData {
+export function buildSampleCastData({
+  workspace,
+  color,
+  maps,
+  heroes,
+  metadata,
+  grid,
+  until,
+  t,
+  roundLabel
+}: SampleInput): CastData {
   const colored = heroes.filter((hero) => hero.image_path && colorOf(hero));
   const heroA = colored[0];
   const heroB = colored.find((hero) => !castColorsClash(colorOf(hero)!, colorOf(heroA)!));
@@ -82,6 +104,10 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
   // One tank, two damage, two support: the first role once, every other twice. A game without roles names none.
   const roles = registrationRoles(metadata);
   const seats = roles.flatMap((role, index) => (index === 0 ? [role] : [role, role]));
+  const iconOf = (seat: number) => {
+    const role = roles.length > 1 ? seats[seat] : undefined;
+    return role && metadata ? rolePresentation(metadata.roles, role.id).icon : null;
+  };
 
   const team = (side: CastSide, hero: CatalogEntityRead | undefined): CastTeam => ({
     id: side === "a" ? 1 : 2,
@@ -100,7 +126,7 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
         name,
         captain: index === 0,
         role: role?.code ?? null,
-        roleIconUrl: role && metadata ? rolePresentation(metadata.roles, role.id).icon : null,
+        roleIconUrl: iconOf(index),
         rank,
         rankIconUrl: grid ? (getTierForRank(grid, rank)?.icon_url ?? null) : null,
         heroUrls: [0, 1, 2].flatMap((step) => (step < pool.length ? (at(pool, offset + step)?.image_path ?? []) : []))
@@ -161,7 +187,7 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
       id: workspace?.id ?? 0,
       name: workspace?.name ?? "",
       logoUrl: workspace?.icon_url ?? null,
-      color: workspace?.branding_enabled ? workspace.brand_primary : null
+      color
     },
     tournament: {
       id: 0,
@@ -172,7 +198,12 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
     },
     stage: t("sample.stage"),
     match,
-    next: { round, bestOf: 5, teams: { a: { name: TEAMS[2], logoUrl: null }, b: { name: TEAMS[4], logoUrl: null } } },
+    next: {
+      now: false,
+      round,
+      bestOf: 5,
+      teams: { a: { name: TEAMS[2], logoUrl: null }, b: { name: TEAMS[4], logoUrl: null } }
+    },
     bracket: {
       air: { encounterId: ON_AIR_ID, nextEncounterId: null },
       teams: { a: 1, b: 2 },
@@ -181,6 +212,12 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
     },
     result: sampleResult(match, t),
     draft: sampleDraft(match, until, t),
+    casters: CASTERS.map((name, index) => ({ name, avatar_url: at(portraits, index * 7 + 4)?.image_path ?? null })),
+    teams: [NAMES.a, NAMES.b, ...OTHERS].map((names, index) => ({
+      id: index + 1,
+      name: names[0],
+      players: names.map((name, seat) => ({ id: index * 10 + seat, name, roleIconUrl: iconOf(seat) }))
+    })),
     pauseUntil: until
   };
 }

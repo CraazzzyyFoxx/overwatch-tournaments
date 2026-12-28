@@ -44,6 +44,21 @@ export const ELIMINATION_TYPES: Record<string, true> = {
 export const GROUP_TYPES: Record<string, true> = { round_robin: true, swiss: true };
 
 /**
+ * Whether a finished tournament's podium needs the standings: without a bracket they are the result, and a bronze
+ * match's third place is read off them.
+ */
+export function podiumNeedsStandings(
+  stages: readonly Pick<StageSummary, "stage_type">[],
+  stage: Pick<StageSummary, "id"> | null,
+  encounters: readonly Pick<Encounter, "stage_id" | "is_third_place">[]
+): boolean {
+  return (
+    !stages.some((item) => ELIMINATION_TYPES[item.stage_type] === true) ||
+    encounters.some((match) => match.stage_id === stage?.id && match.is_third_place === true)
+  );
+}
+
+/**
  * The stage formats the overview names and explains, each with its own
  * `tournamentDetail.overview.format.types.<format>` copy. `stage_type` is a
  * free column, so an unlisted value renders the name alone instead of a raw
@@ -112,6 +127,22 @@ export function currentRoundOf(groups: readonly RoundGroup[]): number | null {
     if (group.matches.some((match) => !isEncounterCompleted(match))) return group.round;
   }
   return groups.at(-1)?.round ?? null;
+}
+
+/**
+ * The round a group stage or a bracket is on, null for any other format or before its matches exist. `total` is a group
+ * stage's round count: a round robin's rounds all exist from the start, a Swiss draws its planned ones one by one.
+ */
+export function currentStageRound(
+  stage: Pick<StageSummary, "stage_type" | "max_rounds"> | null,
+  groups: readonly RoundGroup[]
+): { round: number; total: number | null } | null {
+  const round = currentRoundOf(groups);
+  if (stage === null || round === null) return null;
+  if (ELIMINATION_TYPES[stage.stage_type]) return { round, total: null };
+  if (!GROUP_TYPES[stage.stage_type]) return null;
+  const drawn = Math.max(...groups.map((group) => group.round));
+  return { round, total: stage.stage_type === "swiss" ? Math.max(stage.max_rounds, drawn) : drawn };
 }
 
 /**

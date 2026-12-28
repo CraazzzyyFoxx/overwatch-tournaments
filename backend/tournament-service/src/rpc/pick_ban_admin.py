@@ -27,6 +27,7 @@ from shared.core.enums import (
     PickBanKind,
 )
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain import pick_ban_rules as pbr
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
@@ -399,7 +400,10 @@ def register(broker: Any, logger: Any) -> None:
             before = await service.replace_configs(
                 session, tournament_id=tournament_id, specs=specs, revision=body.revision
             )
-            after = Counter(spec.kind for spec in specs)
+            document = await service.rules_document(
+                session, tournament_id=tournament_id, workspace_id=ws_id, discipline=discipline, viewer=user
+            )
+            after = Counter(config["kind"] for config in document["configs"])
             await record_admin_audit(
                 session,
                 action="pick_ban.rules_save",
@@ -410,9 +414,6 @@ def register(broker: Any, logger: Any) -> None:
                 entity_id=tournament_id,
                 before={kind.value: before[kind] for kind in PickBanKind},
                 after={kind.value: after[kind] for kind in PickBanKind},
-            )
-            document = await service.rules_document(
-                session, tournament_id=tournament_id, workspace_id=ws_id, discipline=discipline, viewer=user
             )
             request_tournament_reconcile(session, tournament_id)
             await session.commit()
@@ -735,7 +736,9 @@ def register(broker: Any, logger: Any) -> None:
                 session, encounter_id, body.kind
             )
             if pick_ban is None:
-                raise HTTPException(status_code=400, detail="No round is awaiting an opener choice")
+                raise HTTPException(
+                    status_code=400, detail=Refusal("opener_not_awaited", "No round is awaiting an opener choice")
+                )
             await record_admin_audit(
                 session,
                 action="pick_ban.elect_opener",

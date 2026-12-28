@@ -28,7 +28,7 @@ from shared.core.enums import (
     FlowNodeKind,
     FlowNodeStatus,
 )
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.domain.roster import PlayerRoster
 from shared.domain.roster_shape import RosterShape
 from shared.models.draft import DraftPick, DraftPlayer, DraftSession, DraftTeam
@@ -662,7 +662,9 @@ class DraftLifecycleService:
             if not payload.pool_captains:
                 raise BaseAPIException(
                     status_code=422,
-                    detail="Provide pool_captains: a draft seat is a balancer registration",
+                    detail=Refusal(
+                        "draft_no_captains", "Provide pool_captains: a draft seat is a balancer registration"
+                    ),
                 )
             await self.seed_from_pool(
                 session,

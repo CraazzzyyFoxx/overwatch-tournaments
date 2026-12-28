@@ -11,6 +11,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
+import { cn } from "@/lib/utils";
 import type {
   BalancerRosterKey,
   InternalBalancePayload,
@@ -18,7 +19,7 @@ import type {
 import type { DivisionGrid } from "@/types/workspace.types";
 
 import { BalanceTeamHeader } from "./BalanceTeamHeader";
-import { DroppableRoleSection } from "./BalanceEditorPlayerRows";
+import { DroppableRoleSection, TEAM_COLUMN } from "./BalanceEditorPlayerRows";
 import { isRoleDropAllowed, type BalanceActiveDrag } from "./balance-editor-helpers";
 import type { RemoteDrag } from "./useBalancerDragGhosts";
 
@@ -31,13 +32,11 @@ type BalanceEditorTeamCardProps = {
   /** The tournament owner's role dictionary: names the buckets and glyphs the rows. `null` while it loads. */
   ontology: RoleOntology | null;
   selectedPlayerId?: number | null;
-  collapsed: boolean;
   activeDrag?: BalanceActiveDrag | null;
   /** Other users' in-progress drags currently targeting this team. */
   remoteDrags?: RemoteDrag[];
   resolveActorName?: (userId: number) => string;
   onSelectPlayer?: (playerId: number | null) => void;
-  onToggleTeam?: (teamId: number) => void;
 };
 
 export function BalanceEditorTeamCard({
@@ -56,7 +55,7 @@ export function BalanceEditorTeamCard({
   const slotLabel = useSlotLabel(ontology);
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="@container/team overflow-hidden">
       <BalanceTeamHeader team={team} teamIndex={teamIndex} />
       {remoteDrags.length > 0 ? (
         <div className="flex flex-col gap-1 border-b border-cyan-300/15 bg-cyan-500/5 px-4 py-2">
@@ -83,13 +82,16 @@ export function BalanceEditorTeamCard({
           ))}
         </div>
       ) : null}
-      <Table wrapperClassName="overflow-x-auto overflow-y-visible" className="min-w-90">
+      <Table wrapperClassName="overflow-visible" className="table-fixed" aria-label={team.name}>
+        {/* The fixed layout takes its column widths from this row. */}
         <TableHeader>
           <TableRow>
-            <TableHead className="h-8 w-13 px-4">{t("columns.role")}</TableHead>
-            <TableHead className="h-8 min-w-45 px-0">{t("columns.player")}</TableHead>
-            <TableHead className="h-8 w-18 px-2 text-center">{t("columns.rank")}</TableHead>
-            <TableHead className="h-8 w-22 px-3 text-center">{t("columns.prefs")}</TableHead>
+            <TableHead className={cn("h-8 px-2 text-center", TEAM_COLUMN.role)}>{t("columns.role")}</TableHead>
+            <TableHead className="h-8 px-0">{t("columns.player")}</TableHead>
+            <TableHead className={cn("h-8 px-2 text-center", TEAM_COLUMN.rank)}>{t("columns.rank")}</TableHead>
+            <TableHead className={cn("h-8 px-0 text-center", TEAM_COLUMN.prefs)}>
+              <span className="sr-only @[21rem]/team:not-sr-only">{t("columns.prefs")}</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         {bucketKeys.map((roleKey) => (

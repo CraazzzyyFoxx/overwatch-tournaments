@@ -11,11 +11,11 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { ChallongeSyncLogEntry } from "@/types/admin.types";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { EmptyNote, LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 
@@ -84,7 +84,12 @@ export function ChallongeIntegrationSection({
   const format = useFormatter();
   const queryClient = useQueryClient();
 
-  const { data: logs = [], isLoading } = useQuery({
+  const {
+    data: logs = [],
+    isLoading,
+    error: logError,
+    refetch: refetchLog
+  } = useQuery({
     queryKey: adminQueryKeys.challongeSyncLog(tournamentId),
     queryFn: () => adminService.challongeSyncLog(tournamentId, 20),
     enabled: hasChallongeSource
@@ -97,6 +102,7 @@ export function ChallongeIntegrationSection({
   };
 
   const importMutation = useMutation({
+    meta: { errorTitle: tx("importError") },
     mutationFn: () => adminService.challongeImport(tournamentId),
     onSuccess: () => {
       invalidateSyncLog();
@@ -109,6 +115,7 @@ export function ChallongeIntegrationSection({
   });
 
   const exportMutation = useMutation({
+    meta: { errorTitle: tx("exportError") },
     mutationFn: () => adminService.challongeExport(tournamentId),
     onSuccess: () => {
       invalidateSyncLog();
@@ -211,6 +218,8 @@ export function ChallongeIntegrationSection({
                 <Skeleton key={index} className="h-5 w-full" />
               ))}
             </div>
+          ) : logError ? (
+            <LoadErrorNote title={t("logError")} error={logError} onRetry={() => void refetchLog()} />
           ) : logs.length === 0 ? (
             <EmptyNote>{t("emptyLog")}</EmptyNote>
           ) : (

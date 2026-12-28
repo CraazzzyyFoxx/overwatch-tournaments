@@ -13,7 +13,7 @@ import InfoDot from "./InfoDot";
 /** Colour only where the figure is a direction (DESIGN.md §2): climbers gain, droppers lose; the rest stay neutral. */
 const VALUE_COLOR: Partial<Record<KpiTone, string>> = { up: moveTone(1), down: moveTone(-1) };
 
-/** The board's six headline figures, each with its glossary explainer. */
+/** The board's headline figures, each with its glossary explainer. */
 export default function KpiStats({ kpis }: Readonly<{ kpis: KpiVM[] }>) {
   const t = useTranslations();
   const format = useFormatter();

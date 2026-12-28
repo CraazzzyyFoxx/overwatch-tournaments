@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { MoreHorizontal, Plus } from "lucide-react";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { StatusPill } from "@/components/kit/StatusPill";
 import {
   SortableGrip,
@@ -35,11 +36,15 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
-import { nextStageOrder, phaseOrderForArrangement, phasesBesideAbove } from "@/lib/tournament/stages";
+import { settleAll } from "@/lib/settle-all";
+import {
+  groupTournamentStageFlow,
+  nextStageOrder,
+  phaseOrderForArrangement,
+  phasesBesideAbove
+} from "@/lib/tournament/stages";
 import adminService from "@/services/admin.service";
 import flowService from "@/services/flow.service";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { addStageChanges, defaultRule, type FeedRule } from "@/lib/flow/stageFeed";
 import type { FlowStageCreate } from "@/types/flow.types";
@@ -91,7 +96,7 @@ export function StageList({
 }: Readonly<StageListProps>) {
   const t = useTranslations("adminBracket.list");
   const tFeed = useTranslations("adminBracket.feed");
-  const flowMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const tRoot = useTranslations("adminBracket");
   const tr = (key: string) => tRoot(key as never);
@@ -121,6 +126,8 @@ export function StageList({
   };
 
   const createMutation = useMutation({
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
     mutationFn: async (): Promise<number | null> => {
       const body = {
         name: name.trim(),
@@ -164,29 +171,27 @@ export function StageList({
   });
 
   const reorderMutation = useMutation({
+    meta: { errorTitle: t("reorderError") },
     mutationFn: (arrangement: Stage[]) => {
       const phases = phaseOrderForArrangement(arrangement);
-      return Promise.all(
+      return settleAll(
         arrangement
           .filter((stage) => phases.get(stage.id) !== stage.order)
           .map((stage) => adminService.updateStage(stage.id, { order: phases.get(stage.id) ?? stage.order }))
       );
     },
-    onSuccess: () => {
+    // Refused or not, some of the updates may be in: the list shows what the server has.
+    onSettled: () => {
       setPendingOrder(null);
       onChanged();
-    },
-    onError: (error) => {
-      setPendingOrder(null);
-      notify.apiError(error, { title: t("reorderError") });
     }
   });
 
   const phaseMutation = useMutation({
+    meta: { errorTitle: t("phaseError") },
     mutationFn: (phases: Map<number, number>) =>
-      Promise.all([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
-    onSuccess: () => onChanged(),
-    onError: (error) => notify.apiError(error, { title: t("phaseError") })
+      settleAll([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
+    onSettled: () => onChanged()
   });
 
   const ordered = useMemo(() => {
@@ -199,6 +204,15 @@ export function StageList({
       .filter((stage): stage is Stage => stage !== undefined);
     return moved.length === stages.length ? moved : stages;
   }, [pendingOrder, stages]);
+
+  // `order` keeps gaps after a delete or a split, so the organizer sees the phase's place in the flow instead.
+  const phaseNumbers = useMemo(
+    () =>
+      new Map(
+        groupTournamentStageFlow(stages).flatMap((wave, index) => wave.map((stage) => [stage.id, index + 1] as const))
+      ),
+    [stages]
+  );
 
   const dirty =
     name.trim().length > 0 ||
@@ -236,6 +250,7 @@ export function StageList({
                 <StageCard
                   key={stage.id}
                   stage={stage}
+                  phase={phaseNumbers.get(stage.id) ?? index + 1}
                   above={index > 0 ? ordered[index - 1] : undefined}
                   progress={progressByStageId.get(stage.id)}
                   selected={selectedStageId === stage.id}
@@ -272,7 +287,7 @@ export function StageList({
         }}
         isSubmitting={createMutation.isPending}
         errorMessage={
-          createMutation.isError ? (flowMessage(createMutation.error) ?? createMutation.error.message) : undefined
+          createMutation.isError ? describeError(createMutation.error).message : undefined
         }
         isDirty={dirty}
       >
@@ -394,6 +409,7 @@ export function StageList({
 
 function StageCard({
   stage,
+  phase,
   above,
   progress,
   selected,
@@ -401,6 +417,8 @@ function StageCard({
   onPhase
 }: Readonly<{
   stage: Stage;
+  /** The phase's place in the flow, from 1; not the stored `order`. */
+  phase: number;
   /** The stage listed right above: the one this stage can run beside or after. */
   above: Stage | undefined;
   progress: StageProgress | undefined;
@@ -450,7 +468,7 @@ function StageCard({
         </div>
 
         <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-          {t("phase", { number: stage.order })}
+          {t("phase", { number: phase })}
         </p>
 
         {progress && progress.total > 0 ? (
@@ -481,7 +499,7 @@ function StageCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{t("phase", { number: stage.order })}</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("phase", { number: phase })}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={side}
               // Picking the checked side again must not move anything: "after" would shift every stage below.

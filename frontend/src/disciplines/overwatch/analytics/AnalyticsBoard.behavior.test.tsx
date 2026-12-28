@@ -85,13 +85,14 @@ async function settle() {
   }
 }
 
-function board(tournamentId: number, workspaceId: number) {
+function board(tournamentId: number, workspaceId: number, canSeeFlags: boolean) {
   const props: SlotProps["analytics"] = {
     tournamentId,
     workspaceId,
     metadata: OW_METADATA,
     canReadV2: false,
     canUpdate: false,
+    canSeeFlags,
     ended: true,
     hero: (parts) => (
       <header data-testid="hero" data-teams={parts.counts?.teams ?? ""}>
@@ -110,11 +111,11 @@ function board(tournamentId: number, workspaceId: number) {
   );
 }
 
-async function render(tournamentId: number, workspaceId: number, query: string) {
+async function render(tournamentId: number, workspaceId: number, query: string, canSeeFlags = false) {
   nav.params = new URLSearchParams(query);
   await act(async () => {
     root ??= createRoot(container);
-    root.render(board(tournamentId, workspaceId));
+    root.render(board(tournamentId, workspaceId, canSeeFlags));
   });
   await settle();
 }
@@ -203,6 +204,41 @@ describe("Overwatch analytics board", () => {
     act(() => items.find((item) => item.textContent === other.name)?.click());
 
     expect(nav.push).toHaveBeenCalledWith(`/tournaments/analytics?tournamentId=${TOURNAMENT}&algorithm=${other.id}`);
+  });
+
+  it("shows the flags only to those who run the tournament, and reads the result again once the viewer is one", async () => {
+    const { standings, kpi } = messages.analytics.community;
+    const { colFlags } = messages.analytics.standings;
+    const query = `tournamentId=${TOURNAMENT}&algorithm=2`;
+    const flagged = withDisplay(MAIN.input_old_wire.analytics.body);
+    // What the server answers everybody else with.
+    const unflagged: TournamentAnalytics = {
+      ...flagged,
+      summary: { ...flagged.summary, anomaly_count: 0 },
+      teams: flagged.teams.map((team) => ({
+        ...team,
+        anomalies: [],
+        players: team.players.map((player) => ({ ...player, anomalies: [] }))
+      }))
+    };
+    api.getAlgorithms.mockResolvedValue(MAIN.input_old_wire.algorithms.body);
+    api.getAnalytics.mockResolvedValueOnce(unflagged).mockResolvedValueOnce(flagged);
+
+    await render(TOURNAMENT, 910_000, query);
+    expect(hero()?.querySelectorAll("dt")).toHaveLength(5);
+    expect(hero()?.textContent).not.toContain(kpi.watch);
+    expect(container.textContent).not.toContain(standings.sortWatch);
+    await render(TOURNAMENT, 910_000, `${query}&view=table`);
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(container.querySelector("table")?.textContent).not.toContain(colFlags);
+
+    await render(TOURNAMENT, 910_000, query, true);
+    expect(api.getAnalytics).toHaveBeenCalledTimes(2);
+    expect(hero()?.querySelectorAll("dt")).toHaveLength(6);
+    expect(hero()?.textContent).toContain(kpi.watch);
+    expect(container.textContent).toContain(standings.sortWatch);
+    await render(TOURNAMENT, 910_000, `${query}&view=table`, true);
+    expect(container.querySelector("table")?.textContent).toContain(colFlags);
   });
 
   it("explains a figure on a tap, which neither hovers nor focuses it", async () => {

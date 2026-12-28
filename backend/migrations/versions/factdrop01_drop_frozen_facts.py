@@ -1,7 +1,7 @@
 """Drop ``stats.fact``, the frozen copy ``statline01`` kept as its way back.
 
 Revision ID: factdrop01
-Revises: finish01
+Revises: playerread01
 
 Nothing reads or writes it since 2026-12-23. From here on ``statline01`` cannot be taken back.
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "factdrop01"
-down_revision: str | Sequence[str] | None = "finish01"
+down_revision: str | Sequence[str] | None = "playerread01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

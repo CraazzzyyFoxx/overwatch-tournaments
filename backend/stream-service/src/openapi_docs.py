@@ -28,7 +28,8 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air "
             "and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's "
-            "log scored, the plate over the scenes and the style. `banner` is null once its `until` has passed; "
+            "log scored, the plate over the scenes, who casts and the style, or the theme a tournament without a style "
+            "of its own wears. `banner` is null once its `until` has passed; "
             "`replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` "
             "passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has "
             "run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off "
@@ -39,8 +40,9 @@ DOCS: dict[str, dict] = {
     "rpc.stream.cast_obs": {
         "summary": "Report what OBS shows",
         "description": (
-            "Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five "
-            "scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 "
+            "Permission: public. A scene page reports the OBS it runs in: the current scene, which of our "
+            "scenes exist, whether it is streaming, the page's permission level and whether it is the one layer that "
+            "changes the scenes itself (`live`). The report is kept for 60 "
             "seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when "
             "something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a "
             "community that has no broadcast or is switched off; none of these is an error."
@@ -52,7 +54,8 @@ DOCS: dict[str, dict] = {
             "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, "
             "the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's "
             "matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters "
-            "of the match on air, else of the next one, with the BattleTags to invite."
+            "of the match on air, else of the next one, with the BattleTags to invite. `crew` lists the accounts that "
+            "hold `cast.control` in the community, by name, at most 50: whom the caster can name as casting."
         ),
     },
     "rpc.stream.cast_invite": {
@@ -78,7 +81,11 @@ DOCS: dict[str, dict] = {
             "match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the "
             "scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` "
             "remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 "
-            "`cast_match_changed`. With `seen_encounter_id`, the match the caster had on air when he pressed, any "
+            "`cast_match_changed`. The break runs for `pause_minutes` from now or until `pause_until`, one or the "
+            "other; `pause_until` must be in the future and within 24 hours (422 `cast_pause_until`). `casters` "
+            "names at most four people who cast: one of the crew by `user_id` (422 `cast_caster_unknown` for "
+            "anyone else) or a guest by `name`. They stay when the tournament or the match changes, and are public "
+            "even while the tournament is hidden. With `seen_encounter_id`, the match the caster had on air when he pressed, any "
             "press is 409 `cast_match_changed` once another one is on air."
         ),
     },
@@ -163,7 +170,8 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: public; no authentication required. Returns the style document the community's OBS scenes "
             "draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of "
-            "`tournament_id` when it is given. "
+            "`tournament_id` when it is given. A tournament that wears a theme as it is answers with `id` and "
+            "`revision` 0, the theme's name and a document of the theme alone. "
             "Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither "
             "it nor an earlier tournament of the community chose a style. An unknown or inactive workspace "
             "answers 404, as does a `tournament_id` that is hidden, unknown or of another community."
@@ -180,7 +188,8 @@ DOCS: dict[str, dict] = {
     "rpc.stream.cast_style_create": {
         "summary": "Create a broadcast style",
         "description": (
-            "Permission: workspace `cast.style`. Stores a new style document. Every uploaded file it names must be "
+            "Permission: workspace `cast.style`. Stores a new style document. A scene it leaves out is drawn as its "
+            "`theme` has it, and without a theme as the platform's template has it. Every uploaded file it names must be "
             "a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), "
             "else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`."
         ),
@@ -235,15 +244,16 @@ DOCS: dict[str, dict] = {
     "rpc.stream.cast_tournament_style": {
         "summary": "Get a tournament's broadcast style",
         "description": (
-            "Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template` or "
-            "`style`) and the style its scenes render as a result; a null effective style is the platform's "
-            "template."
+            "Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template`, `theme` "
+            "or `style`) and the style or the theme its scenes render as a result; with both null it is the "
+            "platform's template."
         ),
     },
     "rpc.stream.cast_tournament_style_set": {
         "summary": "Choose a tournament's broadcast style",
         "description": (
-            "Permission: workspace `cast.style`. `style` picks one of the community's styles, `template` the "
+            "Permission: workspace `cast.style`. `style` picks one of the community's styles by `style_id`, `theme` "
+            "one of the platform's themes by `theme`, `template` the "
             "platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous "
             "one that has a choice. Later tournaments that inherit change with it; when the one on air does, open "
             "scenes are told to redraw."

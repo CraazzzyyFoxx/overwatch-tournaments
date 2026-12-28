@@ -208,13 +208,16 @@ async def write_observations(
     binding: BoundMatch,
     document_ref: str | None = None,
     producers: Mapping[int, str],
+    replaces: tuple[int | None, int | None] | None = None,
 ) -> models.StatsMatch:
     """Replace the game's observations with ``doc`` and finish ``job``, all in the caller's transaction.
 
     ``binding.participants`` carries the materialized member of every document participant. ``document_ref``, when
     the job just gained its decoded envelope, is stored by the same ``done`` transition. ``producers`` (job id ->
     ``canonical|decoded``, read before the locks, including this job) decides which observations the raw Push/Clash
-    score normalization may touch.
+    score normalization may touch. ``replaces`` is the game's ``(map_id, mode_id)`` an operator gives up for the
+    document's: only a game that still names exactly those may be observed on another map, and the event tells the match
+    layer to change it.
     """
     locked = await lock_owners(
         session,
@@ -232,8 +235,9 @@ async def write_observations(
         doc.discipline,
     ) != (binding.workspace_id, binding.discipline):
         raise ValueError("the job, document and binding belong to different owners")
-    if game.map_id not in (None, doc.map_id) or (
-        None not in (game.mode_id, doc.mode_id) and game.mode_id != doc.mode_id
+    if (game.map_id, game.mode_id) != replaces and (
+        game.map_id not in (None, doc.map_id)
+        or (None not in (game.mode_id, doc.mode_id) and game.mode_id != doc.mode_id)
     ):
         raise StaleTarget("the game is played on another map or mode than the document's")
     # The match header is immutable. Evidence refuses a reparse that changes the map; the frozen evidence projection
@@ -291,7 +295,7 @@ async def write_observations(
     await session.flush()
 
     rows = _rows(doc, binding, member_of, match.id)
-    await _matches.replace_observations(session, match=match, **rows)
+    await _matches.replace_observations(session, match=match, replaces=replaces, **rows)
     if not created:
         match.revision += 1
     match.updated_at = datetime.now(UTC)
@@ -308,7 +312,9 @@ async def write_observations(
     )
 
     if DISCIPLINES[binding.discipline].derive_match is not None:  # Workshop-log repair: raw-log disciplines only
-        await resolve_encounter_maps(session, encounter.id, producers=producers)
+        await resolve_encounter_maps(
+            session, encounter.id, producers=producers, replaces=None if replaces is None else {match.id: replaces}
+        )
     if encounter.tournament_id is not None:
         await _enqueue_match_log_tournament_events(session, encounter)
         await enqueue_outbox_event(
@@ -339,6 +345,8 @@ async def write_observations(
             basis_game_result_version=game.result_version,
             map_id=doc.map_id,
             mode_id=doc.mode_id,
+            replaced_map_id=None if replaces is None else replaces[0],
+            replaced_mode_id=None if replaces is None else replaces[1],
             placements=[
                 MatchIngestPlacement(encounter_team_id=binding.team_ids[team.key], placement=team.placement)
                 for team in doc.doc.teams

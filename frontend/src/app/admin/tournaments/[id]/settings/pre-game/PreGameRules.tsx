@@ -13,8 +13,9 @@ import { useUnsavedReporter } from "@/components/kit/SettingsContinuation";
 import { CHARACTER_PICK_BAN_KIND } from "@/components/pick-ban/pick-ban-model";
 import { TrialMatchDialog } from "@/components/pick-ban/TrialMatchDialog";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { ApiError, getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { ApiError } from "@/lib/api/error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import {
   WHOLE_TOURNAMENT,
   addScope,
@@ -27,6 +28,7 @@ import {
   readPlan,
   removeScope,
   roundScope,
+  rowInput,
   rulesAt,
   scopeKey,
   setRules,
@@ -97,6 +99,7 @@ export function PreGameRules({
 }>) {
   const t = useTranslations("pickBan.admin");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const reportUnsaved = useUnsavedReporter();
   const { searchParams, setParams } = useQueryParams({ shallow: true, resetOnChange: [] });
   const [trying, setTrying] = useState(false);
@@ -138,6 +141,19 @@ export function PreGameRules({
     rounds[0] ??
     null;
 
+  // Round 2 of a single elimination is another match than round 2 of a double one.
+  const formats = new Map(layout.stages.map(({ stage }) => [stage.id, stage.stage_type]));
+  const outdated = rounds.filter((one) =>
+    rules.configs.some(
+      (row) =>
+        row.stage_id === one.stage_id &&
+        row.round === one.round &&
+        row.third_place === one.third_place &&
+        row.stage_type != null &&
+        row.stage_type !== formats.get(one.stage_id)
+    )
+  );
+
   const maps = rulesAt(plan, "map", scope);
   const heroes = rulesAt(plan, CHARACTER_PICK_BAN_KIND, scope);
   const chosen = plan.scopes.some((one) => one.map != null || one.hero != null);
@@ -159,18 +175,46 @@ export function PreGameRules({
     enabled: chosen
   });
 
+  const showSaved = (saved: PickBanRulesDocument) => {
+    queryClient.setQueryData(tournamentQueryKeys.pickBanRules(tournament.id), saved);
+    notify.success(t("saved"));
+    void queryClient.invalidateQueries({
+      queryKey: getTournamentWorkspaceQueryKeys(tournament.id).readiness
+    });
+  };
+  /** After a refusal: the page may be behind the rules, and a discarded edit must show the current ones. */
+  const readAgain = () =>
+    void queryClient.invalidateQueries({
+      queryKey: tournamentQueryKeys.pickBanRules(tournament.id)
+    });
   const save = useMutation({
+    // The save bar says it.
+    meta: { suppressErrorToast: true },
     mutationFn: () => pickBanService.saveRules(tournament.id, { configs, revision }),
     onSuccess: (saved) => {
-      queryClient.setQueryData(tournamentQueryKeys.pickBanRules(tournament.id), saved);
+      showSaved(saved);
       discard();
-      notify.success(t("saved"));
-      void queryClient.invalidateQueries({
-        queryKey: getTournamentWorkspaceQueryKeys(tournament.id).readiness
-      });
+    },
+    onError: readAgain
+  });
+  /** The `outdated` rounds are fine as they are. Sends the saved rows: the plan may have regrouped them. */
+  const keep = useMutation({
+    // `onError` toasts it; the title takes that toast away once a save works.
+    meta: { suppressErrorToast: true, errorTitle: t("saveFailed") },
+    mutationFn: () =>
+      pickBanService.saveRules(tournament.id, {
+        configs: rules.configs.map(rowInput),
+        revision: rules.revision
+      }),
+    onSuccess: showSaved,
+    onError: (error) => {
+      readAgain();
+      if (isConflict(error)) notify.error(t("ready.keepConflict"));
+      else notify.apiError(error, { title: t("saveFailed") });
     }
   });
   const copy = useMutation({
+    meta: { errorTitle: t("copy.failed") },
     mutationFn: (source: PickBanRulesSource) =>
       Promise.all([
         pickBanService.getRules(source.tournament_id),
@@ -187,8 +231,7 @@ export function PreGameRules({
       startOver();
       setParams({ scope: null, round: null });
       notify.success(t("copy.done", { name: source.name }));
-    },
-    onError: (error) => notify.apiError(error, { title: t("copy.failed") })
+    }
   });
 
   const ignored = ignoredExceptions(plan, configs);
@@ -196,9 +239,7 @@ export function PreGameRules({
   if (refused && ignored.length > 0) {
     saveError = t("emptyList", { scopes: ignored.map(layout.scopeName).join(", ") });
   } else if (save.error != null) {
-    saveError = isConflict(save.error)
-      ? t("conflict")
-      : getApiErrorMessage(save.error, t("saveFailed"));
+    saveError = isConflict(save.error) ? t("conflict") : describeError(save.error).message;
   }
 
   function selectScope(next: PlanScope) {
@@ -263,8 +304,11 @@ export function PreGameRules({
   return (
     <div className="flex flex-col gap-4">
       {/* What is changed while a save or a copy is on its way would be lost under its answer. */}
-      <div inert={save.isPending || copy.isPending} className="@container flex flex-col gap-4">
-        {layout.failed ? <LoadErrorNote title={t("loadFailed")} onRetry={layout.retry} /> : null}
+      <div
+        inert={save.isPending || keep.isPending || copy.isPending}
+        className="@container flex flex-col gap-4"
+      >
+        {layout.error ? <LoadErrorNote title={t("loadFailed")} error={layout.error} onRetry={layout.retry} /> : null}
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div
             role="status"
@@ -274,15 +318,17 @@ export function PreGameRules({
               preview.stale && "opacity-60"
             )}
           >
-            {preview.failed ? null : (
+            {preview.error ? null : (
               <ReadyLine
                 problems={preview.problems}
+                outdated={outdated}
                 rounds={rounds}
                 playing={playing}
                 chosen={chosen}
                 roundName={layout.roundName}
                 scopeName={layout.scopeName}
                 onShow={show}
+                onKeep={dirty ? null : () => keep.mutate()}
               />
             )}
           </div>
@@ -327,6 +373,8 @@ export function PreGameRules({
               discipline={tournament.discipline}
               scope={scopeKey(scope)}
               rules={heroes.rules}
+              rounds={reachedBy(plan, CHARACTER_PICK_BAN_KIND, scope, rounds)}
+              layout={layout}
               follow={follow(CHARACTER_PICK_BAN_KIND)}
               presets={presets}
               catalogue={items.heroItems}
@@ -352,7 +400,7 @@ export function PreGameRules({
               }
               maps={items.poolItems}
               heroes={items.heroItems}
-              failed={preview.failed}
+              error={preview.error}
               onRetry={preview.retry}
               onSelectRound={(key) => setParams({ round: key })}
               onWinner={preview.setWinner}

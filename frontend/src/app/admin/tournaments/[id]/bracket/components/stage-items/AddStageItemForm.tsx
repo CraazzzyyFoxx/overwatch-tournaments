@@ -35,6 +35,7 @@ export function AddStageItemForm({
     draftType === "group" ? t("group", { number: stage.items.length + 1 }) : t("bracket");
 
   const createItemMutation = useMutation({
+    meta: { errorTitle: t("addError") },
     mutationFn: () =>
       adminService.createStageItem(stage.id, {
         name: draftName.trim() || nextItemName,

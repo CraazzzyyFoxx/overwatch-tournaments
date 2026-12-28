@@ -11,7 +11,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -51,36 +51,35 @@ export function SubscriptionHealthDashboard() {
   const stats = statsQuery.data;
 
   const sweepMutation = useMutation({
+    meta: { errorTitle: t("sweepError") },
     // No `user_id` = sweep every open tournament that requires a subscription.
     mutationFn: () => adminService.triggerSubscriptionCollection({}),
     onSuccess: (result) => {
       notify.success(t("swept", { count: result.checked }));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.subscriptions() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("sweepError") })
+    }
   });
 
   const toggleMutation = useMutation({
-    mutationFn: async () => {
+    meta: { errorTitle: tCommon("collectionToggleError"), errorRow: () => "subscriptions", retrySafe: true },
+    // The state asked for, not "the other one": a retry must not flip it back.
+    mutationFn: async (enabled: boolean) => {
       const setting = await adminService.getSetting(SUBSCRIPTION_KEY);
-      const value = { ...(setting.value ?? {}), enabled: !(stats?.enabled ?? false) };
+      const value = { ...(setting.value ?? {}), enabled };
       return adminService.updateSetting(SUBSCRIPTION_KEY, { value });
     },
-    onSuccess: () => {
-      notify.success(tCommon(stats?.enabled ? "collectionPaused" : "collectionResumed"));
+    onSuccess: (_setting, enabled) => {
+      notify.success(tCommon(enabled ? "collectionResumed" : "collectionPaused"));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.subscriptionsStatsAll() });
       // The Settings slot saves the whole value, `enabled` included: it must
       // not save back the state this button just flipped.
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.settings() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: tCommon("collectionToggleError") })
+    }
   });
 
   if (!stats) {
     return statsQuery.isError ? (
-      <PageStateCard state="error" onAction={() => statsQuery.refetch()} />
+      <PageStateCard state="error" error={statsQuery.error} onAction={() => statsQuery.refetch()} />
     ) : (
       <StatTileGridSkeleton />
     );
@@ -125,7 +124,7 @@ export function SubscriptionHealthDashboard() {
               variant="outline"
               size="sm"
               disabled={toggleMutation.isPending}
-              onClick={() => toggleMutation.mutate()}
+              onClick={() => toggleMutation.mutate(!stats.enabled)}
             >
               {toggleMutation.isPending ? <Spinner className="mr-1.5" /> : null}
               {tCommon(stats.enabled ? "pauseCollection" : "resumeCollection")}

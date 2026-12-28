@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import MixBalancerSection from "@/components/account-settings/MixBalancerSection";
 import en from "@/i18n/messages/en.json";
-import { pickMessages } from "@/i18n/zones";
+import { pageMessages } from "@/test/zone-messages";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -23,6 +23,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+const update = vi.hoisted(() => vi.fn(async (preferences: unknown) => preferences));
 vi.mock("@/services/mix-preferences.service", () => ({
   mixPreferencesKeys: { all: ["mix-preferences"] },
   mixPreferencesService: {
@@ -37,7 +38,7 @@ vi.mock("@/services/mix-preferences.service", () => ({
       formation_defaults: {},
       mix_rules: null,
     }),
-    update: async (preferences: unknown) => preferences,
+    update,
   },
 }));
 vi.mock("@/hooks/useGameScope", async () => {
@@ -71,6 +72,46 @@ function tick() {
   return promise;
 }
 
+it("a refused autosave says so, until the settings are back to the saved ones", async () => {
+  update.mockRejectedValueOnce(new Error("refused"));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  await act(async () => {
+    createRoot(container).render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MixBalancerSection />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+  });
+  await act(tick);
+  const choose = async (label: string) => {
+    await act(async () => {
+      const select = container.querySelector("#mix-ban-default");
+      select?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await tick();
+    });
+    await act(async () => {
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((node) => node.textContent?.trim() === label);
+      option!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      option!.click();
+      await tick();
+    });
+  };
+  const status = () => container.querySelector('[role="status"]')?.textContent;
+
+  await choose(en.pickBan.mixBans.none);
+  expect(status()).toContain(en.accountSettings.mixBalancer.saving);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 800)));
+  expect(update).toHaveBeenCalledOnce();
+  expect(status()).toContain(en.accountSettings.mixBalancer.notSaved);
+
+  await choose(en.pickBan.rules.preset.hero_classic);
+  expect(status()).not.toContain(en.accountSettings.mixBalancer.notSaved);
+});
+
 describe.each(["root", "tools", "web"] as const)("the per-game ban default under the %s bundle", (zone) => {
   it("is labelled, shows the stored preset by name and offers no bans by name", async () => {
     const container = document.createElement("div");
@@ -78,7 +119,7 @@ describe.each(["root", "tools", "web"] as const)("the per-game ban default under
     await act(async () => {
       createRoot(container).render(
         // A missing message renders its dotted key instead of the copy; the assertions read the copy.
-        <NextIntlClientProvider locale="en" messages={pickMessages(en, zone)} onError={() => undefined}>
+        <NextIntlClientProvider locale="en" messages={pageMessages(en, zone)} onError={() => undefined}>
           <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <MixBalancerSection />
           </QueryClientProvider>

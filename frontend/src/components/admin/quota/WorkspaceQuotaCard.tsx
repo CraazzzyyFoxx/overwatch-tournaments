@@ -11,7 +11,7 @@ import { SettingGroup, SettingsGrid } from "@/components/kit/SettingRow";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { QuotaScope } from "@/types/auth.types";
 import { hasQuotaOverride } from "./dimensions";
@@ -112,6 +112,7 @@ export function WorkspaceQuotaCard({ workspaceId }: Readonly<{ workspaceId: numb
       <PageStateCard
         state="error"
         title={t("loadFailed")}
+        error={usageQuery.error}
         onAction={() => void usageQuery.refetch()}
       />
     );

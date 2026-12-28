@@ -36,7 +36,7 @@ from shared.core.enums import (
     EncounterResultStatus,
     EncounterStatus,
 )
-from shared.core.errors import ApiExc, BaseAPIException
+from shared.core.errors import ApiExc, BaseAPIException, Refusal
 from shared.domain.encounter_scoring import EncounterOutcome, GameLine, compile_rules, evaluate_encounter
 from shared.models.encounter.audit import EncounterResultAudit
 from shared.models.encounter.encounter import Encounter
@@ -46,6 +46,7 @@ from shared.repository import (
     EncounterRepository,
     ScoringRuleRepository,
 )
+from shared.services.encounter.events import enqueue_encounter_games_changed
 from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result_audit import record_result_transition, snapshot
 
@@ -270,14 +271,21 @@ async def refresh_from_games(
     ``reason`` is the stated cause of a correction. The journal has exactly one
     row per ``result_version``, so an admin's words have to travel with the
     write that moved the standing rather than in a second row beside it.
+
+    Every change of a game's result ends here, so this is also where it is
+    announced -- under a decided result too, which stays while its games move.
     """
+    await enqueue_encounter_games_changed(session, encounter)
     seats = await active_teams(session, encounter.id)
     live = {seat.id for seat in seats}
     rule = await _rules.get(session, encounter.scoring_rule_id)
     if rule is None:
         raise BaseAPIException(
             status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"Encounter {encounter.id} points at scoring rule {encounter.scoring_rule_id}, which is gone",
+            detail=Refusal(
+                "scoring_rule_missing",
+                f"Encounter {encounter.id} points at scoring rule {encounter.scoring_rule_id}, which is gone",
+            ),
         )
     rules = compile_rules(rule)
     outcome = evaluate_encounter(

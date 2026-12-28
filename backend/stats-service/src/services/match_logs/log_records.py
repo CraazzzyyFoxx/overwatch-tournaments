@@ -9,7 +9,8 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core import enums
+from shared.core.errors import BaseAPIException, Refusal
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE, PROCESS_TOURNAMENT_LOGS_QUEUE, ingest_queue
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.repository.encounter import EncounterGameRepository
@@ -24,6 +25,9 @@ from src.services.match_logs.realtime import emit_logs_updated
 def compute_content_hash(raw_bytes: bytes) -> str:
     return hashlib.sha256(raw_bytes).hexdigest()
 
+
+#: An unbound log older than this is left to an administrator: a confirmed result no longer retries it.
+_AWAITING_RETRY_AGE = timedelta(hours=24)
 
 #: Plain-text failures and the structured ingest error JSON both fit here; the JSON encoder bounds itself below it.
 ERROR_MESSAGE_LIMIT = 16000
@@ -44,20 +48,31 @@ async def claim_timestamp(session: AsyncSession, previous: datetime | None) -> d
 async def reparse_observation(session: AsyncSession, job: models.IngestJob) -> models.StatsMatch | None:
     """Refuse uncertain provenance before retry or any observation replacement."""
     if not job.raw_available:
-        raise BaseAPIException(status_code=409, detail=f"stats_raw_unavailable:{job.raw_status}")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_raw_unavailable", f"stats_raw_unavailable:{job.raw_status}")
+        )
     linked = list(
         await session.scalars(sa.select(models.StatsMatch).where(models.StatsMatch.ingest_job_id == job.id).limit(2))
     )
     if len(linked) > 1:
-        raise BaseAPIException(status_code=409, detail="stats_reparse_shared_observations")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_reparse_shared_observations", "stats_reparse_shared_observations")
+        )
     observation = linked[0] if linked else None
     if observation is not None:
         if observation.encounter_game_id is None:
-            raise BaseAPIException(status_code=409, detail="stats_reparse_unbound_observation")
+            raise BaseAPIException(
+                status_code=409,
+                detail=Refusal("stats_reparse_unbound_observation", "stats_reparse_unbound_observation"),
+            )
         if observation.workspace_id != job.workspace_id or observation.discipline != job.discipline:
-            raise BaseAPIException(status_code=409, detail="stats_reparse_owner_conflict")
+            raise BaseAPIException(
+                status_code=409, detail=Refusal("stats_reparse_owner_conflict", "stats_reparse_owner_conflict")
+            )
     elif job.source_kind == "historical_reference":
-        raise BaseAPIException(status_code=409, detail="stats_reparse_unbound_observation")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_reparse_unbound_observation", "stats_reparse_unbound_observation")
+        )
     return observation
 
 
@@ -242,7 +257,9 @@ class LogRecordsService:
                 .with_for_update(read=True)
             )
             if parent is None:
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             if (
                 encounter_game_id is not None
                 and await session.scalar(
@@ -256,15 +273,20 @@ class LogRecordsService:
                 )
                 is None
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         job = await self._repo.get_for_update(session, job_id, workspace_id=workspace_id)
         if job is None:
             raise BaseAPIException(status_code=404, detail="Ingest job not found")
         if job.status == models.IngestJobStatus.PROCESSING:
-            raise BaseAPIException(status_code=409, detail="Ingest job is already processing")
+            raise BaseAPIException(status_code=409, detail=Refusal("ingest_busy", "Ingest job is already processing"))
         if job.status == models.IngestJobStatus.DONE:
             # Observations are replaced only by an explicit reparse that names the revision the operator saw.
-            raise BaseAPIException(status_code=409, detail="reparse_required: a done log needs an explicit reparse")
+            raise BaseAPIException(
+                status_code=409,
+                detail=Refusal("reparse_required", "reparse_required: a done log needs an explicit reparse"),
+            )
         linked = await reparse_observation(session, job)
         next_encounter = encounter_id if encounter_id is not None else job.hint_encounter_id
         next_game = (
@@ -281,11 +303,15 @@ class LogRecordsService:
                 or game.state.value == "cancelled"
                 or (next_encounter is not None and game.encounter_id != next_encounter)
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             next_encounter = game.encounter_id
         if (next_encounter, next_game) != (job.hint_encounter_id, job.hint_encounter_game_id):
             if linked is not None:
-                raise BaseAPIException(status_code=409, detail="A linked log cannot be re-attached")
+                raise BaseAPIException(
+                    status_code=409, detail=Refusal("already_bound", "A linked log cannot be re-attached")
+                )
             # Owner-explicit read: a mix job (NULL tournament) re-attaches to a mix encounter, which the
             # tournament-only ``get`` would hide; the owner comparison below keeps the two worlds apart.
             encounter = await EncounterRepository().get_any_owner(session, next_encounter)
@@ -295,7 +321,9 @@ class LogRecordsService:
                 or encounter.workspace_id != job.workspace_id
                 or encounter.discipline != job.discipline
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             await self.set_hints(session, job, encounter_id=next_encounter, encounter_game_id=next_game)
         await self.transition(session, job, models.IngestJobStatus.PENDING, reset_attempts=True)
         await session.commit()
@@ -350,6 +378,40 @@ class LogRecordsService:
                 queue.append(job.id)
             await session.commit()
         return TournamentRequeue(discipline=discipline_code, queue=queue, replay=replay)
+
+    async def requeue_awaiting(self, session: AsyncSession, *, tournament_id: int, encounter_id: int) -> list[int]:
+        """Re-pend the tournament's fresh ``awaiting_link`` logs once ``encounter_id`` has a confirmed game nobody
+        observed yet: a log uploaded before the captains named the map may bind to it now. The caller commits.
+
+        ``SKIP LOCKED``: the caller may hold encounter and match locks, which the ingest path takes on the other side
+        of the job, so this must never wait; whoever holds a job is already working on it.
+        """
+        job, game, match = models.IngestJob, models.EncounterGame, models.StatsMatch
+        unobserved = sa.exists().where(
+            game.encounter_id == encounter_id,
+            game.state == enums.EncounterGameState.CONFIRMED,
+            ~sa.exists().where(match.encounter_game_id == game.id),
+        )
+        jobs = await session.scalars(
+            sa.select(job)
+            .where(
+                job.hint_tournament_id == tournament_id,
+                job.status == models.IngestJobStatus.AWAITING_LINK,
+                job.created_at >= datetime.now(UTC) - _AWAITING_RETRY_AGE,
+                unobserved,
+            )
+            .order_by(job.id)
+            .with_for_update(of=job, skip_locked=True)
+        )
+        queued: list[int] = []
+        for row in jobs.all():
+            try:
+                await reparse_observation(session, row)
+            except BaseAPIException:
+                continue
+            await self.transition(session, row, models.IngestJobStatus.PENDING, reset_attempts=True)
+            queued.append(row.id)
+        return queued
 
     async def request_tournament_reprocess(
         self, session: AsyncSession, *, tournament_id: int, user: models.AuthUser, data: dict[str, Any]

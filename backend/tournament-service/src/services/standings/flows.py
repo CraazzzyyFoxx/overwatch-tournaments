@@ -5,11 +5,12 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core import utils
+from shared.core import enums, utils
 from shared.domain.tournament_utils import sort_bracket_matches
 from shared.services.cache_generations import versioned
 from src import schemas
 from src.core import config
+from src.services.bracket.swiss_state import bye_rounds_by_scope
 from src.services.encounter.flows import to_summary
 from src.services.team.flows import flows_service as team_flows_service
 from src.services.tournament.cache_resources import STANDINGS, tournament_generations
@@ -39,6 +40,9 @@ def _loaded_relationship(model: typing.Any, name: str) -> typing.Any | None:
 #: One completed encounter of the history, with the bracket position its scope
 #: and round come from.
 HistoryRow = tuple[models.Encounter, models.BracketEncounter]
+
+#: The rounds sat out, by (stage, stage item, team).
+ByeRounds = dict[tuple[int | None, int | None, int], list[int]]
 
 #: The entities ``get_by_tournament`` honours: all its key keeps of the client's list (``canonical_entities``).
 READ_ENTITIES = frozenset({"team", "stage", "stage_item", "tournament", "matches_history"})
@@ -79,6 +83,16 @@ def _history_for_standing(
     ]
 
 
+async def _load_bye_rounds(session: AsyncSession, stages: typing.Iterable[models.Stage | None]) -> ByeRounds:
+    swiss_ids = {stage.id for stage in stages if stage is not None and stage.stage_type == enums.StageType.SWISS}
+    rounds: defaultdict[tuple[int | None, int | None, int], list[int]] = defaultdict(list)
+    for (stage_id, stage_item_id), byes in (await bye_rounds_by_scope(session, swiss_ids)).items():
+        for team_id, round_number in byes:
+            if round_number is not None:
+                rounds[(stage_id, stage_item_id, team_id)].append(round_number)
+    return {key: sorted(numbers) for key, numbers in rounds.items()}
+
+
 class StandingsFlowsService:
     def __init__(self, *, standings: StandingsService = standings_service) -> None:
         self.standings = standings
@@ -93,6 +107,7 @@ class StandingsFlowsService:
         tournament_cache: schemas.TournamentRead | None = None,
         team_cache: dict[int, schemas.TeamRead] | None = None,
         stage_cache: dict[int, _StageFacts] | None = None,
+        bye_rounds: ByeRounds | None = None,
     ) -> schemas.StandingRead:
         """Convert a Standing to ``StandingRead`` with the requested related ``entities``."""
         team: schemas.TeamRead | None = None
@@ -146,6 +161,8 @@ class StandingsFlowsService:
                     await self.standings.get_completed_match_history_by_tournament(session, standing.tournament_id)
                 )
             matches_history = _history_for_standing(standing, histories_by_team.get(standing.team_id, []))
+        if bye_rounds is None:
+            bye_rounds = await _load_bye_rounds(session, [stage_model])
 
         row = standing.to_dict()
         tb_metrics: dict[str, int | float | None] = {
@@ -177,6 +194,7 @@ class StandingsFlowsService:
             tb_metrics=tb_metrics,
             source_rule_profile=source_rule_profile,
             tiebreak_order=tiebreak_order,
+            bye_rounds=bye_rounds.get((standing.stage_id, standing.stage_item_id, standing.team_id), []),
             matches_history=sort_matches(matches_history),
         )
 
@@ -185,7 +203,7 @@ class StandingsFlowsService:
     @versioned(
         generations=tournament_generations("{tournament_id}", STANDINGS),
         ttl=config.settings.standings_cache_ttl,
-        key="standings_by_tournament:v5:{tournament_id}:{entities}",
+        key="standings_by_tournament:v6:{tournament_id}:{entities}",
         prefix="fastapi:",
     )
     async def get_by_tournament(
@@ -205,6 +223,7 @@ class StandingsFlowsService:
             histories_by_team = _history_by_team(
                 await self.standings.get_completed_match_history_by_tournament(session, tournament_id)
             )
+        bye_rounds = await _load_bye_rounds(session, (standing.stage for standing in standings))
         # Every standing shares one tournament and often repeats a team and a stage
         # across rows — precompute/memoize instead of re-serializing per row.
         tournament_cache = None
@@ -223,6 +242,7 @@ class StandingsFlowsService:
                     tournament_cache=tournament_cache,
                     team_cache=team_cache,
                     stage_cache=stage_cache,
+                    bye_rounds=bye_rounds,
                 )
             ).model_dump(mode="json", exclude_none=True)
             for standing in standings

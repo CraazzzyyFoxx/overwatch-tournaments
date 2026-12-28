@@ -98,6 +98,11 @@ incident came from exactly that. Ship it in two deploys:
    drop then needs a fresh migration. Safer, as `legacy01` does: without the flag, raise when the
    storage still holds rows (nothing dropped, nothing stamped) and drop when it is empty.
 
+**The same holds for messages.** A release runs old and new copies side by side for a few minutes
+([`ops/deploy/rollout.sh`](./ops/deploy/rollout.sh)): the old gateway calls new workers, an old worker
+reads an event a new one wrote. Add an RPC field, a subject or an event in one release; rename or drop the
+old form in the next.
+
 ## Generated artifacts
 
 Three files are committed but derived, and CI fails if they drift:
@@ -163,6 +168,16 @@ CI proves the current chain with `alembic upgrade head` instead. `next build` ru
 
 The frontend runs one test runner. `vitest.config.ts` collects `src/**/*.test.ts(x)` by glob,
 so a new test file runs the moment it is written — nothing to register anywhere.
+
+The Playwright suite (`frontend/e2e`) does not gate a pull request
+([`.github/workflows/e2e.yml`](./.github/workflows/e2e.yml)). It runs on every push to
+`integration/**`, the branches that bring finished work together before a release, against the pushed
+commit: look at it before tagging. It is also scheduled every night against `develop`, but GitHub
+drops schedules, so do not count on that run. To run it on any other branch,
+`gh workflow run e2e.yml -f ref=<branch>`, optionally with `-f args="--grep 'draft room'"`.
+A failed run names its tests in the run's summary and keeps the Playwright report, the traces and
+the stack's logs for two weeks as the `e2e-*` artifacts: `gh run download <run-id>`, then
+`bunx playwright show-report <dir>/frontend/e2e/.report`.
 
 ## Documentation
 

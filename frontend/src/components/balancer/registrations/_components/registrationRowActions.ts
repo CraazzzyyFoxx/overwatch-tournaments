@@ -15,12 +15,12 @@ export interface RegistrationRowActionHandlers {
     workspaceId: number;
   }) => void;
   approve: (registrationId: number) => void;
-  reject: (registrationId: number) => void;
   withdraw: (registrationId: number) => void;
   restore: (registrationId: number) => void;
   setBalancerInclusion: (input: { registrationId: number; include: boolean }) => void;
   setCheckIn: (input: { registrationId: number; checkedIn: boolean }) => void;
   onEdit: (registration: AdminRegistration) => void;
+  onReject: (registration: AdminRegistration) => void;
   onDelete: (registration: AdminRegistration) => void;
 }
 
@@ -66,7 +66,7 @@ export function buildRegistrationRowActions(
       label: t("actions.reject"),
       icon: X,
       hidden: !isPending,
-      onSelect: () => handlers.reject(registration.id)
+      onSelect: () => handlers.onReject(registration)
     },
     {
       label: inBalancer ? t("actions.remove") : t("actions.add"),

@@ -17,8 +17,11 @@ __all__ = ("CastAssetRepository", "CastStyleRepository", "EffectiveStyle")
 
 
 class EffectiveStyle(NamedTuple):
-    id: int
-    revision: int
+    """A community's style, or a theme as it is: never both."""
+
+    id: int | None
+    revision: int | None
+    theme: str | None
 
 
 def _starts(tournament: type[models.Tournament]) -> sa.ColumnElement:
@@ -31,7 +34,7 @@ class CastStyleRepository(BaseRepository[models.CastStyle]):
         super().__init__(models.CastStyle)
 
     async def effective(self, session: AsyncSession, tournament_id: int | None) -> EffectiveStyle | None:
-        """The style a tournament renders; ``None`` is the platform's template.
+        """The style or the theme a tournament renders; ``None`` is the platform's template.
 
         The tournament's own choice, else that of the nearest previous tournament of its workspace that has one. The
         own row sorts first by itself: no candidate is later than the tournament.
@@ -42,7 +45,7 @@ class CastStyleRepository(BaseRepository[models.CastStyle]):
         candidate = sa.orm.aliased(models.Tournament)
         target = sa.orm.aliased(models.Tournament)
         stmt = (
-            sa.select(models.CastStyle.id, models.CastStyle.revision)
+            sa.select(models.CastStyle.id, models.CastStyle.revision, chosen.theme)
             .select_from(target)
             .join(candidate, candidate.workspace_id == target.workspace_id)
             .join(chosen, chosen.tournament_id == candidate.id)
@@ -55,7 +58,7 @@ class CastStyleRepository(BaseRepository[models.CastStyle]):
             .limit(1)
         )
         row = (await session.execute(stmt)).first()
-        return None if row is None or row.id is None else EffectiveStyle(id=row.id, revision=row.revision)
+        return None if row is None or (row.id is None and row.theme is None) else EffectiveStyle(*row)
 
     async def on_air_tournament_id(
         self, session: AsyncSession, workspace_id: int, *, public: bool = False
@@ -69,21 +72,26 @@ class CastStyleRepository(BaseRepository[models.CastStyle]):
             )
         return await session.scalar(stmt)
 
-    async def choice(self, session: AsyncSession, tournament_id: int) -> tuple[int | None] | None:
-        """The tournament's own row as ``(style_id,)``: ``(None,)`` is the template, ``None`` no row."""
-        stmt = sa.select(models.CastTournamentStyle.style_id).where(
-            models.CastTournamentStyle.tournament_id == tournament_id
-        )
+    async def choice(self, session: AsyncSession, tournament_id: int) -> tuple[int | None, str | None] | None:
+        """The tournament's own row as ``(style_id, theme)``: both ``None`` is the template, ``None`` no row."""
+        chosen = models.CastTournamentStyle
+        stmt = sa.select(chosen.style_id, chosen.theme).where(chosen.tournament_id == tournament_id)
         row = (await session.execute(stmt)).first()
-        return None if row is None else (row.style_id,)
+        return None if row is None else (row.style_id, row.theme)
 
-    async def choose(self, session: AsyncSession, tournament_id: int, style_id: int | None) -> None:
-        """Make ``style_id`` (``None``: the template) the tournament's own choice."""
-        stmt = pg_insert(models.CastTournamentStyle).values(tournament_id=tournament_id, style_id=style_id)
+    async def choose(
+        self, session: AsyncSession, tournament_id: int, *, style_id: int | None, theme: str | None
+    ) -> None:
+        """Make a style or a theme (neither: the template) the tournament's own choice."""
+        stmt = pg_insert(models.CastTournamentStyle).values(tournament_id=tournament_id, style_id=style_id, theme=theme)
         await session.execute(
             stmt.on_conflict_do_update(
                 index_elements=["tournament_id"],
-                set_={"style_id": stmt.excluded.style_id, "updated_at": sa.func.now()},
+                set_={
+                    "style_id": stmt.excluded.style_id,
+                    "theme": stmt.excluded.theme,
+                    "updated_at": sa.func.now(),
+                },
             )
         )
 

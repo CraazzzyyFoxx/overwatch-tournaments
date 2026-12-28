@@ -5,11 +5,37 @@ export interface ApiErrorDetail {
    *  (`shared.domain.forms.validate.FieldError.field`). Absent on the many
    *  errors that belong to the whole request. */
   field?: string | null;
+  /** What else the server said about it (`count`, `permission`): the values its translated sentence needs. */
+  values?: Record<string, string | number | boolean | null>;
+}
+
+interface RequestFacts {
+  method?: string;
+  /** `X-Request-ID` of the answer: the gateway and every service log under it. */
+  requestId?: string;
+}
+
+/**
+ * No answer came: the browser is offline, the connection dropped, or our own deadline passed (`timedOut`). A write may
+ * still have reached the server, so `method` says whether that is worth checking. Everything else about it is the error
+ * that `fetch` threw.
+ */
+export class NetworkError extends TypeError {
+  readonly method: string;
+  readonly timedOut: boolean;
+
+  constructor(method: string, { message, cause }: Error, timedOut = false) {
+    super(message, { cause });
+    this.method = method;
+    this.timedOut = timedOut;
+  }
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly details: ApiErrorDetail[];
+  readonly method?: string;
+  readonly requestId?: string;
   /**
    * The parsed error body, verbatim.
    *
@@ -20,13 +46,15 @@ export class ApiError extends Error {
    */
   readonly body: unknown;
 
-  constructor(status: number, details: ApiErrorDetail[], body?: unknown) {
+  constructor(status: number, details: ApiErrorDetail[], body?: unknown, { method, requestId }: RequestFacts = {}) {
     const message = details.map((d) => d.msg).join("\n");
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
     this.body = body;
+    this.method = method;
+    this.requestId = requestId;
   }
 }
 
@@ -63,6 +91,9 @@ export function isDivisionGridRequired(error: unknown): boolean {
 
 const PYDANTIC_LOC_PREFIXES = ["body", "query", "path", "header", "cookie"];
 
+/** Pydantic puts its error type before the message of every custom validator. */
+const PYDANTIC_VALUE_ERROR = /^Value error, /;
+
 /** Render a pydantic `loc` tuple into a readable field path (dropping the source prefix). */
 function formatPydanticLoc(loc: unknown): string {
   if (!Array.isArray(loc)) return "";
@@ -86,24 +117,30 @@ function normalizeDetailItem(item: unknown): ApiErrorDetail[] {
   }
 
   if (item && typeof item === "object") {
-    const obj = item as { msg?: unknown; message?: unknown; code?: string; field?: unknown };
-    const code = obj.code ?? "unknown";
-    const field = typeof obj.field === "string" ? obj.field : null;
-    const rawMsg = obj.msg ?? obj.message;
+    const { msg, message, code = "unknown", field: rawField, ...rest } = item as {
+      msg?: unknown;
+      message?: unknown;
+      code?: string;
+      field?: unknown;
+    };
+    const field = typeof rawField === "string" ? rawField : null;
+    const rawMsg = msg ?? message;
+    const scalars = Object.entries(rest).filter(([, value]) => value === null || typeof value !== "object");
+    const values = scalars.length > 0 ? (Object.fromEntries(scalars) as ApiErrorDetail["values"]) : undefined;
 
     // 422: msg is the raw pydantic error array → expand into readable lines.
     if (Array.isArray(rawMsg)) {
       const lines = rawMsg.map((entry) => {
         const pe = (entry ?? {}) as { loc?: unknown; msg?: unknown };
         const loc = formatPydanticLoc(pe.loc);
-        const peMsg = typeof pe.msg === "string" ? pe.msg : "Invalid value";
+        const peMsg = typeof pe.msg === "string" ? pe.msg.replace(PYDANTIC_VALUE_ERROR, "") : "Invalid value";
         return { msg: loc ? `${loc}: ${peMsg}` : peMsg, code, field: loc || field };
       });
       return lines.length > 0 ? lines : [{ msg: "Invalid input", code, field }];
     }
 
     if (typeof rawMsg === "string") {
-      return [{ msg: rawMsg, code, field }];
+      return [{ msg: rawMsg.replace(PYDANTIC_VALUE_ERROR, ""), code, field, values }];
     }
 
     return [{ msg: "Unknown error", code, field }];
@@ -145,7 +182,7 @@ export function errorBodyFields(body: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Parse a non-ok Response into an ApiError.
+ * What an error body says, item by item.
  *
  * Expected backend shapes (see backend/shared/core/errors.py & middleware.py,
  * and backend/shared/rpc/common.py::http_error for the RPC path):
@@ -156,35 +193,33 @@ export function errorBodyFields(body: unknown): Record<string, unknown>[] {
  *   { "detail": ["some string"] } / { "detail": "string" } – wrapped HTTPException
  *   { "message": "some string" }                            – fallback
  */
-export async function parseApiError(response: Response): Promise<ApiError> {
-  let details: ApiErrorDetail[];
-  let parsed: unknown;
+function errorDetails(body: unknown): ApiErrorDetail[] {
+  // Only entries that look like an error item: a `fields` key also exists on
+  // unrelated bodies, and one without a `msg` says nothing a user can read.
+  const fields = errorBodyFields(body).filter((entry) => typeof entry.msg === "string");
+  const { detail, message, code } = (asRecord(body) ?? {}) as Record<string, unknown>;
+  const raw = fields.length > 0 ? fields : (detail ?? message);
 
-  try {
-    const body = await response.json();
-    parsed = body;
-    // Only entries that look like an error item: a `fields` key also exists on
-    // unrelated bodies, and one without a `msg` says nothing a user can read.
-    const fields = errorBodyFields(body).filter((entry) => typeof entry.msg === "string");
-    const raw = fields.length > 0 ? fields : (body?.detail ?? body?.message);
-
-    if (Array.isArray(raw)) {
-      details = raw.flatMap(normalizeDetailItem);
-      if (details.length === 0) {
-        details = [{ msg: "An error occurred", code: "unknown" }];
-      }
-    } else if (typeof raw === "string") {
-      const code = typeof body?.code === "string" && body.code ? body.code : "error";
-      details = [{ msg: raw, code }];
-    } else {
-      details = [{ msg: "An error occurred", code: "unknown" }];
-    }
-  } catch {
-    details = [{ msg: "An error occurred", code: "unknown" }];
-  }
-
-  return new ApiError(response.status, details, parsed);
+  if (typeof raw === "string") return [{ msg: raw, code: typeof code === "string" && code ? code : "error" }];
+  const details = Array.isArray(raw) ? raw.flatMap(normalizeDetailItem) : [];
+  return details.length > 0 ? details : [{ msg: "An error occurred", code: "unknown" }];
 }
+
+/** Parse a non-ok Response into an ApiError. `method`: a refused write is told apart from a failed read. */
+export async function parseApiError(response: Response, method: string): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => undefined);
+  return new ApiError(response.status, errorDetails(body), body, {
+    method,
+    requestId: response.headers.get("X-Request-ID") ?? undefined
+  });
+}
+
+/**
+ * A refusal that came as data, not as the answer to a request: what a background job kept, one file of a batch. `body`
+ * is an error body like any other.
+ */
+export const storedRefusal = (body: unknown, status = 422) =>
+  new ApiError(status, errorDetails(body), body, { method: "POST" });
 
 // ─── Presentation helpers ──────────────────────────────────────────────────────
 
@@ -201,18 +236,9 @@ function friendlyMessage(detail: ApiErrorDetail): string {
   return ERROR_CODE_MESSAGES[detail.code] ?? detail.msg ?? detail.code;
 }
 
-function defaultTitleForStatus(status: number): string {
-  if (status === 401) return "Unauthorized";
-  if (status === 403) return "Access denied";
-  if (status === 404) return "Not found";
-  if (status === 429) return "Too many requests";
-  if (status >= 500) return "Server error";
-  return "Request failed";
-}
-
 /**
- * Extract a single human-readable string from any thrown value.
- * Use for inline error states; `describeApiError` is preferred for toasts.
+ * The server's own words for any thrown value: English, and on the public site still what the reader gets. The admin
+ * says a failure in the reader's language through `useDescribeError` (`@craazzzyyfoxx/admin-kit/provider`).
  */
 export function getApiErrorMessage(error: unknown, fallback = "Something went wrong"): string {
   if (error instanceof ApiError) {
@@ -226,37 +252,4 @@ export function getApiErrorMessage(error: unknown, fallback = "Something went wr
     return error || fallback;
   }
   return fallback;
-}
-
-/**
- * Split any thrown value into a toast-friendly { title, description }.
- * Validation (422) errors are grouped under a single title with field lines as the description.
- */
-export function describeApiError(error: unknown): { title: string; description?: string } {
-  if (error instanceof ApiError) {
-    const lines = error.details.map(friendlyMessage).filter(Boolean);
-
-    if (error.status === 422 || error.details.some((d) => d.code === "unprocessable_entity")) {
-      return {
-        title: "Validation error",
-        description: lines.join("\n") || undefined
-      };
-    }
-
-    if (lines.length === 0) {
-      return { title: defaultTitleForStatus(error.status) };
-    }
-    if (lines.length === 1) {
-      return { title: lines[0] };
-    }
-    return { title: defaultTitleForStatus(error.status), description: lines.join("\n") };
-  }
-
-  if (error instanceof Error) {
-    return { title: error.message || "Error" };
-  }
-  if (typeof error === "string") {
-    return { title: error || "Error" };
-  }
-  return { title: "Something went wrong" };
 }

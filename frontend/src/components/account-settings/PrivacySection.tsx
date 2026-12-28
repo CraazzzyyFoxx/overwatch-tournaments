@@ -30,7 +30,7 @@ export default function PrivacySection() {
 
   // The endpoint answers with the refreshed user, so the switch state comes
   // straight from the server; revalidating busts the Next Data Cache so the
-  // public pages follow at once. Failures surface via the global mutation toast.
+  // public pages follow at once.
   const setVisibility = useMutation({
     mutationFn: ({ kind, visible }: { kind: "stream" | "sessions"; visible: boolean }) =>
       kind === "sessions" ? meService.setSessionsVisibility(visible) : meService.setStreamVisibility(visible),
@@ -38,7 +38,8 @@ export default function PrivacySection() {
       void revalidateUser(user.id);
       queryClient.setQueryData(userQueryKeys.mySocial(), user);
       if (kind === "sessions") void queryClient.invalidateQueries({ queryKey: userQueryKeys.statsAll(user.id) });
-    }
+    },
+    meta: { errorTitle: t("privacyFailed"), errorRow: ({ kind }: { kind: string }) => kind, retrySafe: true }
   });
   const disabled = !socialQuery.data || setVisibility.isPending;
 

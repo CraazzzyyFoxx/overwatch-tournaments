@@ -31,8 +31,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { activeGridVersionId, resolveOwnerGrid } from "@/lib/divisions/grid";
 import { divisionGridQueryKeys } from "@/lib/divisions/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import workspaceService from "@/services/workspace.service";
 import type { DivisionGridEntity, DivisionGridVersion } from "@/types/workspace.types";
 
@@ -44,7 +44,7 @@ import { GridMenu } from "./GridMenu";
 import { GridSection } from "./GridSection";
 import { editorHref } from "./model";
 import { ReadersSection } from "./ReadersSection";
-import { reportFailure, useGridActions, type SubmitScope } from "./useGridActions";
+import { useGridActions, type SubmitScope } from "./useGridActions";
 import { useDivisionColumns } from "./useDivisionColumns";
 
 /** The one confirmation surface of the page, with a swapped intent (DESIGN §14). */
@@ -68,9 +68,10 @@ type NextStep = "openDraft" | "activate" | "newDraft" | "ladderDraft" | "createG
 export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number }>) {
   const t = useTranslations("adminSettings.divisions");
   const gameT = useTranslations("common.discipline");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { searchParams, setParams } = useQueryParams();
+  const { searchParams, setParams } = useQueryParams({ shallow: true });
   const { isSuperuser, canAccessPermission } = usePermissions();
   const workspace = useWorkspaceRead(workspaceId);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -105,7 +106,7 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
     (next) => (ownerGrid !== null && next !== null && next !== ownerGrid.discipline ? ["grid"] : []),
     gameT("all")
   );
-  const filters = useFilters(gameDefs);
+  const filters = useFilters(gameDefs, { shallow: true });
   const enabledGames = useMemo(() => (gameScope.games ?? []).filter((game) => game.enabled), [gameScope.games]);
   const discipline = gameScope.game;
   const descriptor = gameScope.games?.find((game) => game.code === discipline);
@@ -234,46 +235,42 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
   });
 
   const cloneMutation = useMutation({
+    meta: { errorTitle: t("errors.draftCreate") },
     mutationFn: (input: { scope: SubmitScope; versionId: number }) =>
       workspaceService.cloneDivisionGridVersion(input.versionId),
     onSuccess: async (version, input) => {
       await refresh(input.scope);
       notify.success(t("toast.draftCreated", { version: version.version }));
       router.push(editorHref(version.id));
-    },
-    onError: reportFailure(t("errors.draftCreate"), t)
+    }
   });
 
   const ladderDraftMutation = useMutation({
-    mutationFn: (input: { scope: SubmitScope; gridId: number; tiers: typeof ladderTiers }) => {
-      if (!input.tiers) throw new Error(t("errors.noStandardLadder"));
-      return workspaceService.createDivisionGridVersion(input.scope.workspaceId, input.gridId, {
+    meta: { errorTitle: t("errors.standardLoad") },
+    mutationFn: (input: { scope: SubmitScope; gridId: number; tiers: NonNullable<typeof ladderTiers> }) =>
+      workspaceService.createDivisionGridVersion(input.scope.workspaceId, input.gridId, {
         label: t("standardLadder", { game }),
         tiers: input.tiers
-      });
-    },
+      }),
     onSuccess: async (version, input) => {
       await refresh(input.scope);
       notify.success(t("toast.standardLoaded", { version: version.version, game }));
       router.push(editorHref(version.id));
-    },
-    onError: reportFailure(t("errors.standardLoad"), t)
+    }
   });
 
   const activateMutation = useMutation({
-    mutationFn: async (input: { scope: SubmitScope; version: DivisionGridVersion; ownVersionIds: number[] }) => {
-      // Defaults are per game: a version that is not one of the open grid's own is never activated here.
-      if (!input.ownVersionIds.includes(input.version.id)) {
-        throw new Error(t("errors.activateWrongGame"));
-      }
-      return workspaceService.activateDivisionGridVersion(input.scope.workspaceId, input.version.id);
+    meta: {
+      errorTitle: t("errors.activate"),
+      errorRow: ({ version }: { version: DivisionGridVersion }) => version.id
     },
+    mutationFn: (input: { scope: SubmitScope; version: DivisionGridVersion }) =>
+      workspaceService.activateDivisionGridVersion(input.scope.workspaceId, input.version.id),
     onSuccess: async (version, input) => {
       setConfirming(null);
       await refresh(input.scope);
       notify.success(t("toast.activated", { version: version.version }));
-    },
-    onError: reportFailure(t("errors.activate"), t)
+    }
   });
 
   const columns = useDivisionColumns(ladder, game);
@@ -282,9 +279,11 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
     if (latestVersion) cloneMutation.mutate({ scope: submitScope, versionId: latestVersion.id });
   };
   const ladderDraft = () => {
-    if (selectedGrid) ladderDraftMutation.mutate({ scope: submitScope, gridId: selectedGrid.id, tiers: ladderTiers });
+    if (selectedGrid && ladderTiers) {
+      ladderDraftMutation.mutate({ scope: submitScope, gridId: selectedGrid.id, tiers: ladderTiers });
+    }
   };
-  const formError = (error: Error | null) => (error ? getApiErrorMessage(error, t("operationFailed")) : undefined);
+  const gridFormError = gridForm?.mode === "create" ? actions.create.error : actions.rename.error;
 
   const resolution = gameScope.resolution;
   const summary = resolution?.game.kind === "all";
@@ -294,9 +293,13 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={t("loadError.description")}
+        // The games are read beside the grids: when both fail, this card stands for both.
+        error={[gridsQuery.error, gameScope.error]}
         actionLabel={t("retry")}
-        onAction={() => void gridsQuery.refetch()}
+        onAction={() => {
+          void gridsQuery.refetch();
+          if (gameScope.isError) gameScope.refetch();
+        }}
       />
     );
   }
@@ -308,7 +311,7 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={t("loadError.description")}
+        error={gameScope.error}
         actionLabel={t("retry")}
         onAction={gameScope.refetch}
       />
@@ -322,7 +325,9 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={t("loadError.description")}
+        // Invalid metadata arrived without an error to describe.
+        description={metadataInvalid ? t("loadError.description") : undefined}
+        error={metadataQuery.error}
         actionLabel={t("retry")}
         onAction={() => void metadataQuery.refetch()}
       />
@@ -465,7 +470,13 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
                 activatable={activatable}
                 onActivate={(version) => setConfirming({ kind: "activate", version })}
               />
-              <ReadersSection activeVersion={activeVersion} loading={readinessQuery.isLoading} sources={sources} />
+              <ReadersSection
+                activeVersion={activeVersion}
+                loading={readinessQuery.isLoading}
+                error={readinessQuery.data ? null : readinessQuery.error}
+                onRetry={() => void readinessQuery.refetch()}
+                sources={sources}
+              />
             </div>
 
             <section className="flex min-w-0 flex-col gap-3" aria-labelledby="divisions-table">
@@ -499,7 +510,7 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
           workspace={workspace}
           grids={grids}
           pending={gridForm.mode === "create" ? actions.create.isPending : actions.rename.isPending}
-          error={formError(gridForm.mode === "create" ? actions.create.error : actions.rename.error)}
+          error={gridFormError ? describeError(gridFormError).message : undefined}
           onClose={() => {
             actions.create.reset();
             actions.rename.reset();
@@ -522,11 +533,12 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
         pending={activateMutation.isPending || actions.remove.isPending}
         onConfirm={() => {
           if (confirming?.kind === "activate") {
-            activateMutation.mutate({
-              scope: submitScope,
-              version: confirming.version,
-              ownVersionIds: versions.map((entry) => entry.id)
-            });
+            // Defaults are per game: a version that is not one of the open grid's own is never activated here.
+            if (versions.some((entry) => entry.id === confirming.version.id)) {
+              activateMutation.mutate({ scope: submitScope, version: confirming.version });
+            } else {
+              notify.error(t("errors.activate"), { description: t("errors.activateWrongGame") });
+            }
           } else if (confirming?.kind === "delete") {
             actions.remove.mutate(
               { grid: confirming.grid, force: (confirming.grid.tournament_count ?? 0) > 0 },

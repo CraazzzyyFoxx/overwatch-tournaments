@@ -3,17 +3,24 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { Check, ClipboardCheck, Lock, Play, RotateCcw, Undo2, Users, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Lock, Play, RotateCcw, Undo2, Users, type LucideIcon } from "lucide-react";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { ApiError } from "@/lib/api/error";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
+import { cn } from "@/lib/utils";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
 import adminService from "@/services/admin.service";
 import type { FlowNodeStatus, TournamentFlowNode } from "@/types/flow.types";
@@ -67,15 +74,18 @@ const STATUS_TONE: Record<string, Tone> = {
  * that embeds it (the hub header, the formation tools). Without `canUpdate` (`tournament.update`) only the status shows.
  * A move is offered whenever `NODE_TRANSITIONS` allows it; the server decides (a reopen after a downstream start answers
  * 409 `downstream_started`, reported as its translated message).
+ *
+ * `compact` is for a header that shares one line with other tools: from 1600px the same group without the node's name
+ * (its words come back on a very wide screen), below it one button with the status, its moves in a menu.
  */
 export function FlowNodeControls({
   tournament,
   node,
-  canUpdate
-}: Readonly<{ tournament: Tournament; node?: TournamentFlowNode; canUpdate: boolean }>) {
+  canUpdate,
+  compact = false
+}: Readonly<{ tournament: Tournament; node?: TournamentFlowNode; canUpdate: boolean; compact?: boolean }>) {
   const t = useTranslations("common.flowNode");
   const queryClient = useQueryClient();
-  const flowMessage = useFlowErrorMessage();
   const flowPath = useFlowPath(tournament.id);
   const [moving, setMoving] = useState<number | null>(null);
   const [asking, setAsking] = useState<{ node: TournamentFlowNode; target: FlowNodeStatus; move: Move } | null>(null);
@@ -89,14 +99,21 @@ export function FlowNodeControls({
       setAsking(null);
     },
     onSuccess: () => invalidateTournamentWorkspace(queryClient, tournament.id),
-    onError: (error, { nodeId, status }) => {
-      const known = flowMessage(error);
-      // A refusal names one blocked step; the plan lists every move it waits on, in order.
-      if (known) notify.error(known, { description: flowPath.prerequisites(nodeId, status) ?? undefined });
-      else notify.apiError(error, { title: t("error") });
+    // Toasted here: the global toast cannot list the moves to make first.
+    meta: {
+      suppressErrorToast: true,
+      errorTitle: t("error"),
+      errorRow: ({ nodeId }: { nodeId: number }) => nodeId
     },
-    // Toasted above, with this control's title; the global toast would say it twice.
-    meta: { suppressErrorToast: true }
+    onError: (error, { nodeId, status }) => {
+      // A refusal names one blocked step; the plan lists every move it waits on, in order.
+      const refused = error instanceof ApiError && error.status === 409;
+      notify.apiError(error, {
+        title: t("error"),
+        row: nodeId,
+        description: (refused && flowPath.prerequisites(nodeId, status)) || undefined
+      });
+    }
   });
 
   const nodes = (
@@ -114,26 +131,62 @@ export function FlowNodeControls({
       : mutation.mutate({ nodeId: current.id, status: target });
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={cn("flex items-center gap-2", compact ? "shrink-0" : "flex-wrap")}>
       {nodes.map((current) => {
         const kind = current.kind as ControlledKind;
         const moves = canUpdate ? (NODE_TRANSITIONS[kind][current.status] ?? []) : [];
-        return (
+        const menu =
+          compact && moves.length > 0 ? (
+            <DropdownMenu key={`${current.id}-menu`}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-[1600px]:hidden"
+                  disabled={moving === current.id}
+                  title={label(current)}
+                  aria-label={`${label(current)}: ${t(`status.${current.status as ControlledStatus}`)}`}
+                >
+                  <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
+                  {t(`status.${current.status as ControlledStatus}`)}
+                  <ChevronDown aria-hidden className="opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {moves.map((target) => {
+                  const move = MOVES[`${kind}.${current.status}>${target}`];
+                  const Icon = MOVE_ICON[move];
+                  return (
+                    <DropdownMenuItem key={target} onSelect={() => request(current, target as FlowNodeStatus, move)}>
+                      <Icon aria-hidden className="size-4" />
+                      {t(move)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null;
+        const group = (
           <div
             key={current.id}
             role="group"
             aria-label={label(current)}
-            className="inline-flex h-8 items-center rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] pl-3 pr-0.5 text-caption"
+            className={cn(
+              "inline-flex h-8 items-center rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] pl-3 pr-0.5 text-caption",
+              menu && "max-[1600px]:hidden"
+            )}
           >
-            <span className="text-muted-foreground">{label(current)}</span>
-            <span className="ml-2.5 inline-flex items-center gap-1.5 pr-2.5 font-medium text-foreground">
+            <span className={cn("mr-2.5 text-muted-foreground", compact && "max-[2560px]:hidden")}>{label(current)}</span>
+            <span className="inline-flex items-center gap-1.5 pr-2.5 font-medium text-foreground">
               <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
               {t(`status.${current.status as ControlledStatus}`)}
             </span>
             {moves.length > 0 ? <span aria-hidden className="mr-0.5 h-4 w-px bg-[color:var(--aqt-border-2)]" /> : null}
-            {moves.map((target) => {
+            {moves.map((target, index) => {
               const move = MOVES[`${kind}.${current.status}>${target}`];
               const Icon = MOVE_ICON[move];
+              // The last move is the way forward; a step back beside it is its icon while the header is short of room.
+              const isAside = compact && index < moves.length - 1;
               return (
                 <Button
                   key={target}
@@ -141,15 +194,17 @@ export function FlowNodeControls({
                   size="sm"
                   className="h-7 gap-1.5 rounded-md px-2.5 [&_svg]:size-3.5"
                   disabled={moving === current.id}
+                  title={isAside ? t(move) : undefined}
                   onClick={() => request(current, target as FlowNodeStatus, move)}
                 >
                   <Icon aria-hidden />
-                  {t(move)}
+                  <span className={isAside ? "max-[2560px]:sr-only" : undefined}>{t(move)}</span>
                 </Button>
               );
             })}
           </div>
         );
+        return menu ? [group, menu] : group;
       })}
 
       {asking ? (

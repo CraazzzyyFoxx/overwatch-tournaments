@@ -2,7 +2,7 @@
 
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
 import { DataTable, type TableCommand } from "@craazzzyyfoxx/admin-kit/data-table";
@@ -11,19 +11,19 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters, type FilterDef } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { useInvalidation } from "@/hooks/useInvalidation";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import adminService from "@/services/admin.service";
 import { AttachLogDialog } from "./AttachLogDialog";
 import {
+  LOG_OPERATION_ERROR_CODES,
   getLogFileName,
   getRetryKind,
-  logOperationErrorCode,
   retryRequestFor
 } from "./logs.helpers";
 import { LOG_FILTERS, STATUS_META, formatLogTime, isRetryable, type LogFilter } from "./logs-tab/model";
 import { useLogColumns } from "./logs-tab/useLogColumns";
-import { getApiErrorMessage } from "@/lib/api/error";
-import type { LogBindRequest, LogProcessingRecord } from "@/types/admin.types";
+import type { LogBindRequest, LogOperationErrorCode, LogProcessingRecord } from "@/types/admin.types";
 import type { Encounter } from "@/types/encounter.types";
 import {
   LogUploadDialog,
@@ -61,6 +61,8 @@ export function TournamentLogsTab({
 }: Readonly<TournamentLogsTabProps>) {
   const t = useTranslations("adminTournament.logs");
   const tx = useTranslations("adminTournament.logsExtra");
+  const refusal = useTranslations("adminErrors") as unknown as (code: LogOperationErrorCode) => string;
+  const describeError = useDescribeError();
   const format = useFormatter();
   const queryClient = useQueryClient();
   // Scoped to a tournament inside the hub, to the workspace on the
@@ -115,7 +117,7 @@ export function TournamentLogsTab({
     ],
     [stats, t]
   );
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const rawStatus = String(filters.values.status ?? "");
   const statusFilter = (LOG_FILTERS as readonly string[]).includes(rawStatus)
     ? (rawStatus as LogFilter)
@@ -133,12 +135,9 @@ export function TournamentLogsTab({
     tournamentId
   });
 
-  const failureMessage = (reason: unknown) => {
-    const code = logOperationErrorCode(reason);
-    return code ? tx(`opError.${code}`) : getApiErrorMessage(reason);
-  };
-
   const retryMutation = useMutation({
+    // Never rejects: `onSuccess` names the rows that failed.
+    meta: { suppressErrorToast: true },
     // Each row is its own request: a done row reparses with the revision captured when the page was read, so
     // a stale, busy or superseded row fails alone and is reported by name.
     mutationFn: async (records: LogProcessingRecord[]) => {
@@ -156,7 +155,7 @@ export function TournamentLogsTab({
           description: (
             <ul className="list-disc pl-4">
               {failures.map(({ record, reason }) => (
-                <li key={record.id}>{`${getLogFileName(record.filename)}: ${failureMessage(reason)}`}</li>
+                <li key={record.id}>{`${getLogFileName(record.filename)}: ${describeError(reason).message}`}</li>
               ))}
             </ul>
           )
@@ -171,6 +170,7 @@ export function TournamentLogsTab({
   });
 
   const processAllLogsMutation = useMutation({
+    meta: { errorTitle: t("processS3Error") },
     mutationFn: () => adminService.processAllTournamentLogs(tournamentId!),
     onSuccess: () => {
       notify.success(t("processS3Queued"));
@@ -180,6 +180,8 @@ export function TournamentLogsTab({
 
   const [attachTarget, setAttachTarget] = useState<LogProcessingRecord | null>(null);
   const attachMutation = useMutation({
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
     mutationFn: ({ recordId, encounterId, encounterGameId }: {
       recordId: number; encounterId: number; encounterGameId: number;
     }) => adminService.retryLogRecord(recordId, {
@@ -190,37 +192,43 @@ export function TournamentLogsTab({
       notify.success(t("attachedQueued"));
       setAttachTarget(null);
       refreshAll();
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const bindMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: ({ recordId, request }: { recordId: number; request: LogBindRequest }) =>
       adminService.bindLogRecord(recordId, request),
     onSuccess: (job) => {
       if (job.status === "done") {
         notify.success(tx("bound"));
       } else {
-        notify.error(tx("boundNotDone", { status: t(STATUS_META[job.status].key) }), { description: job.error?.message });
+        const code = LOG_OPERATION_ERROR_CODES.find((known) => known === job.error?.code);
+        notify.error(tx("boundNotDone", { status: t(STATUS_META[job.status].key) }), {
+          description: code && refusal(code)
+        });
       }
       setAttachTarget(null);
-      refreshAll();
     },
-    onError: (error) => {
-      const code = logOperationErrorCode(error);
-      if (code == null) return notify.apiError(error);
-      notify.error(tx(`opError.${code}`), { description: getApiErrorMessage(error) });
-      // The operator's view is stale: re-read the list and the game's occupancy before another attempt.
-      if (code === "stale_revision" || code === "expected_revision_required" || code === "stale_binding") {
-        refreshAll();
-      }
-    }
+    // Refused, the operator's view may be stale: re-read the list and the game's occupancy before another attempt.
+    onSettled: refreshAll
   });
+  const attachError = attachMutation.error ?? bindMutation.error;
+  const { reset: resetAttach } = attachMutation;
+  const { reset: resetBind } = bindMutation;
+  const openAttach = useCallback(
+    (record: LogProcessingRecord | null) => {
+      resetAttach();
+      resetBind();
+      setAttachTarget(record);
+    },
+    [resetAttach, resetBind]
+  );
 
   const columns = useLogColumns({
     noEncounters: tournamentId != null && encounters.length === 0,
     onRetry: retryMutation.mutate,
-    onAttach: setAttachTarget
+    onAttach: openAttach
   });
 
   const uploadRef = useRef<LogUploadHandle>(null);
@@ -359,11 +367,12 @@ export function TournamentLogsTab({
           historyKey={historyKey}
           workspaceId={workspaceId}
           isPending={attachMutation.isPending || bindMutation.isPending}
+          errorMessage={attachError ? describeError(attachError).message : undefined}
           onAttach={(encounterId, encounterGameId) =>
             attachMutation.mutate({ recordId: attachTarget.id, encounterId, encounterGameId })
           }
           onBind={(request) => bindMutation.mutate({ recordId: attachTarget.id, request })}
-          onClose={() => setAttachTarget(null)}
+          onClose={() => openAttach(null)}
         />
       ) : null}
     </>

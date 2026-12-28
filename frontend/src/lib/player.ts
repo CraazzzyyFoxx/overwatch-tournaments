@@ -1,5 +1,5 @@
 import type { CatalogEntityChip } from "@/types/catalog.types";
-import { PersonDisplay, User, UserProfile } from "@/types/user.types";
+import { PersonDisplay, User, UserProfile, UserRole } from "@/types/user.types";
 import { rosterRoleRank, type RoleOntology } from "@/lib/roster/ontology";
 import { subRoleOf, type RoleRef } from "@/lib/roster/role-ref";
 
@@ -117,6 +117,13 @@ export const sortTeamPlayers = <P extends SortableRosterPlayer>(players: P[], on
 export const getPlayerImage = (profile: UserProfile, user: User) =>
   // A user-uploaded avatar takes precedence over the most played character's portrait.
   user.avatar_url ?? profile.most_played_character?.image_path ?? `/avatar/${user.id % 10}.png`;
+
+/** The role a player has the most tournaments in. */
+export const primaryRoleOf = (profile: UserProfile): UserRole | null =>
+  profile.roles.reduce<UserRole | null>(
+    (best, current) => (!best || current.tournaments > best.tournaments ? current : best),
+    null
+  );
 
 export const getPlayerSlug = (battleTag: string | null | undefined) => {
   if (!battleTag) {

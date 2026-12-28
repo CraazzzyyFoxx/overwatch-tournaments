@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
 
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { arrangeIfOverlapping } from "@/lib/flow/autoLayout";
 import { portsFromRead } from "@/lib/flow/flowCanvas";
 import {
@@ -31,9 +29,8 @@ const editedSince = (draft: FlowDraft | null, opened: FlowDraft | null): draft i
 
 /** The Flow tab's state: the admin read, the local draft, the debounced dry run, and Save. */
 export function useFlowEditor(tournamentId: number) {
-  const t = useTranslations("adminTournament.flow");
   const queryClient = useQueryClient();
-  const flowErrorMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const flowKey = adminQueryKeys.tournamentFlow(tournamentId);
   const readQuery = useQuery({ queryKey: flowKey, queryFn: () => flowService.getAdmin(tournamentId) });
   const read = readQuery.data;
@@ -60,10 +57,26 @@ export function useFlowEditor(tournamentId: number) {
     return () => clearTimeout(timer);
   }, [changes]);
 
+  const save = useMutation({
+    // The save bar says it.
+    meta: { suppressErrorToast: true },
+    mutationFn: () => flowService.applyChanges(tournamentId, changes as FlowChanges),
+    onSuccess: (saved) => {
+      const next = draftFromRead(saved);
+      setDraft(next);
+      setOpened(next);
+      void queryClient.invalidateQueries({ queryKey: flowKey });
+      void invalidateTournamentWorkspace(queryClient, tournamentId);
+    }
+  });
+
   const dryRun = useQuery({
-    queryKey: [...flowKey, "validate", debounced],
+    // `read` asks again after somebody else's change.
+    queryKey: adminQueryKeys.flowDryRun(tournamentId, read, debounced),
     queryFn: () => flowService.validate(tournamentId, debounced as FlowChanges),
-    enabled: dirty && debounced !== null,
+    // The draft must not name nodes that are gone. Save may delete them before it answers, and a new read rebases the
+    // draft at once but `debounced` only later.
+    enabled: dirty && debounced !== null && debounced === changes && !save.isPending,
     placeholderData: keepPreviousData
   });
 
@@ -74,22 +87,11 @@ export function useFlowEditor(tournamentId: number) {
       : keyedValidation(draft, dirty ? [] : read.issues, portsFromRead(read));
   }, [draft, read, dirty, dryRun.data]);
 
-  const save = useMutation({
-    mutationFn: () => flowService.applyChanges(tournamentId, changes as FlowChanges),
-    onSuccess: (saved) => {
-      const next = draftFromRead(saved);
-      setDraft(next);
-      setOpened(next);
-      void queryClient.invalidateQueries({ queryKey: flowKey });
-      void invalidateTournamentWorkspace(queryClient, tournamentId);
-    }
-  });
-  const error = save.error ? (flowErrorMessage(save.error) ?? getApiErrorMessage(save.error, t("saveFailed"))) : null;
-
   return {
     read,
     isLoading: readQuery.isLoading,
     isError: readQuery.isError,
+    readError: readQuery.error,
     refetch: readQuery.refetch,
     draft,
     /** The draft as it opened, the arrangement of overlapping cards included. */
@@ -104,7 +106,7 @@ export function useFlowEditor(tournamentId: number) {
     save: () => save.mutate(),
     saving: save.isPending,
     /** Why the last Save failed, for the save bar; cleared by the next edit. */
-    error,
+    error: save.error ? describeError(save.error).message : null,
     discard: () => {
       save.reset();
       setDraft(opened);

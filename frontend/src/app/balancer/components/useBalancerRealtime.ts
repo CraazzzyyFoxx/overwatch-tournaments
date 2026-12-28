@@ -9,7 +9,8 @@ import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { realtimeClient } from "@/services/realtime.service";
 import balancerService from "@/services/balancer.service";
 import { useRealtimeStore } from "@/stores/realtime.store";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import type { RealtimeEventEnvelope } from "@/types/realtime.types";
 
 import type { JobAction } from "./useBalancerJob";
@@ -84,6 +85,7 @@ export function useBalancerRealtime({
   registerLocalJob: (jobId: string, context: JobResultContext) => void;
 } {
   const t = useTranslations("balancerTool.page.job");
+  const describeError = useDescribeError();
   const topic = balancerRealtimeTopic(tournamentId);
   const connectionState = useRealtimeStore((state) => state.connectionState);
   const queryClient = useQueryClient();
@@ -128,12 +130,11 @@ export function useBalancerRealtime({
         dispatchJob({ type: "clear" });
         notify.success(t("completed"));
       } catch (error) {
-        const message = error instanceof Error ? error.message : t("resultFetchFailed");
-        dispatchJob({ type: "update", status: "failed", message, progress: null });
-        notify.error(t("failed"), { description: message });
+        // The run panel shows a failed job and why.
+        dispatchJob({ type: "update", status: "failed", message: describeError(error).message, progress: null });
       }
     },
-    [dispatchJob, setActiveVariantId, setVariants, t]
+    [describeError, dispatchJob, setActiveVariantId, setVariants, t]
   );
 
   const handleJobEvent = useCallback(
@@ -158,12 +159,9 @@ export function useBalancerRealtime({
         case "balancer_job.succeeded":
           void handleJobSucceeded(data.job_id, data.formation_node_id ?? formationNodeId);
           return;
-        case "balancer_job.failed": {
-          const message = data.error ?? t("failed");
-          dispatchJob({ type: "update", status: "failed", message, progress: null });
-          notify.error(t("failed"), { description: message });
+        case "balancer_job.failed":
+          dispatchJob({ type: "update", status: "failed", message: data.error ?? null, progress: null });
           return;
-        }
         default:
           return;
       }

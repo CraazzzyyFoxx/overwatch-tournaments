@@ -8,7 +8,7 @@ import meService from "@/services/me.service";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { rememberFavoritesPrompt, wasFavoritesPromptShown } from "@/lib/notifications/favorites-prompt";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { userQueryKeys } from "@/lib/users/query-keys";
 import notificationService from "@/services/notification.service";
 
@@ -26,6 +26,7 @@ export function useFavoritePlayers() {
   });
   const queryClient = useQueryClient();
   const t = useTranslations("notifications.favoritesPrompt");
+  const tFavorite = useTranslations("common.favorite");
   const favoriteIds = useMemo(() => new Set((query.data ?? []).map((p) => p.id)), [query.data]);
 
   // Once per browser, and only where the switch would do something: without a linked Discord there is nobody to write to.
@@ -55,7 +56,7 @@ export function useFavoritePlayers() {
               void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.preferences() });
               notify.success(t("enabled"));
             },
-            (error: unknown) => notify.apiError(error)
+            (error: unknown) => notify.apiError(error, { title: t("enableFailed") })
           );
         },
       },
@@ -68,10 +69,12 @@ export function useFavoritePlayers() {
       void offerDiscordMessages(id);
       return queryClient.invalidateQueries({ queryKey: FAVORITE_PLAYERS_QUERY_KEY });
     },
+    meta: { errorTitle: tFavorite("addFailed"), errorRow: (id: number) => id },
   });
   const remove = useMutation({
     mutationFn: (id: number) => meService.removeFavoritePlayer(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: FAVORITE_PLAYERS_QUERY_KEY }),
+    meta: { errorTitle: tFavorite("removeFailed"), errorRow: (id: number) => id, retrySafe: true },
   });
 
   return {
@@ -81,6 +84,7 @@ export function useFavoritePlayers() {
     toggle: (id: number) => (favoriteIds.has(id) ? remove.mutate(id) : add.mutate(id)),
     isLoading: query.isLoading,
     isError: query.isError,
+    error: query.error,
     refetch: query.refetch,
   };
 }

@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useTranslations } from "next-intl";
 
 import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
@@ -6,17 +6,23 @@ import type { RoleOntology } from "@/lib/roster/ontology";
 
 import { BalanceEditor } from "@/components/balancer/BalanceEditor";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { PageStateCard } from "@/components/ui/page-state-card";
 
 import { BalancerSetupChecklist } from "./BalancerSetupChecklist";
 import type { BalanceVariant } from "@/components/balancer/workspace-helpers";
 
 type BalancerEditorPanelProps = {
   activeVariant: BalanceVariant | null;
-  balanceEditorRef: RefObject<HTMLDivElement | null>;
+  /** The pool or the saved balance is still being read: too early to say what is left to do. */
+  isLoading: boolean;
+  /** Set when one of them could not be read: without it "run the balancer" would be said over a saved balance. */
+  onRetry?: () => void;
+  /** Why it could not be read. */
+  error?: unknown;
   divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
   selectedPlayerId: number | null;
-  collapsedTeamIds: number[];
   poolPlayerCount: number;
   invalidPlayerCount: number;
   canRunBalance: boolean;
@@ -26,7 +32,6 @@ type BalancerEditorPanelProps = {
   workspaceId?: number | null;
   onChangePayload: (payload: InternalBalancePayload) => void;
   onSelectPlayer: (playerId: number | null) => void;
-  onToggleTeam: (teamId: number) => void;
   onBrowseExcluded: () => void;
   onReviewConflicts: () => void;
   onRunBalance: () => void;
@@ -34,11 +39,12 @@ type BalancerEditorPanelProps = {
 
 export function BalancerEditorPanel({
   activeVariant,
-  balanceEditorRef,
+  isLoading,
+  onRetry,
+  error,
   divisionGrid,
   ontology,
   selectedPlayerId,
-  collapsedTeamIds,
   poolPlayerCount,
   invalidPlayerCount,
   canRunBalance,
@@ -48,31 +54,27 @@ export function BalancerEditorPanel({
   workspaceId = null,
   onChangePayload,
   onSelectPlayer,
-  onToggleTeam,
   onBrowseExcluded,
   onReviewConflicts,
   onRunBalance
 }: Readonly<BalancerEditorPanelProps>) {
-  return (
-    <Card className="flex min-h-0 flex-1 flex-col p-4">
-      {activeVariant ? (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <BalanceEditor
-            ref={balanceEditorRef}
-            value={activeVariant.payload}
-            onChange={onChangePayload}
-            divisionGrid={divisionGrid}
-            ontology={ontology}
-            selectedPlayerId={selectedPlayerId}
-            onSelectPlayer={onSelectPlayer}
-            collapsedTeamIds={collapsedTeamIds}
-            onToggleTeam={onToggleTeam}
-            realtimeTopic={realtimeTopic}
-            currentUserId={currentUserId}
-            workspaceId={workspaceId}
-          />
-        </div>
-      ) : (
+  const tCommon = useTranslations("common");
+  if (!activeVariant && onRetry) {
+    return (
+      <PageStateCard
+        state="error"
+        title={tCommon("loadError")}
+        error={error}
+        actionLabel={tCommon("retry")}
+        onAction={onRetry}
+        className="shrink-0 grow"
+      />
+    );
+  }
+  if (!activeVariant && isLoading) return <Skeleton className="min-h-80 shrink-0 grow rounded-xl" />;
+  if (!activeVariant) {
+    return (
+      <Card className="flex shrink-0 grow flex-col p-4">
         <BalancerSetupChecklist
           poolPlayerCount={poolPlayerCount}
           invalidPlayerCount={invalidPlayerCount}
@@ -82,7 +84,20 @@ export function BalancerEditorPanel({
           onReviewConflicts={onReviewConflicts}
           onRunBalance={onRunBalance}
         />
-      )}
-    </Card>
+      </Card>
+    );
+  }
+  return (
+      <BalanceEditor
+        value={activeVariant.payload}
+        onChange={onChangePayload}
+        divisionGrid={divisionGrid}
+        ontology={ontology}
+        selectedPlayerId={selectedPlayerId}
+        onSelectPlayer={onSelectPlayer}
+        realtimeTopic={realtimeTopic}
+        currentUserId={currentUserId}
+        workspaceId={workspaceId}
+      />
   );
 }

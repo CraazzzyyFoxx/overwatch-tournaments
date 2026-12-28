@@ -1,6 +1,6 @@
 Achievements are badges players earn automatically when they meet the conditions you set. This page covers building a rule, testing it without awarding anything, recomputing who has earned it, and granting or revoking a badge by hand.
 
-The catalogue lives at **Admin → Achievements**.
+The catalogue lives at **Control panel → Achievements**.
 
 ## The catalogue
 
@@ -8,13 +8,13 @@ The table lists every achievement in the workspace:
 
 | Column | What it means |
 | --- | --- |
-| **Status** | Enabled (**On**) or disabled (**Off**) |
+| **Enabled** | Empty when the achievement is on. A **Disabled** icon when it is off |
 | **Slug** | The short name an achievement is recognised by when copied between workspaces |
 | **Name** | The name players see |
 | **Category** | Catalogue section: Overall, Hero, Division, Team, Standing, Match |
 | **Scope** | What the rule looks at: a player's whole history, one tournament, or one match |
 | **Grain** | How finely the award is stored: once per player, per player and tournament, or per player and match |
-| **Ver** | Rule version. It goes up every time you change the conditions |
+| **Version** | It goes up every time you change the conditions |
 | **Conditions** | How many individual checks the rule contains |
 
 Clicking a row opens the achievement's own page. The row menu holds **View details**, **Edit achievement**, **Test (dry run)**, **Evaluate this achievement**, **Disable** or **Enable**, and **Delete achievement**.
@@ -22,11 +22,13 @@ Clicking a row opens the achievement's own page. The row menu holds **View detai
 The buttons above the table:
 
 - **Create achievement** — a new achievement from scratch.
-- **Seed defaults** — create the standard set.
-- **Browse library** — copy achievements from another workspace: pick a **Source workspace**, tick the ones you want, then **Import selected**.
 - **Evaluate achievements** — recompute.
-- **Add manual override** — grant or revoke by hand.
-- **Hard reset** — wipe and rebuild the catalogue.
+
+The **More actions** menu next to them holds:
+
+- **Import…** — copy achievements from another workspace: choose the source **Another workspace** and the workspace itself under **Source workspace**, tick the ones you want, then **Import selected**.
+- **Seed defaults** — create the standard set of achievements.
+- **Hard reset** — return the catalogue to the standard set.
 
 ## Creating an achievement
 
@@ -39,7 +41,7 @@ Conditions are not set here — you edit them on the achievement's own page.
 
 ## The condition editor
 
-Open the achievement and press **Edit Tree** on the **Condition Tree** card. The palette on the left holds every node: drag one onto the canvas, or just click it to append it to the top-level group. Save with **Save condition tree**.
+Open the achievement and press **Edit tree** on the **Condition tree** card. The palette on the left holds every node: drag one onto the canvas, or just click it to append it to the top-level group. Save with **Save condition tree**.
 
 The **Logic** group joins conditions together:
 
@@ -100,7 +102,7 @@ A recompute starts on its own:
 
 To recompute by hand, press **Evaluate achievements**. In the dialog you can narrow it to one tournament under **Tournament (optional)** and to specific achievements; leave everything untouched to recompute every achievement across every tournament. On an achievement's own page, **Run evaluation** does the same for that one rule.
 
-A summary panel then appears at the top: **Rules run** is how many rules completed, **Results added** how many badges were awarded, **Results removed** how many were taken back. If some rules could not run, the status reads **partial** and the panel groups those rules by reason — one reason usually explains dozens of rows at once.
+A summary panel then appears at the top: **Rules run** is how many rules completed, **Results added** how many badges were awarded, **Results removed** how many were taken back. If some rules could not run, the heading reads **… of … rules could not run** and the panel groups those rules by reason — one reason usually explains dozens of rows at once.
 
 <Callout>
 If the workspace is not verified yet, a manual recompute does not start immediately: the panel shows **Evaluation is queued**, and the run begins once platform administrators have verified the workspace.
@@ -112,8 +114,8 @@ If an achievement is disabled (**Disable**) or its condition tree is empty, the 
 
 ## Granting and revoking by hand
 
-1. Press **Add manual override** (on an achievement page it is **Manual Override**).
-2. Pick the player under **User** and the badge under **Achievement**.
+1. Open the achievement's page and press **Manual override**.
+2. Pick the player under **User**.
 3. Set **Action** to **Grant** to award it or **Revoke** to take it away.
 4. Narrow it to one tournament under **Tournament (optional)** if you need to.
 5. Fill in **Reason** — it is required.
@@ -140,8 +142,8 @@ Conditions about divisions read the workspace's division grid. If the grid versi
 | --- | --- |
 | Nobody earned the achievement | Run **Test (dry run)** first: if nobody qualifies, the conditions are too tight |
 | No badges after the matches | Check that the tournament's logs have been processed — see [Match logs](/docs/organizers/logs) |
-| The run finished as **partial** | Read the reason in the panel: most often it is an incomplete division grid mapping |
-| A player has a badge they should not | Revoke it with **Add manual override** and the **Revoke** action |
+| Some rules could not run | Read the reason in the panel: most often it is an incomplete division grid mapping |
+| A player has a badge they should not | On the achievement's page press **Manual override** and choose the **Revoke** action |
 | Badges disappeared after an edit | Check that the achievement is enabled and its condition tree is not empty |
 
 ## See also

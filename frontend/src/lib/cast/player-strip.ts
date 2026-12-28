@@ -24,7 +24,11 @@ const bySchedule = (left: Encounter, right: Encounter) =>
   Math.abs(left.round) - Math.abs(right.round) ||
   left.id - right.id;
 /** A pending series counts as live from its planned time on, so a late one is told from the one being played. */
-const isPlayed = (series: Encounter) => series.started_at != null || series.current_map_index != null;
+const isPlayed = (series: Encounter) =>
+  series.started_at != null ||
+  series.current_map_index != null ||
+  // The room sets neither: a map chosen in it is the sign.
+  (series.games ?? []).some((game) => game.map_id != null);
 const isPaired = (series: Encounter) => duelSeats(series.teams).every((seat) => seat !== null);
 
 /**
@@ -98,6 +102,7 @@ export function stripScene({ own, rival, label, value, caption }: StripPicture):
   const plate = createLayer("shape", { id: "plate", x: 0, y: 0, ...STRIP_SIZE });
   return {
     background: null,
+    backdrop: null,
     layers: [
       { ...plate, box: { ...plate.box, fill: "event-plate", fill_to: "#0c0d12", radius: 10 } },
       text("own", own, [20, 8, 212, 48], "event", { size: 28 }, true),

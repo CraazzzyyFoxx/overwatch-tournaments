@@ -20,17 +20,19 @@ The filters at the top narrow it down: **Tournament** shows one tournament's par
 
 Clicking a row opens the person's card, split into tabs:
 
-- **Identity** — the name and linked handles, with rank collection and subscription state beside them.
+- **Profile** — the name and linked handles.
 - **Participations** — which tournaments the person played.
-- **Account** — the account that signs in as this player, or a note that there is none.
 - **Achievements** — what they have earned.
+- **Ranks** — their ranks and the state of rank collection.
+- **Subscriptions** — the state of their subscriptions.
+- **Account** — the account that signs in as this player, or a note that there is none.
 
 ## Linking an account to an identity
 
 The link is made from the account's side, under **Access → Accounts**. Open an account's card:
 
 - if an identity is already linked, it is shown there and **Unlink** disconnects it;
-- if not, pick an identity and press **Assign identity**.
+- if not, pick an identity and press **Link**.
 
 Linking does not move history around: an identity that had no owner simply gains one, and all its results stay where they are. Unlinking is equally safe for the history, but the person stops owning that identity.
 
@@ -52,7 +54,7 @@ Ordinary tournament participants do not belong here: they appear on their own wh
 
 The **Access** section gathers everything about access. It has six tabs, some of them reserved for the platform team; a workspace admin normally sees **Roles** and **API keys**.
 
-- **Accounts** — account cards: email, status, roles, the linked player identity, and the block of restricted actions.
+- **Accounts** — account cards: email, status, roles, the linked player identity, and the **Restrictions** block.
 - **Roles** — your own roles with your own set of capabilities.
 - **Permissions** — the reference list of capabilities that roles are built from.
 - **API keys** — keys for integrations: they let an external program talk to the platform on the workspace's behalf. A key carries only the capabilities you grant it, and never more than you hold yourself.

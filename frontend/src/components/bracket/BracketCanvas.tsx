@@ -11,7 +11,14 @@ import type { CastSide } from "@/types/cast.types";
 import type { StreamEntry } from "@/types/stream.types";
 
 import { MatchCard } from "./MatchCard";
-import { CARD_HEIGHT, CARD_WIDTH, PADDING_Y, type BracketLayout, type LayoutHeader } from "./layout";
+import {
+  BYE_HEIGHT,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  PADDING_Y,
+  type BracketLayout,
+  type LayoutHeader
+} from "./layout";
 import type { BracketViewport } from "./useBracketViewport";
 
 /** What a person looking at the tree can do with it. */
@@ -236,6 +243,17 @@ export function BracketCanvas({
             sticky={false}
             action={renderHeaderAction?.(header)}
           />
+        ))}
+
+        {layout.byes?.map((bye) => (
+          <p
+            key={bye.id}
+            data-bye
+            className="absolute line-clamp-2 px-1 text-caption text-[color:var(--aqt-fg-dim)]"
+            style={{ left: bye.x, top: bye.y, width: CARD_WIDTH, maxHeight: BYE_HEIGHT }}
+          >
+            {t("bracket.bye", { team: bye.team })}
+          </p>
         ))}
 
         {layout.nodes.map((node) => {

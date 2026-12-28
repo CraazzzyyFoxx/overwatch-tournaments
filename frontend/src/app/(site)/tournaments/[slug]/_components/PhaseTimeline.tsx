@@ -12,7 +12,9 @@ import type { Tournament } from "@/types/tournament.types";
 import { buildTournamentSchedule, phaseTitleKey, type PhaseSegment } from "../_views/tournamentSchedule.model";
 
 export type PhaseTimelineProps = {
-  tournament: Pick<Tournament, "flow_nodes" | "auto_transitions_enabled">;
+  tournament: Pick<Tournament, "flow_nodes" | "auto_transitions_enabled" | "stages">;
+  /** The round a stage being played is on, as the site names it ("round 1 of 5", "Semifinal"). */
+  stageRound?: { nodeId: number | null; name: string } | null;
   /** Viewer clock override for deterministic tests; defaults to the minute clock. */
   now?: number;
   /** Anchor id, so the header chip can deep-link here. */
@@ -31,6 +33,8 @@ const STAMP = {
 /**
  * The tournament's phase schedule as one vertical timeline: done / current /
  * upcoming, each step with its start or, for the next boundary, a countdown.
+ * A stage being played says so, with its round, in place of its start; one
+ * ahead that nobody gave a time says that instead.
  *
  * Everything about WHICH phases appear and which is current comes from
  * `buildTournamentSchedule`; this component only draws the segments. Times are
@@ -42,6 +46,7 @@ const STAMP = {
  */
 export function PhaseTimeline({
   tournament,
+  stageRound = null,
   now: nowOverride,
   id,
   className
@@ -58,11 +63,16 @@ export function PhaseTimeline({
   const { segments } = buildTournamentSchedule({ tournament, now });
   if (segments.length === 0) return null;
 
-  const stamp = (iso: string | null) => {
-    if (iso === null) return null;
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return null;
-    return format.dateTime(date, STAMP);
+  const day = (date: Date) =>
+    format.dateTime(date, { year: "numeric", month: "numeric", day: "numeric" });
+  /** The start, and the end too when the window closes on the viewer's same day. */
+  const stamp = (startsAt: string, endsAt: string | null) => {
+    const start = new Date(startsAt);
+    if (Number.isNaN(start.getTime())) return null;
+    const end = endsAt === null ? null : new Date(endsAt);
+    return end !== null && end > start && day(end) === day(start)
+      ? format.dateTimeRange(start, end, STAMP)
+      : format.dateTime(start, STAMP);
   };
   const countdown = (segment: PhaseSegment) => {
     if (segment.countdownMs === null || segment.countdownTo === null) return null;
@@ -70,6 +80,19 @@ export function PhaseTimeline({
     return segment.countdownTo === "close"
       ? t("tournamentDetail.publicPages.schedule.closesRelative", { relative })
       : t("tournamentDetail.publicPages.schedule.startsRelative", { relative });
+  };
+
+  const when = (segment: PhaseSegment) => {
+    if (segment.kind === "stage" && segment.state === "current") {
+      return stageRound?.nodeId === segment.nodeId
+        ? t("tournamentDetail.publicPages.schedule.liveRound", { round: stageRound.name })
+        : t("tournamentDetail.publicPages.schedule.live");
+    }
+    if (segment.startsAt === null) {
+      return segment.state === "upcoming" ? t("tournamentDetail.publicPages.schedule.notAnnounced") : null;
+    }
+    const text = stamp(segment.startsAt, segment.endsAt);
+    return countdown(segment) ?? (text ? <time dateTime={segment.startsAt}>{text}</time> : null);
   };
 
   const isNow = (segment: PhaseSegment) => segment.state === "current" && !segment.windowClosed;
@@ -92,8 +115,6 @@ export function PhaseTimeline({
         {segments.map((segment, index) => {
           const now = isNow(segment);
           const isLast = index === segments.length - 1;
-          const startText = stamp(segment.startsAt);
-          const countdownText = countdown(segment);
           return (
             <li
               key={segment.key}
@@ -135,8 +156,7 @@ export function PhaseTimeline({
                   {label(segment)}
                 </span>
                 <span className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]">
-                  {countdownText ??
-                    (startText ? <time dateTime={segment.startsAt}>{startText}</time> : null)}
+                  {when(segment)}
                 </span>
               </div>
             </li>

@@ -1,4 +1,5 @@
 import type { CareerSignalsResponse } from "@/types/career-signals.types";
+import { NetworkError, storedRefusal } from "@/lib/api/error";
 import { apiFetch } from "@/lib/api/fetch";
 import { teamFormatPayload, type TeamFormatRead, type TeamFormatWrite } from "@/lib/roster/team-format";
 import { PaginatedResponse } from "@/types/pagination.types";
@@ -32,6 +33,7 @@ import type {
   TournamentLinkUpdateInput
 } from "@/types/stream.types";
 import {
+  TournamentCopySource,
   TournamentCreateInput,
   TournamentUpdateInput,
   TournamentSponsorInput,
@@ -95,6 +97,7 @@ import {
   VoiceStatus,
   LogBindRequest,
   LogBindResponse,
+  LogBindSuggestion,
   LogHistoryResponse,
   LogProcessingRecord,
   LogProcessingStats,
@@ -219,21 +222,17 @@ class AdminService {
 
     while (job.status === "pending" || job.status === "running") {
       if (Date.now() >= deadline) {
-        throw new Error(`Tournament computation job ${job.id} timed out`);
+        throw new NetworkError("POST", new Error(`Tournament computation job ${job.id} timed out`), true);
       }
       await new Promise((resolve) => setTimeout(resolve, 750));
       job = await this.getTournamentJob(job.id);
     }
 
     if (job.status !== "succeeded") {
-      const message = job.error || `Tournament computation job ${job.id} ${job.status}`;
-      const error = new Error(message) as Error & {
-        detail?: { code: string; message: string };
-      };
-      if (message.includes("upstream_stages_not_completed")) {
-        error.detail = { code: "upstream_stages_not_completed", message };
-      }
-      throw error;
+      // Only a refused job keeps `fields`: a crash has none.
+      const fields = job.result_json?.fields;
+      const detail = job.error || `Tournament computation job ${job.id} ${job.status}`;
+      throw storedRefusal({ detail, fields }, fields ? 422 : 500);
     }
 
     return job;
@@ -245,6 +244,19 @@ class AdminService {
     const response = await apiFetch("/api/v1/admin/tournaments", {
       method: "POST",
       body: data
+    });
+    return response.json();
+  }
+
+  /** The past tournaments of one game a new one can be copied from (`copy_from_id`), newest first. */
+  async getTournamentCopySources(
+    workspaceId: number,
+    discipline: string,
+    signal?: AbortSignal
+  ): Promise<TournamentCopySource[]> {
+    const response = await apiFetch("/api/v1/admin/tournaments/copy-sources", {
+      signal,
+      query: { workspace_id: workspaceId, discipline }
     });
     return response.json();
   }
@@ -1460,6 +1472,12 @@ class AdminService {
     return response.json();
   }
 
+  /** Where an awaiting_link or failed job probably belongs, for the operator to check before binding. */
+  async getLogBindSuggestion(recordId: number): Promise<LogBindSuggestion> {
+    const response = await apiFetch(`/api/v1/admin/logs/${recordId}/suggestion`);
+    return response.json();
+  }
+
   /** The authoritative current observation of one game: its `revision` is the bind's `expected_revision`. */
   async getGameObservation(encounterGameId: number): Promise<GameObservationRead> {
     const response = await apiFetch(`/api/v1/admin/logs/games/${encounterGameId}/observation`);
@@ -1634,11 +1652,18 @@ class AdminService {
     return response.json();
   }
 
-  /** Replaces a lifecycle node's schedule: one row per phase (`SCHEDULE_PHASES` of its kind) the scheduler moves it on. */
-  async setNodeSchedule(nodeId: number, schedule: FlowNodeScheduleEntry[]): Promise<FlowNodeRead> {
+  /**
+   * Replaces a lifecycle node's schedule: one row per phase (`SCHEDULE_PHASES` of its kind) the scheduler moves it on.
+   * `onlyIfUnscheduled` replaces nothing: 409 `node_already_scheduled` once the node has a schedule or has started.
+   */
+  async setNodeSchedule(
+    nodeId: number,
+    schedule: FlowNodeScheduleEntry[],
+    { onlyIfUnscheduled = false }: { onlyIfUnscheduled?: boolean } = {}
+  ): Promise<FlowNodeRead> {
     const response = await apiFetch(`/api/v1/admin/flow-nodes/${nodeId}/schedule`, {
       method: "PUT",
-      body: { schedule }
+      body: { schedule, only_if_unscheduled: onlyIfUnscheduled }
     });
     return response.json();
   }
@@ -1649,6 +1674,11 @@ class AdminService {
 
   regenerateStage(stageId: number) {
     return this.runStageGeneration(stageId, "regenerate");
+  }
+
+  /** Delete the stage's matches and keep the stage. Refused when a regeneration would be. */
+  async clearStageEncounters(stageId: number): Promise<void> {
+    await apiFetch(`/api/v1/admin/stages/${stageId}/encounters`, { method: "DELETE" });
   }
 
   private async runStageGeneration(stageId: number, operation: "generate" | "regenerate"): Promise<{ generated: number }> {

@@ -1,3 +1,3 @@
-from shared.schemas.base import BaseRead, LookupItem
+from shared.schemas.base import BaseRead
 
-__all__ = ("BaseRead", "LookupItem")
+__all__ = ("BaseRead",)

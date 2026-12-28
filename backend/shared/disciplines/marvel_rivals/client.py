@@ -1,7 +1,4 @@
-"""Client for unofficial marvelrivalsapi.com. A key is required; it goes only in a header.
-
-ResilientHttpClient logs method, host and path, never the key.
-"""
+"""Client for RivalsTracker: the API behind rivalstracker.com, undocumented and without a key."""
 
 from __future__ import annotations
 
@@ -12,16 +9,24 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shared.clients.http_client import ResilientHttpClient
 
-__all__ = ("MARVEL_RIVALS_API", "MarvelRivalsSettings", "api_key", "marvel_rivals_client", "settings")
+__all__ = (
+    "RIVALS_TRACKER",
+    "RIVALS_TRACKER_API",
+    "MarvelRivalsSettings",
+    "marvel_rivals_client",
+    "settings",
+    "user_agent",
+)
 
-MARVEL_RIVALS_API = "https://marvelrivalsapi.com"
+RIVALS_TRACKER = "https://rivalstracker.com"
+RIVALS_TRACKER_API = "https://api.rivalstracker.com/api"
 
 
 class MarvelRivalsSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", ".env.prod"), env_file_encoding="utf-8", extra="ignore")
 
-    marvel_rivals_api_key: str | None = None
     marvel_rivals_requests_per_minute: int = Field(default=30, ge=2, le=6000)
+    public_site_url: str | None = None
 
 
 @cache
@@ -29,12 +34,12 @@ def settings() -> MarvelRivalsSettings:
     return MarvelRivalsSettings()
 
 
-def api_key() -> str | None:
-    return settings().marvel_rivals_api_key
+def user_agent() -> str:
+    """Nobody agreed to these requests in advance, so each one tells the source who to write to."""
+    site = settings().public_site_url
+    return f"OWT (+{site})" if site else "OWT"
 
 
-def marvel_rivals_client(*, timeout: float = 15.0, max_retries: int = 3) -> ResilientHttpClient:
-    key = api_key()
-    return ResilientHttpClient(
-        MARVEL_RIVALS_API, timeout=timeout, max_retries=max_retries, headers={"x-api-key": key} if key else None
-    )
+def marvel_rivals_client() -> ResilientHttpClient:
+    # One attempt: the shared window counts requests, and a failed fetch has a backoff of its own.
+    return ResilientHttpClient(RIVALS_TRACKER_API, timeout=15.0, max_retries=1, headers={"User-Agent": user_agent()})

@@ -5,9 +5,10 @@ import type {
   CustomGame,
   CustomGameLobby,
   MixVoiceOptions,
+  MixVoiceStatus,
 } from "@/services/custom-game.service";
 
-import { busyVoices, voiceBlocker, voicePatch, voiceRefusal } from "./pickup-voice";
+import { busyVoices, lobbyVoice, voiceBlocker, voiceFailures, voicePatch, voiceRefusal } from "./pickup-voice";
 
 function lobby(overrides: Partial<CustomGameLobby> = {}): CustomGameLobby {
   return {
@@ -110,6 +111,68 @@ describe("voiceBlocker", () => {
   it("stays empty while nothing is missing and while the options are still loading", () => {
     expect(voiceBlocker(options(), ["1", "2", null])).toEqual([]);
     expect(voiceBlocker(undefined, ["1"])).toEqual([]);
+  });
+});
+
+describe("lobbyVoice", () => {
+  const ready = lobby({ team1_voice_channel_id: "2", team2_voice_channel_id: "3" });
+  const allowed = options({
+    team: [
+      { id: "2", name: "Team 1", missing_permissions: null },
+      { id: "3", name: "Team 2", missing_permissions: null },
+    ],
+  });
+  const hosted = game({ general_voice_channel_id: "1" });
+
+  it("moves and returns a lobby with every voice picked and allowed", () => {
+    expect(lobbyVoice(allowed, hosted, ready)).toEqual({ picked: true, missing: [], canMove: true, canReturn: true });
+  });
+
+  it("does neither with one team's voice picked: half a lobby split is not a split", () => {
+    const half = lobbyVoice(allowed, hosted, lobby({ team1_voice_channel_id: "2" }));
+
+    expect(half).toEqual({ picked: false, missing: [], canMove: false, canReturn: false });
+  });
+
+  it("splits without a general voice, but has nowhere to return to", () => {
+    expect(lobbyVoice(allowed, game(), ready)).toMatchObject({ canMove: true, canReturn: false });
+  });
+
+  it("stops both on a team voice's gap, and only the return on the general one's", () => {
+    expect(lobbyVoice(options(), hosted, ready)).toMatchObject({
+      missing: ["move_members"],
+      canMove: false,
+      canReturn: false,
+    });
+
+    const general = { ...allowed, general: [{ id: "1", name: "Lobby", missing_permissions: ["connect" as const] }] };
+    expect(lobbyVoice(general, hosted, ready)).toMatchObject({
+      missing: ["connect"],
+      canMove: true,
+      canReturn: false,
+    });
+  });
+});
+
+describe("voiceFailures", () => {
+  const row = (name: string, status: MixVoiceStatus) => ({ workspace_member_id: null, name, status, channel_id: null });
+
+  it("names who stayed by the reason, and nobody who moved", () => {
+    const results = [
+      row("karin", "moved"),
+      row("Egor", "not_in_voice"),
+      row("Hleb", "no_discord_link"),
+      row("DemonDimon", "not_in_voice"),
+    ];
+
+    expect(voiceFailures({ moved: 1, results })).toEqual([
+      { status: "not_in_voice", names: ["Egor", "DemonDimon"] },
+      { status: "no_discord_link", names: ["Hleb"] },
+    ]);
+  });
+
+  it("has nothing to say when everyone moved", () => {
+    expect(voiceFailures({ moved: 1, results: [row("karin", "moved")] })).toEqual([]);
   });
 });
 

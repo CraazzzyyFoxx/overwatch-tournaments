@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models, quota
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import paginated_dict
 from shared.quota import admin as quota_admin
 from shared.rbac import SCOPE_PAIRS, normalize_scopes, scope_pairs, unknown_scopes
@@ -136,7 +137,10 @@ class ApiKeyService:
     def _clean_name(value: str) -> str:
         name = value.strip()
         if not name:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="API key name is required")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("api_key_name_required", "API key name is required"),
+            )
         return name
 
     # -- authorization -----------------------------------------------------
@@ -146,7 +150,9 @@ class ApiKeyService:
         if workspace is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
         if not workspace.is_active:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Workspace is inactive")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail=Refusal("workspace_inactive", "Workspace is inactive")
+            )
         return workspace
 
     async def ensure_can_manage(
@@ -163,7 +169,11 @@ class ApiKeyService:
         if not actor.has_workspace_permission(workspace_id, "team", "create"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied for workspace {workspace_id}: team.create required",
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied for workspace {workspace_id}: team.create required",
+                    permission="team.create",
+                ),
             )
 
     async def _authority(self, session: AsyncSession, user: models.AuthUser) -> models.AuthUser:
@@ -302,7 +312,7 @@ class ApiKeyService:
             if not user.is_superuser:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Only a superuser can create a superuser API key",
+                    detail=Refusal("superuser_required", "Only a superuser can create a superuser API key"),
                 )
             expires = payload.expires_at
             if expires is not None and expires.tzinfo is None:
@@ -310,7 +320,7 @@ class ApiKeyService:
             if expires is None or expires <= _now():
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="A superuser API key needs an expiry in the future",
+                    detail=Refusal("api_key_expiry_required", "A superuser API key needs an expiry in the future"),
                 )
 
         unknown = unknown_scopes(payload.scopes)
@@ -329,7 +339,11 @@ class ApiKeyService:
                 # issue time.
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Cannot grant scopes you do not hold: {', '.join(ungrantable)}",
+                    detail=Refusal(
+                        "api_key_scopes_not_held",
+                        f"Cannot grant scopes you do not hold: {', '.join(ungrantable)}",
+                        scopes=", ".join(ungrantable),
+                    ),
                 )
 
         public_id = secrets.token_hex(8)

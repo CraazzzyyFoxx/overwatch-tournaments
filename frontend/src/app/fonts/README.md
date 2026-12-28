@@ -21,6 +21,14 @@ each family's licence sits beside its `.woff2` here, as the licence requires.
 | `onest-variable.woff2` | `ofl/onest/Onest[wght].ttf` |
 | `onest-400.ttf`, `onest-700.ttf` | `ofl/onest/Onest[wght].ttf`, instanced |
 
+The faces of the broadcast themes are apart, in `public/fonts/cast/`: the scenes load them by address, and only when a
+text is set in one. Each is one static instance.
+
+| File | Upstream | Weight |
+| --- | --- | --- |
+| `wide.woff2` | `ofl/unbounded/Unbounded[wght].ttf` | 800 |
+| `slim.woff2` | `ofl/sofiasansextracondensed/SofiaSansExtraCondensed[wght].ttf` | 1000 |
+
 [gf]: https://github.com/google/fonts
 
 ## Regenerating

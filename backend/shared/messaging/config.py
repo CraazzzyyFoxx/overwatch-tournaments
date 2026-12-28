@@ -362,6 +362,22 @@ TOURNAMENT_ENCOUNTER_COMPLETED_DLQ = RabbitQueue(
     durable=True,
 )
 
+TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE = RabbitQueue(
+    "tournament_encounter_games_changed",
+    durable=True,
+    routing_key="tournament.encounter.games_changed",
+    arguments={
+        "x-dead-letter-exchange": "dlx",
+        "x-dead-letter-routing-key": "tournament_encounter_games_changed.dlq",
+        "x-message-ttl": 600000,  # 10 minutes
+    },
+)
+
+TOURNAMENT_ENCOUNTER_GAMES_CHANGED_DLQ = RabbitQueue(
+    "tournament_encounter_games_changed.dlq",
+    durable=True,
+)
+
 # ============================================================================
 # Player refresh (tournament-service, balancer-service -> rank collectors, identity-service)
 # ============================================================================

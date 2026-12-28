@@ -2,19 +2,25 @@ import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 
 import { PageHero } from "@/components/site/PageHero";
-import { MoreLink, SectionStack } from "@/components/site/open-layout";
+import { SectionStack } from "@/components/site/open-layout";
 import { ServerGameScopeNotice } from "@/components/workspace/ServerGameScopeNotice";
 import { resolveServerPageGame } from "@/lib/site/discipline-server";
 
 import { HeroMetaSection, HeroMetaSkeleton } from "./_components/HeroMetaSection";
 import { MapsSection, MapsSkeleton } from "./_components/MapsSection";
 import { PlayersSection, PlayersSkeleton } from "./_components/PlayersSection";
-import { RecordsSection, RecordsSkeleton } from "./_components/RecordsSection";
+import {
+  MapRecordsSection,
+  MapRecordsSkeleton,
+  RecordsSection,
+  RecordsSkeleton
+} from "./_components/RecordsSection";
 import { SeasonSection, SeasonSkeleton } from "./_components/SeasonSection";
-import { parsePlayersParams, parseSeasonParams, type StatisticsSearch } from "./_components/statistics.model";
+import { parseStatisticsParams, type StatisticsSearch } from "./_components/statistics.model";
 
 /**
- * The almanac: who is best (the season ranking, the all-time players table, the records) and what is played (characters, maps).
+ * The almanac: who is best (the season's podium beside the records, then the players table) and what is played
+ * (characters, maps).
  *
  * A multi page (spec §5): the season, the players and the results-based records are every game's under "all games" and the game's
  * own under one (§6.5); characters, maps and the log-based records are one game's by nature and show only when one is
@@ -29,33 +35,36 @@ export default async function StatisticsPage({
   const page = resolution?.game ?? null;
   const boards = page?.kind === "all" || page?.kind === "game";
   const game = page?.kind === "game" ? page.code : null;
-  const players = parsePlayersParams(params);
-  const season = parseSeasonParams(params);
+  const table = parseStatisticsParams(params);
   // The main host reads across every workspace, a tenant host its own (as `skipWorkspace` does for the other reads).
   const axis = init.hostLockedWorkspaceId ?? "all";
-  const urlGame = Array.isArray(params.discipline) ? params.discipline[0] : params.discipline;
 
   return (
     <SectionStack>
-      <PageHero title={t("title")} />
+      <PageHero title={t("title")} lede={game ? t("ledeGame") : t("lede")} />
 
       <ServerGameScopeNotice initial={init} />
 
       {boards ? (
-        <Suspense key={`season-${game}`} fallback={<SeasonSkeleton year={season.year} />}>
-          <SeasonSection discipline={game} params={season} search={params} />
-        </Suspense>
+        <div className="grid gap-x-5 gap-y-[var(--section-gap)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*:only-child]:col-span-full">
+          <Suspense key={`season-${game}`} fallback={<SeasonSkeleton year={table.year} />}>
+            <SeasonSection discipline={game} year={table.year} search={params} />
+          </Suspense>
+          <Suspense key={`records-${game}`} fallback={<RecordsSkeleton />}>
+            <RecordsSection discipline={game} />
+          </Suspense>
+        </div>
       ) : null}
 
       {boards ? (
-        <Suspense key={`players-${game}`} fallback={<PlayersSkeleton sort={players.sort} />}>
-          <PlayersSection discipline={game} params={players} search={params} />
+        <Suspense key={`players-${game}`} fallback={<PlayersSkeleton />}>
+          <PlayersSection discipline={game} params={table} search={params} />
         </Suspense>
       ) : null}
 
-      {boards ? (
-        <Suspense key={`records-${game}`} fallback={<RecordsSkeleton discipline={game} />}>
-          <RecordsSection discipline={game} />
+      {game ? (
+        <Suspense key={`map-records-${game}`} fallback={<MapRecordsSkeleton />}>
+          <MapRecordsSection discipline={game} />
         </Suspense>
       ) : null}
 
@@ -70,13 +79,6 @@ export default async function StatisticsPage({
           <MapsSection discipline={game} />
         </Suspense>
       ) : null}
-
-      <MoreLink
-        href={urlGame ? `/encounters?discipline=${encodeURIComponent(urlGame)}` : "/encounters"}
-        className="self-start"
-      >
-        {t("encountersLink")}
-      </MoreLink>
     </SectionStack>
   );
 }

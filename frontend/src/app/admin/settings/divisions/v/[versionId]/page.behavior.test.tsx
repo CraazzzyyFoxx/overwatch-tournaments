@@ -19,7 +19,8 @@
 //  7. a mapping pick alone is an edit — a range of divisions and where in it
 //     players land, the rule set the backend normalizer reads; without it
 //     counting, a saved draft could never store what its Mappings tab asks for.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +39,13 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const notify = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  apiError: vi.fn(),
+  warning: vi.fn(),
+  dismissFailures: vi.fn()
+}));
 const getDivisionGridVersion = vi.fn();
 const getDivisionGrids = vi.fn();
 const getDivisionGridVersionReadiness = vi.fn();
@@ -92,9 +100,7 @@ vi.mock("@/services/workspace.service", () => ({
   }
 }));
 
-vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), warning: vi.fn() }
-}));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify, showFailure: vi.fn() }));
 
 // The editor reads the GRID's own game metadata (here Overwatch, whose native ladder it declares).
 vi.mock("@/hooks/useDisciplineMetadata", () => ({
@@ -272,7 +278,10 @@ function Harness({ render }: Readonly<{ render: () => ReactNode }>) {
 async function mount() {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    mutationCache: new MutationCache(mutationFailures)
+  });
   const root = createRoot(container);
   mounted.push({ root, container });
   await act(async () => {
@@ -310,6 +319,7 @@ beforeEach(() => {
   canUpdate = true;
   mockViewport(true);
   replace.mockClear();
+  notify.apiError.mockClear();
   getDivisionGrids.mockReset().mockResolvedValue([{ id: 7, discipline: "overwatch" }]);
   getDivisionGridVersion.mockReset().mockImplementation(async (id: number) => {
     if (id === 23) return version(23, 4, "draft");
@@ -452,6 +462,24 @@ describe("Divisions › draft editor", () => {
     expect(sourceId).toBe(21);
     expect(targetId).toBe(23);
     expect(container).toBeTruthy();
+  });
+
+  it("says a failed save in the bar alone, and discarding then opens the tiers that did save", async () => {
+    updateDivisionGridVersion.mockResolvedValue(
+      version(23, 4, "draft", [tier(501, 1, "Saved top", 4000, null), tier(503, 2, "Open", 0, 3999)])
+    );
+    putDivisionGridMapping.mockRejectedValue(new Error("the mapping did not go through"));
+    const container = await mount();
+    await click(byLabel("Start a new division at Champion 2"));
+    await click(button("Save draft"));
+
+    const bar = container.querySelector('[aria-label="Unsaved changes"]');
+    expect(bar?.textContent).toContain("the mapping did not go through");
+    expect(notify.apiError).not.toHaveBeenCalled();
+    expect(notify.success).not.toHaveBeenCalled();
+
+    await click(button("Discard"));
+    expect(container.textContent).toContain("2 divisions");
   });
 
   it("opens a grid on its own rank scale as itself and saves its ranges untouched", async () => {

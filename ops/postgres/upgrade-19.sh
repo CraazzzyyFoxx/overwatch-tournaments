@@ -131,7 +131,7 @@ sys.exit(not (s["image"] == "postgres:19.0" and data == [sys.argv[1]] and "jit" 
 
 back_to_18() {
   local left; say "FAILED: $1"
-  if [ "${2:-}" = answered ]; then # 19 took connections: a restarted pgBouncer may have let clients write to it
+  if [ "${2:-}" = started ]; then # 19 may have taken connections: a restarted pgBouncer would have let clients write to it
     docker stop -t 60 "$DB" >/dev/null 2>&1; stopped "$DB" || die "19 DOES NOT STOP, pgBouncer is still paused"
     paused || { docker start "$DB" >/dev/null; die "PGBOUNCER RESTARTED DURING THE PAUSE: 19 may hold new writes, so it stays. Compare by hand"; }
   fi
@@ -158,10 +158,10 @@ cutover() {
   [ -z "${PROVE:-}" ] || files diff -rq /d/pg_data /d/pg_data_18copy || back_to_18 "the copy differs" # rehearsal only: reads everything twice
   upgrade "$COPY" -- --link --sync-method=syncfs --jobs "$JOBS" > "$DIR/pg_upgrade.log" 2>&1 || { tail -20 "$DIR/pg_upgrade.log"; back_to_18 "pg_upgrade"; }
   say "pg_upgrade in $(since "$p")s"; p=$(now)
-  compose "$YML19" && service && ready "$DB" || { docker logs --tail 20 "$DB"; back_to_18 "19 did not start"; }
-  serves $V19 "$NEW" || back_to_18 "this is not the 19 we made" answered
+  compose "$YML19" || back_to_18 "cannot switch the Compose file"
+  service && ready "$DB" && serves $V19 "$NEW" || { docker logs --tail 20 "$DB"; back_to_18 "19 did not start" started; }
   say "19 started in $(since "$p")s"; p=$(now)
-  fingerprint "$DB" > "$DIR/after.txt" && diff "$DIR/before.txt" "$DIR/after.txt" && [ "$(fact)" = "$f" ] || back_to_18 "19 differs from $FROM" answered
+  fingerprint "$DB" > "$DIR/after.txt" && diff "$DIR/before.txt" "$DIR/after.txt" && [ "$(fact)" = "$f" ] || back_to_18 "19 differs from $FROM" started
   say "verified in $(since "$p")s: $(wc -l < "$DIR/after.txt") facts equal, stats.fact $f bytes"
   resume || die "19 RUNS, BUT PGBOUNCER DOES NOT ANSWER" # clients may have written: no automatic way back from here
   say "CUTOVER DONE on $(sql "$DB" postgres 'show server_version'), clients waited $(since "$t")s"
@@ -211,8 +211,9 @@ rollback() {
   docker stop -t 120 "$DB" >/dev/null; stopped "$DB" || { resume; die "19 did not stop, it keeps working"; }
   local ok=0
   if ! paused; then say "pgBouncer restarted after the dump: newer writes are only in 19"
-  elif compose "$YML18" && service && ready "$DB"; then
-    if serves "$V18" "$OLD"; then ok=1; else
+  elif compose "$YML18"; then
+    if service && ready "$DB" && serves "$V18" "$OLD"; then ok=1; else
+      docker logs --tail 20 "$DB" # it may have taken connections all the same, so stop it before asking about the pause
       docker stop -t 60 "$DB" >/dev/null 2>&1; stopped "$DB" || die "$FROM DOES NOT STOP, pgBouncer is still paused"
       paused || { docker start "$DB" >/dev/null; die "PGBOUNCER RESTARTED DURING THE PAUSE: $FROM may hold new writes, so it stays. Compare by hand"; }
     fi

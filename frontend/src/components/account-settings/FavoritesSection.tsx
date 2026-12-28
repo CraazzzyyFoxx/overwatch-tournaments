@@ -16,7 +16,7 @@ const ROW_CLASS = "flex min-h-11 items-center gap-2 py-1 pl-4 pr-2";
 
 export default function FavoritesSection() {
   const t = useTranslations("accountSettings");
-  const { favoritePlayers, isLoading, isError, refetch } = useFavoritePlayers();
+  const { favoritePlayers, isLoading, isError, error, refetch } = useFavoritePlayers();
 
   if (isLoading) {
     return (
@@ -33,7 +33,7 @@ export default function FavoritesSection() {
 
   // A failed load must not read as "you have no favorites".
   if (isError) {
-    return <PageStateCard state="error" onAction={() => void refetch()} />;
+    return <PageStateCard state="error" error={error} onAction={() => void refetch()} />;
   }
 
   if (favoritePlayers.length === 0) {

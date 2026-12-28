@@ -12,6 +12,7 @@ import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog"
 import { PlayerProfileDialog } from "@/components/admin/PlayerProfileDialog";
 import { UserMergeDialog } from "@/components/admin/UserMergeDialog";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Inspector } from "@/components/kit/Inspector";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
@@ -21,7 +22,7 @@ import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import { rbacService } from "@/services/rbac.service";
@@ -47,6 +48,7 @@ const PAGE_SIZE = 20;
  */
 export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | null }>) {
   const t = useTranslations("adminPeople.people");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const router = useRouter();
   const { canAccessPermission, hasPermission, isSuperuser } = usePermissions();
@@ -103,12 +105,16 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
     [t, tournamentsQuery.data]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const tournamentFilter = String(filters.values[TOURNAMENT_QUERY_PARAM] ?? "");
   const hasAccountFilter = filters.values["has-account"] === true;
   const unlinkedFilter = filters.values.unlinked === true;
 
-  const authByPlayerId = useMemo(() => authAccountsByPlayerId(authQuery.data ?? []), [authQuery.data]);
+  // Null until the accounts are known: a read that failed must not call every identity unlinked.
+  const authByPlayerId = useMemo(
+    () => (authQuery.data ? authAccountsByPlayerId(authQuery.data) : null),
+    [authQuery.data]
+  );
 
   const openRow = pageRows.find((person) => String(person.id) === openId) ?? null;
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
@@ -120,35 +126,37 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
   };
 
   const createMutation = useMutation({
+    meta: { suppressErrorToast: true },
     // Create the player, then (optionally) link it to an auth account. The link
     // is a second call; if it fails we still report the player as created and
-    // surface a warning rather than throwing — re-submitting would otherwise
+    // surface the failure rather than throwing — re-submitting would otherwise
     // create a duplicate player. The admin can retry the link from Access.
     mutationFn: async (input: { name: string; authUserId: number | null }) => {
       const person = await adminService.createUser({ name: input.name });
-      if (input.authUserId == null) return { person, linkWarning: undefined as { name: string; detail: string } | undefined };
+      if (input.authUserId == null) return { person, linkError: null };
       try {
         await rbacService.assignLinkedPlayer(input.authUserId, { player_id: person.id });
-        return { person, linkWarning: undefined as { name: string; detail: string } | undefined };
+        return { person, linkError: null };
       } catch (error) {
-        const detail = error instanceof Error ? error.message : t("unknownError");
-        return {
-          person,
-          linkWarning: { name: person.name, detail }
-        };
+        return { person, linkError: error };
       }
     },
-    onSuccess: ({ linkWarning }) => {
+    onSuccess: ({ person, linkError }) => {
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
       queryClient.invalidateQueries({ queryKey: accessQueryKeys.users() });
       setCreateOpen(false);
       resetCreateForm();
-      if (linkWarning) notify.error(t("linkFailed", linkWarning));
-      else notify.success(t("created"));
+      if (linkError) {
+        notify.apiError(linkError, {
+          title: t("linkFailed", { name: person.name }),
+          description: t("linkFailedHint")
+        });
+      } else notify.success(t("created"));
     }
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteUser(id),
     onSuccess: () => {
       const removed = pendingDelete;
@@ -266,8 +274,8 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
           {openRow ? (
             <PersonInspectorPanel
               person={openRow}
-              account={authByPlayerId.get(openRow.id)}
-              canReadAuth={canReadAuth}
+              account={authByPlayerId?.get(openRow.id)}
+              accountsKnown={authByPlayerId !== null}
             />
           ) : null}
         </Inspector>
@@ -289,9 +297,7 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
         isSubmitting={createMutation.isPending}
         submittingLabel={t("creating")}
         errorMessage={
-          createMutation.error instanceof Error
-            ? t("createError", { detail: createMutation.error.message })
-            : undefined
+          createMutation.error ? describeError(createMutation.error).message : undefined
         }
         isDirty={isCreateDirty}
       >

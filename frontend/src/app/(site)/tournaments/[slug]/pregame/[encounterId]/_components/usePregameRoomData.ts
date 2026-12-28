@@ -8,7 +8,6 @@ import { useMyEncounterRole } from "@/hooks/useMyEncounterRole";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -23,7 +22,7 @@ import type { PickBanKind, PickBanState } from "@/types/tournament.types";
 /** The room's game metadata as a screen sees it: loading, failed (with a retry) or ready. */
 export type RoomMetadata =
   | { status: "pending" }
-  | { status: "error"; retry: () => void }
+  | { status: "error"; error: unknown; retry: () => void }
   | { status: "ready"; metadata: DisciplineMetadata };
 
 export interface PregameRoomData {
@@ -31,7 +30,6 @@ export interface PregameRoomData {
   mapKey: unknown[];
   heroKey: unknown[];
   isPending: boolean;
-  isError: boolean;
   encounter: Encounter | null;
   mapState: PickBanState | null;
   heroState: PickBanState | null;
@@ -101,7 +99,9 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
     hero: POLL_MS + Math.floor(Math.random() * POLL_JITTER_MS)
   }));
   const refetchInterval = (state: PickBanState | null | undefined, interval: number) => {
-    if (state?.session == null || state.is_complete) return false;
+    // The captains read the first map's heroes before the room opens, and no signal says the organizer changed them.
+    if (state?.session == null) return state?.playable?.length ? PAUSED_FALLBACK_MS : false;
+    if (state.is_complete) return false;
     if (state.session.paused_at != null) {
       return realtimeReady ? false : PAUSED_FALLBACK_MS + interval - POLL_MS;
     }
@@ -241,7 +241,7 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
 
   const readyMutation = useMutation({
     mutationFn: () => pickBanService.markReady(encounterId),
-    onError: (error) => notify.apiError(error, { title: t("ready.failed") }),
+    meta: { errorTitle: t("ready.failed") },
     onSettled: invalidateStates
   });
 
@@ -262,19 +262,13 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
   const metadataStatus: RoomMetadata = metadataQuery.data
     ? { status: "ready", metadata: metadataQuery.data }
     : metadataQuery.isError
-      ? { status: "error", retry: () => void metadataQuery.refetch() }
+      ? { status: "error", error: metadataQuery.error, retry: () => void metadataQuery.refetch() }
       : { status: "pending" };
 
   return {
     mapKey,
     heroKey,
     isPending: mapQuery.isPending || heroQuery.isPending || encounterQuery.isPending,
-    isError:
-      mapQuery.isError ||
-      heroQuery.isError ||
-      encounter === null ||
-      mapState === null ||
-      heroState === null,
     encounter,
     mapState,
     heroState,

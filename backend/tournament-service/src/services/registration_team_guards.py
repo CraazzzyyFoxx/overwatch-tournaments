@@ -21,7 +21,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from shared.core import http_status as status
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.models.registration.registration import RegistrationTeam
 
 if TYPE_CHECKING:
@@ -97,8 +97,9 @@ async def assert_no_registered_teams(
     if active_status is not None:
         raise BaseAPIException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
+            detail=Refusal(
+                "teams_registered",
                 f"Cannot change {change} while teams are registered "
-                f"(a team is currently '{active_status}'). Disband or reject them first."
+                f"(a team is currently '{active_status}'). Disband or reject them first.",
             ),
         )

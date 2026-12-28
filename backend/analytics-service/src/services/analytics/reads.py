@@ -274,6 +274,7 @@ class AnalyticsReadFlowsService:
         tournament_id: int,
         algorithm_id: int,
         workspace_id: int | None = None,
+        viewer: models.AuthUser | None = None,
     ) -> schemas.TournamentAnalytics:
         algorithm = await analytics_read_service.get_algorithm(session, algorithm_id)
         if algorithm is None:
@@ -310,8 +311,21 @@ class AnalyticsReadFlowsService:
 
         grid = await get_division_grid(session, workspace_id, tournament_id=tournament_id)
         predicted_places = await analytics_read_service.get_predicted_places(session, tournament_id, algorithm.id)
-        anomalies_by_player = _build_anomalies_by_player(
-            await analytics_read_service.get_match_quality_anomalies(session, tournament_id, algorithm.id)
+        tournament = next(iter(cache_teams.values())).tournament if cache_teams else None
+        # The flags accuse named players, so they leave only for those who run the tournament's own workspace; the
+        # request's ``workspace_id`` is the caller's word and must not decide.
+        may_see_flags = (
+            tournament is not None
+            and viewer is not None
+            and viewer.is_active
+            and viewer.has_workspace_permission(tournament.workspace_id, "analytics", "update")
+        )
+        anomalies_by_player = (
+            _build_anomalies_by_player(
+                await analytics_read_service.get_match_quality_anomalies(session, tournament_id, algorithm.id)
+            )
+            if may_see_flags
+            else {}
         )
         threshold = settings.forecast_confidence_threshold
 
@@ -326,7 +340,6 @@ class AnalyticsReadFlowsService:
         field_mean = sum(canonical_means.values()) / len(canonical_means) if canonical_means else 0.0
 
         # The tournament's own game and workspace name its players: the rows are the tournament's roster.
-        tournament = next(iter(cache_teams.values())).tournament if cache_teams else None
         roster = [player for players in cache_players.values() for player, _, _ in players]
         displays = (
             await load_person_displays(
@@ -523,13 +536,16 @@ class AnalyticsReadFlowsService:
         tournament_id: int,
         *,
         algorithm_id: int | None = None,
+        with_flags: bool = False,
     ) -> list[schemas.MatchQualityRow]:
         owned, declared = await self._owned(session, tournament_id, MATCH_QUALITY_MODEL, algorithm_id)
         if not owned:
             return []
         rows = await self.match_quality.list_by_tournament(session, tournament_id, algorithm_id=declared)
-        grouped = dict(
-            await analytics_read_service.get_match_quality_anomalies(session, tournament_id, algorithm_id or 0)
+        grouped = (
+            dict(await analytics_read_service.get_match_quality_anomalies(session, tournament_id, algorithm_id or 0))
+            if with_flags
+            else {}
         )
         return [
             schemas.MatchQualityRow(

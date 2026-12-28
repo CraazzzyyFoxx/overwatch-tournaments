@@ -112,6 +112,7 @@ from src.services.registration import service as reg_service
 from src.services.registration import teams as team_service
 from src.services.registration.admission import assert_admitted_at
 from src.services.registration.answers import answer_service
+from src.services.registration.previous_answers import previous_answers_service
 from src.services.registration.read_model import AdmissionChips, _resolve_top_heroes_config
 from src.services.registration.recheck import assert_recheck_allowed, recheck_registration
 from src.services.registration.subscription_codes import redeem_challenge_code
@@ -599,6 +600,18 @@ def register(broker: Any, logger: Any) -> None:
 
         return await _run(logger, op)
 
+    @broker.subscriber("rpc.tournament.reg_pub_previous")
+    async def _reg_pub_previous(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            tournament_id = _path_int(data, "tournament_id")
+            await ensure_tournament_viewable(session, user, tournament_id)
+            return _dump(
+                await previous_answers_service.read(session, tournament_id=tournament_id, auth_user_id=user.id)
+            )
+
+        return await _run(logger, op)
+
     @broker.subscriber("rpc.tournament.reg_pub_update_me")
     async def _reg_pub_update_me(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
@@ -613,7 +626,7 @@ def register(broker: Any, logger: Any) -> None:
 
             # The self-edit policy and the ``reserve`` answer are per entry, so the edit names its node.
             entry = await reg_service.registration_service.get_registration(
-                session, await _registration_node_id(session, data, tournament_id), user.id
+                session, await _registration_node_id(session, data, tournament_id), user.id, for_update=True
             )
             if entry is None:
                 raise HTTPException(status_code=404, detail="No registration found")

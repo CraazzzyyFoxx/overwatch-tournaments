@@ -5,7 +5,8 @@
 // button, captain-only visibility) and sequential map -> hero phase
 // selection. Grid/timeline grouping logic is already exhaustively covered by
 // pick-ban-model.test.ts against the same unmodified components.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures, queryFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -18,7 +19,9 @@ import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
-import { notify } from "@/lib/notify";
+import { WordedError } from "@/lib/worded-error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { Toaster } from "@craazzzyyfoxx/admin-kit/ui/toaster";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { CastState } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
@@ -73,6 +76,7 @@ const routerPush = vi.fn();
 let search = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/tournaments/cup/pregame/4242",
   useSearchParams: () => search,
   useRouter: () => ({ push: (...args: unknown[]) => routerPush(...args) })
 }));
@@ -139,10 +143,10 @@ vi.mock("@/lib/realtime/background-interval", async (original) => {
 const getInvite = vi.fn();
 const getCastState = vi.fn();
 vi.mock("@/services/cast.service", () => ({
-  default: {
-    getInvite: (...args: unknown[]) => getInvite(...args),
-    getState: (...args: unknown[]) => getCastState(...args)
-  }
+  default: { getState: (...args: unknown[]) => getCastState(...args) }
+}));
+vi.mock("@/services/cast-match.service", () => ({
+  default: { getInvite: (...args: unknown[]) => getInvite(...args) }
 }));
 // The room now mounts `RoomChat` beside every phase. These cases are about the
 // phases, so the viewer is a spectator here (403 -> `null`) and the panel keeps
@@ -161,8 +165,9 @@ const usePermissionsMock = vi.fn(() => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => usePermissionsMock()
 }));
-vi.mock("@/lib/notify", () => ({
-  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 // A player's previous-map heroes are the game's match module's `matchCharacters` slot. The module and its lazy slot
 // are two chunk loads, each a module-runner round trip that settled outside the room's acts. The module is loaded in
@@ -534,7 +539,11 @@ async function debounce() {
 }
 
 async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<OnAirMatches> } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    queryCache: new QueryCache(queryFailures()),
+    defaultOptions: { queries: { retry: false } }
+  });
   roomClient = client;
   await act(async () => {
     root.render(
@@ -543,12 +552,15 @@ async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<
           <OnAirContext.Provider value={{ encounterId: null, nextEncounterId: null, ...air }}>
             <PregameRoom encounterId={4242} {...room} />
           </OnAirContext.Provider>
+          <Toaster />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
   });
   await settle();
 }
+
+const toasts = () => [...document.body.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.textContent);
 
 const adminToggle = () =>
   Array.from(document.body.querySelectorAll("button")).find(
@@ -589,6 +601,16 @@ describe("readiness gate", () => {
 
     expect(document.body.textContent).toContain(ROOM.notReadyTitle);
     expect(document.body.textContent).toContain(ROOM.notReadyHint);
+  });
+
+  it("leaves a failed metadata read to the shared toast: no notice of its own stands here", async () => {
+    mockStates(unavailableState("not_ready"), unavailableState("not_configured"));
+    getMetadata.mockRejectedValue(new Error("metadata down"));
+    await render();
+    await debounce();
+
+    expect(document.body.textContent).toContain(ROOM.notReadyTitle);
+    expect(toasts()).toEqual([expect.stringContaining("metadata down")]);
   });
 
   it("shows the ready button for a captain who has not confirmed yet", async () => {
@@ -804,6 +826,31 @@ describe("phase selection", () => {
 
     expect(document.body.textContent).toContain(ROOM.hero.title);
     expect(document.body.querySelector('button[title="Hero 101"]')).toBeTruthy();
+  });
+
+  it("puts the captain's turn in the tab title until the turn passes", async () => {
+    document.title = "Match";
+    const pool = [entry({ id: 1, item_id: 21 }), entry({ id: 2, item_id: 22 })];
+    const sequence = [step({ index: 0 }), step({ index: 1, actors: [AWAY] })];
+    const map = readyState({ session: session({ kind: "map" }), sequence, pool });
+    const hero = readyState({ session: session({ kind: "hero" }) });
+    mockStates({ ...map, viewer_can_act: true, acting_team_ids: [HOME] }, hero);
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    await render();
+    expect(document.title).toBe(`● ${ROOM.captain.yourTurn}`);
+
+    // A dropped poll takes neither the board nor the turn away, so the next good one announces nothing.
+    getPickBanState.mockRejectedValue(new Error("offline"));
+    await act(async () => roomClient.invalidateQueries());
+    await settle();
+    expect(document.body.textContent).toContain("Map 21");
+    expect(vibrate).toHaveBeenCalledTimes(1);
+
+    mockStates({ ...map, current_step_index: 1, acting_team_ids: [AWAY] }, hero);
+    await act(async () => roomClient.invalidateQueries());
+    await settle();
+    expect(document.title).toBe("Match");
   });
 
   it("offers the undo beside the pool a captain is still acting on", async () => {
@@ -2227,10 +2274,11 @@ describe("phase selection", () => {
         screen();
         getMetadata.mockRejectedValue(new Error("metadata down"));
         await render();
-        await settle(5);
+        await debounce();
 
         const alert = document.body.querySelector('[role="alert"]');
         expect(alert?.textContent).toContain(ROOM.heroBans.metadataError);
+        expect(toasts()).toEqual([]);
         expect(document.body.querySelector("[data-character-bans]")).toBeNull();
         // The rest of the screen is intact: only the bans' display settings are missing.
         expect(document.body.textContent).toContain(marker);
@@ -2460,6 +2508,94 @@ describe("phase selection", () => {
     await render();
 
     expect(document.body.textContent).toContain(ROOM.waitingMapTitle);
+  });
+});
+
+describe("a map played with named heroes", () => {
+  const NAMED = { playable: [{ round: 1, item_ids: [201, 203], bans: false }] };
+  const block = () => document.body.querySelector<HTMLElement>("[data-playable-heroes]");
+  /** The hero room opens with the map veto to keep its rules, and has no round of bans for map 1. */
+  const heroRoom = (status: PickBanSession["status"] = "completed") =>
+    readyState({ session: session({ kind: "hero", status }), is_complete: true, ...NAMED });
+  const mapRoom = (overrides: Partial<PickBanState> = {}) =>
+    readyState({
+      session: session({ kind: "map" }),
+      is_complete: true,
+      pool: [entry({ id: 1, item_id: 21, round: 1, status: "picked", action_index: 2 })],
+      ...overrides
+    });
+
+  beforeEach(() => {
+    getAllHeroes.mockResolvedValue({ results: HERO_CATALOG });
+  });
+
+  it("names them at the readiness gate, as a list that can still change", async () => {
+    mockStates(unavailableState("not_ready"), { ...unavailableState("not_ready"), ...NAMED });
+    await render();
+
+    for (const own of ["Tank A", "Support A", ROOM.playable.draft]) expect(block()?.textContent).toContain(own);
+    expect(block()?.textContent).not.toContain("Tank B");
+  });
+
+  it("keeps them beside the map veto, which no hero bans follow", async () => {
+    mockStates(
+      mapRoom({ is_complete: false, sequence: [step({ index: 0 })], pool: [entry({ id: 1, item_id: 21, round: 1 })] }),
+      heroRoom()
+    );
+    await render();
+
+    expect(block()?.textContent).toContain("Tank A");
+    expect(block()?.textContent).not.toContain(ROOM.playable.draft);
+    expect(document.body.textContent).toContain(ROOM.phase.report);
+    expect(document.body.textContent).not.toContain(ROOM.phase.hero);
+  });
+
+  it("asks for the result as soon as the map is picked", async () => {
+    mockStates(mapRoom(), heroRoom());
+    await render();
+
+    expect(document.body.textContent).toContain(ROOM.mapResult.report);
+    expect(block()?.textContent).toContain("Support A");
+  });
+
+  it("offers to take back no ban of the map before", async () => {
+    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+    mockStates(
+      mapRoom({
+        viewer_team_id: HOME,
+        pool: [1, 2].map((round) => entry({ id: round, item_id: 20 + round, round, status: "picked", action_index: round })),
+        games: [confirmed(1, 21, 2, 1)]
+      }),
+      {
+        ...heroRoom(),
+        viewer_team_id: HOME,
+        playable: [{ round: 2, item_ids: [201], bans: false }],
+        ...acts([{ side: "home", itemId: 101 }]),
+        undo: { requested_by_team_id: null, step_index: 0, item_ids: [101], action: "ban", encounter_team_id: HOME }
+      }
+    );
+    await render();
+
+    expect(block()?.textContent).toContain("Tank A");
+    expect(document.body.textContent).not.toContain(ROOM.undo.ask);
+  });
+
+  it("leaves them on the map's record once the series is over", async () => {
+    getEncounter.mockResolvedValue({ ...encounter(), best_of: 1, teams: seats(1, 0) } as unknown as Encounter);
+    mockStates(mapRoom({ viewer_team_id: null, games: [confirmed(1, 21, 2, 1)] }), heroRoom());
+    await render();
+
+    const record = document.body.querySelector<HTMLElement>("[data-hero-record]");
+    expect(record?.textContent).toContain(ROOM.playable.record);
+    expect(record?.querySelectorAll('[title="Tank A"], [title="Support A"]')).toHaveLength(2);
+  });
+
+  it("drops them once an organizer cancels the hero phase", async () => {
+    mockStates(mapRoom(), heroRoom("cancelled"));
+    await render();
+
+    expect(document.body.textContent).toContain(ROOM.mapResult.report);
+    expect(block()).toBeNull();
   });
 });
 
@@ -2996,8 +3132,9 @@ describe("side selection", () => {
       await settle();
 
       expect(correctGameResult).toHaveBeenCalledWith(4242, 901, expect.objectContaining({ reason: "wrong winner" }));
-      expect(notify.error).toHaveBeenCalledWith(ROOM.admin.dependentRoundStarted);
-      expect(notify.apiError).not.toHaveBeenCalled();
+      expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(new WordedError(ROOM.admin.dependentRoundStarted), {
+        title: ROOM.admin.correctFailed
+      });
     });
 
     it("reads a side pick back in the room history by the side's name", async () => {

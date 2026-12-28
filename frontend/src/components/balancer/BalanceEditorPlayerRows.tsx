@@ -30,6 +30,18 @@ import type {
 import {
   parseInternalBalancePlayerId,
 } from "./balance-editor-helpers";
+import { isOffRole } from "./balancer-page-helpers";
+
+/**
+ * Widths of a team's columns: the name gets what is left and is cut there, never drawn over the rank. In a card too
+ * narrow for all four the preferred roles close; their column stays in the table, the rows between players span it.
+ */
+export const TEAM_COLUMN = {
+  role: "w-16",
+  player: "",
+  rank: "w-18",
+  prefs: "w-0 @[21rem]/team:w-22",
+};
 
 type BalanceEditorPlayerPreviewRowProps = {
   player: InternalBalancePlayer;
@@ -84,8 +96,8 @@ export function BalanceEditorPlayerPreviewRow({
   onSelectPlayer,
 }: Readonly<BalanceEditorPlayerPreviewRowProps>) {
   return (
-    <Card className="w-[24rem] max-w-[calc(100vw-2rem)] overflow-hidden">
-      <Table>
+    <Card className="@container/team w-100 max-w-[calc(100vw-2rem)] overflow-hidden">
+      <Table className="table-fixed">
         <TableBody>
           <BalanceEditorPlayerTableRow
             player={player}
@@ -124,15 +136,14 @@ function BalanceEditorPlayerTableRow({
   const division = resolveDivisionFromRank(divisionGrid, player.assigned_rating);
   const isSelected = playerId !== null && selectedPlayerId === playerId;
   const preferredRoles = player.role_preferences.slice(0, 3);
-  const preferredRole = preferredRoles[0];
-  const assignedOffRole =
-    !player.is_flex && preferredRole !== undefined && preferredRole !== roleKey;
+  const assignedOffRole = isOffRole(player, roleKey);
   const subRoleLabel = formatSubRoleLabel(player.sub_role);
 
   return (
     <TableRow
       ref={rowRef}
       style={style}
+      data-player-id={playerId ?? undefined}
       aria-current={isSelected ? "true" : undefined}
       className={cn(
         "cursor-grab focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing",
@@ -145,13 +156,22 @@ function BalanceEditorPlayerTableRow({
         }
       }}
       {...dragHandleProps}
+      onKeyDown={(event) => {
+        // Space lifts the row, Enter opens its player; while the row is in the air Enter drops it.
+        if (event.key === "Enter" && !dragging && playerId !== null) {
+          event.preventDefault();
+          onSelectPlayer?.(playerId);
+          return;
+        }
+        dragHandleProps?.onKeyDown?.(event);
+      }}
     >
-      <TableCell className="w-13 px-4 py-2.5">
+      <TableCell className={cn("px-4 py-2.5", TEAM_COLUMN.role)}>
         <div className="flex justify-center">
           <PlayerRoleIcon role={roleKey} ontology={ontology} size={18} />
         </div>
       </TableCell>
-      <TableCell className="min-w-45 py-2.5 pr-2">
+      <TableCell className="py-2.5 pl-0 pr-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             {player.is_captain ? <Crown aria-hidden className="size-3.5 shrink-0 text-[color:var(--aqt-warm)]" /> : null}
@@ -166,13 +186,13 @@ function BalanceEditorPlayerTableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="w-18 px-2 py-2.5">
+      <TableCell className={cn("px-2 py-2.5", TEAM_COLUMN.rank)}>
         <div className="flex justify-center">
           {division != null ? <RankCrest division={division} grid={divisionGrid} size={26} /> : null}
         </div>
       </TableCell>
-      <TableCell className="w-22 px-3 py-2.5">
-        <div className="flex items-center justify-center gap-1">
+      <TableCell className={cn("p-0", TEAM_COLUMN.prefs)}>
+        <div className="hidden items-center justify-center gap-1 @[21rem]/team:flex">
           {preferredRoles.map((preference, index) => {
             const highlightPreferredRole = assignedOffRole && index === 0;
 

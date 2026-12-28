@@ -45,7 +45,7 @@ async def drain_outbox(session_factory: Any, broker: Any, *, limit: int = 100) -
     or ``IntervalScheduler.start(drain_outbox, seconds=1, args=(...))``). Concurrent drains across services and
     replicas are safe: the batch is taken ``FOR UPDATE SKIP LOCKED``, so no row is published by two of them.
     """
-    async with observe_scheduled_job("event_outbox_drain"), session_factory() as session:
+    async with observe_scheduled_job("event_outbox_drain", traced=False), session_factory() as session:
         published = await publish_pending_outbox_events(session, broker, limit=limit, commit=True)
         if published:
             logger.info("Published {} outbox events", published)

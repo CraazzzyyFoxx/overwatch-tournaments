@@ -23,7 +23,7 @@ import { useInvalidation } from "@/hooks/useInvalidation";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import analyticsService from "@/services/analytics.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -179,6 +179,10 @@ export default function MLAdminToolbar({ tournamentId, workspaceId }: Readonly<M
           description: t("analytics.job.dispatchedDescription", { id: job.id })
         }
       );
+    },
+    meta: {
+      errorTitle: ({ kind }: JobMutationVariables) =>
+        t(kind === "train_ml" ? "analytics.job.trainingFailed" : "analytics.job.recalculationFailed")
     }
   });
 

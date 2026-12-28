@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef, Row } from "@tanstack/react-table";
 import { useTranslations } from "next-intl";
-import { Clock, UserPlus } from "lucide-react";
+import { Clock, ListOrdered, UserPlus } from "lucide-react";
 
 import { buildBalancerRegistrationColumns } from "@/components/balancer/registrations/_components/balancerRegistrationColumns";
 import { careerSignalsColumn } from "@/components/balancer/registrations/_components/careerSignalsColumn";
 import RegistrationBulkActions from "@/components/balancer/registrations/_components/RegistrationBulkActions";
 import RegistrationFormDialogs from "@/components/balancer/registrations/_components/RegistrationFormDialogs";
 import RegistrationInspectorBody from "@/components/balancer/registrations/_components/RegistrationInspectorBody";
+import RejectRegistrationDialog from "@/components/balancer/registrations/_components/RejectRegistrationDialog";
 import { buildRegistrationRowActions } from "@/components/balancer/registrations/_components/registrationRowActions";
 import {
   admissionDecisionLabel,
@@ -57,6 +58,7 @@ import adminService from "@/services/admin.service";
 import registrationNoteService from "@/services/registration-note.service";
 import { notesCountColumn } from "@/components/registration/notesCountColumn";
 import TournamentHistoryCell from "@/components/registration/TournamentHistoryCell";
+import { FLOW_NODE_PARAM } from "@/hooks/useFlowNodeParam";
 
 import { adminRoleForm } from "./registrationsTable.model";
 
@@ -92,6 +94,7 @@ export default function RegistrationsTable({
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [editingRegistration, setEditingRegistration] = useState<AdminRegistration | null>(null);
+  const [pendingReject, setPendingReject] = useState<AdminRegistration | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminRegistration | null>(null);
 
   // The whole pool in one request: a tournament's registrations are a few
@@ -215,6 +218,7 @@ export default function RegistrationsTable({
     editingRegistration,
     onCreated: () => setCreateOpen(false),
     onUpdated: () => setEditingRegistration(null),
+    onRejected: () => setPendingReject(null),
     onDeleted: () => setPendingDelete(null)
   });
 
@@ -229,7 +233,6 @@ export default function RegistrationsTable({
   // `mutate` is observer-bound and stable across renders; the mutation objects
   // around it are not, so the column memo depends on these rather than on them.
   const approve = approveMutation.mutate;
-  const reject = rejectMutation.mutate;
   const withdraw = withdrawMutation.mutate;
   const restore = restoreMutation.mutate;
   const setBalancerInclusion = balancerInclusionMutation.mutate;
@@ -290,12 +293,12 @@ export default function RegistrationsTable({
               canAccessPermission,
               openAuditTrail,
               approve,
-              reject,
               withdraw,
               restore,
               setBalancerInclusion,
               setCheckIn,
               onEdit: setEditingRegistration,
+              onReject: setPendingReject,
               onDelete: setPendingDelete
             },
             tRegistrations
@@ -316,7 +319,6 @@ export default function RegistrationsTable({
       statusFilterOptions,
       adminNotesEdit,
       approve,
-      reject,
       withdraw,
       restore,
       setBalancerInclusion,
@@ -357,6 +359,16 @@ export default function RegistrationsTable({
     : null;
 
   const commands: TableCommand[] = [
+    {
+      id: "ranks",
+      label: t("adminTournament.registration.tabs.rankAutofill"),
+      icon: ListOrdered,
+      href: `/admin/tournaments/${tournamentId}/registration/rank-autofill${
+        registrationNodeId === null ? "" : `?${FLOW_NODE_PARAM}=${registrationNodeId}`
+      }`,
+      // The tab's own grant.
+      hidden: !canAccessPermission("team.read", workspaceId)
+    },
     {
       id: "create",
       label: t("registrationsAdmin.table.create"),
@@ -506,6 +518,13 @@ export default function RegistrationsTable({
         onEditingChange={setEditingRegistration}
         onUpdate={updateMutation.mutateAsync}
         updatePending={updateMutation.isPending}
+      />
+
+      <RejectRegistrationDialog
+        registration={pendingReject}
+        pending={rejectMutation.isPending}
+        onClose={() => setPendingReject(null)}
+        onReject={rejectMutation.mutate}
       />
 
       <ConfirmDialog

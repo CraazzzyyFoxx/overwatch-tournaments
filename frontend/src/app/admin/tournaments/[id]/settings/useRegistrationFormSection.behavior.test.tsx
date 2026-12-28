@@ -24,7 +24,7 @@ vi.mock("@/services/balancer-admin.service", () => ({
     upsertRegistrationForm: (...args: unknown[]) => upsertRegistrationForm(...args)
   }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let section: RegistrationFormSection;

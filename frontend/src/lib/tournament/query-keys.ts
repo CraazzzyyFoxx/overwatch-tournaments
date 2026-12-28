@@ -81,11 +81,6 @@ export const tournamentQueryKeys = {
     ["ffa", tournamentId, "stage", stageId, "admin"] as const,
   /** That shared prefix, for the writes that move every lobby of a tournament. */
   ffaAll: (tournamentId: number) => ["ffa", tournamentId] as const,
-  /** `discipline` null/absent is every game; a concrete code narrows every aggregate and strip. */
-  encountersOverview: (workspaceId?: number | "all" | null, discipline?: string | null) =>
-    workspaceId == null
-      ? (["encounters", "overview", discipline ?? "all"] as const)
-      : (["encounters", "overview", workspaceId, discipline ?? "all"] as const),
   overallStatistics: (workspaceId?: number | "all" | null) =>
     workspaceId == null
       ? (["statistics", "overall"] as const)
@@ -95,6 +90,12 @@ export const tournamentQueryKeys = {
     registrationNodeId === undefined
       ? (["registration", workspaceId, tournamentId] as const)
       : (["registration", workspaceId, tournamentId, registrationNodeId] as const),
+  /** The sign-up wizards' submit, a mutation key: the dialog around one stays open while it is on the way. */
+  registrationSubmit: (tournamentId: number) => ["registration-submit", tournamentId] as const,
+  /** A viewer's last entry elsewhere, for a new sign-up here. The account can change in another tab under an open form,
+   *  so it is in the key. */
+  registrationPrevious: (tournamentId: number, viewerId: number | null) =>
+    ["registration-previous", tournamentId, viewerId] as const,
   registrationsList: (workspaceId: number, tournamentId: number, registrationNodeId?: number) =>
     registrationNodeId === undefined
       ? (["registrations-list", workspaceId, tournamentId] as const)
@@ -182,6 +183,8 @@ export const tournamentQueryKeys = {
    */
   adminList: (workspaceId: KeyPart, discipline: KeyPart) =>
     ["tournaments", "admin", workspaceId, discipline] as const,
+  /** How many tournaments of the workspace its organizer sees, hidden ones included. */
+  adminCount: (workspaceId: number) => ["tournaments", "admin-count", workspaceId] as const,
   /** `discipline` is a concrete code, or `"all"` for the all-games directory view. */
   listPage: (
     workspaceId: KeyPart,

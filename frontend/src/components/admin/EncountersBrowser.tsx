@@ -29,7 +29,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import encounterService from "@/services/encounter.service";
@@ -55,9 +55,8 @@ const PAGE_SIZE = 15;
  *
  * One component rather than a hub tab and a near-identical browser page: the
  * two differed only by whether the tournament is pinned, and the two copies had
- * already drifted — the hub's table offered no paging, no closeness and sent a
- * lowercase `status` the backend does not accept, while the browser page had no
- * stage scope at all.
+ * already drifted — the hub's table offered no paging and no closeness, while
+ * the browser page had no stage scope at all.
  *
  * Everything the admin narrows by lives in the URL through `FilterBar`, so
  * `?stage=` survives a move to the Standings or Reports view beside it.
@@ -128,7 +127,8 @@ export function EncountersBrowser({
     [games, chipTournamentGame, tournamentId, discipline, scope.tournaments, stages, scope.stageItems, t, tGame]
   );
 
-  const filters = useFilters(defs);
+  // Shallow like the table's own URL writes: a sort click during a router navigation makes Next drop the filter.
+  const filters = useFilters(defs, { shallow: true });
   const stageFilter = String(filters.values.stage ?? "");
   const groupFilter = String(filters.values.group ?? "");
   const statusFilter = String(filters.values.status ?? "");
@@ -155,6 +155,7 @@ export function EncountersBrowser({
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (encounterId: number) => encounterId },
     mutationFn: (encounterId: number) => adminService.deleteEncounter(encounterId),
     onSuccess: () => {
       const removed = pendingDelete;
@@ -166,6 +167,7 @@ export function EncountersBrowser({
   });
 
   const syncMutation = useMutation({
+    meta: { errorTitle: t("syncError") },
     mutationFn: () => adminService.syncEncountersFromChallonge(scopeTournamentId!),
     onSuccess: () => {
       invalidate();

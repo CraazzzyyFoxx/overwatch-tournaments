@@ -15,7 +15,7 @@ One PostgreSQL database, one SQLAlchemy metadata (`backend/shared`). Domain boun
 | `tournament-svc` | Tournament lifecycle, registration, brackets, results, pick-ban, scrims, outbox sweeper, organizer dashboard and readiness |
 | `balancer-svc` | NSGA-II / mix balance, live draft, custom games |
 | `identity-svc` | JWT, OAuth, RBAC, hostnames, API keys, player linking |
-| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api, marvelrivalsapi.com); public statistics, `/users/*` player statistics and achievement reads |
+| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api, RivalsTracker); public statistics, `/users/*` player statistics and achievement reads |
 | `analytics-svc` | OpenSkill / linear / ML shifts |
 | `app-svc` | Catalogs, player identity (directory, search, merge), workspaces, notifications, assets |
 | `stream-svc` | Twitch live status (Redis), participants' POV broadcasts and their VOD ids (`stream` schema), VOD match timestamps |
@@ -58,7 +58,9 @@ Grant-only catalog + workspace system roles + a **deny overlay** that beats ever
 | `owner` | `admin.*` |
 | `admin` | Everything except governance (`role` / `permission`) and `workspace.delete` / `workspace_member.delete` |
 | `host` | Player reads + full `custom_game` CRUD (this **is** the right to run a mix) |
-| `player` | `*.read` on `_PLAYER_READ_RESOURCES` |
+| `referee` | Player reads + the organizer's reads (`_STAFF_READ_RESOURCES`) + match results and the registration queue |
+| `caster` | Player reads + `match.read` + `cast.control` |
+| `player` | `*.read` on `_PLAYER_READ_RESOURCES`: nothing that shows organizer-only data |
 
 Allow-by-default capabilities exist only so a deny row can revoke them: `account.avatar`, `account.social`, `registration.self_register`, `workspace.self_create`.
 
@@ -117,9 +119,15 @@ Sign-up and check-in are windows of a **registration node** (`backend/shared/ser
 
 The form holds the questions and the profile-level rules (open profile, rank visibility). Who may take part in an intake and when lives in the registration node's config: auto-approve, capacity, bench size, late sign-up, team rank rules, Discord-guild requirement, subscription toggle/stage/scope.
 
+A new sign-up opens with the answers of the player's newest entry in another tournament of the same game, in any community: roles, accounts, stream POV and the player's own on-call answer, cut to what the new form's validator accepts. Notes, the organizer's own questions and ranks never carry over (`services/registration/previous_answers.py`).
+
 Registration statuses are a per-workspace catalog. `ready` / `incomplete` **cannot be written by hand** — they are derived from roles + ranks.
 
 One registration per player per tournament (partial unique). Withdrawal is **final** — an invite cannot revive a withdrawn/rejected row.
+
+**Reason of a status.** An `insufficient_data` or `rejected` entry may carry the organizer's reason, private to the registrant and the organizers. A change of status drops it. `registration.rejected` and `registration.incomplete` carry it to the player; the latter goes out when the entry becomes incomplete and again when its reason is set or changed.
+
+**In reserve.** When the last formation fed by a registration node completes, `tournament.reserve` goes once per person and node to every approved entry (checked in, when the node holds a check-in) whose player is on no team of the tournament. Never for a hidden tournament, team sign-up or a tournament with individual rounds.
 
 ### Flex / playable role
 
@@ -264,8 +272,9 @@ seated in another lobby and players pinned to one, then runs the unchanged `run_
 Scope `all` needs `lobby_count >= 2` (422 `single_lobby`), splits the pool into `lobby_count`
 equally strong parts with `domain/mix_lobby_split.py` (422 `not_enough_players` / `too_many_pinned`
 / `too_many_must_play` — more `must_play` than all lobbies have seats — / `roles_infeasible`) and
-solves each lobby. `set_variant_index` refuses a variant that would seat somebody another lobby
-already seated: 409 `seat_conflict`.
+solves each lobby. Whoever a balance leaves without a seat keeps their participation and waits, in a one-lobby mix
+too: the next balance seats whoever has sat out longest first (`rotation_priority`). `set_variant_index` refuses a
+variant that would seat somebody another lobby already seated: 409 `seat_conflict`.
 
 A lobby's match has a lifecycle (spec §5): **Start match** (`start_match`) opens an encounter of the lobby's shown lineup
 (captains in `encounter.team_member.is_captain`, both participations marked ready, one `awaiting_result` game on its
@@ -369,7 +378,7 @@ Stage config: `max_rounds` (default 5), best-of (any), `pairing_mode` `score` | 
 
 - `member_required` — a registration has no workspace member;
 - `one_role_required` — a player does not have exactly one playable (ranked) role (no flex);
-- `duplicate_member` — one workspace member is registered twice;
+- `member_registered_twice` — one workspace member is registered twice;
 - `role_outside_shape` / `role_count_mismatch` — a role is not in the shape, or a role's head-count is not `T × shape[role]`;
 - `odd_team_count` / `too_few_players` — `T`, the teams per round, is odd or zero (a single team is odd);
 - `playoff_too_large` — `K` is greater than `T`.
@@ -426,18 +435,21 @@ Encounter status: `OPEN | PENDING | COMPLETED`. An encounter (`encounter.encount
 
 **Who is a seat's captain.** `resolve_participant` (and `is_participant_captain` for FFA lobbies) answers from two sources. A seat with a source team — a team-backed tournament seat — is found through the team's live `Team.captain_id` only, so its member is always the captain. A seat with `team_id IS NULL` — a mix round or an Individual Swiss round team — is found through the roster snapshot (`encounter.team_member` → workspace member → player) and carries the snapshot's `is_captain`; for a tournament encounter a snapshot miss falls through to the `Team.captain_id` path, for a mix it does not. The same snapshot captain files the game claims and the series report, reads the chat, takes part in map veto and hero pick-ban, and is paged on a per-game dispute (mix behaviour unchanged); a series-level dispute pages staff only, as before. Disputes are resolved by an admin.
 
+**In play** (`is_live`, the `live` filter and counts; `encounter/live.py`): not `COMPLETED`, and one of: `started_at` without `ended_at`; `PENDING` with a reported game position; `PENDING` past `scheduled_at` without `ended_at`; or a pre-game room that began (every seat ready, or the first pick-ban session) at most 3 hours ago, without `ended_at`. A live encounter always carries its `games`.
+
 Two report layers, plus log evidence:
 
-1. **Per-game** (`encounter.game_claim` + `game_claim_result`) — one participation's claim about one game, at most one claim per `(game, participation)`. Two matching claims confirm the game with `result_source=captain_agreement` and drive the next ban opener; conflicting claims → `disputed` + organizer notification. A claim against a confirmed game is rejected (`result_locked`); changing it is the admin correction command, which requires a reason.
+1. **Per-game** (`encounter.game_claim` + `game_claim_result`) — one participation's claim about one game, at most one claim per `(game, participation)`. Two matching claims confirm the game with `result_source=captain_agreement` and drive the next ban opener; conflicting claims → `disputed` + organizer notification. A claim against a confirmed game is rejected (`result_locked`); changing it is the admin correction command, which requires a reason. A correction that changes who takes the steps of the next pick-ban round (its opener, or a step of the previous map's winner or loser) rebuilds that round, and is refused with 409 `dependent_round_started` once the round is in use.
 2. **Series** (`encounter.team_report` + `team_report_result`) — after the series. A participation may re-file until the result is confirmed; once every live participation has reported and the reports agree the result becomes `series_claim` and advancement runs, reports that differ give `disputed`. After `confirmed` (by the games — a pick-ban series confirms on its last map —, an agreement or an admin) a report is still accepted as evidence: it must state the confirmed score (else 409 `result_locked`), is not checked against the games, never re-derives the result, opens no game position, and only re-averages the encounter's `closeness`. Only an admin changes a confirmed result. Disabled form fields are dropped, not 422.
-3. **Ingest evidence** (`match.ingested`, `tournament-service/src/services/encounter/log_evidence.py`) — stats observes, the match layer decides, one durable `match_ingested` room-journal receipt per decision (source `stats-service`; `outcome` ∈ `accepted | logs_disabled | owner_policy_refused | result_locked | stale_basis | result_incomplete | applied_roster_only`). Only a tournament with `logs_official = true` (default false, set by `tournament.update`, never by a Challonge import) may take it, and only for an unaccepted, uncancelled game of an undecided encounter whose `result_version` still equals the evidence basis: the canonical placements become an `admin_log` game result (`GameResultIn(score=None, placement=…)`) through `record_result`, then the same recalculation/pick-ban signals as an admin correction. Admin, captain, import and confirmed results are never overwritten (`result_locked`), and a later or lower revision never replaces the first accepted one (changing it stays the organizer's reopen/correct action). Missing placements or mandatory organizer columns journal `result_incomplete`; stats stays done. Extra participants the roster lacks join their team as encounter substitutes (existing member/team mappings are idempotent, a contradictory team or a removed/foreign member refuses the evidence; no rank or replaced player is guessed). Mix rounds (host/co-host authority) and scrim containers (specified policy: claims of both sides, result optional) never accept log-driven results or additions. Duplicate/out-of-order delivery is decided from the full scoped journal (JSON `game_id`/`evidence_id`), not the UI history window, and writes nothing.
+3. **Ingest evidence** (`match.ingested`, `tournament-service/src/services/encounter/log_evidence.py`) — stats observes, the match layer decides, one durable `match_ingested` room-journal receipt per decision (source `stats-service`; `outcome` ∈ `accepted | logs_disabled | owner_policy_refused | result_locked | stale_basis | result_incomplete | applied_roster_only`). Only a tournament with `logs_official = true` (default false, set by `tournament.update`, never by a Challonge import) may take it, and only for an unaccepted, uncancelled game of an undecided encounter whose `result_version` still equals the evidence basis: the canonical placements become an `admin_log` game result (`GameResultIn(score=None, placement=…)`) through `record_result`, then the same recalculation/pick-ban signals as an admin correction. Admin, captain, import and confirmed results are never overwritten (`result_locked`), and a later or lower revision never replaces the first accepted one (changing it stays the organizer's reopen/correct action). Missing placements or mandatory organizer columns journal `result_incomplete`; stats stays done. Extra participants the roster lacks join their team as encounter substitutes (existing member/team mappings are idempotent, a registered substitute of the team counts as its player whatever other team they are also on, a member rostered on other teams only or a removed/foreign member refuses the evidence; no rank or replaced player is guessed). Mix rounds (host/co-host authority) and scrim containers (specified policy: claims of both sides, result optional) never accept log-driven results or additions. Duplicate/out-of-order delivery is decided from the full scoped journal (JSON `game_id`/`evidence_id`), not the UI history window, and writes nothing.
    The game's map and mode, where both sides know one, must also still equal the observation's (checked under the game lock, else `stale_basis` with reason `game_map_changed`); a game with no map or mode yet takes the observation's with the accepted result.
+   The one exception is an operator's bind with `replaced_map_id`, accepted only for a confirmed game: the event then names the map and mode the game had (`replaced_map_id`, `replaced_mode_id`), and a game that still names them takes the observation's. Such an event never decides a result, even in a game reopened since the bind (`result_locked`, reason `map_replacement`). Its scores, result source and `result_version` stay; the receipt keeps `replaced_map_id` and `map_id`. A game given another map meanwhile is left alone.
 
 A preview bracket rejects gameplay writes (409), including readiness, map choices and results. Organizers with `match.update` may swap team slots before publication; swaps still require open, unsettled encounters in the same stage.
 
 Parsed-match reads use `stats.match` bound to an encounter game. Overwatch match cards use that game's historical participant slots 1/2 (including retired participations), integer observed `score` facts, and the game's real `position` as `map_index`; official game results are never substituted. Match `source` and `code` no longer exist in public/admin responses or search/sort. Admin match updates accept only observed scores, duration and the already-bound map: removed/unknown fields return 422, and a different map returns 409 `stats_match_map_binding_conflict`. A different game/team binding requires the ingestion binding workflow.
 
-**Match mode.** A match's mode is its own (`stats.match.mode_entity_id`, `encounter.game.mode_id`), never read from the map's catalog parent: one map can host several modes (Deadlock's Midtown). A document without `mode` takes the map's parent; a given mode must equal it when the map has one (422 `mode_map_mismatch`). Opening a game with a map, the pick-ban sync, a map selection and a mix round set the game's mode to the map's parent when that parent is a mode; a parentless map keeps the game's mode only while the map is unchanged. A hinted document may bind to a game with no map yet; an unhinted one needs an equal map. Statistics, map filters, map-coverage achievements and Push/Clash detection read the match's mode.
+**Match mode.** A match's mode is its own (`stats.match.mode_entity_id`, `encounter.game.mode_id`), never read from the map's catalog parent: one map can host several modes (Deadlock's Midtown). A document without `mode` takes the map's parent; a given mode must equal it when the map has one (422 `mode_map_mismatch`). Opening a game with a map, the pick-ban sync, a map selection and a mix round set the game's mode to the map's parent when that parent is a mode; a parentless map keeps the game's mode only while the map is unchanged. A hinted document may bind to a game with no map yet; an unhinted one needs an equal map. When the same teams met twice on one map, only time evidence picks the game (`stats-service/src/domain/log_timing.py`), and only if most of each team in the log is that game's own; else the log waits for an administrator. Without an encounter or game hint, a game whose result no UTC offset can put after the log's end and within 48 hours of it is refused too, even the only fitting one. Statistics, map filters, map-coverage achievements and Push/Clash detection read the match's mode.
 
 Admin match duration, display filename and source-team pointers can be null. `log_record: null` / `unlinked_only` mean no raw log is available; an internal object key is not reconstructed from the display filename. Player-stat counts exclude team-score facts, and kill/timeline arrays retain event multiplicity and chronological order. Score/duration edits and tournament/encounter/stage cascades stage narrow native-state evidence before their existing commit and retain the existing cache/outbox behavior.
 
@@ -449,7 +461,7 @@ Kinds: `map` | `hero`. Config cascade: tournament → stage → round. An empty 
 
 Modes: `pool` | `slots` (each slot ≥ 2 candidates before its room opens) | `progressive` (map kind only, one shared pool played a map at a time).
 
-The organizer's page saves a tournament's whole rule set at once (`PUT /api/v1/admin/tournaments/{id}/pick-ban-rules`): rows not in the body are deleted, an unfinished pool is accepted, a `revision` that is no longer current is a 409 `pick_ban_rules_changed`. An open session keeps the rules and the pool it was opened with. The map and the hero session open separately, so a hero session opened after a save takes the new rules.
+The organizer's page saves a tournament's whole rule set at once (`PUT /api/v1/admin/tournaments/{id}/pick-ban-rules`): rows not in the body are deleted, an unfinished pool is accepted, a `revision` that is no longer current is a 409 `pick_ban_rules_changed`. An open session keeps the rules and the pool it was opened with. The map and the hero session open separately, so a hero session opened after a save takes the new rules. The exception is hero rules that limit a map of this series (`Phase.playable`): that session is created with the map session, without a round, so a save during the map veto does not change them.
 
 Whether a round's room would open, and whether its series can run out of maps, is decided by playing the rules in memory (`pick_ban_trial.plan_problems`). The page's preview and the readiness checklist (`pregame_configured`, `pregame_rounds_blocked`) share it; the checklist looks only at generated duel rounds with an unfinished match.
 
@@ -460,6 +472,8 @@ Steps: `ban|pick|protect` × `first|second` plus `decider`. The `bracket` genera
 A session opens only when both sides are ready, the encounter is live, and (for hero round N) map N is settled. Progressive rounds: round 2 cannot ban before map 1 is played.
 
 Cross-round memory is a rules condition, not a ledger table: a phase's `pool_filter` and a step's `eligible` read `banned_by` / `picked_by` leaves over `series`, `round` or `previous_round`. `group_banned_by` / `group_picked_by` ask the same about the item's group: a hero's class, a map's mode. The legacy `no_repeat_scope` (`none` / `encounter` / `encounter_same_side`) compiles to a `banned_by` filter.
+
+A hero phase may name `playable`, the only heroes its maps are played with; without steps nobody bans on those maps. It is shown in the room before readiness, during the map veto and until the map is played, and stays on the map's record. The organizer's form sets it for map 1, for every series or from a series length up; an own order sets it for any map. Where the captains do ban on such a map, they choose among the heroes both lists name, or among all of `playable` when the pool names none of them. Logs are not checked against it.
 
 Role uniqueness for heroes (the legacy `unique_attribute_per_side_per_round = "role"`) compiles to a `max_per_group` constraint.
 
@@ -494,7 +508,7 @@ The API returns the room as `teams[]` with slot numbers and `team_names`; the vi
 - `author_user_id IS NULL` = workspace canon (everyone sees it).
 - Non-null = that account's private book, used only for **their** mixes. The two dictionaries are never merged.
 
-Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api, Marvel Rivals from marvelrivalsapi.com) are normalised onto the owner's grid of the same discipline. For Marvel Rivals the API `level` sets the tier; the score is clamped to its band (Eternity 5100–5599, One Above All 5600+). A profile with only last season's rank has no current rank.
+Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api, Marvel Rivals from RivalsTracker) are normalised onto the owner's grid of the same discipline. For Marvel Rivals the API `level` sets the tier; the score is clamped to its band (Eternity 5100–5599, One Above All 5600+). A profile with only last season's rank, unfinished placement matches or a hidden overview has no current rank; hiding the profile also retires the rank collected before.
 
 Grids are versioned. Cosmetic tier edits apply in place; structural edits spawn a version and auto-map from used sources of the same discipline. Activation requires complete mappings and an enabled discipline. A tournament may pin `division_grid_version_id` only from its own discipline and workspace (or a system grid). Otherwise the owner resolves its discipline's workspace default, then its discipline's system default.
 
@@ -564,7 +578,16 @@ Feature extraction reads players' whole-match totals (`stats.match_line`, `entit
 
 **Discord.** Only `.txt` / `.log` / `.json`. Already `done` → skip. Reactions ✅/⚠️/❌. Subscription resync from OAuth + workspace.
 
-**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered.
+**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered. A bell-only kind (`registration.opened`, `recap.ready`, `predictions.settled`) gets no delivery event, only the realtime signal.
+
+**Opened registration** (a registration node enters `open` and its window is really open; nothing about a hidden tournament). The community's channel gets one post per node. Personal rows, none for a hidden community:
+
+- `registration.invite` (DM group `invites`, on by default, with a switch per community in `invite_workspaces`): accounts whose player in the last 365 days played in a visible tournament of this community that has started (a roster seat, or a place in an individual Swiss table) or in a recorded mix round of it. Once per tournament.
+- `registration.opened` (bell only), once per node: the community's members (not removed, not `observed_only`), whoever played a visible tournament or a mix of the same game in any community in the last 365 days (only if this community is `verified` or `trusted`), and the already invited when another node opens. Closing and reopening a node is news to nobody. Rows written before this were one per community (audience `workspace`) and still render.
+- Neither goes to an inactive account, to somebody with a registration in this tournament, whatever its status, or to somebody denied `registration.self_register` globally or in this community.
+- A community's staff sees who was invited, but not who got the bell: those rows also name players of other communities.
+
+**New community.** `workspace.created` (bell and DM group `platform`) goes to every active superuser except the creator. A community's staff does not see these rows.
 
 **Reminders** (tick, every minute). `tournament.tomorrow` from 19:00 community time on the evening before the start date (a UTC calendar day), until midnight, to approved registrations. `check_in.closing` 30 minutes before the check-in ends, or half of the window if that is less, to whoever has not checked in. `encounter.soon` 15 minutes before the match to both rosters, without whoever signed up and is withdrawn, rejected or banned since; a team still in its previous match of the tournament (counted for at most 3 hours) hears right after it; dead 3 hours after the match's time; skipped for whoever got `encounter.scheduled` for the same match less than 30 minutes before it.
 

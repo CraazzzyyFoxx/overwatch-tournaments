@@ -59,7 +59,7 @@ export function MatchPreview({
   otherRules,
   maps: mapItems,
   heroes: heroItems,
-  failed,
+  error,
   onRetry,
   onSelectRound,
   onWinner,
@@ -81,7 +81,8 @@ export function MatchPreview({
   otherRules: { onOpen: () => void } | null;
   maps: readonly CatalogueItem[];
   heroes: readonly CatalogueItem[];
-  failed: boolean;
+  /** Why the server could not judge the rules. */
+  error: Error | null;
   onRetry: () => void;
   onSelectRound: (round: string) => void;
   onWinner: (map: number, team: PickBanTrialTeam) => void;
@@ -99,7 +100,7 @@ export function MatchPreview({
   let body: ReactNode;
   if (!chosen) body = <EmptyNote>{t("noRules")}</EmptyNote>;
   else if (round == null) body = <EmptyNote>{t("noRounds")}</EmptyNote>;
-  else if (failed) body = <LoadErrorNote title={t("failed")} onRetry={onRetry} />;
+  else if (error) body = <LoadErrorNote title={t("failed")} error={error} onRetry={onRetry} />;
   else if (example == null) body = <Skeleton className="h-64 w-full" />;
   else if (story == null) body = <EmptyNote>{t("broken")}</EmptyNote>;
   else {
@@ -224,6 +225,10 @@ function MapStory({
   const roleName = useRoleCodeName();
   const winnerId = useId();
   const item = map.mapId == null ? undefined : maps.get(map.mapId);
+  const catalog = [...heroes.keys()];
+  const only = map.playable?.item_ids.toSorted(
+    (left, right) => catalog.indexOf(left) - catalog.indexOf(right)
+  );
   if (!map.needed) {
     return (
       <p className="text-body text-[color:var(--aqt-fg-dim)]">
@@ -274,6 +279,15 @@ function MapStory({
           />
           {t("plays", { map: item?.name ?? `#${map.mapId}` })}
         </p>
+      ) : null}
+      {only != null ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-body text-[color:var(--aqt-fg-muted)]">
+          {t("only", {
+            bans: String(map.playable?.bans),
+            roles: countByRole(only, heroes, roleName)
+          })}
+          <Faces kind={CHARACTER_PICK_BAN_KIND} ids={only} items={heroes} />
+        </div>
       ) : null}
       <Turns
         discipline={discipline}

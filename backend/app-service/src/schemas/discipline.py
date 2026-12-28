@@ -44,6 +44,8 @@ class DisciplineCapabilities(BaseModel):
     #: A player's match-upload (ingest) status can be read (``DisciplineSpec.ingest_status``).
     ingest_status: bool
     achievement_conditions: bool
+    #: The game has a board of a character's best players (``DisciplineSpec.character_leaderboard``).
+    character_leaderboard: bool
     analytics: bool
 
 

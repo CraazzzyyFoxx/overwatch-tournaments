@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
 
 import userService from "@/services/user.service";
 import { TournamentCombobox } from "@/components/tournaments/TournamentCombobox";
@@ -44,7 +43,6 @@ const HeroesSkeleton = () => (
 );
 
 const UserHeroesContainer = ({ userId, tournaments, scope, discipline, axis }: UserHeroesContainerProps) => {
-  const t = useTranslations();
   const [tournamentId, setTournamentId] = useState<number | undefined>(undefined);
 
   const charactersQuery = useQuery({
@@ -65,7 +63,7 @@ const UserHeroesContainer = ({ userId, tournaments, scope, discipline, axis }: U
     return (
       <PageStateCard
         state="error"
-        description={t("common.loadError")}
+        error={charactersQuery.error}
         onAction={() => void charactersQuery.refetch()}
         className="aqt-player"
       />
@@ -88,6 +86,7 @@ const UserHeroesContainer = ({ userId, tournaments, scope, discipline, axis }: U
       props={{
         characters,
         maps: mapsQuery.data?.results,
+        mapsError: mapsQuery.error,
         retryMaps: mapsQuery.isError ? () => void mapsQuery.refetch() : undefined,
         filterSlot
       }}

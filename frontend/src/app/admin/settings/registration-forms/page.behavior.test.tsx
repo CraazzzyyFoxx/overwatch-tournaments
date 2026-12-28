@@ -67,7 +67,7 @@ vi.mock("@/hooks/useGameScope", async () => {
   const { gameScopeStub } = await import("@/test/game-scope");
   return { useGameScope: () => gameScopeStub({ kind: "game", code: "overwatch", source: "default" }, { axis: 1 }) };
 });
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), apiError: vi.fn() }
 }));
 let rerender: (() => void) | null = null;

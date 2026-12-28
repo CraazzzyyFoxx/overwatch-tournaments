@@ -103,6 +103,9 @@ class RegistrationRead(BaseModel):
     form_version_stale: bool = False
     status: str = "pending"
     status_meta: dict[str, Any] | None = None
+    #: Why the entry is ``insufficient_data`` or ``rejected``. Populated ONLY by the caller's own registration reads,
+    #: like ``queue_*`` below: it is between the organizer and the registrant.
+    status_reason: str | None = None
     balancer_status: str = "not_in_balancer"
     balancer_status_meta: dict[str, Any] | None = None
     checked_in: bool = False
@@ -161,6 +164,14 @@ class RegistrationRead(BaseModel):
     can_edit: bool = False
     edit_locked_reason: str | None = None
     edit_writable_keys: list[str] = Field(default_factory=list)
+
+
+class PreviousAnswersRead(BaseModel):
+    """The answers of the caller's last entry in this game that this tournament's form asks and would take."""
+
+    tournament_name: str
+    submitted_at: datetime
+    answers: dict[str, Any]
 
 
 class TournamentHistoryEntry(BaseModel):

@@ -54,7 +54,8 @@ type MixHistoryProps = {
   loading: boolean;
   /** The rows on screen still answer the previous search. */
   updating: boolean;
-  error: boolean;
+  /** Why the list could not be read; `null` when it was. */
+  error: Error[] | null;
   onRetry: () => void;
   hasMore: boolean;
   loadingMore: boolean;
@@ -122,7 +123,7 @@ export function MixHistory({
       <PageStateCard
         state="error"
         title={mixes("list.errorTitle")}
-        description={mixes("list.errorDescription")}
+        error={error}
         actionLabel={common("retry")}
         onAction={onRetry}
         className="w-full min-w-0 px-4"

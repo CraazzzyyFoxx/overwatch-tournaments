@@ -52,7 +52,8 @@ export function PictureLayer({ layer }: Readonly<{ layer: CastPictureLayer }>) {
             width: "100%",
             height: "100%",
             background: fill ? resolveCastColor(fill, palette) : "#ffffff",
-            mask: `url(${JSON.stringify(src)}) ${layer.focus_x}% ${layer.focus_y}% / ${layer.fit} no-repeat`,
+            // The name OBS knows before version 31; every browser takes it too.
+            WebkitMask: `url(${JSON.stringify(src)}) ${layer.focus_x}% ${layer.focus_y}% / ${layer.fit} no-repeat`,
             transform: layer.flip ? "scaleX(-1)" : undefined
           }}
         />

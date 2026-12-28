@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -103,6 +104,9 @@ class LogUploadItem(BaseModel):
 class LogUploadError(BaseModel):
     filename: str | None
     error: str
+    #: What the same failure would answer as a request of its own: its HTTP status and ``fields`` (``http_error``).
+    status: int
+    fields: list[dict[str, Any]] | None = None
 
 
 class LogUploadResponse(BaseModel):

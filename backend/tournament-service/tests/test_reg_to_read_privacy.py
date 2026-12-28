@@ -63,6 +63,7 @@ def _entry() -> SimpleNamespace:
         id=5,
         registration_node_id=3,
         status="approved",
+        status_reason="Your rank is private",
         balancer_status="ready",
         checked_in=False,
         reviewed_at=None,
@@ -134,6 +135,13 @@ def test_the_roster_read_carries_every_public_answer_it_renders():
     # own card renders the balancing step from it.
     assert read.balancer_status == "ready"
     assert read.balancer_status_meta is not None
+
+
+def test_the_organizers_reason_is_never_read_off_the_entry():
+    """Only the registrant's own read hands it over; every other caller, the cached public list first, goes without."""
+    read = _reg_to_read(_reg_stub(), _entry(), workspace_id=1, provider="battlenet", public_keys=PUBLIC_KEYS)
+
+    assert "Your rank is private" not in read.model_dump_json()
 
 
 def test_an_anonymous_read_drops_the_answers_the_organizer_kept_to_themselves():

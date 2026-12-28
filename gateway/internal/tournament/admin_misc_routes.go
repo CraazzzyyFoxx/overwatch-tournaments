@@ -114,6 +114,9 @@ var AdminMiscRoutes = []edge.RouteSpec{
 	// "match"/"read" for the get and "match"/"update" for the upsert.
 	{Method: "GET", Pattern: "/api/v1/admin/tournaments/{tournament_id}/report-form", Queue: "rpc.tournament.report_form_get", IDParam: "tournament_id", Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/admin/tournaments/{tournament_id}/report-form", Queue: "rpc.tournament.report_form_upsert", IDParam: "tournament_id", Body: true, Auth: edge.AuthRequired},
+	// The past tournaments a new one may be copied from (workspace tournament.create in the worker). The literal
+	// segment wins over GET /api/v1/admin/tournaments/{tournament_id}.
+	{Method: "GET", Pattern: "/api/v1/admin/tournaments/copy-sources", Queue: "rpc.tournament.tournament_copy_sources", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthRequired},
 	// tournament.py — archive / unarchive a completed tournament (workspace tournament.update in the worker).
 	{Method: "POST", Pattern: "/api/v1/admin/tournaments/{tournament_id}/archive", Queue: "rpc.tournament.tournament_archive", IDParam: "tournament_id", Body: true, Auth: edge.AuthRequired},
 	// standing.py — recalculate schedules a durable job (202 Accepted).

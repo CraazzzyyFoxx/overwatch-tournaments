@@ -271,18 +271,6 @@ def _normalize_team_names(raw: Mapping[str, Any]) -> dict[str, str | None]:
     return out
 
 
-def _apply_balance_result(roster: Sequence[models.CustomGamePlayer], result: Any) -> None:
-    """Bench only the overflow rows explicitly returned by the solver."""
-    variants = result.get("variants") if isinstance(result, dict) else None
-    if not isinstance(variants, list) or not variants or not isinstance(variants[0], dict):
-        return
-    by_uuid = {str(row.workspace_member_id): row for row in roster}
-    for uuid in variants[0].get("benched") or []:
-        row = by_uuid.get(str(uuid))
-        if row is not None:
-            row.participation = MixParticipation.BENCHED
-
-
 def _lobby_players(result: Mapping[str, Any]) -> Mapping[str, Any]:
     """The ``players`` map of a stored ``lobby_document``: each seat's uuid resolves here."""
     players = result.get("players")
@@ -654,10 +642,12 @@ class CustomGameService:
         custom_game_id: int,
         actor_user_id: int,
         actor_is_superuser: bool = False,
+        lock: bool = True,
     ) -> models.CustomGame:
         # Locked, and re-read: the host writes of one mix run one at a time -- two Starts of one lobby, a Start
         # against a Close or a lineup write -- so each reads the lobbies as the write before it committed them.
-        game = await self.games.get(session, custom_game_id, for_update=True)
+        # ``lock=False`` for what writes nothing here and waits for Discord: a silent bot must not stall the mix.
+        game = await self.games.get(session, custom_game_id, for_update=lock)
         if game is None or game.workspace_id != workspace_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Custom game not found")
         # A superuser manages every mix as if a co-host. The flag comes from the
@@ -2376,7 +2366,8 @@ class CustomGameService:
 
         ``scope="lobby"``: the non-benched pool minus whoever the other lobbies
         are already playing goes to the solver and lands in this lobby's
-        document. ``scope="all"`` exists
+        document. Whoever does not fit stays in the pool and waits: the next
+        balance seats those who sat out longest first. ``scope="all"`` exists
         only for a mix running two lobbies or more: the pool is first cut into
         that many equally strong parts (``domain.mix_lobby_split``), then each
         part is solved by the same engine.
@@ -2411,11 +2402,6 @@ class CustomGameService:
             if not candidates:
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="empty_lineup")
             await self._solve_lobby(session, game, lobby, candidates)
-            # Benching the overflow is the one-lobby answer. With more lobbies the
-            # players left out WAIT for the next one, and a
-            # BENCHED row would drop out of its candidate pool too.
-            if game.lobby_count < 2:
-                _apply_balance_result(roster, lobby.balance_result_json)
         game.status = MixStatus.BALANCED
         await session.flush()
         return game
@@ -2691,6 +2677,7 @@ class CustomGameService:
             custom_game_id=custom_game_id,
             actor_user_id=actor_user_id,
             actor_is_superuser=actor_is_superuser,
+            lock=False,
         )
         voice = await self.voice_config(session, workspace_id)
         out: dict[str, Any] = {
@@ -2760,6 +2747,7 @@ class CustomGameService:
             custom_game_id=custom_game_id,
             actor_user_id=actor_user_id,
             actor_is_superuser=actor_is_superuser,
+            lock=False,
         )
         config = await self.voice_config(session, workspace_id)
         if config.guild_id is None or config.category_id is None:

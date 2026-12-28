@@ -1076,6 +1076,25 @@ describe("a League roster", () => {
     }
   });
 
+  it("asks for every workspace by name, and does not take a refused read for an empty history", async () => {
+    const byName = vi.spyOn(userService, "getUserByName").mockResolvedValue({ id: 7 } as never);
+    const tournaments = vi
+      .spyOn(userService, "getUserTournaments")
+      .mockResolvedValueOnce({ results: [], division_grid_versions: [] } as never)
+      .mockRejectedValueOnce(new Error("bad gateway"));
+    const read = () =>
+      fetchPlayerRankHistoryPreview("Name#EUW", null, NO_TIERS, null, null, "lol", ["top"], "position");
+
+    try {
+      await expect(read()).resolves.toBeNull();
+      expect(tournaments).toHaveBeenLastCalledWith(7, "lol", "all");
+      await expect(read()).rejects.toThrow("bad gateway");
+    } finally {
+      byName.mockRestore();
+      tournaments.mockRestore();
+    }
+  });
+
   describe("the balancer-history step", () => {
     const LOL_ROLES = ["top", "jungle", "mid", "bot", "support"];
     const entry = (tournament_id: number, dimension: string, role: string, rank_value: number) => ({

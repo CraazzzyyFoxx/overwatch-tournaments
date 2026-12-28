@@ -401,7 +401,7 @@ class MixFlowTests(IsolatedAsyncioTestCase):
         # The shape and the points are columns beside the override blob, so
         # neither leaks into the solver's config: this host set no solver knob.
         self.assertEqual(overrides, {})
-        # The overflow the solver could not seat is benched, nothing else moves.
+        # Balancing moves nobody: a benched player stays benched, a pinned one pinned.
         by_member = {row.workspace_member_id: row for row in self.roster.rows}
         self.assertEqual(by_member[11].participation, MixParticipation.BENCHED)
         self.assertEqual(by_member[7].participation, MixParticipation.MUST_PLAY)

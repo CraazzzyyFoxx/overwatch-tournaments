@@ -13,11 +13,13 @@ import {
   DialogHeader,
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
+import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
-import { notify } from "@/lib/notify";
+import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import pickBanService from "@/services/pickBan.service";
 import type {
   PickBanConfigUpsertInput,
@@ -30,8 +32,14 @@ import { PickBanApiContext, type PickBanApi } from "./pick-ban-api";
 import type { PickBanItemLike } from "./PickBanGrid";
 import { CHARACTER_PICK_BAN_KIND } from "./pick-ban-model";
 import { PickBanPanel } from "./PickBanPanel";
+import { PlayableHeroes } from "./PlayableHeroes";
 import { PregameStage } from "./PregameStage";
-import { buildSeriesMaps, derivePregameLoop, heroBoardForRound } from "./pregameRoom.model";
+import {
+  buildSeriesMaps,
+  derivePregameLoop,
+  heroBoardForRound,
+  playableOn
+} from "./pregameRoom.model";
 import { useSideLabel } from "./useSideLabel";
 
 /** What scrolls in the dialog. The commit control stands in the footer below, so making a choice never changes its height. */
@@ -130,6 +138,7 @@ function TrialRoom({
   const key = ["pick-ban-trial", tournamentId, seed];
   const maps = useCatalogEntities(discipline, "map");
   const heroes = useCatalogEntities(discipline, "character");
+  const metadata = useDisciplineMetadata(workspaceId, discipline);
   const mapsById = useMemo(() => catalogIndex(maps.data), [maps.data]);
   const heroesById = useMemo(() => catalogIndex(heroes.data), [heroes.data]);
   async function preview(moves: PickBanTrialMove[]) {
@@ -143,7 +152,11 @@ function TrialRoom({
   }
   const initial = useQuery<Snapshot>({
     queryKey: key,
-    queryFn: async () => ({ moves: [], trial: await preview([]), generation: 0 }),
+    // A refetch ("Refresh data" on a failure's toast asks for one) keeps the moves already made.
+    queryFn: async () => {
+      const { moves, generation } = client.getQueryData<Snapshot>(key) ?? { moves: [], generation: 0 };
+      return { moves, trial: await preview(moves), generation };
+    },
     staleTime: Infinity,
     gcTime: 0,
     retry: false
@@ -164,6 +177,13 @@ function TrialRoom({
         generation: typeof command === "string" ? generation + 1 : generation
       });
       return trial;
+    },
+    // A board move is toasted by the board's own mutation, which awaits this one; only the dialog's buttons speak here.
+    meta: { suppressErrorToast: true, errorTitle: t("moveFailed") },
+    onError: (error, { command }) => {
+      if (typeof command === "string" || command.type === "result") {
+        notify.apiError(error, { title: t("moveFailed") });
+      }
     }
   });
   if (initial.isError || maps.isError || heroes.isError) {
@@ -172,6 +192,7 @@ function TrialRoom({
         <PageStateCard
           state="error"
           title={t("failed")}
+          error={[initial.error, maps.error, heroes.error]}
           onAction={() => {
             if (initial.isError) void initial.refetch();
             if (maps.isError) void maps.refetch();
@@ -230,6 +251,7 @@ function TrialRoom({
     ])
   );
   const playing = series.find((map) => map.round === loop.round);
+  const limit = loop.phase === "done" ? null : playableOn(trial.hero, loop.round);
   const active =
     !trial.dead_end && (loop.phase === "map" || loop.phase === CHARACTER_PICK_BAN_KIND);
   const play = (command: PickBanTrialMove) => replay.mutateAsync({ command, generation });
@@ -257,13 +279,7 @@ function TrialRoom({
       throw new Error("Trial moves do not need consent");
     }
   };
-  const answer = (command: Command) =>
-    replay.mutate(
-      { command, generation },
-      {
-        onError: (error) => notify.apiError(error, { title: t("moveFailed") })
-      }
-    );
+  const answer = (command: Command) => replay.mutate({ command, generation });
   const undo = (label: ReactNode) => (
     <Button
       variant="outline"
@@ -353,6 +369,17 @@ function TrialRoom({
                     previousMatchId={null}
                   />
                 </PickBanApiContext.Provider>
+              )}
+              {limit && (
+                <Card>
+                  <CardContent className="pt-6">
+                    <PlayableHeroes
+                      limit={limit}
+                      heroesById={heroesById}
+                      characterClasses={metadata.data?.discipline.character_classes}
+                    />
+                  </CardContent>
+                </Card>
               )}
             </>
           )}

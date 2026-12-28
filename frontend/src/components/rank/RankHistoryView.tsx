@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis, type DotItemDotProps } from "recharts";
 
 import { ChartEmptyState, RankHistorySkeleton } from "@/components/RankHistoryState";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import {
   ChartContainer,
@@ -78,6 +79,7 @@ export default function RankHistoryView({
   });
   // Daily: Overwatch fills each day from the last known rank; the other collectors return their changes as-is.
   const history = useUserRankHistory(userId, { discipline, granularity: "daily", dateFrom });
+  useErrorShown([metadata.error, current.error, history.error]);
 
   if (metadata.isLoading || current.isLoading || history.isLoading) return <RankHistorySkeleton framed={framed} />;
   if (metadata.isError || current.isError || history.isError) {

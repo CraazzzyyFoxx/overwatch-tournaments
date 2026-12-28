@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import enums
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_scoring import (
     DEFAULT_COLUMN_KEY,
@@ -42,7 +42,10 @@ _tournaments = TournamentRepository()
 
 def _assert_mutable_branches(stage: models.Stage) -> None:
     if stage.stage_type in BRACKET_STAGE_TYPES:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bracket stages keep a fixed set of branches")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=Refusal("bracket_branches_fixed", "Bracket stages keep a fixed set of branches"),
+        )
 
 
 def _apply_stage_fields(stage: models.Stage, fields: dict[str, Any]) -> None:
@@ -367,15 +370,16 @@ class StageCrudMixin(StageServiceBase):
             if stage.bracket_template is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="Reset the custom bracket before changing the format",
+                    detail=Refusal("custom_bracket_set", "Reset the custom bracket before changing the format"),
                 )
             existing = await self._count_stage_encounters(session, stage_id)
             if existing:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=(
+                    detail=Refusal(
+                        "stage_has_matches",
                         f"Cannot change the format of a stage that already has {existing} generated "
-                        "matches; delete them first"
+                        "matches; delete them first",
                     ),
                 )
         if "third_place_match" in update_data:
@@ -386,7 +390,7 @@ class StageCrudMixin(StageServiceBase):
             if stage.bracket_template is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="Edit the third-place match in the custom bracket",
+                    detail=Refusal("third_place_in_custom_bracket", "Edit the third-place match in the custom bracket"),
                 )
             await self._assert_no_encounters(session, stage_id)
 
@@ -475,7 +479,9 @@ class StageCrudMixin(StageServiceBase):
         if stage.qualification_locked_at is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Квалификация уже закреплена: число команд плей-офф больше не меняется",
+                detail=Refusal(
+                    "qualification_locked", "Квалификация уже закреплена: число команд плей-офф больше не меняется"
+                ),
             )
         pool = await stage_players(session, stage.id)
         if pool:
@@ -495,7 +501,7 @@ class StageCrudMixin(StageServiceBase):
                     shape,
                 )
             except PoolError as exc:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=Refusal(exc.code, str(exc))) from exc
         return True
 
     async def _assert_scoring_editable(
@@ -553,7 +559,7 @@ class StageCrudMixin(StageServiceBase):
         if stage.status not in (None, enums.FlowNodeStatus.DRAFT):
             raise ApiHTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=[ApiExc(code="node_frozen", msg="A stage that left draft cannot be deleted")],
+                detail=[ApiExc(code="stage_not_draft", msg="Only a draft stage can be deleted")],
             )
         tournament_id = stage.tournament_id
         # Lazy: ``flow.lifecycle`` imports this package. Tournament lock first, as a node move takes it, before the

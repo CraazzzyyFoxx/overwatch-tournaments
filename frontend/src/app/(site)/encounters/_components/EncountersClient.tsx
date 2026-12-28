@@ -6,7 +6,6 @@ import { useFormatter } from "@/lib/datetime/client";
 
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { EncountersDataTable } from "@/components/EncountersTable";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { useGameBoundParams } from "@/components/workspace/scope-pill-store";
 import { useGameDescriptors } from "@/hooks/useGameDescriptors";
@@ -28,6 +27,7 @@ import { useEncountersData, type EncountersSeed } from "./useEncountersData";
 import { EncountersHero } from "./EncountersHero";
 import { EncountersActiveFilters, EncountersToolbar } from "./EncountersToolbar";
 import { EncountersInsights } from "./EncountersInsights";
+import { ClosestEncounters, EncountersList, EncountersListSkeleton, LiveEncounters } from "./EncountersList";
 
 type EncountersClientProps = {
   /** `null` when the server read nothing (an unreadable game) or its read failed: the browser reads instead. */
@@ -80,7 +80,7 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
   }
   if (!ready) {
     return gameScope.isError ? (
-      <PageStateCard state="error" headingLevel={1} description={t("common.loadError")} onAction={gameScope.refetch} />
+      <PageStateCard state="error" headingLevel={1} error={gameScope.error} onAction={gameScope.refetch} />
     ) : (
       <Loading />
     );
@@ -89,12 +89,19 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
   const tournaments = tournamentsLookupQuery.data ?? [];
   // The order is not a filter: a reset keeps it.
   const clearFilters = () => controls.applyFilters({ ...DEFAULT_FILTERS, sort: effectiveFilters.sort });
-  const rows = listQuery.data?.results ?? [];
+  const byCloseness = effectiveFilters.sort === "closeness" && effectiveFilters.status !== "upcoming";
+  // Over the untouched list only: a filter may leave these matches out, and its own rows answer for it.
+  const live =
+    view === "list" && page === 1 && !byCloseness && !hasActiveFilters(effectiveFilters)
+      ? (overviewQuery.data?.live ?? [])
+      : [];
+  const liveIds = new Set(live.map((encounter) => encounter.id));
+  const rows = (listQuery.data?.results ?? []).filter((encounter) => !liveIds.has(encounter.id));
   const total = listQuery.data?.total ?? 0;
 
   const list = () => {
-    if (listQuery.isError) return <PageStateCard state="error" onAction={() => void listQuery.refetch()} />;
-    if (!rows.length && !listQuery.isFetching) {
+    if (listQuery.isError) return <PageStateCard state="error" error={listQuery.error} onAction={() => void listQuery.refetch()} />;
+    if (!rows.length && !live.length && !listQuery.isFetching) {
       const filtered = hasActiveFilters(effectiveFilters);
       return <PageStateCard state={filtered ? "filtered-empty" : "empty"} onAction={filtered ? clearFilters : undefined} />;
     }
@@ -102,7 +109,13 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
       <>
         {/* The previous page stays on screen while the next one loads, dimmed: not yet the answer. */}
         <div className={cn("transition-opacity", listQuery.isFetching && rows.length > 0 && "opacity-60")}>
-          <EncountersDataTable rows={rows} loading={listQuery.isFetching && !rows.length} games={marks} />
+          {!rows.length && listQuery.isFetching ? (
+            <EncountersListSkeleton />
+          ) : byCloseness ? (
+            <ClosestEncounters rows={rows} games={marks} />
+          ) : (
+            <EncountersList rows={rows} games={marks} />
+          )}
         </div>
         {rows.length ? (
           <DataPagination
@@ -127,7 +140,7 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
     <div className="space-y-4">
       <EncountersHero overview={overviewQuery.data} />
 
-      <div ref={resultsRef} className="scroll-mt-[var(--aqt-header-h)] space-y-3">
+      <div ref={resultsRef} className="scroll-mt-[var(--aqt-header-h)] space-y-4">
         <EncountersToolbar
           controls={controls}
           counts={countsQuery.data?.counts}
@@ -139,6 +152,7 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
         {view === "insights" ? (
           <EncountersInsights
             query={insightsQuery}
+            games={marks}
             filtered={hasActiveFilters({ ...effectiveFilters, status: null })}
             onClearFilters={clearFilters}
             onPickCloseness={(start, end) => {
@@ -148,7 +162,8 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
             }}
           />
         ) : (
-          <section aria-label={t("encounters.list.label")} aria-busy={listQuery.isFetching} className="space-y-3">
+          <section aria-label={t("encounters.list.label")} aria-busy={listQuery.isFetching} className="space-y-8">
+            {live.length ? <LiveEncounters rows={live} /> : null}
             {list()}
           </section>
         )}

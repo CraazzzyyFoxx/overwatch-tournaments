@@ -5,10 +5,10 @@ import { ArrowRight, Link2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { SubscriptionProviderBadge } from "@/components/status/RegistrationBadges";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import type { SubscriptionStatus } from "@/types/registration.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -48,6 +48,7 @@ export default function SubscriptionRow({
 }: Readonly<SubscriptionRowProps>) {
   const t = useTranslations();
   const tErrors = useTranslations("registrationTeams.errors");
+  const describeError = useDescribeError();
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +76,7 @@ export default function SubscriptionRow({
     } catch (err) {
       // The refusal's `code` is what gets translated; the server's `msg` is only
       // the English default for a code this build does not know yet.
-      setError(translateRegistrationTeamError(tErrors, err, getApiErrorMessage(err)));
+      setError(translateRegistrationTeamError(tErrors, err, describeError(err).message));
     } finally {
       setPending(false);
     }

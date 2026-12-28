@@ -4,6 +4,7 @@ import { ExternalLink, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import Image from "@/components/ui/image";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
@@ -170,14 +171,7 @@ export function StreamTheater({ entry, isPlaying, onPlay, now }: Readonly<Stream
               className="inline-flex min-w-0 items-center gap-2 text-inherit no-underline transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
             >
               {entry.player.avatar_url ? (
-                <Image
-                  src={entry.player.avatar_url}
-                  alt=""
-                  aria-hidden
-                  width={24}
-                  height={24}
-                  className="size-6 rounded-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(1_0_0_/_0.1)]"
-                />
+                <PlayerAvatar user={entry.player} size={24} />
               ) : null}
               <span className="truncate">{entry.player.name}</span>
             </Link>

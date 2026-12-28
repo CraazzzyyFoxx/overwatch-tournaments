@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { cn } from "@/lib/utils";
@@ -65,14 +67,21 @@ export function Block({
 }
 
 /** A failed read says so in place, never as a zero, and offers the retry. */
-export function BlockError({ title, onRetry }: Readonly<{ title: string; onRetry: () => void }>) {
+export function BlockError({
+  title,
+  error,
+  onRetry
+}: Readonly<{ title: string; error: Error; onRetry: () => void }>) {
   const t = useTranslations("adminShell.dashboard");
+  const describeError = useDescribeError();
+  useErrorShown(error);
   const tCommon = useTranslations("common");
   return (
     <Alert tone="danger">
       <AlertTriangle className="size-4" aria-hidden />
       <AlertTitle>{t("loadFailed", { block: title })}</AlertTitle>
       <AlertDescription>
+        <p>{describeError(error).message}</p>
         <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
           {tCommon("retry")}
         </Button>

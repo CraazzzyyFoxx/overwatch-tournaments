@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -6,6 +6,7 @@ from src.schemas.prize import PrizePool
 
 __all__ = (
     "TournamentArchiveSet",
+    "TournamentCopySource",
     "TournamentCreate",
     "TournamentUpdate",
 )
@@ -34,6 +35,18 @@ class TournamentCreate(BaseModel):
     # Owner policy for canonical match ingest; false unless the authorized organizer sets it.
     logs_official: bool = False
     division_grid_version_id: int | None = None
+    #: A past tournament of the same workspace and game to take the setup from, instead of the starter
+    #: registration → formation pair. Of the fields above, one this request sends wins over the source's; without
+    #: ``is_hidden`` the copy is created hidden.
+    copy_from_id: int | None = None
+
+
+class TournamentCopySource(BaseModel):
+    """One tournament ``copy_from_id`` may name."""
+
+    id: int
+    name: str
+    start_date: datetime | None
 
 
 class TournamentUpdate(BaseModel):

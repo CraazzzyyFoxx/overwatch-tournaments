@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Clock, Flag, Lock, Pause, Shield, Shuffle, Users, type LucideIcon } from "lucide-react";
 
-import { useTurnAlert } from "@/app/balancer/mix/_hooks/useTurnAlert";
 import { teamAccent } from "@/app/balancer/mix/pickup-chrome";
 import { ElectOpenerDialog } from "@/components/pick-ban/ElectOpenerDialog";
 import { PickBanCommandBar } from "@/components/pick-ban/PickBanCommandBar";
@@ -25,13 +24,14 @@ import {
   pickBanReserveMap,
   stepDeadlineMs,
   stepSubmissions,
+  turnKey,
   type PickBanSeat
 } from "@/components/pick-ban/pick-ban-model";
 import { usePickBanController } from "@/components/pick-ban/usePickBanController";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import type { PickBanAction, PickBanResolvedStep, PickBanState } from "@/types/tournament.types";
@@ -100,16 +100,9 @@ export function RoomBanStage({
     chosenMember
   });
 
-  // A pick or an assignment says so in the tab title; a ban keeps its own (spec §11.6 R4-11). Each step (and each
-  // reopening of one) is a turn of its own, so two picks of the viewer's in a row alert twice.
+  // A pick or an assignment says so in the tab title; a ban keeps its own (spec §11.6 R4-11).
   const picking = state.expected_action === "pick" || state.expected_action === "assign";
-  const turnStep = state.current_step_index;
-  const turnAttempt = turnStep != null ? (stepSubmissions(state.submissions, turnStep)[0]?.attempt ?? 1) : 0;
-  useTurnAlert(
-    state.viewer_can_act,
-    tRoom(picking ? "yourPickTitle" : "yourTurnTitle"),
-    `${session.id}:${turnStep}:${turnAttempt}`
-  );
+  useTurnAlert(state.viewer_can_act, tRoom(picking ? "yourPickTitle" : "yourTurnTitle"), turnKey(state));
   // An effect event: the room hands a fresh callback every render, and the re-read must still happen once.
   const complete = useEffectEvent(onComplete);
   const done = state.is_complete || session.status === "cancelled";
@@ -138,7 +131,7 @@ export function RoomBanStage({
     mutationFn: (input: { encounter_team_id: number; item_id: number; action: PickBanAction }) =>
       adminService.adminPickBanAct(encounterId, { kind: CHARACTER_PICK_BAN_KIND, ...input }),
     onSuccess: () => room.cancelSelection(),
-    onError: (error) => notify.apiError(error, { title: tPickBan("admin.actFailed") }),
+    meta: { errorTitle: tPickBan("admin.actFailed") },
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
   const barAction = state.is_complete ? null : (room.captainAction ?? hostAction);

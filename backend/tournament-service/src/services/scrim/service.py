@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Sequence
-from copy import deepcopy
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -39,7 +38,7 @@ from shared.core.enums import (
     StageType,
     TournamentStatus,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_scoring import WINS_END_FORMULA
 from shared.domain.pick_ban_config import closes, has_pool
@@ -150,44 +149,6 @@ def _may_close(room: ScrimRoom, user: models.AuthUser | None, viewer_slot: int |
 
 
 # ── pool ─────────────────────────────────────────────────────────────────────
-
-
-def _clone_config(source: PickBanConfig, *, tournament_id: int, stage_id: int) -> PickBanConfig:
-    """A stage-scoped copy of ``source`` for one room.
-
-    A copy, not a reference: the room must keep playing the pool it opened with
-    even if the organizer edits the tournament's config afterwards — the same
-    "a running session is never silently rewritten" rule the engine already
-    holds for tournament play. That includes the ruleset document, which is
-    deep-copied rather than shared: two ORM rows pointing at one dict would let
-    an edit to either rewrite both.
-    """
-    clone = PickBanConfig(
-        tournament_id=tournament_id,
-        kind=source.kind,
-        stage_id=stage_id,
-        round=None,
-        mode=source.mode,
-        first_pick_rule=source.first_pick_rule,
-        first_ban_rotation=source.first_ban_rotation,
-        ruleset_json=deepcopy(source.ruleset_json),
-    )
-    clone.items = [
-        PickBanConfigItem(item_id=item.item_id, sort_order=item.sort_order)
-        for item in sorted(source.items, key=lambda i: i.sort_order)
-    ]
-    clone.slots = [
-        PickBanConfigSlot(
-            position=slot.position,
-            reserve_item_id=slot.reserve_item_id,
-            items=[
-                PickBanConfigSlotItem(item_id=item.item_id, sort_order=item.sort_order)
-                for item in sorted(slot.items, key=lambda i: i.sort_order)
-            ],
-        )
-        for slot in sorted(source.slots, key=lambda s: s.position)
-    ]
-    return clone
 
 
 async def _config_from_input(
@@ -432,7 +393,9 @@ class ScrimService:
                     round=pool.get("round"),
                 )
                 if resolved is not None and not closes(resolved):
-                    configs.append(_clone_config(resolved, tournament_id=tournament_id, stage_id=stage_id))
+                    configs.append(
+                        pick_ban.config.clone_config(resolved, tournament_id=tournament_id, stage_id=stage_id)
+                    )
             if not configs:
                 raise HTTPException(
                     status_code=422,
@@ -501,7 +464,11 @@ class ScrimService:
         if scope == "workspace" and not is_workspace_staff(user, workspace_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied for workspace {workspace_id}: match.result required",
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied for workspace {workspace_id}: match.result required",
+                    permission="match.result",
+                ),
             )
         player_ids = sa.select(models.User.id).where(models.User.auth_user_id == user.id).scalar_subquery()
         seat = aliased(models.EncounterTeam)

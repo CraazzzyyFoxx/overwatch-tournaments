@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from shared.schemas.identity import PlayerIdentityRead
 from shared.schemas.role import RoleRef
@@ -13,6 +13,8 @@ from src.schemas.division_grid import DivisionGridVersionRead
 from src.schemas.registration import SubroleOption, TournamentHistoryEntry
 
 RegistrationStatus = str
+#: The organizer's words to the player, bounded like a refused team's (``RegistrationTeamRejectRequest``).
+StatusReason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 BalancerStatus = str
 StatusScope = Literal["registration", "balancer"]
 StatusKind = Literal["builtin", "custom"]
@@ -70,6 +72,7 @@ __all__ = (
     "BalancerRegistrationRankAutofillResponse",
     "BalancerRegistrationRankAutofillPlayer",
     "BalancerRegistrationRankAutofillRole",
+    "BalancerRegistrationTypedRank",
     "BalancerRegistrationRankHistoryEntry",
     "BalancerRegistrationRankHistoryResponse",
     "BalancerRegistrationRoleInput",
@@ -83,6 +86,7 @@ __all__ = (
     "BulkBalancerStatusResponse",
     "BulkSetBalancerStatusRequest",
     "CheckInRequest",
+    "RegistrationRejectRequest",
     "SetBalancerStatusRequest",
 )
 
@@ -295,8 +299,22 @@ class BalancerRankAutofillStage(BaseModel):
     ow_value: RankAutofillOwValue = "composite"
 
 
+class BalancerRegistrationTypedRank(BaseModel):
+    """One rank the organizer put on one declared role."""
+
+    registration_id: int
+    role: RoleRef
+    # The division grid's floor is checked by the service; the bound here is the column's.
+    rank_value: int = Field(ge=0, le=2**31 - 1)
+    # The saved rank the organizer saw while deciding. Another one there now refuses the whole request.
+    expected_rank_value: int | None
+
+
 class BalancerRegistrationRankAutofillRequest(BaseModel):
     registration_ids: list[int] | None = Field(None, max_length=500)
+    # Apply only: exactly these ranks are written, over any stored one. The chain fills nothing then: of the other
+    # fields only ``add_to_balancer`` still counts, and ``registration_ids`` for who may join the pool as they are.
+    ranks: list[BalancerRegistrationTypedRank] | None = Field(None, max_length=2500)
     overwrite_existing: bool = False
     add_to_balancer: bool = False
     # Apply found role ranks even when other active roles have no parsed rank (otherwise the whole
@@ -307,6 +325,16 @@ class BalancerRegistrationRankAutofillRequest(BaseModel):
     # Explicit ordered priority chain. When non-empty it supersedes ``mode``; disabled stages are
     # dropped and duplicate sources are de-duplicated, preserving order.
     stages: list[BalancerRankAutofillStage] | None = None
+
+    @field_validator("ranks")
+    @classmethod
+    def _one_rank_per_role(
+        cls, ranks: list[BalancerRegistrationTypedRank] | None
+    ) -> list[BalancerRegistrationTypedRank] | None:
+        pairs = {(rank.registration_id, rank.role.dimension, rank.role.role) for rank in ranks or []}
+        if len(pairs) != len(ranks or []):
+            raise ValueError("a role of a registration is listed twice")
+        return ranks
 
 
 class BalancerRegistrationRankAutofillRole(BaseModel):
@@ -327,6 +355,15 @@ class BalancerRegistrationRankAutofillRole(BaseModel):
     ow_peak_rank_value: int | None = None
     analytics_rank_value: int | None = None
     used_source: RankAutofillUsedSource | None = None
+    # Suggestions beside the chain's pick, all on the tournament's grid (preview only). The game's own rank now and the
+    # best one of the last 120 days; both null for a game that collects none.
+    native_rank_value: int | None = None
+    best_rank_value: int | None = None
+    # The rank in the player's last earlier tournament of this game, and that tournament's name.
+    previous_rank_value: int | None = None
+    previous_tournament_name: str | None = None
+    # Whether the balancer already counts this role as ranked: by the registration's own rank or an inherited one.
+    is_ranked: bool = False
 
 
 class BalancerRegistrationRankAutofillPlayer(BaseModel):
@@ -337,6 +374,10 @@ class BalancerRegistrationRankAutofillPlayer(BaseModel):
     reason: str | None = None
     will_add_to_balancer: bool = False
     balancer_reason: str | None = None
+    # Approved and outside the pool: it joins once it is ready, which takes a rank above zero on ``every_role`` listed,
+    # on ``any_role`` of them, or nothing more (``ready``).
+    can_join_balancer: bool = False
+    pool_rule: Literal["every_role", "any_role", "ready"] = "every_role"
     # True when some active roles were filled but others had no parsed rank (allow_partial).
     partial: bool = False
     roles: list[BalancerRegistrationRankAutofillRole] = Field(default_factory=list)
@@ -462,6 +503,8 @@ class BalancerRegistrationRead(BaseRead):
     # "excluded". Whether the registration is *actually* excluded is read from
     # balancer_status_meta.excludes_from_balancer, not a separate flag.
     exclude_reason: str | None = None
+    #: Why the entry is ``insufficient_data`` or ``rejected``; the registrant reads it too.
+    status_reason: str | None = None
     checked_in: bool = False
     checked_in_at: datetime | None = None
     checked_in_by_username: str | None = None
@@ -546,8 +589,15 @@ class BalancerRegistrationUpdateRequest(BaseModel):
     roles: list[BalancerRegistrationRoleInput] | None = None
     auth_user_id: int | None = None
     exclude_reason: str | None = None
+    #: What the player is told about ``insufficient_data`` or ``rejected``: "" clears it, any other status ignores it,
+    #: and a new status drops the old one's.
+    status_reason: StatusReason | None = None
     pin: bool | None = None
     clear_pin: bool = False
+
+
+class RegistrationRejectRequest(BaseModel):
+    reason: StatusReason | None = None
 
 
 class SetBalancerStatusRequest(BaseModel):

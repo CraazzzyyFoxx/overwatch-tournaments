@@ -1,5 +1,4 @@
 import type { CatalogEntityRead } from "@/types/catalog.types";
-import { formatDecimal, formatPercent, type NumberFormatter } from "@/lib/format";
 import { ratedDimension, registrationRoles, type RoleOntology } from "@/lib/roster/ontology";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import { CompareScope } from "@/app/(site)/users/compare/types";
@@ -31,16 +30,6 @@ export const normalizeNumber = (value: number | string | null | undefined): numb
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
-};
-
-export const formatMetricValue = (
-  format: NumberFormatter,
-  value: number | null | undefined,
-  share = false
-): string => {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  if (share) return formatPercent(format, value, 1);
-  return Number.isInteger(value) ? format.number(value) : formatDecimal(format, value);
 };
 
 export const getMapIconSrc = (map?: CatalogEntityRead | null): string | null => {

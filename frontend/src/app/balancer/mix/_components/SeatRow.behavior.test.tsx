@@ -1,24 +1,28 @@
 // @vitest-environment happy-dom
 //
-// The drag preview is the seat itself, lifted off the list: a captain dragged
-// across the matchup keeps the crown (spec §7.2), and nobody else gains one.
-import { act } from "react";
+// One seat at the table: the rating the solver balanced on, with the host's own a hover away when the ranker moved it,
+// and the crown, which a captain keeps while dragged across the matchup (spec §7.2) and nobody else gains.
+import { NextIntlClientProvider } from "next-intl";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import en from "@/i18n/messages/en.json";
+
 import { OW_OWNER } from "../mix-owner.fixture";
 import type { PickupSeat } from "../pickup-lineup";
-import { SeatDragPreview } from "./SeatRow";
+import { SeatDragPreview, SeatRow } from "./SeatRow";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("next-intl", () => ({
-  useTranslations: () => Object.assign((key: string) => key, { has: () => false }),
+// dnd-kit resolves its own React copy under pnpm, so a seat renders inertly here.
+vi.mock("@dnd-kit/core", () => ({
+  useDraggable: () => ({ listeners: {}, setNodeRef: () => {}, isDragging: false }),
+  useDroppable: () => ({ setNodeRef: () => {}, isOver: false })
 }));
-vi.mock("@/components/PlayerRoleIcon", () => ({ default: () => null }));
 
 function seat(overrides: Partial<PickupSeat> = {}): PickupSeat {
   return {
@@ -36,17 +40,51 @@ function seat(overrides: Partial<PickupSeat> = {}): PickupSeat {
   };
 }
 
-async function mountPreview(value: PickupSeat) {
+async function mount(node: ReactNode) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
-    createRoot(container).render(<SeatDragPreview seat={value} owner={OW_OWNER} />);
+    createRoot(container).render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        {node}
+      </NextIntlClientProvider>
+    );
   });
   return container;
 }
 
+const mountPreview = (value: PickupSeat) => mount(<SeatDragPreview seat={value} owner={OW_OWNER} />);
+const mountRow = (value: PickupSeat) =>
+  mount(
+    <SeatRow seat={value} owner={OW_OWNER} teamIndex={0} canDrag activeDrag={null} onMakeCaptain={() => {}} />
+  );
+
 beforeEach(() => {
   document.body.innerHTML = "";
+});
+
+describe("SeatRow", () => {
+  it("shows the rating the solver used and names the host's own only when they differ", async () => {
+    const title = (scope: ParentNode) =>
+      [...scope.querySelectorAll("span")].find((node) => node.textContent === "3900" && node.children.length === 0)
+        ?.title;
+
+    const moved = await mountRow(seat({ rating: 3900.4, openRating: 3700 }));
+    expect(title(moved)).toBe("Open rating 3700; the ranker balanced on 3900");
+
+    const same = await mountRow(seat({ rating: 3900.4, openRating: 3900 }));
+    expect(title(same)).toBe("");
+  });
+
+  it("offers no crown to the captain who already wears it", async () => {
+    const captain = await mountRow(seat({ isCaptain: true }));
+    expect(captain.querySelector('[role="img"][aria-label="Captain"]')).not.toBeNull();
+    expect(captain.querySelector('button[aria-label="Make captain"]')).toBeNull();
+
+    const other = await mountRow(seat());
+    expect(other.querySelector('[aria-label="Captain"]')).toBeNull();
+    expect(other.querySelector('button[aria-label="Make captain"]')).not.toBeNull();
+  });
 });
 
 describe("SeatDragPreview", () => {
@@ -54,13 +92,13 @@ describe("SeatDragPreview", () => {
     const scope = await mountPreview(seat({ isCaptain: true }));
 
     expect(scope.textContent).toContain("DemonDimon");
-    expect(scope.querySelector('[role="img"][aria-label="captain"]')).not.toBeNull();
+    expect(scope.querySelector('[role="img"][aria-label="Captain"]')).not.toBeNull();
   });
 
   it("draws no crown on a dragged seat that is not the captain", async () => {
     const scope = await mountPreview(seat());
 
     expect(scope.textContent).toContain("DemonDimon");
-    expect(scope.querySelector('[aria-label="captain"]')).toBeNull();
+    expect(scope.querySelector('[aria-label="Captain"]')).toBeNull();
   });
 });

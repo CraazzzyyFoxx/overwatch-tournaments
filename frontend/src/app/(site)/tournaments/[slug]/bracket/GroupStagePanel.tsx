@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import StandingsTable from "@/components/StandingsTable";
 import type { BracketSlotRef } from "@/components/bracket/BracketView";
 import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
+import { byesByRound } from "@/lib/tournament/byes";
 import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
 import type { Stage, StageItem, Standings } from "@/types/tournament.types";
@@ -37,6 +38,8 @@ type GroupStagePanelProps = {
     target: BracketSlotRef<Encounter>
   ) => Promise<unknown>;
   bracketTabs?: BracketTabs;
+  /** Off when the active stage tab already names this stage. */
+  showStageName: boolean;
   /** Beside the view switch, on the page's first panel only. */
   action?: ReactNode;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
@@ -60,6 +63,7 @@ export function GroupStagePanel({
   canReport,
   onSwapSlots,
   bracketTabs,
+  showStageName,
   action,
   liveTeamStreams,
   air,
@@ -68,6 +72,7 @@ export function GroupStagePanel({
 }: Readonly<GroupStagePanelProps>) {
   const t = useTranslations();
   const hasStandings = standings.length > 0;
+  const byes = useMemo(() => byesByRound(standings), [standings]);
   const isPreview = isStagePreview(stage);
   const formatName = useStageFormatName();
 
@@ -84,7 +89,7 @@ export function GroupStagePanel({
         bracketTabs={bracketTabs}
         title={stageItem?.name ?? stage.name}
         subtitle={
-          stageItem
+          stageItem && showStageName
             ? `${stage.name}, ${formatName(stage.stage_type)}`
             : formatName(stage.stage_type)
         }
@@ -112,6 +117,7 @@ export function GroupStagePanel({
           <ResponsiveBracket
             encounters={encounters}
             type={stage.stage_type}
+            byes={byes}
             onEdit={onEdit}
             onReport={onReport}
             canEdit={canEdit}

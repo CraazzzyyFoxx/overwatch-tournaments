@@ -17,6 +17,7 @@ import {
   MODAL_SURFACE_CLASS,
   ModalCloseButton,
   PANEL_CONTENT_CLASS,
+  ToastsInReach,
   type PanelVariant
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -69,6 +70,7 @@ const SheetContent = React.forwardRef<
       >
         {children}
         {showCloseButton && <ModalCloseButton variant={variant} />}
+        <ToastsInReach />
       </SheetPrimitive.Content>
     </DialogPortal>
   )

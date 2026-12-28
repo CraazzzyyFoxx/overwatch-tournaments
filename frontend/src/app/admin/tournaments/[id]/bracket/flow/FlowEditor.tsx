@@ -60,7 +60,7 @@ export function FlowEditor({ tournamentId }: Readonly<{ tournamentId: number }>)
   const canUpdate = canAccessPermission("tournament.update", workspaceId);
   const { read, draft, keyed, dirty, changes, apply } = editor;
 
-  if (editor.isError) return tabError(() => editor.refetch());
+  if (editor.isError) return tabError(() => editor.refetch(), editor.readError);
   if (!read || !draft || !keyed) return tabFallback;
 
   const readOnly = !canUpdate;
@@ -208,7 +208,9 @@ export function FlowEditor({ tournamentId }: Readonly<{ tournamentId: number }>)
         onOpenChange={setConfirmingDelete}
         intent={{
           title: t("confirmDelete.title"),
-          description: t("confirmDelete.description"),
+          description: doomed.some((n) => n.kind === "stage")
+            ? `${t("confirmDelete.description")} ${t("confirmDelete.keepMaps")}`
+            : t("confirmDelete.description"),
           confirmLabel: t("confirmDelete.confirm"),
           tone: "danger",
           cascade: doomed.map((n) => t(`confirmDelete.${n.kind as "registration"}`, { name: n.name }))

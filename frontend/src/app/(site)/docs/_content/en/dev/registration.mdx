@@ -18,6 +18,7 @@ One form per tournament, versioned, and an entry is always submitted against the
 | `GET /api/v1/tournaments/{tournament_id}/registration/form` | Public form plus the sub-role catalog; `null` when there is no form |
 | `POST /api/v1/tournaments/{tournament_id}/registration` | Sign yourself up (201) |
 | `GET /api/v1/tournaments/{tournament_id}/registration/me` | Your own entry, or `null` |
+| `GET /api/v1/tournaments/{tournament_id}/registration/previous` | The answers of your last entry in the same game that this form would accept, or `null` |
 | `PATCH /api/v1/tournaments/{tournament_id}/registration/me` | Edit your own entry while it is still pending |
 | `DELETE /api/v1/tournaments/{tournament_id}/registration/me` | Withdraw |
 | `POST /api/v1/tournaments/{tournament_id}/registration/me/check-in` | Check in |

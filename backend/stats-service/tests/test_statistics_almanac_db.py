@@ -176,9 +176,12 @@ class StatisticsAlmanacTest(IsolatedAsyncioTestCase):
 
     async def test_players_share_a_rank_on_a_tie_and_a_search_never_renumbers(self) -> None:
         await self._seed_players()
+        self.users["b"].avatar_url = "https://cdn.test/b.png"
+        await self.session.flush()
         rows = await self._players()
         expected = [(self.users[key].id, rank) for key, rank in zip("abcd", (1, 2, 2, 4), strict=True)]
         self.assertEqual([(row.id, row.rank) for row in rows], expected)
+        self.assertEqual([row.avatar_url for row in rows], [None, "https://cdn.test/b.png", None, None])
         # Inside a shared rank the better win rate leads: b (4-3) before c (3-3).
         a, b, c, d = rows
         self.assertEqual((a.titles, a.tournaments, a.maps_won, a.maps_lost, a.winrate), (2, 4, 5, 5, 0.5))
@@ -250,7 +253,10 @@ class StatisticsAlmanacTest(IsolatedAsyncioTestCase):
         for place, team in enumerate((solo, stand_in, trio), 1):
             await self._place(extra, team, place, 10)
 
+        self.users["c"].avatar_url = "https://cdn.test/c.png"
+        await self.session.flush()
         season = await self._season()
+        self.assertEqual([row.avatar_url for row in season.results[:2]], ["https://cdn.test/c.png", None])
         ids = {key: user.id for key, user in self.users.items()}
         self.assertEqual((season.year, season.years, season.total), (2026, [2026], 5))
         self.assertEqual(

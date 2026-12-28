@@ -33,7 +33,7 @@ PURGE_BATCH = 5000
 
 
 def failure_message(exc: Exception) -> str:
-    """``job.error`` text; the admin UI shows it verbatim as the failure toast.
+    """``job.error`` text, in English. The admin UI says a refusal by the code ``refusal_json`` keeps.
 
     A domain refusal is a sentence meant for the admin; anything else is a bug,
     named by type. The traceback stays in the log (``logger.exception``).
@@ -42,7 +42,6 @@ def failure_message(exc: Exception) -> str:
         return f"{type(exc).__name__}: {exc}"
     detail = exc.detail
     if isinstance(detail, dict) and detail.get("code") and detail.get("message"):
-        # The admin client branches on this code substring (upstream_stages_not_completed).
         return f"{detail['code']}: {detail['message']}"
     message, _ = http_error(exc)
     return message
@@ -51,6 +50,13 @@ def failure_message(exc: Exception) -> str:
 def is_refusal(exc: Exception) -> bool:
     """A 4xx domain refusal gives the same answer on every attempt: not a worker failure."""
     return isinstance(exc, BaseAPIException) and exc.status_code < 500
+
+
+def refusal_json(exc: Exception) -> dict[str, Any] | None:
+    """``job.result_json`` of a refused job: the codes and values an RPC answer would carry. ``None`` for a crash."""
+    if not isinstance(exc, BaseAPIException) or not is_refusal(exc):
+        return None
+    return {"fields": http_error(exc)[1].get("fields", [])}
 
 
 class _ComputationJobStore:
@@ -199,6 +205,7 @@ class ComputationJobsService:
         job.started_at = datetime.now(UTC)
         job.finished_at = None
         job.error = None
+        job.result_json = None
         job.attempts += 1
         await session.commit()
         return job
@@ -229,6 +236,7 @@ class ComputationJobsService:
                 return "ignored"
             job.status = "failed"
             job.error = error
+            job.result_json = refusal_json(exc)
             job.finished_at = datetime.now(UTC)
             await session.commit()
             return "refused"

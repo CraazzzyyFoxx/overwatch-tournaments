@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Pin, Save, UserMinus } from "lucide-react";
+import { Crown, Pin, Save, UserMinus } from "lucide-react";
 
 import { HandleCopyButton } from "@/app/balancer/components/HandleCopyControls";
 import { PickupRoleOrderEditor } from "@/app/balancer/mix/PickupRoleOrderEditor";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useReturnFocus } from "@/hooks/useReturnFocus";
 import {
   type CustomGamePlayer,
   type CustomGamePlayerPatch,
@@ -51,6 +52,8 @@ type PickupPlayerSheetProps = {
   onOpenChange: (open: boolean) => void;
   onSave: (patch: CustomGamePlayerPatch, rankChange: PickupRankChange | null) => void;
   onRemove: () => void;
+  /** Gives their team's crown to them, at once like Remove. Omitted -- no seat, their crown already, or a live match. */
+  onMakeCaptain?: () => void;
   /** The mix's game: rank history is resolved for it. */
   discipline: string;
   /** The mix owner's game: the roles on offer, their names/tints, the rank labels and the grid. */
@@ -88,7 +91,7 @@ function buildDraft(row: CustomGamePlayer | null, roles: readonly string[]): Rol
   };
 }
 
-/** The three-way status picker, in the same order the lineup columns read left to right. */
+/** The three-way status picker, from the surest seat to none. */
 const STATUS_OPTIONS: readonly MixParticipation[] = ["must_play", "pool", "benched"];
 
 /**
@@ -126,6 +129,7 @@ export function PickupPlayerSheet({
   onOpenChange,
   onSave,
   onRemove,
+  onMakeCaptain,
   discipline,
   owner,
   mixStats = null,
@@ -138,6 +142,7 @@ export function PickupPlayerSheet({
   const tLineup = useTranslations("mixes.lineup");
   const tCommon = useTranslations("common");
   const letter = useTranslations("tournamentDetail.result.letter");
+  const returnFocus = useReturnFocus();
   const layerLabel = (source: RankSource) => tSheet(`source.${source}`);
   // The record across every mix, not this one: a caption, because it is
   // context for the settings below it and nothing here edits it.
@@ -207,7 +212,7 @@ export function PickupPlayerSheet({
 
   return (
     <Sheet open={row != null} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" variant="panel" className="w-full sm:max-w-[640px]">
+      <SheetContent side="right" variant="panel" className="w-full sm:max-w-[640px]" {...returnFocus}>
         <SheetHeader variant="panel">
           <Eyebrow>{tLineup("advanced")}</Eyebrow>
           <SheetTitle className="flex items-baseline gap-1.5">
@@ -235,7 +240,7 @@ export function PickupPlayerSheet({
                 className="grid-cols-3 gap-1.5"
               >
                 {STATUS_OPTIONS.map((participation) => {
-                  const optionLabel = tLineup(`columns.${participation}.title`);
+                  const optionLabel = tLineup(`participation.${participation}`);
                   return (
                     <ToggleGroupItem
                       key={participation}
@@ -369,18 +374,26 @@ export function PickupPlayerSheet({
 
         {row != null && canEdit ? (
           <SheetFooter variant="panel" className="sm:justify-between">
-            <IconTooltip control label={tLineup("remove")} className="shrink-0">
-              <Button
-                type="button"
-                variant="ghost-destructive"
-                size="icon-sm"
-                disabled={saving}
-                onClick={onRemove}
-              >
-                <UserMinus aria-hidden="true" />
-                <span className="sr-only">{tLineup("removeNamed", { name: label })}</span>
-              </Button>
-            </IconTooltip>
+            <div className="flex items-center gap-2">
+              <IconTooltip control label={tLineup("remove")} className="shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost-destructive"
+                  size="icon-sm"
+                  disabled={saving}
+                  onClick={onRemove}
+                >
+                  <UserMinus aria-hidden="true" />
+                  <span className="sr-only">{tLineup("removeNamed", { name: label })}</span>
+                </Button>
+              </IconTooltip>
+              {onMakeCaptain ? (
+                <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onMakeCaptain}>
+                  <Crown aria-hidden="true" />
+                  {tRoom("makeCaptain")}
+                </Button>
+              ) : null}
+            </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"

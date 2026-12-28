@@ -31,7 +31,7 @@ vi.mock("@/services/balancer-admin.service", () => ({
     upsertSubscriptionRequirement: (...args: unknown[]) => upsertSubscriptionRequirement(...args)
   }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 // The SaveBar's leave guard routes through the router.

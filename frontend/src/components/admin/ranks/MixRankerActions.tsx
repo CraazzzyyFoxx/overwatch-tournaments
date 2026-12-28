@@ -26,7 +26,7 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type { WorkspaceRankerUpsert } from "@/types/balancer-admin.types";
 
@@ -69,17 +69,18 @@ export function MixRankerActions({ workspaceId }: Readonly<{ workspaceId: number
   };
 
   const rebuild = useMutation({
+    meta: { errorTitle: t("rebuildError") },
     mutationFn: () => balancerAdminService.rebuildWorkspaceRanker(workspaceId),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: balancerQueryKeys.workspaceRanker(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: adminQueryKeys.rank() });
       setConfirmOpen(false);
       notify.success(t("rebuilt", { ratings: result.hidden_ratings, matches: result.matches }));
-    },
-    onError: (cause) => notify.apiError(cause, { title: t("rebuildError") })
+    }
   });
 
   const save = useMutation({
+    meta: { errorTitle: t("saveError") },
     mutationFn: (body: WorkspaceRankerUpsert) =>
       balancerAdminService.upsertWorkspaceRanker(workspaceId, body),
     onSuccess: (saved) => {
@@ -87,8 +88,7 @@ export function MixRankerActions({ workspaceId }: Readonly<{ workspaceId: number
       void queryClient.invalidateQueries({ queryKey: adminQueryKeys.rank() });
       openSettings(false);
       notify.success(t("saved"));
-    },
-    onError: (cause) => notify.apiError(cause, { title: t("saveError") })
+    }
   });
 
   // Every open starts from the stored row: an edit abandoned by closing the
@@ -161,7 +161,8 @@ export function MixRankerActions({ workspaceId }: Readonly<{ workspaceId: number
           {form == null && rankerQuery.isError ? (
             <PageStateCard
               state="error"
-              description={t("loadError")}
+              title={t("loadError")}
+              error={rankerQuery.error}
               onAction={() => void rankerQuery.refetch()}
             />
           ) : form == null ? (

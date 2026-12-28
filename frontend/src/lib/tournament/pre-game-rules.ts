@@ -47,6 +47,13 @@ export interface MapRules {
   own: RulesCore | null;
 }
 
+/** Map 1 played with named heroes instead of bans. */
+export interface FirstMap {
+  heroes: number[];
+  /** Only in series of at least this many maps; null = in all of them. */
+  from: number | null;
+}
+
 export interface HeroRules {
   format: HeroFormat;
   opener: PickBanFirstBanRotation;
@@ -59,7 +66,9 @@ export interface HeroRules {
   noRepeat: boolean;
   /** `anti`: a hero banned on the previous map may not be banned again. */
   freshBans: boolean;
-  /** null = every hero of the game. */
+  /** Every format but `own`; null = map 1 has bans like the rest. */
+  firstMap: FirstMap | null;
+  /** The heroes that can be banned; null = every hero of the game. */
   items: number[] | null;
   own: RulesCore | null;
   /** `own` in the `slots` mode: a pool per map. No page makes such rules any more; saved ones pass through whole. */
@@ -175,6 +184,23 @@ const oneOfEachRole = (scope: "round" | "step") => [
 ];
 
 export function heroCore(rules: HeroRules): RulesCore {
+  const banned = banCore(rules);
+  if (rules.firstMap == null || rules.format === "own" || rules.format === "none") return banned;
+  const { heroes, from } = rules.firstMap;
+  return withPhases(banned, [
+    phase("first_map", {
+      when:
+        from == null
+          ? FIRST_MAP
+          : { AND: [FIRST_MAP, { type: "best_of", params: { op: ">=", value: from } }] },
+      playable: heroes
+    }),
+    // The first order that fits a map is played, so a format's own for map 1 would never be.
+    ...banned.ruleset.phases.filter((one) => from != null || !isFirstMapOnly(one.when))
+  ]);
+}
+
+function banCore(rules: HeroRules): RulesCore {
   const { bans, roleLimit, noRepeat, timer } = rules;
   switch (rules.format) {
     case "none":
@@ -317,6 +343,7 @@ export function rulesSignature(rules: RulesCore, kind: PickBanKind): string {
       when: index > 0 && opensOnMapOne && isEveryLaterMap(one.when) ? {} : plainCondition(one.when),
       pool_filter: plainCondition(one.pool_filter),
       generator: one.generator,
+      playable: one.playable?.toSorted((left, right) => left - right) ?? null,
       steps: one.steps.map((move) => ({
         action: move.action,
         actors: move.actors,
@@ -385,6 +412,7 @@ const BLANK_HERO: HeroRules = {
   roleLimit: false,
   noRepeat: false,
   freshBans: false,
+  firstMap: null,
   items: null,
   own: null
 };
@@ -464,9 +492,21 @@ export function readMapRules(
   };
 }
 
+/** The order `heroCore` puts before the format's own. A guess like the rest: the rules are written back and compared. */
+function readFirstMap({ when, steps, playable }: PickBanRulesetPhase): FirstMap | null {
+  if (playable == null || steps.length > 0) return null;
+  const length = ("AND" in when ? when.AND : []).find(
+    (part) => "type" in part && part.type === "best_of"
+  );
+  const from = length != null && "type" in length ? Number(length.params.value) : null;
+  return { heroes: [...playable], from };
+}
+
 export function readHeroRules(config: StoredRules, allHeroes: readonly number[] = []): HeroRules {
   if (isClosed(config)) return { ...BLANK_HERO };
-  const steps = config.ruleset.phases.flatMap((one) => one.steps);
+  const firstMap = readFirstMap(config.ruleset.phases[0]);
+  const phases = config.ruleset.phases.slice(firstMap == null ? 0 : 1);
+  const steps = phases.flatMap((one) => one.steps);
   const bans = steps.filter((move) => move.action === "ban");
   const targeted = steps.find((move) => move.target != null);
   const pool = new Set(config.item_ids);
@@ -489,7 +529,8 @@ export function readHeroRules(config: StoredRules, allHeroes: readonly number[] 
         sortedJson(move.eligible).includes("group_banned_by")
     ),
     noRepeat: bans.some((move) => sortedJson(move.eligible).includes('"by":"self"')),
-    freshBans: !isEmptyCondition(config.ruleset.phases[1]?.pool_filter ?? {}),
+    freshBans: !isEmptyCondition(phases.at(-1)?.pool_filter ?? {}),
+    firstMap,
     items: allHeroes.every((id) => pool.has(id)) ? null : [...config.item_ids]
   };
   if (rotationMatters(coreOf(config), CHARACTER_PICK_BAN_KIND))
@@ -503,6 +544,8 @@ export function readHeroRules(config: StoredRules, allHeroes: readonly number[] 
     ...guess,
     format: "own",
     opener: config.first_ban_rotation,
+    // The map its first order limits need not be the first.
+    firstMap: null,
     own: coreOf(config),
     ...(config.mode === "slots" && { slots: config.slots })
   };

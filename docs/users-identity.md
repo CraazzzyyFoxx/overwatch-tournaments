@@ -442,8 +442,8 @@ Workspace system roles (`WORKSPACE_SYSTEM_ROLE_NAMES`): `owner`, `admin`, `refer
 |---|---|---|---|
 | `player` | player read catalog | self-service registration / mix self-join (`assign_workspace_system_role(..., "player")`), `add_member` default, autofill when an auth-linked `workspace_member` is created | no |
 | `host` | player catalog + full `custom_game` CRUD | explicit assignment (mix creators: membership alone no longer opens mixes, see `_require_mix`) | yes |
-| `caster` | player catalog + `cast.control` (runs the community's broadcast; no admin panel) | explicit assignment | yes |
-| `referee` | player catalog + match results + registration queue | explicit assignment | yes |
+| `caster` | player catalog + `match.read` + `cast.control` (runs the community's broadcast; no admin panel) | explicit assignment | yes |
+| `referee` | player catalog + the organizer's reads + match results + registration queue | explicit assignment | yes |
 | `admin` / `owner` | catalog | explicit assignment | yes |
 | custom | its own | admin | yes |
 

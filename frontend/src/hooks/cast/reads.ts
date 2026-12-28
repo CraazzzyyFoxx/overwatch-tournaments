@@ -1,10 +1,12 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
+import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { isNotFoundError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import encounterService from "@/services/encounter.service";
 import userService from "@/services/user.service";
+import workspaceService from "@/services/workspace.service";
 import type { EncounterTeam } from "@/types/encounter.types";
 
 export const MINUTE = 60_000;
@@ -32,6 +34,16 @@ export const ON_AIR = {
 export const settled = (query: Pick<UseQueryResult, "data" | "failureCount" | "isError">) =>
   query.data !== undefined || query.failureCount > 0 || query.isError;
 
+/** The community as its broadcast needs it: its games, colour and logo. */
+export function workspaceQuery(workspaceId: number) {
+  return {
+    ...ON_AIR,
+    queryKey: adminQueryKeys.workspace(workspaceId),
+    queryFn: inTime(() => workspaceService.getById(workspaceId)),
+    staleTime: 5 * MINUTE
+  };
+}
+
 export function encounterQuery(encounterId: number | null) {
   return {
     ...ON_AIR,
@@ -52,7 +64,7 @@ export function heroCardQuery(workspaceId: number, discipline: string, userId: n
 }
 
 /** The players on the field: whoever was replaced has left it. */
-export function activePlayers(seat: EncounterTeam) {
+export function activePlayers(seat: Pick<EncounterTeam, "team">) {
   const players = seat.team?.players ?? [];
   const replaced = new Set(players.flatMap((player) => (player.is_substitution ? (player.related_player_id ?? []) : [])));
   return players.filter((player) => !replaced.has(player.id));

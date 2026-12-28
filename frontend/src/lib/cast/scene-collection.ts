@@ -1,4 +1,11 @@
-import { CAST_HEIGHT, CAST_SCENE_KEYS, CAST_WIDTH, castScenePath, OBS_SCENE_NAMES } from "@/lib/cast/scenes";
+import {
+  CAST_HEIGHT,
+  CAST_SCENE_KEYS,
+  CAST_WIDTH,
+  castScenePath,
+  OBS_SCENE_NAMES,
+  OBS_TRANSITION_NAMES
+} from "@/lib/cast/scenes";
 
 /** `webpage_control_level` of obs-browser: the page may read the scenes and switch them. */
 const ADVANCED_ACCESS = 4;
@@ -33,17 +40,23 @@ const fullCanvasItem = (name: string, id: number) => ({
   bounds_rel: { x: 32 / 9, y: 2 }
 });
 
-/** The scene collection OBS imports beside the caster's own ones: our scenes, each one browser source. */
+/**
+ * The scene collection OBS imports beside the caster's own ones: our scenes,
+ * each one browser source, and the transition between them.
+ */
 export function buildSceneCollection({
   origin,
   workspaceId,
   communityName,
-  locale
+  locale,
+  transition
 }: {
   origin: string;
   workspaceId: number;
   communityName: string;
   locale: "ru" | "en";
+  /** The video the caster saves next to this file, and when OBS changes the scene under it. */
+  transition: { fileName: string; changeMs: number };
 }) {
   const sceneNames = OBS_SCENE_NAMES[locale];
   const gameCapture = {
@@ -90,6 +103,20 @@ export function buildSceneCollection({
     current_scene: sceneNames.match,
     current_program_scene: sceneNames.match,
     scene_order: scenes.map(({ name }) => ({ name })),
-    sources: [gameCapture, ...layers, ...scenes]
+    sources: [gameCapture, ...layers, ...scenes],
+    current_transition: OBS_TRANSITION_NAMES[locale],
+    transitions: [
+      {
+        id: "obs_stinger_transition",
+        name: OBS_TRANSITION_NAMES[locale],
+        settings: {
+          // A path that starts with "./" is looked for beside the imported file. OBS on a Mac asks where it is instead.
+          path: `./${transition.fileName}`,
+          // Milliseconds, not frames.
+          tp_type: 0,
+          transition_point: transition.changeMs
+        }
+      }
+    ]
   };
 }

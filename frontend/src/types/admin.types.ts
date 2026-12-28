@@ -292,6 +292,9 @@ export type PlayerStanding = components["schemas"]["tournament.PlayerStandingRea
 export type QualificationLock = components["schemas"]["tournament.QualificationLockRead"];
 export type PlayerStandingPin = components["schemas"]["tournament.PlayerStandingPinWrite"];
 
+/** A past tournament `TournamentCreateInput.copy_from_id` may name. */
+export type TournamentCopySource = components["schemas"]["tournament.TournamentCopySource"];
+
 export interface TournamentCreateInput {
   workspace_id: number;
   /** The game the tournament is played in: always the creator's explicit choice. */
@@ -306,6 +309,8 @@ export interface TournamentCreateInput {
   end_date: string;
   auto_transitions_enabled?: boolean;
   division_grid_version_id?: number | null;
+  /** A past tournament of the same workspace and game whose setup the new one takes; a field sent here wins. */
+  copy_from_id?: number;
 }
 
 export interface TournamentUpdateInput {
@@ -377,10 +382,12 @@ export interface TournamentReadiness {
   duel_encounters_with_logs: number | null;
   logs_used: boolean | null;
   standings_recalc_pending: boolean | null;
-  /** Any pre-game rules are saved. This and the next one are null on the dashboard's cards. */
+  /** Pre-game rules are saved, and do not wait for a bracket. This and the next two are null on the dashboard's cards. */
   pregame_configured: boolean | null;
-  /** Rounds with an unfinished match whose pre-game room would not open, or would stop midway. */
+  /** Rounds with a match to play, generated or not, whose pre-game room would not open, or would stop midway. */
   pregame_rounds_blocked: number | null;
+  /** The stages with something to fix. `rounds_outdated`: their rules were chosen for the stage's former format. */
+  pregame_stages: { stage_id: number; rounds_blocked: number; rounds_outdated: number }[] | null;
   // visible with team.read:
   registration_form_configured: boolean | null;
   registrations_pending: number | null;
@@ -890,6 +897,7 @@ export type PregameRoomAttention =
   | "result_disputed"
   | "awaiting_choice"
   | "overdue"
+  | "maps_missing"
   | "late_not_ready";
 
 /**
@@ -1610,6 +1618,22 @@ export interface LogBindRequest {
   teams: Record<string, number>;
   /** 0 = the game has no observation, n = replace exactly revision n; required when it is occupied. */
   expected_revision?: number;
+  /** The game's map the operator agreed to replace with the log's; refused once the game names another one. */
+  replaced_map_id?: number;
+}
+
+/** Where an unbound log probably belongs; null and empty are "not proven". Never an occupied game. */
+export interface LogBindSuggestion {
+  encounter_id: number | null;
+  encounter_game_id: number | null;
+  /** Document team key -> `encounter.team` id. */
+  teams: Record<string, number>;
+  /** The log's own map. */
+  map_id: number;
+  map_name: string | null;
+  mode_id: number | null;
+  mode_name: string | null;
+  replaces_map: boolean;
 }
 
 /** Machine codes of a refused bind/reparse/retry (`ApiError.details[].code`). */
@@ -1618,6 +1642,8 @@ export type LogOperationErrorCode =
   | "stale_revision"
   | "stale_binding"
   | "binding_mismatch"
+  | "binding_map_mismatch"
+  | "replace_map_unconfirmed"
   | "identity_conflict"
   | "invalid_team_map"
   | "binding_target_not_found"
@@ -1666,9 +1692,12 @@ interface LogUploadItem {
   attached_encounter_id: number | null;
 }
 
-interface LogUploadError {
+export interface LogUploadError {
   filename: string | null;
   error: string;
+  /** What the same failure would answer as a request of its own. */
+  status: number;
+  fields?: Record<string, unknown>[] | null;
 }
 
 export interface LogUploadResponse {

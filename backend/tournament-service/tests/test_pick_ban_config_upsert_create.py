@@ -411,6 +411,39 @@ class ReplaceConfigsTest(_ConfigStoreCase):
         error = await self.refused(_pool(1, stage_id=STAGE_ID), _pool(1, stage_id=FOREIGN_STAGE_ID))
         assert error.status_code == 400
 
+    async def test_the_rules_of_a_deleted_stage_are_dropped_and_the_rest_saved(self) -> None:
+        await self.save(_pool(1, 2), _pool(3, stage_id=999), _pool(4, stage_id=999, round=1))
+        (row,) = await self.rows()
+        assert (row.stage_id, [item.item_id for item in row.items]) == (None, [1, 2])
+
+    async def test_a_round_keeps_the_format_it_was_saved_for(self) -> None:
+        def formats(rows: list[PickBanConfig]) -> list[str | None]:
+            return [row.stage_type for row in rows]
+
+        specs = [_pool(1, 2), _pool(3, 4, stage_id=STAGE_ID), _pool(5, 6, stage_id=STAGE_ID, round=2)]
+        await self.save(*specs)
+        # Only a round's number changes its meaning with the format.
+        assert formats(await self.rows()) == [None, None, "single_elimination"]
+        revision = rules_revision(await self.rows())
+
+        self.session.execute(sa.update(models.Stage).where(models.Stage.id == STAGE_ID).values(stage_type="swiss"))
+        self.session.commit()
+        assert formats(await self.rows()) == [None, None, "single_elimination"]
+
+        # Saved as they were: looked over, and the same rules to anybody editing them.
+        await self.save(*specs)
+        assert formats(await self.rows()) == [None, None, "swiss"]
+        assert rules_revision(await self.rows()) == revision
+
+    async def test_a_single_write_keeps_the_format_too(self) -> None:
+        spec = _pool(5, 6, stage_id=STAGE_ID, round=2)
+        await self.service.upsert_config(self.shim, tournament_id=TOURNAMENT_ID, spec=spec)
+        self.session.execute(sa.update(models.Stage).where(models.Stage.id == STAGE_ID).values(stage_type="swiss"))
+        await self.service.upsert_config(self.shim, tournament_id=TOURNAMENT_ID, spec=spec)
+        self.session.commit()
+        (row,) = await self.rows()
+        assert row.stage_type == "swiss"
+
     async def test_the_revision_follows_the_content_only(self) -> None:
         specs = [_pool(1, 2), _slots([1, 2], stage_id=STAGE_ID), _pool(5, stage_id=STAGE_ID, round=-1)]
         await self.save(*specs)

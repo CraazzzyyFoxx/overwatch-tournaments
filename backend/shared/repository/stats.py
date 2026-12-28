@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.disciplines import DisciplineSpec
 from shared.models.stats.match import fact_rows
 
@@ -229,7 +229,9 @@ def _finite(value) -> bool:
         return False
 
 
-async def _validate_match(session: AsyncSession, match: models.StatsMatch) -> None:
+async def _validate_match(
+    session: AsyncSession, match: models.StatsMatch, replaces: tuple[int | None, int | None] | None = None
+) -> None:
     """Check persisted direct ownership and any proven game binding without flushing untrusted changes."""
     m, game, encounter = models.StatsMatch.__table__, models.EncounterGame.__table__, models.Encounter.__table__
     row = (
@@ -278,11 +280,16 @@ async def _validate_match(session: AsyncSession, match: models.StatsMatch) -> No
     ):
         raise ValueError("match workspace and discipline must agree with its encounter")
     # A game without a map yet (filled when the result applies) admits the observation's; modes differ only when both
-    # are known.
+    # are known. ``replaces`` is the game's map and mode the match layer is about to give up for this observation's.
     if match.encounter_game_id is not None and (
         row["game_encounter_id"] != match.encounter_id
-        or row["map_id"] not in (None, match.map_entity_id)
-        or (None not in (row["mode_id"], match.mode_entity_id) and row["mode_id"] != match.mode_entity_id)
+        or (
+            (row["map_id"], row["mode_id"]) != replaces
+            and (
+                row["map_id"] not in (None, match.map_entity_id)
+                or (None not in (row["mode_id"], match.mode_entity_id) and row["mode_id"] != match.mode_entity_id)
+            )
+        )
     ):
         raise ValueError("match encounter, map and mode must agree with its game")
     entity = models.CatalogEntity.__table__
@@ -538,6 +545,7 @@ class StatsMatchRepository:
         segments: Sequence[dict],
         facts: Sequence[dict],
         events: Sequence[dict],
+        replaces: tuple[int | None, int | None] | None = None,
     ) -> None:
         """Validate the complete replacement before the first DELETE. Caller owns revision/evidence/commit."""
         if match.encounter_game_id is None:
@@ -548,7 +556,7 @@ class StatsMatchRepository:
         facts = _rows(fact_rows, facts, match.id)
         events = _rows(models.StatsEvent.__table__, events, match.id)
         with session.no_autoflush:
-            await _validate_match(session, match)
+            await _validate_match(session, match, replaces)
             team_ids, member_teams = await _validate_teams_players(session, match, teams, players)
             segment_ids = _validate_segments(segments)
             await _validate_facts(session, match, facts, team_ids, member_teams, segment_ids)
@@ -578,7 +586,13 @@ class StatsMatchRepository:
             await _bulk_insert(session, model, rows)
         await session.flush()
 
-    async def _match(self, session: AsyncSession, match_id: int, discipline: str) -> models.StatsMatch:
+    async def _match(
+        self,
+        session: AsyncSession,
+        match_id: int,
+        discipline: str,
+        replaces: tuple[int | None, int | None] | None = None,
+    ) -> models.StatsMatch:
         match = (
             await session.scalars(
                 sa.select(models.StatsMatch)
@@ -588,7 +602,7 @@ class StatsMatchRepository:
         ).one_or_none()
         if match is None:
             raise ValueError("unknown match in discipline")
-        await _validate_match(session, match)
+        await _validate_match(session, match, replaces)
         return match
 
     async def replace_fact_codes(
@@ -633,10 +647,16 @@ class StatsMatchRepository:
         await session.flush()
 
     async def set_team_scores(
-        self, session: AsyncSession, *, match_id: int, discipline: str, scores: Mapping[int, float]
+        self,
+        session: AsyncSession,
+        *,
+        match_id: int,
+        discipline: str,
+        scores: Mapping[int, float],
+        replaces: tuple[int | None, int | None] | None = None,
     ) -> None:
         with session.no_autoflush:
-            match = await self._match(session, match_id, discipline)
+            match = await self._match(session, match_id, discipline, replaces)
             stat = models.StatDef.__table__
             score_id = await session.scalar(
                 sa.select(stat.c.id).where(
@@ -925,7 +945,9 @@ class IngestJobRepository:
                     or not same_kind
                     or (source_kind in UPLOAD_SOURCE_KINDS and row.hint_tournament_id != hint_tournament_id)
                 ):
-                    raise BaseAPIException(status_code=409, detail="stats_upload_scope_conflict")
+                    raise BaseAPIException(
+                        status_code=409, detail=Refusal("stats_upload_scope_conflict", "stats_upload_scope_conflict")
+                    )
             return row
 
         # Reuse locks only the existing job and never its parents: it writes no
@@ -947,7 +969,9 @@ class IngestJobRepository:
             await reuse_or_conflict(existing)
         query = sa.select(models.Workspace.id).where(models.Workspace.id == workspace_id)
         if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-            raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+            raise BaseAPIException(
+                status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+            )
         if hint_tournament_id is not None:
             query = sa.select(tournament.id).where(
                 tournament.id == hint_tournament_id,
@@ -955,7 +979,9 @@ class IngestJobRepository:
                 tournament.discipline == discipline,
             )
             if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if hint_encounter_id is not None:
             query = sa.select(encounter.id).where(
                 encounter.id == hint_encounter_id,
@@ -965,7 +991,9 @@ class IngestJobRepository:
             if hint_tournament_id is not None:
                 query = query.where(encounter.tournament_id == hint_tournament_id)
             if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if hint_encounter_game_id is not None:
             query = (
                 sa.select(game.id)
@@ -983,14 +1011,18 @@ class IngestJobRepository:
             if not await session.scalar(
                 query.with_for_update(read=True, of=(game, encounter)) if existing is None else query,
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if api_key_id is not None and not await session.scalar(
             sa.select(models.ApiKey.id).where(
                 models.ApiKey.id == api_key_id,
                 models.ApiKey.workspace_id == workspace_id,
             )
         ):
-            raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+            raise BaseAPIException(
+                status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+            )
         if existing is not None:
             return existing, False
         # Reserve the real identity so evidence can capture its absence before INSERT.

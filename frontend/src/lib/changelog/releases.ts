@@ -182,6 +182,12 @@ export function rememberReleaseSeen(version: string): void {
   Cookies.set(RELEASE_SEEN_COOKIE, version, { sameSite: "lax", expires: 365 });
 }
 
+/** The newest version counts as seen on a first visit. Asked of the browser again: nginx may have served this one a
+ *  newcomer's copy of the home page, and then what it has read stays. */
+export function rememberFirstVisit(version: string): void {
+  if (!Cookies.get(RELEASE_SEEN_COOKIE)) rememberReleaseSeen(version);
+}
+
 /** `"v2.1.3"` or `"2.1.3"` -> `[2, 1, 3]`; anything else (a `dev` build) -> `null`. */
 function parseVersion(value: string): [number, number, number] | null {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(value);

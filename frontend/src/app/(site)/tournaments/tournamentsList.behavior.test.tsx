@@ -35,7 +35,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const listTournaments = vi.fn();
 const getFacets = vi.fn();
-const getOverview = vi.fn();
 
 vi.mock("@/services/discipline.service", () => ({
   default: {
@@ -55,7 +54,6 @@ vi.mock("@/services/tournament.service", () => ({
 // nothing played and no map stills, so those cards draw their names.
 vi.mock("@/services/encounter.service", () => ({
   default: {
-    getOverview: (...args: unknown[]) => getOverview(...args),
     getLatestPlayed: async () => null
   }
 }));
@@ -143,8 +141,10 @@ function facets(over: Partial<TournamentFacets> = {}): TournamentFacets {
     total: 42,
     live: 3,
     registration_open: 2,
+    underway: 2,
     by_status: {
-      live: 2,
+      // One more than `underway`: a tournament that is only signing players up is stored as `live` too.
+      live: 3,
       announcement: 5,
       completed: 30,
       archived: 4
@@ -277,8 +277,8 @@ beforeEach(() => {
   });
   replace.mockClear();
   listTournaments.mockReset().mockImplementation(
-    async ({ page = 1, status }: { page?: number; status?: TournamentStatus }) => {
-      const pool = status ? LIVE_POOL : POOL;
+    async ({ page = 1, underway }: { page?: number; underway?: boolean }) => {
+      const pool = underway ? LIVE_POOL : POOL;
       const start = (page - 1) * 12;
       return {
         page,
@@ -289,7 +289,6 @@ beforeEach(() => {
     }
   );
   getFacets.mockReset().mockResolvedValue(facets());
-  getOverview.mockReset().mockResolvedValue({ live: [] });
 });
 
 afterEach(() => {
@@ -362,7 +361,7 @@ describe("tournaments list", () => {
     // 2, not 26: the pages fetched under the previous filter belong to a
     // different list and must not carry over.
     expect(cards(container)).toHaveLength(2);
-    expect(listCalls().at(-1)).toMatchObject({ page: 1, status: "live" });
+    expect(listCalls().at(-1)).toMatchObject({ page: 1, underway: true, status: undefined });
   });
 
   it("changes layout without re-fetching or losing scroll depth", async () => {
@@ -425,7 +424,6 @@ describe("tournaments list", () => {
 
     expect(listCalls()).toEqual([expect.objectContaining({ workspaceId: "all" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "all" }), expect.anything());
-    expect(getOverview).toHaveBeenCalledWith("", { discipline: null }, "all");
   });
 
   it("lists and counts one game's tournaments when a game is chosen", async () => {
@@ -433,7 +431,6 @@ describe("tournaments list", () => {
 
     expect(listCalls()).toEqual([expect.objectContaining({ discipline: "lol" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ discipline: "lol" }), expect.anything());
-    expect(getOverview).toHaveBeenCalledWith("", { discipline: "lol" }, 1);
     // One game on screen: no card repeats it.
     expect(cards(container)[0]?.textContent).not.toContain("Overwatch");
   });

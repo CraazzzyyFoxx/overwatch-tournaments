@@ -24,5 +24,5 @@ export function useMatchTimeline(matchId: number, enabled = true) {
     () => (data ? { ...readTimeline(data.events, data.entities), objectives: readObjectives(data.events) } : null),
     [data]
   );
-  return { status: query.status, refetch: query.refetch, timeline };
+  return { status: query.status, error: query.error, refetch: query.refetch, timeline };
 }

@@ -21,6 +21,7 @@ from shared.services.tournament.visibility import visible_tournaments_predicate
 
 __all__ = (
     "CastAccountRow",
+    "CastCrewRow",
     "CastEncounterRow",
     "CastGameRow",
     "CastPicksRow",
@@ -77,6 +78,14 @@ class CastPlayerRow(NamedTuple):
     replaced: bool
     #: Linked Battle.net accounts, the primary one first, then the verified ones.
     accounts: list[CastAccountRow]
+
+
+class CastCrewRow(NamedTuple):
+    auth_user_id: int
+    username: str
+    #: The account's player, whom the site shows in its place; ``None`` without one.
+    player_id: int | None
+    avatar_url: str | None
 
 
 class CastPicksRow(NamedTuple):
@@ -268,6 +277,16 @@ class CastRepository(BaseRepository[models.CastState]):
             .order_by(account.is_primary.desc(), account.is_verified.desc(), account.id)
             .limit(1)
         )
+
+    async def crew(self, session: AsyncSession, auth_user_ids: Collection[int]) -> list[CastCrewRow]:
+        """These accounts, without the switched-off ones."""
+        account = models.AuthUser
+        rows = await session.execute(
+            sa.select(account.id, account.username, models.User.id, models.User.avatar_url)
+            .outerjoin(models.User, models.User.auth_user_id == account.id)
+            .where(account.id.in_(auth_user_ids), account.is_active.is_(True))
+        )
+        return [CastCrewRow(*row) for row in rows]
 
     async def close_match(self, session: AsyncSession, workspace_id: int, *, at: datetime) -> None:
         await session.execute(

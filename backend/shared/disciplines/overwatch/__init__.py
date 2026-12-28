@@ -19,6 +19,8 @@ from shared.disciplines.spec import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from shared.catalog_sync import CatalogImageMirror, CatalogSyncProgress
@@ -43,11 +45,13 @@ async def _catalog_sync(session: AsyncSession, images: CatalogImageMirror, progr
     await sync_catalog(session, images, progress)
 
 
-async def _native_ranks(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, dict[str, int]]:
+async def _native_ranks(
+    session: AsyncSession, user_ids: Sequence[int], since: datetime | None = None
+) -> dict[int, dict[str, int]]:
     # Imported on call, like the catalog sync: the snapshot read loads models the pure domain must not.
     from shared.disciplines.overwatch.ranks import native_ranks
 
-    return await native_ranks(session, user_ids)
+    return await native_ranks(session, user_ids, since)
 
 
 #: The collection RPCs the collector serves (``collector.handlers.HANDLERS`` holds the bodies).
@@ -249,6 +253,7 @@ SPEC = DisciplineSpec(
     achievement_conditions=_achievement_conditions,
     achievement_catalog=_achievement_catalog,
     achievement_eligible_keys=_achievement_eligible_keys,
+    character_leaderboard=True,
     analytics=_analytics,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,

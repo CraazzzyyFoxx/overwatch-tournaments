@@ -18,17 +18,12 @@ import { useFfaStageLobbies } from "./useFfaStageLobbies";
  * flight, and when nothing is drawn yet.
  */
 export function useTournamentPlayedCount(
-  tournament: Tournament,
-  enabled: boolean
+  tournament: Tournament
 ): { played: number; total: number } | null {
-  const plan = createBracketQueryPlan(tournament, null);
-  const encounters = useQuery({
-    ...plan.encounters,
-    enabled: enabled && plan.initialStageId !== null
-  });
-  const ffa = useFfaStageLobbies(tournament, enabled);
+  const encounters = useQuery(createBracketQueryPlan(tournament, null).encounters);
+  const ffa = useFfaStageLobbies(tournament);
 
-  if (!enabled || encounters.data === undefined || ffa.isPending) return null;
+  if (encounters.data === undefined || ffa.isPending) return null;
   const duels = encounters.data.results;
   const drawn = duels.length + ffa.lobbies.length;
   if (drawn === 0) return null;

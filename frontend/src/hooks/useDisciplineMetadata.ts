@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { disciplineMetadataQueryOptions } from "@/lib/site/discipline-query";
 import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
 import disciplineService from "@/services/discipline.service";
@@ -26,8 +27,7 @@ export function useDisciplines(axis: WorkspaceAxis, initialData?: DisciplineDesc
  */
 export function useDisciplineMetadata(axis: WorkspaceAxis, code: string | null, initialData?: DisciplineMetadata) {
   return useQuery({
-    queryKey: disciplineQueryKeys.metadata(axis, code ?? ""),
-    queryFn: ({ signal }) => disciplineService.metadata(axis, code as string, { signal }),
+    ...disciplineMetadataQueryOptions(axis, code ?? ""),
     enabled: code !== null,
     initialData,
     // A private community answers 404 to a guest: a profile's rows from it keep their codes, nothing has failed.

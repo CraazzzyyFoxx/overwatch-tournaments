@@ -19,6 +19,7 @@ import {
   HandleContextMenuItems,
   HandleCopyButton,
 } from "@/app/balancer/components/HandleCopyControls";
+import { isPlayerPress } from "@/app/balancer/components/PoolPlayerCard";
 import { WorkspacePlayerSheet } from "@/app/balancer/components/WorkspacePlayerSheet";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
@@ -40,7 +41,8 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { registrationRoles, roleTint, type RoleOntology } from "@/lib/roster/ontology";
 import { displaySocialHandle, getSocialProviderConfig } from "@/lib/social/providers";
 import { cn } from "@/lib/utils";
@@ -116,13 +118,8 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <li
-          // `Element`, not `HTMLElement`: a click on an action button's SVG icon
-          // has an `SVGElement` target and would fall through to the row.
           onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("[data-card-action]")) {
-              return;
-            }
-            onOpen(member);
+            if (isPlayerPress(event)) onOpen(member);
           }}
           className={cn(
             "group grid w-full cursor-pointer grid-cols-1 items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors",
@@ -130,48 +127,59 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
             "hover:border-[color:var(--aqt-border-2)] hover:bg-[color:var(--aqt-overlay-3)]",
           )}
         >
+          {/* As in the pool: the name shares its line with the rank alone, or a 320px panel cuts it to six letters. */}
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                {rankedRoles.length > 0 ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    {rankedRoles.map((role) => (
-                      <span key={role} title={slotLabel(role)}>
-                        <PlayerRoleIcon role={role} ontology={ontology} size={15} label={slotLabel(role)} />
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
-                )}
-                <Button
-                  type="button"
-                  variant="link"
-                  size="inline"
-                  data-card-action
-                  onClick={() => onOpen(member)}
-                  title={t("edit", { name: label })}
-                  className="min-w-0 justify-start"
-                >
-                  <PersonLabel display={member.display} showCanonical className="text-caption font-medium text-[color:var(--aqt-fg)]" />
-                </Button>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5" data-card-action>
-                {topRank ? <RankCrest rank={topRank.rank} grid={grid} size={20} /> : null}
-                {topRank ? (
+              <Button
+                type="button"
+                variant="link"
+                size="inline"
+                data-card-action
+                onClick={() => onOpen(member)}
+                title={t("edit", { name: label })}
+                className="min-w-0 shrink justify-start overflow-hidden"
+              >
+                <PersonLabel display={member.display} showCanonical className="text-caption font-medium text-[color:var(--aqt-fg)]" />
+              </Button>
+              {topRank ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1.25">
+                  <RankCrest rank={topRank.rank} grid={grid} size={20} />
                   <span
                     title={t("roster.highestRank", { role: slotLabel(topRank.role), rank: topRank.rank })}
-                    className="min-w-10 text-right text-caption font-semibold tabular-nums"
+                    className="min-w-[4ch] text-right text-caption font-semibold tabular-nums"
                     style={{ color: roleTint(ontology, topRank.role) }}
                   >
                     {topRank.rank}
                   </span>
-                ) : (
-                  <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("roster.noRanks")}</span>
-                )}
-                {member.identity?.handle ? <HandleCopyButton handle={member.identity.handle} /> : null}
-              </div>
+                </span>
+              ) : (
+                <span className="ml-auto shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("roster.noRanks")}</span>
+              )}
+            </div>
+            <div className="mt-1 flex items-center gap-2">
+              {rankedRoles.length > 0 ? (
+                // Three fit the narrowest panel on one line; a game with five roles takes a second.
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  {rankedRoles.map((role) => (
+                    <span key={role} title={slotLabel(role)} className="flex items-center gap-1">
+                      <PlayerRoleIcon role={role} ontology={ontology} size={15} label={slotLabel(role)} />
+                      {/* The only one is the top rank above. */}
+                      {rankedRoles.length > 1 ? (
+                        <span className="text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
+                          {effective[role]}
+                        </span>
+                      ) : null}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
+              )}
+              {member.identity?.handle ? (
+                <span className="ml-auto flex" data-card-action>
+                  <HandleCopyButton handle={member.identity.handle} />
+                </span>
+              ) : null}
             </div>
           </div>
         </li>
@@ -197,6 +205,7 @@ export function WorkspacePlayersSidebar({
 }: Readonly<WorkspacePlayersSidebarProps>) {
   const t = useTranslations("balancerTool.pool.roster");
   const tCommon = useTranslations("common");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const metadata = useDisciplineMetadata(workspaceId, discipline);
   const ontology = metadata.data ?? null;
@@ -230,7 +239,8 @@ export function WorkspacePlayersSidebar({
       notify.success(t("added", { handle: input.identity.handle }));
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(input.workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    onError: (error) => setAddError(describeError(error).message),
+    meta: { suppressErrorToast: true },
   });
 
   /**
@@ -249,7 +259,11 @@ export function WorkspacePlayersSidebar({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    meta: {
+      errorTitle: t("rankFailed"),
+      errorRow: ({ memberId, role }: { memberId: number; role: string }) => `${memberId}:${role}`,
+      retrySafe: true
+    },
   });
 
   const pageData = membersQuery.data;
@@ -338,7 +352,7 @@ export function WorkspacePlayersSidebar({
   return (
     // `min-w-0`: as a grid item this panel inherits `min-width: auto`, so below
     // roughly 300px it overflowed its own track instead of truncating rows.
-    <Card className="flex min-h-0 min-w-0 flex-col p-4">
+    <Card role="region" aria-label={t("listLabel")} className="flex min-h-0 min-w-0 flex-col p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
           {/* Short enough to hold one line at the narrowest sidebar width; the
@@ -362,8 +376,11 @@ export function WorkspacePlayersSidebar({
               so it lives behind an icon instead of a permanent three-row form. */}
           {canEdit ? (
             <Popover
+              // Modal: the switch beside it replaces this panel, and the refusal with it.
+              modal
               open={isAddOpen}
               onOpenChange={(open) => {
+                if (addPlayer.isPending) return;
                 setIsAddOpen(open);
                 if (!open) setAddError(null);
               }}
@@ -416,6 +433,7 @@ export function WorkspacePlayersSidebar({
                   </div>
                   <p
                     id={handleHintId}
+                    role={addError ? "alert" : undefined}
                     className={cn(
                       "text-label",
                       addError ? "text-rose-200" : "text-[color:var(--aqt-fg-dim)]",
@@ -506,9 +524,9 @@ export function WorkspacePlayersSidebar({
         </div>
       ) : null}
 
-      {/* Below `xl` the balancer shell drops its fixed height, so an uncapped scroller
+      {/* Below `lg` the balancer shell drops its fixed height, so an uncapped scroller
           would grow to its content and push a scrollbar onto the document. */}
-      <div className="mt-3 min-h-0 max-h-[calc(100svh-16rem)] flex-1 overflow-y-auto overflow-x-hidden pr-2">
+      <div className="mt-3 min-h-0 max-h-[60svh] flex-1 overflow-y-auto overflow-x-hidden pr-2 lg:max-h-none">
         {membersQuery.isLoading ? (
           <div className="space-y-1.5">
             {[0, 1, 2, 3, 4, 5].map((row) => (
@@ -519,7 +537,7 @@ export function WorkspacePlayersSidebar({
           <PageStateCard
             state="error"
             title={t("loadFailed")}
-            description={t("loadFailedHint")}
+            error={membersQuery.error}
             actionLabel={tCommon("retry")}
             onAction={() => void membersQuery.refetch()}
             className="px-4 py-8"
@@ -559,6 +577,7 @@ export function WorkspacePlayersSidebar({
 
       <div className="mt-2 border-t border-[color:var(--aqt-border)] pt-2">
         <DataPagination
+          compact
           page={page}
           totalPages={totalPages}
           onPageChange={setPage}

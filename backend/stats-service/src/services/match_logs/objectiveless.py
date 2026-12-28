@@ -56,13 +56,22 @@ async def load_producers(session: AsyncSession, s3: S3Client, encounter_id: int)
     return producers
 
 
-async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, producers: Mapping[int, str]) -> bool:
+async def resolve_encounter_maps(
+    session: AsyncSession,
+    encounter_id: int,
+    *,
+    producers: Mapping[int, str],
+    replaces: Mapping[int, tuple[int | None, int | None]] | None = None,
+) -> bool:
     """Flush score-only changes and evidence; the caller owns the existing commit.
 
     Push/Clash normalization repairs *raw Workshop* observations only. A match is writable when it has no job
     (historical) or its job's producer is ``decoded`` in ``producers`` (see :func:`load_producers`). Canonical
     observations (and a job unknown to ``producers``, written after it was read) are read-only inputs: their scores
-    count as observed maps of the series but keep exactly the facts their producer supplied.
+    count as observed maps of the series but keep exactly the facts their producer supplied. An observation on another
+    map or mode than its game's (the organizer corrected the game) is not rewritten either, unless ``replaces`` names
+    that game's ``(map_id, mode_id)`` for the match: an operator's bind gives them up in this very transaction, and the
+    game's result stands.
 
     Ingest calls this after staging its reparse, with the same encounter lock
     already held. Standalone calls take that lock before any match locks too.
@@ -81,7 +90,7 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
     match, game = models.StatsMatch, models.EncounterGame
     rows = (
         await session.execute(
-            sa.select(match, mode.slug)
+            sa.select(match, mode.slug, game.map_id, game.mode_id)
             .join(
                 game,
                 game.id == match.encounter_game_id,
@@ -105,8 +114,20 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
         )
     ).all()
     # Every observation is an input; only decoded (raw Workshop) ones may be rewritten.
-    writable = {row.id for row, _ in rows if row.ingest_job_id is None or producers.get(row.ingest_job_id) == "decoded"}
-    if not any(slug in OBJECTIVELESS_GAMEMODES and row.id in writable for row, slug in rows):
+    writable = {
+        row.id for row, *_ in rows if row.ingest_job_id is None or producers.get(row.ingest_job_id) == "decoded"
+    }
+    replaces = replaces or {}
+    elsewhere = {
+        row.id
+        for row, _, map_id, mode_id in rows
+        if (map_id, mode_id) != replaces.get(row.id)
+        and (
+            map_id not in (None, row.map_entity_id)
+            or (None not in (mode_id, row.mode_entity_id) and mode_id != row.mode_entity_id)
+        )
+    }
+    if not any(slug in OBJECTIVELESS_GAMEMODES and row.id in writable for row, slug, *_ in rows):
         return False
 
     scores_relation = team_scores(discipline="overwatch", stat_code="score")
@@ -114,7 +135,7 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
         await session.execute(
             sa.select(scores_relation)
             .where(
-                scores_relation.c.match_id.in_([row.id for row, _ in rows]),
+                scores_relation.c.match_id.in_([row.id for row, *_ in rows]),
             )
             .order_by(scores_relation.c.match_id, scores_relation.c.slot)
         )
@@ -152,7 +173,7 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
 
     # Use each bound game's historical participants, not today's active seats.
     groups = {}
-    for row, slug in rows:
+    for row, slug, *_ in rows:
         sides = by_match.get(row.id, [])
         if len(sides) != 2 or {side.slot for side in sides} != {1, 2}:
             continue  # The OW duel resolver cannot infer an incomplete/N-team observation.
@@ -160,8 +181,8 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
         groups.setdefault(key, []).append(
             LoggedMap(
                 match_id=row.id,
-                map_id=row.map_entity_id,
-                home_team_id=sides[0].tournament_team_id,
+                game_id=row.encounter_game_id,
+                home_seat_id=sides[0].encounter_team_id,
                 home_score=sides[0].value,
                 away_score=sides[1].value,
                 # A canonical Push/Clash map is an observed score like any other map: it constrains the series but is
@@ -170,17 +191,21 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
             )
         )
     resolved = {}
+    # A log bound after ``producers`` was read may be a raw 0:0 that is no result. Its own bind comes back here with a
+    # fresh read; until then nothing is inferred, and nothing inferred by it already is taken back.
+    fresh = all(row.ingest_job_id is None or row.ingest_job_id in producers for row, *_ in rows)
+    decided = fresh and encounter.status == enums.EncounterStatus.COMPLETED and encounter.scoring_preset == "wins"
     for pair, logged in groups.items():
         resolved.update(
             resolve_scores(
                 Series(
-                    teams={key: seats[key].team_id for key in pair},
-                    completed=encounter.status == enums.EncounterStatus.COMPLETED,
+                    # A team that gave its seat up has no part in the series result.
+                    completed=decided and all(seats[key].active for key in pair),
                     scores={key: seats[key].score for key in pair},
                 ),
                 logged,
                 [
-                    AcceptedGame(map_id=row.map_id, scores=game_scores[row.id])
+                    AcceptedGame(game_id=row.id, scores=game_scores[row.id])
                     for row in games
                     if set(game_scores[row.id]) == set(pair)
                 ],
@@ -189,9 +214,9 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
 
     changed = False
     repository = StatsMatchRepository()
-    for row, _ in rows:
-        score = resolved.get(row.id) if row.id in writable else None
-        if score is None:
+    for row, *_ in rows:
+        score = resolved.get(row.id) if row.id in writable - elsewhere else None
+        if score is None or not (fresh or any(score)):
             continue
         sides = by_match[row.id]
         if (sides[0].value, sides[1].value) == score:
@@ -203,6 +228,7 @@ async def resolve_encounter_maps(session: AsyncSession, encounter_id: int, *, pr
             match_id=row.id,
             discipline="overwatch",
             scores={side.encounter_team_id: value for side, value in zip(sides, score, strict=True)},
+            replaces=replaces.get(row.id),
         )
         after = await capture_stats_evidence(session, scopes=scopes)
         await stage_stats_evidence(

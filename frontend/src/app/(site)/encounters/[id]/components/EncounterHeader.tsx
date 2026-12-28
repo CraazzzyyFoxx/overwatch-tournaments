@@ -11,10 +11,12 @@ import {
   buildSeriesSlots,
   getSeriesVerdict,
   isPlayed,
+  liveMap,
   slotsTellSeries,
   type SeriesSlot
 } from "@/lib/encounter/detail";
 import { duelSeats, type Duel } from "@/lib/encounter/seats";
+import { isEncounterLive } from "@/lib/encounter/status";
 
 export type EncounterHeaderFact = { label: string; value: string; sub?: string };
 
@@ -44,6 +46,7 @@ export default function EncounterHeader({
   const t = useTranslations();
   const slots = buildSeriesSlots(encounter);
   const verdict = getSeriesVerdict(encounter);
+  const playing = liveMap(slots);
   const [seatOne, seatTwo] = duelSeats(encounter.teams);
   const names = {
     one: seatOne?.name ?? t("common.tbd"),
@@ -79,7 +82,11 @@ export default function EncounterHeader({
                 })
               : verdict.outcome === "draw"
                 ? t("encounters.detail.verdictDraw")
-                : t("encounters.detail.verdictPending")}
+                : !isEncounterLive(encounter)
+                  ? t("encounters.detail.verdictPending")
+                  : playing
+                    ? t("encounters.detail.verdictLive", playing)
+                    : t("encounters.state.live")}
           </p>
           {slotsTellSeries(encounter, slots) ? (
             <MapPips slots={slots} teams={encounter.teams} names={names} />

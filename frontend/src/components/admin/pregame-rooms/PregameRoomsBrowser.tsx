@@ -12,7 +12,6 @@ import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { PageStateCard } from "@/components/ui/page-state-card";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import adminService from "@/services/admin.service";
 import type { PregameRoomRow } from "@/types/admin.types";
@@ -53,7 +52,7 @@ export function PregameRoomsBrowser({ tournamentId }: Readonly<{ tournamentId: n
   const rooms = useMemo(() => [...(roomsQuery.data?.rooms ?? [])].reverse(), [roomsQuery.data]);
 
   const defs = useMemo(() => pregameRoomFilterDefs(rooms, (key) => t(key as Parameters<typeof t>[0])), [rooms, t]);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const attentionOnly = filters.values.attention === true;
   // Joined rather than kept as an array: `filters.values` is rebuilt every
   // render, so only a primitive can key the memo below.
@@ -78,11 +77,7 @@ export function PregameRoomsBrowser({ tournamentId }: Readonly<{ tournamentId: n
     returnTo: pathname ?? `/admin/tournaments/${tournamentId}/matches/rooms`
   });
 
-  if (roomsQuery.isError) {
-    return <PageStateCard state="error" onAction={() => void roomsQuery.refetch()} />;
-  }
-
-  if (!roomsQuery.isLoading && rooms.length === 0) {
+  if (roomsQuery.isSuccess && rooms.length === 0) {
     return (
       <EmptyNote
         title={t("noRooms")}
@@ -105,6 +100,8 @@ export function PregameRoomsBrowser({ tournamentId }: Readonly<{ tournamentId: n
       <DataTable<PregameRoomRow>
         rows={visible}
         isLoading={roomsQuery.isLoading}
+        error={roomsQuery.error}
+        onRetry={roomsQuery.isError ? () => roomsQuery.refetch() : undefined}
         columns={columns}
         filterKey={filters.filterKey}
         initialPageSize={PAGE_SIZE}

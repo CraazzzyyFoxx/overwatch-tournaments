@@ -7,25 +7,30 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { DraftFeasibility } from "@/types/draft.types";
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 
 interface FeasibilityStatusProps {
   feasibility: DraftFeasibility | null;
   loading?: boolean;
+  /** Why there is no feasibility to show. */
+  error: unknown;
+  onRetry: () => void;
   /** The owner game's role dictionary: names of the slots a deficit is about. */
   ontology: RoleOntology | null;
 }
 
-export function FeasibilityStatus({ feasibility, loading = false, ontology }: Readonly<FeasibilityStatusProps>) {
+export function FeasibilityStatus({
+  feasibility,
+  loading = false,
+  error,
+  onRetry,
+  ontology
+}: Readonly<FeasibilityStatusProps>) {
   const t = useTranslations("draftAdmin.controlRoom");
   const slotLabel = useSlotLabel(ontology);
   if (loading) return <Skeleton className="h-28 w-full rounded-xl" />;
   if (!feasibility) {
-    return (
-      <EmptyNote>
-        {t("feasibilityUnavailable")}
-      </EmptyNote>
-    );
+    return <LoadErrorNote title={t("feasibilityUnavailable")} error={error} onRetry={onRetry} />;
   }
 
   return (

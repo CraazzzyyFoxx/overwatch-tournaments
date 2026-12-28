@@ -160,6 +160,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
           <PageStateCard
             state="error"
             title={t("analytics.briefing.errorTournaments")}
+            error={[tournamentsQuery.error, gamesQuery.error]}
             onAction={() => {
               if (tournamentsQuery.isError) void tournamentsQuery.refetch();
               if (gamesQuery.isError) void gamesQuery.refetch();
@@ -180,7 +181,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
         <PageStateCard
           state="error"
           title={t("analytics.page.unavailable")}
-          description={t("analytics.page.unavailableDesc")}
+          error={[ownerQuery.error, metadataQuery.error]}
           onAction={() => void (ownerQuery.isError ? ownerQuery.refetch() : metadataQuery.refetch())}
         />
       );
@@ -221,6 +222,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
             // server-side; gating the board's fetches keeps the public baseline from firing a 403.
             canReadV2: canAccessPermission("analytics.read", owner.workspace_id),
             canUpdate: hasPermission("analytics.update"),
+            canSeeFlags: canAccessPermission("analytics.update", owner.workspace_id),
             ended: getTournamentStatusMeta(displayStatus(owner)).isEnded,
             hero
           }}

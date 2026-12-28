@@ -139,6 +139,28 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
         )
         return list(result.scalars().all())
 
+    async def refusals(
+        self, session: AsyncSession, *, channel: str, target: str, refusal: str, limit: int
+    ) -> list[models.DiscordMessage]:
+        """The newest sends to this target that failed with ``refusal`` since the last one delivered, newest first.
+
+        Only a delivery or that refusal says whether they can be written to; any other failure says nothing.
+        """
+        to_target = sa.and_(self.model.channel == channel, self.model.target == target)
+        delivered = sa.select(sa.func.max(self.model.id)).where(to_target, self.model.status == "posted")
+        result = await session.execute(
+            self.select()
+            .where(
+                to_target,
+                self.model.status == "failed",
+                self.model.error == refusal,
+                self.model.id > sa.func.coalesce(delivered.scalar_subquery(), 0),
+            )
+            .order_by(self.model.id.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
     async def _move(
         self, session: AsyncSession, row_id: int, *, from_statuses: Sequence[str], **values: object
     ) -> bool:

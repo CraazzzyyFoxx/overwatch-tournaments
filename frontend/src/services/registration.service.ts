@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/fetch";
 import { rehydrateRegistrationList } from "@/services/registration.helpers";
 import type {
+  PreviousAnswers,
   Registration,
   RegistrationForm,
   RegistrationListResponse,
@@ -32,6 +33,12 @@ const registrationService = {
     const response = await apiFetch(`/api/v1/tournaments/${tournamentId}/registration/me`,
       { query: { registration_node_id: registrationNodeId } },
     );
+    return response.json();
+  },
+
+  /** The answers of the caller's last entry in this game that this form would take; `null` when nothing carries over. */
+  async getPreviousAnswers(tournamentId: number): Promise<PreviousAnswers | null> {
+    const response = await apiFetch(`/api/v1/tournaments/${tournamentId}/registration/previous`);
     return response.json();
   },
 

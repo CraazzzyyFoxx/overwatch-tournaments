@@ -13,6 +13,7 @@ import type { CastSide } from "@/types/cast.types";
  */
 export const CAST_PLACEHOLDERS = [
   "tournament",
+  "community",
   "stage",
   "round",
   "format",
@@ -34,10 +35,17 @@ export const CAST_PLACEHOLDERS = [
   "last_b",
   "back_in",
   "timer",
+  "countdown",
   "next_up",
   "next_team_a",
   "next_team_b",
   "next_round",
+  "next_pair",
+  "next_label",
+  "first_label",
+  "soon",
+  "casters_title",
+  "teams_title",
   ...RESULT_PLACEHOLDERS,
   ...DRAFT_PLACEHOLDERS
 ] as const;
@@ -48,10 +56,11 @@ export type CastTranslator = ReturnType<typeof useTranslations<"cast.render">>;
 const TOKEN = /\{([a-z_]+)\}/g;
 
 /** Texts that count down: the only ones that need a clock. */
-export const hasCastTimer = (text: string) => /\{(timer|back_in|turn_time(_[ab])?|draft_time)\}/.test(text);
+export const hasCastTimer = (text: string) => /\{(timer|countdown|back_in|turn_time(_[ab])?|draft_time)\}/.test(text);
 
 /** Texts whose digits change in place and must not make the line jump. */
-export const hasCastDigits = (text: string) => /\{(timer|turn_time(_[ab])?|score_[ab]|result_score|draft_time)\}/.test(text);
+export const hasCastDigits = (text: string) =>
+  /\{(timer|countdown|turn_time(_[ab])?|score_[ab]|result_score|draft_time)\}/.test(text);
 
 /** "first to 3 wins"; an even series has no such number, so it is told in maps. */
 export const castFormat = (bestOf: number, t: CastTranslator) =>
@@ -68,6 +77,7 @@ export function castTextValues(data: CastData, t: CastTranslator, now: number): 
 
   return {
     tournament: tournament?.name ?? "",
+    community: data.workspace.name,
     stage,
     round: match ? (match.upNext ? t("upNext", { round: match.round }) : match.round) : "",
     format: match ? castFormat(match.bestOf, t) : "",
@@ -88,10 +98,18 @@ export function castTextValues(data: CastData, t: CastTranslator, now: number): 
     last_b: acts("b") ? "" : (match?.actions.b ?? ""),
     back_in: paused ? t("backIn") : t("backSoon"),
     timer: paused ? castClock(pauseUntil - now) : "",
+    // Before the start zero is the news itself, so it stays.
+    countdown: pauseUntil === null ? "" : castClock(pauseUntil - now),
     next_up: next ? t("nextUp", { round: next.round, format: nextFormat! }) : "",
     next_team_a: next?.teams.a.name ?? "",
     next_team_b: next?.teams.b.name ?? "",
     next_round: next?.round ?? "",
+    next_pair: next ? t("pair", { a: next.teams.a.name, b: next.teams.b.name }) : "",
+    next_label: next ? t(next.now ? "nowMatch" : "nextMatch") : "",
+    first_label: next ? t("firstMatch") : "",
+    soon: t("soon"),
+    casters_title: t("castersTitle", { count: data.casters.length }),
+    teams_title: data.teams.length > 0 ? t("teamsTitle", { count: data.teams.length }) : "",
     ...resultWords(data, t),
     ...draftWords(data.draft, t, now)
   };

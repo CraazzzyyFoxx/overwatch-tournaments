@@ -11,8 +11,12 @@ function combine(results: UseQueryResult<AdminRegistration[]>[]) {
   const rows = results.flatMap((result) => result.data ?? []).filter((row) => !seen.has(row.id) && seen.add(row.id));
   return {
     data: results.some((result) => result.data) ? rows : undefined,
+    /** Whether every node has answered: until then `data` is a part of the pool that looks like all of it. */
+    isComplete: results.length > 0 && results.every((result) => result.data),
     isLoading: results.some((result) => result.isLoading),
     isError: results.some((result) => result.isError),
+    /** A node with nothing to show comes before one whose refetch failed over the entries it already has. */
+    error: (results.find((result) => result.error && !result.data) ?? results.find((result) => result.error))?.error ?? null,
     refetch: () => results.forEach((result) => void result.refetch())
   };
 }
@@ -38,7 +42,9 @@ export function usePoolRegistrations({
       queryFn: () =>
         balancerAdminService.listRegistrations(tournamentId as number, nodeId, { include_deleted: includeDeleted }),
       enabled: tournamentId !== null,
-      refetchOnWindowFocus: false
+      refetchOnWindowFocus: false,
+      // The screen shows one failure for the whole list; the other nodes' would each toast.
+      meta: { suppressErrorToast: true }
     })),
     combine
   });

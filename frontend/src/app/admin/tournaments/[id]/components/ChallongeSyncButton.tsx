@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@craazzzyyfoxx/admin-ki
 import { useFormatter } from "@/lib/datetime/client";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 
 const DATE_TIME = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
@@ -45,6 +45,7 @@ export function ChallongeSyncButton({ tournamentId }: Readonly<{ tournamentId: n
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.challongeSyncLog(tournamentId) });
   };
   const mutation = useMutation({
+    meta: { errorTitle: t("error") },
     mutationFn: () => adminService.challongeImport(tournamentId),
     onSuccess: (stats) => {
       refreshAfterImport();

@@ -17,7 +17,7 @@ export function GameScopeGate({
 }: Readonly<{ scope: GameScopeState; children: (game: string | null) => ReactNode }>) {
   if (scope.resolution === null) {
     return scope.isError ? (
-      <PageStateCard state="error" onAction={scope.refetch} />
+      <PageStateCard state="error" error={scope.error} onAction={scope.refetch} />
     ) : (
       <Skeleton className="h-64 w-full rounded-xl" />
     );

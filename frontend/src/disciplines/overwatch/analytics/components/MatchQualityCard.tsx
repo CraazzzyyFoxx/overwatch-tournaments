@@ -85,17 +85,19 @@ function FeedbackButtons({
 
 /**
  * Match Quality view — one row per encounter: its quality score, the three
- * sub-scores and the anomaly flags (organizers confirm or dismiss each flag).
+ * sub-scores and, for those who may review them, the anomaly flags to confirm
+ * or dismiss.
  */
 export default function MatchQualityCard({ tournamentId, playerNames }: Readonly<MatchQualityCardProps>) {
   const { hasPermission } = usePermissions();
   const t = useTranslations();
   const format = useFormatter();
+  // The global right, as the server asks for these reads: a community's own admin may lack it, so not `canSeeFlags`.
   const canReview = hasPermission("analytics.update");
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: analyticsQueryKeys.matchQuality(tournamentId),
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: analyticsQueryKeys.matchQuality(tournamentId, canReview),
     queryFn: () => analyticsService.getMatchQuality(tournamentId),
     staleTime: 60_000,
   });
@@ -125,6 +127,10 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       queryClient.invalidateQueries({
         queryKey: analyticsQueryKeys.anomalyFeedback(tournamentId),
       }),
+    meta: {
+      errorTitle: t("analytics.matchQuality.verdictFailed"),
+      errorRow: ({ playerId, kind }: { playerId: number; kind: string }) => `${playerId}:${kind}`
+    },
   });
 
   // Encounters so each row names its two teams instead of a raw id.
@@ -144,7 +150,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
     return [...data].sort((a, b) => a.encounter_id - b.encounter_id);
   }, [data]);
 
-  const title = t("analytics.matchQuality.title");
+  const title = t(canReview ? "analytics.matchQuality.title" : "analytics.glossary.match_quality.label");
   const whole = (value: number) => format.number(value, { maximumFractionDigits: 0 });
 
   if (isError) {
@@ -152,7 +158,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       <PageStateCard
         state="error"
         title={title}
-        description={t("analytics.matchQuality.unavailable")}
+        error={error}
         onAction={() => void refetch()}
       />
     );
@@ -188,7 +194,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
             {rows.map((row) => {
               const encounter = encounterById.get(row.encounter_id);
               const [one, two] = duelSeats(encounter?.teams);
-              const flags = row.anomaly_flags ?? [];
+              const flags = canReview ? (row.anomaly_flags ?? []) : [];
               return (
                 <li key={row.encounter_id} className="flex flex-col gap-1 py-2.5">
                   <div className="flex items-center gap-3">
@@ -244,19 +250,17 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
                                 {playerNames.get(flag.player_id)}
                               </span>
                             ) : null}
-                            {canReview ? (
-                              <FeedbackButtons
-                                current={verdictByKey.get(`${flag.player_id}-${flag.kind}`)}
-                                pending={feedbackMutation.isPending}
-                                onVerdict={(verdict) =>
-                                  feedbackMutation.mutate({
-                                    playerId: flag.player_id,
-                                    kind: flag.kind,
-                                    verdict,
-                                  })
-                                }
-                              />
-                            ) : null}
+                            <FeedbackButtons
+                              current={verdictByKey.get(`${flag.player_id}-${flag.kind}`)}
+                              pending={feedbackMutation.isPending}
+                              onVerdict={(verdict) =>
+                                feedbackMutation.mutate({
+                                  playerId: flag.player_id,
+                                  kind: flag.kind,
+                                  verdict,
+                                })
+                              }
+                            />
                           </span>
                         ))}
                       </span>

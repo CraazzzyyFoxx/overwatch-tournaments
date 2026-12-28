@@ -81,12 +81,28 @@ export function resolveInitialBalancerConfig(
   );
 }
 
+/** `config` over `defaults`, a role table cell by cell, as the server merges them. */
+function overDefaults(defaults: BalancerConfig, config: BalancerConfig): BalancerConfig {
+  const merged: Record<string, unknown> = { ...defaults };
+  for (const [key, value] of Object.entries(config)) {
+    const usual = merged[key];
+    merged[key] =
+      value && usual && typeof value === "object" && typeof usual === "object"
+        ? overDefaults(usual as BalancerConfig, value as BalancerConfig)
+        : value;
+  }
+  return merged as BalancerConfig;
+}
+
+/** The preset a config is, a knob either of them leaves out standing at its default. */
 export function findMatchingPreset(
   config: BalancerConfig,
-  presets: Record<string, BalancerConfig>
+  presets: Record<string, BalancerConfig>,
+  defaults: BalancerConfig = {}
 ): string | null {
+  const full = overDefaults(defaults, sanitizeBalancerConfig(config));
   for (const [presetName, presetConfig] of Object.entries(presets)) {
-    if (areBalancerConfigsEqual(config, presetConfig)) {
+    if (areBalancerConfigsEqual(full, overDefaults(defaults, presetConfig))) {
       return presetName;
     }
   }

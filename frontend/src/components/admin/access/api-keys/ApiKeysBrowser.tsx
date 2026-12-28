@@ -18,7 +18,7 @@ import {
   useRevokeAccountApiKey,
   type AccountApiKeyListResult
 } from "@/hooks/useAccountApiKeys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { AccountApiKey } from "@/types/auth.types";
 import type { WorkspaceListItem } from "@/types/workspace.types";
 
@@ -62,7 +62,7 @@ export function ApiKeysBrowser({
   const secretId = useId();
 
   const defs = useMemo(() => apiKeyFilterDefs(workspaces, t("workspace")), [workspaces, t]);
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
 
   // A key is always scoped to exactly one workspace, so there is no "all"
   // reading: an absent or unusable chip falls back to the workspace the shell

@@ -142,7 +142,7 @@ export function useRegistrationFilters({
     [admissionOptions, roleOptions, requireSubscription, statusFilterOptions, facets, t]
   );
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const tableFilters = filters.toTableFilters();
 
   // With the header funnels gone the chips are the only thing a user can

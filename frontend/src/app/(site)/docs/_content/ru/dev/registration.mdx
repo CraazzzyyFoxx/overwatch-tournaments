@@ -18,6 +18,7 @@
 | `GET /api/v1/tournaments/{tournament_id}/registration/form` | Публичная форма и каталог саб-ролей; `null`, если формы нет |
 | `POST /api/v1/tournaments/{tournament_id}/registration` | Подать заявку за себя (201) |
 | `GET /api/v1/tournaments/{tournament_id}/registration/me` | Своя заявка или `null` |
+| `GET /api/v1/tournaments/{tournament_id}/registration/previous` | Ответы вашей последней заявки в той же игре, которые примет эта форма, или `null` |
 | `PATCH /api/v1/tournaments/{tournament_id}/registration/me` | Правка собственной заявки, пока она на рассмотрении |
 | `DELETE /api/v1/tournaments/{tournament_id}/registration/me` | Снять заявку |
 | `POST /api/v1/tournaments/{tournament_id}/registration/me/check-in` | Пройти чек-ин |

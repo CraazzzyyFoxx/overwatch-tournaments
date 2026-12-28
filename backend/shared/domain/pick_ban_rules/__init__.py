@@ -42,7 +42,15 @@ from .registry import (
     leaf,
     normalize_group,
 )
-from .rounds import SLOT_CANDIDATE_FLOOR, OpenedRound, first_unserved_map, open_round, shortage
+from .rounds import (
+    SLOT_CANDIDATE_FLOOR,
+    LimitedMap,
+    OpenedRound,
+    first_unserved_map,
+    limited_maps,
+    open_round,
+    shortage,
+)
 from .runtime import (
     AVAILABLE,
     BANNED,
@@ -129,6 +137,7 @@ __all__ = (
     "Issue",
     "ItemCtx",
     "LeafSpec",
+    "LimitedMap",
     "OpenedRound",
     "ParamSpec",
     "Phase",
@@ -161,6 +170,7 @@ __all__ = (
     "evaluate",
     "history_of",
     "leaf",
+    "limited_maps",
     "mix_ban_preset",
     "normalize_group",
     "open_round",

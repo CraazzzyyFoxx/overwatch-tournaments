@@ -28,7 +28,7 @@ queue every spectator behind the captains and behind each other.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -40,6 +40,7 @@ from sqlalchemy.orm import aliased
 from shared.core import http_status as status
 from shared.core.enums import EncounterGameState, EncounterStatus, MapVetoSessionStatus, PickBanKind
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import rated_role_codes
 from shared.division_grid import DivisionGrid
 from shared.domain import pick_ban_engine as engine
@@ -64,6 +65,8 @@ from src.services.bracket.usability import is_encounter_live
 from src.services.encounter import pick_ban_undo
 from src.services.encounter.games import OPEN_STATES, EncounterGameService, encounter_game_service
 from src.services.encounter.pick_ban_session import (
+    REASON_NOT_READY,
+    REASON_WAITING_MAP,
     MemberSeat,
     PickBanSessionService,
     assert_not_paused,
@@ -71,6 +74,7 @@ from src.services.encounter.pick_ban_session import (
     load_member_seats,
     members_by_team,
     pick_ban_session_service,
+    playable_heroes,
     resolved_steps,
     step_clock,
 )
@@ -207,7 +211,9 @@ def serialize_series(standing: EncounterOutcome) -> dict[str, Any]:
     }
 
 
-def build_unavailable_state(reason: str, *, readiness: dict[str, bool]) -> dict[str, Any]:
+def build_unavailable_state(
+    reason: str, *, readiness: dict[str, bool], playable: Sequence[dict[str, Any]] = ()
+) -> dict[str, Any]:
     return {
         "session": None,
         "reason": reason,
@@ -234,6 +240,7 @@ def build_unavailable_state(reason: str, *, readiness: dict[str, bool]) -> dict[
         "draft_issues": [],
         "targets": None,
         "sides": [],
+        "playable": list(playable),
         "dispute": pbr.DisputeState(False, None, 0, 0).to_json(),
         "games": [],
         "series": None,
@@ -948,9 +955,15 @@ class PickBanActionService:
             encounter = await self.sessions._lock_encounter(session, encounter_id)
         pick_ban = await self.sessions.get_pick_ban_session(session, encounter_id, kind, for_update=True)
         if pick_ban is None:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pick-ban session is not initialized")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("pick_ban_not_started", "Pick-ban session is not initialized"),
+            )
         if str(pick_ban.status) == MapVetoSessionStatus.CANCELLED:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pick-ban session is cancelled")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("pick_ban_cancelled", "Pick-ban session is cancelled"),
+            )
         if captain:
             assert_not_paused(pick_ban)
         return encounter, pick_ban
@@ -959,7 +972,10 @@ class PickBanActionService:
     def _require_step(rt: _Runtime) -> pbr.ResolvedStep:
         step = pbr.current_step(rt.steps, rt.submissions)
         if step is None:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pick-ban sequence is already complete")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("pick_ban_finished", "Pick-ban sequence is already complete"),
+            )
         return step
 
     @staticmethod
@@ -968,12 +984,14 @@ class PickBanActionService:
         if step.blind:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step is blind -- submit the whole draft instead",
+                detail=Refusal("step_changed", "This step is blind -- submit the whole draft instead"),
             )
         if step.action == "assign":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step assigns the team's heroes -- submit the whole assignment instead",
+                detail=Refusal(
+                    "step_changed", "This step assigns the team's heroes -- submit the whole assignment instead"
+                ),
             )
 
     @staticmethod
@@ -982,7 +1000,7 @@ class PickBanActionService:
         if not step.blind and step.action != "assign":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step is open -- take it one item at a time",
+                detail=Refusal("step_changed", "This step is open -- take it one item at a time"),
             )
 
     def _with_item(
@@ -1017,7 +1035,7 @@ class PickBanActionService:
     ) -> None:
         issues = pbr.validate_items(step, actor, items, self._ctx(rt, step, actor, member), final=final, member=member)
         if issues:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=", ".join(issues))
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal(issues[0], ", ".join(issues)))
 
     @staticmethod
     def _require_mix_members(encounter: Encounter, members: Iterable[int | None]) -> None:
@@ -1032,23 +1050,32 @@ class PickBanActionService:
     def _require_turn(rt: _Runtime, step: pbr.ResolvedStep, actor: int, member: int | None = None) -> None:
         if actor not in step.acting_actors:
             names = {team.id: team.name for team in rt.teams}
-            whose = " and ".join(names.get(other, str(other)) for other in step.acting_actors) or "nobody"
+            acting = [names.get(other, str(other)) for other in step.acting_actors]
+            whose = " and ".join(acting) or "nobody"
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"It's {whose}'s turn, not {names.get(actor, actor)}'s",
+                detail=Refusal(
+                    "not_your_turn",
+                    f"It's {whose}'s turn, not {names.get(actor, actor)}'s",
+                    acting=", ".join(acting),
+                    acting_count=len(acting),
+                ),
             )
         if step.member is not None and (actor, member) not in step.answers:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Name a member of your team who owes this pick"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("pick_member_required", "Name a member of your team who owes this pick"),
             )
         if step.member is None and member is not None:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="This step is the team's, not a member's"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("step_changed", "This step is the team's, not a member's"),
             )
         row = pbr.actor_submission(rt.submissions, step.index, actor, member)
         if row is not None and row.state in (pbr.LOCKED, pbr.REVEALED):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Your answer to this step is already locked"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("step_already_answered", "Your answer to this step is already locked"),
             )
 
     @staticmethod
@@ -1069,7 +1096,8 @@ class PickBanActionService:
             if seat_actor == actor
         ):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Your answer to this step is already locked"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("step_already_answered", "Your answer to this step is already locked"),
             )
         rt.steps = pbr.rebind_free_pick(rt.steps, step, actor, member, rt.members)
         rt.pick_ban.resolved_sequence_json = [other.to_json() for other in rt.steps]
@@ -1130,7 +1158,8 @@ class PickBanActionService:
         self._require_open(step)
         if action != step.action:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail=f"Expected action '{step.action}', got '{action}'"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("step_changed", f"Expected action '{step.action}', got '{action}'"),
             )
         step = self._bind_free_pick(rt, step, encounter_team_id, member_id)
         self._require_turn(rt, step, encounter_team_id, member_id)
@@ -1187,7 +1216,7 @@ class PickBanActionService:
         if not sides:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"{rt.encounter.discipline} declares no sides to pick",
+                detail=Refusal("discipline_has_no_sides", f"{rt.encounter.discipline} declares no sides to pick"),
             )
         if not 0 <= item_id < len(sides):
             raise HTTPException(
@@ -1311,7 +1340,7 @@ class PickBanActionService:
         if step is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="There is no settled step to reopen",
+                detail=Refusal("no_step_to_reopen", "There is no settled step to reopen"),
             )
         if step.action == "side_pick" and (step.round or 1) in await self.games.played_positions(session, encounter.id):
             raise pick_ban_undo.side_locked()
@@ -1575,8 +1604,16 @@ class PickBanActionService:
             # pick_ban_session.unavailable_reason. A room whose gates have all
             # opened but whose session the reconciler has not created yet reads
             # as `not_ready` for that moment -- the screen the captains are on.
-            reason = await self.sessions.unavailable_reason(session, encounter, kind, teams=teams)
-            state = build_unavailable_state(reason, readiness=readiness)
+            config = await self.sessions.resolve_config(session, encounter, kind)
+            reason = await self.sessions.unavailable_reason(session, encounter, kind, teams=teams, config=config)
+            state = build_unavailable_state(
+                reason,
+                readiness=readiness,
+                # Still the organizer's: a later edit changes them until the map veto opens and the room keeps its own.
+                playable=playable_heroes(config.ruleset_json, best_of=encounter.best_of)
+                if config is not None and reason in (REASON_NOT_READY, REASON_WAITING_MAP)
+                else (),
+            )
             if kind == PickBanKind.MAP:
                 games, claims = await self._game_snapshot(session, encounter)
                 lines = await self.games.lines_by_game(session, games)
@@ -1774,6 +1811,13 @@ class PickBanActionService:
             #: The discipline's side codes, in the order a ``side_pick`` indexes
             #: them; empty when the game has no sides.
             "sides": list(side_codes(rt.encounter)),
+            #: The maps of the series only the named heroes are played on: ``{round, item_ids, bans}``.
+            "playable": playable_heroes(
+                rt.pick_ban.ruleset_json,
+                best_of=rt.encounter.best_of,
+                steps=rt.steps,
+                submissions=rt.submissions,
+            ),
             "dispute": (
                 pbr.dispute_target(rt.steps, rt.submissions, actor=viewer, blocked_rounds=blocked_rounds)
                 if live

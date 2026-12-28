@@ -6,11 +6,12 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { UserSearchCombobox } from "@/components/kit/UserSearchCombobox";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { canonicalDisplay } from "@/lib/player";
 import adminService from "@/services/admin.service";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
@@ -40,6 +41,7 @@ const EMPTY_FORM: TeamCreateForm = { name: "", captainId: 0, captainName: "" };
  */
 export function TeamCreateDialog({ open, onOpenChange, tournamentId }: Readonly<TeamCreateDialogProps>) {
   const t = useTranslations("adminPeople.createTeam");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<TeamCreateForm>(EMPTY_FORM);
@@ -67,7 +69,7 @@ export function TeamCreateDialog({ open, onOpenChange, tournamentId }: Readonly<
       onOpenChange(false);
       router.push(`/admin/teams/${team.id}`);
     },
-    onError: (mutationError: Error) => setError(mutationError.message)
+    onError: (mutationError) => setError(describeError(mutationError).message)
   });
 
   const handleSubmit = (event: FormEvent) => {

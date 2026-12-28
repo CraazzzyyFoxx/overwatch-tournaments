@@ -1,9 +1,8 @@
 import { apiFetch } from "@/lib/api/fetch";
-import { completeDocument } from "@/lib/cast/template";
+import { completeDocument, storedDocument } from "@/lib/cast/template";
 import type {
   CastAsset,
   CastControl,
-  CastLiveReport,
   CastObsReport,
   CastState,
   CastStyle,
@@ -19,7 +18,7 @@ const base = (workspaceId: number) => `/api/v1/streams/cast/${workspaceId}`;
 
 type StoredCastStyle = Omit<CastStyle, "document"> & { document: StoredCastStyleDocument };
 
-/** A style with the scenes it was saved without; `null` stays `null`. */
+/** A style with the scenes it leaves to its theme; `null` stays `null`. */
 async function readStyle<T extends CastStyle | null = CastStyle>(response: Response): Promise<T> {
   const style = (await response.json()) as StoredCastStyle | null;
   return (style && { ...style, document: completeDocument(style.document) }) as T;
@@ -46,27 +45,6 @@ const castService = {
   /** A scene page tells the panel what it sees in its OBS. Public. */
   async reportObs(workspaceId: number, report: CastObsReport): Promise<void> {
     await apiFetch(`${base(workspaceId)}/obs`, { method: "POST", body: report, skipWorkspace: true });
-  },
-
-  /** Whom to invite to the game lobby. For the players of a match on air or next; 403 for anyone else. */
-  async getInvite(workspaceId: number, encounterId: number): Promise<{ invite_tag: string | null }> {
-    return apiFetch(`${base(workspaceId)}/matches/${encounterId}/invite`, { skipWorkspace: true }).then((response) =>
-      response.json()
-    );
-  },
-
-  /**
-   * The log of the map in play, told by whoever made the game lobby: a captain
-   * of the match on air, or the caster. 409 once another match is on air.
-   */
-  async reportLive(workspaceId: number, encounterId: number, report: CastLiveReport): Promise<void> {
-    await apiFetch(`${base(workspaceId)}/matches/${encounterId}/live`, {
-      method: "POST",
-      body: report,
-      skipWorkspace: true,
-      // The log is not read on until this one is answered.
-      signal: AbortSignal.timeout(10_000)
-    });
   },
 
   // ── the caster's panel: `cast.control` ──────────────────────────────────
@@ -99,7 +77,7 @@ const castService = {
   ): Promise<CastStyle> {
     return apiFetch(`${base(workspaceId)}/styles`, {
       method: "POST",
-      body: style,
+      body: { ...style, document: storedDocument(style.document) },
       skipWorkspace: true
     }).then(readStyle);
   },
@@ -108,11 +86,11 @@ const castService = {
   async updateStyle(
     workspaceId: number,
     styleId: number,
-    update: { revision: number; name?: string; document?: CastStyleDocument }
+    { document, ...update }: { revision: number; name?: string; document?: CastStyleDocument }
   ): Promise<CastStyle> {
     return apiFetch(`${base(workspaceId)}/styles/${styleId}`, {
       method: "PUT",
-      body: update,
+      body: document ? { ...update, document: storedDocument(document) } : update,
       skipWorkspace: true
     }).then(readStyle);
   },

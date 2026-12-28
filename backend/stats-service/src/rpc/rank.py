@@ -11,7 +11,7 @@ from typing import Any
 
 from faststream.rabbit import RabbitMessage
 
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.disciplines import DISCIPLINES
 from shared.disciplines.spec import CollectionHandler
 from src.core import db
@@ -50,7 +50,9 @@ def _handler(data: dict, name: str) -> CollectionHandler:
     spec = DISCIPLINES.get(c.q1(data, "discipline") or _DEFAULT_DISCIPLINE)
     handler = spec.collection_handlers.get(name) if spec is not None else None
     if handler is None:
-        raise BaseAPIException(status_code=404, detail="rank_collection_unsupported")
+        raise BaseAPIException(
+            status_code=404, detail=Refusal("rank_collection_unsupported", "rank_collection_unsupported")
+        )
     return handler
 
 

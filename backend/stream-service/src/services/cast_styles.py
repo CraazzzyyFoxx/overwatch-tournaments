@@ -75,7 +75,8 @@ class CastStylesService:
     async def current(
         self, session: AsyncSession, workspace_id: int, tournament_id: int | None = None
     ) -> CastStyleRead | None:
-        """The style on air, or the one ``tournament_id`` renders, for anyone; ``None`` is the platform's template."""
+        """The style or theme on air, or the one ``tournament_id`` renders, for anyone; ``None`` is the platform's
+        template."""
         if not await self._workspaces.exists(session, id=workspace_id, is_active=True):
             raise _not_found("Workspace")
         if tournament_id is None:
@@ -87,6 +88,15 @@ class CastStylesService:
         effective = await self._styles.effective(session, tournament_id)
         if effective is None:
             return None
+        if effective.theme is not None:
+            return CastStyleRead(
+                id=0,
+                workspace_id=workspace_id,
+                name=effective.theme,
+                revision=0,
+                document=CastStyleDocument.model_validate({"theme": effective.theme, "scenes": {}}),
+                assets=[],
+            )
         style = await self._styles.get(session, effective.id)
         # Deleted since the line above: the scenes draw the template until they ask again.
         return None if style is None else await self._style_read(session, style)
@@ -146,11 +156,13 @@ class CastStylesService:
         await self._require_tournament(session, workspace_id, tournament_id)
         choice = await self._styles.choice(session, tournament_id)
         effective = await self._styles.effective(session, tournament_id)
-        style_id = choice[0] if choice is not None else None
+        style_id, theme = choice or (None, None)
         return CastTournamentStyleRead(
-            choice="inherit" if choice is None else "template" if style_id is None else "style",
+            choice="inherit" if choice is None else "style" if style_id else "theme" if theme else "template",
             style_id=style_id,
-            effective_style_id=effective.id if effective is not None else None,
+            theme=theme,
+            effective_style_id=None if effective is None else effective.id,
+            effective_theme=None if effective is None else effective.theme,
         )
 
     async def set_tournament_style(
@@ -163,7 +175,7 @@ class CastStylesService:
             else:
                 if body.style_id is not None:
                     await self._get_style(session, workspace_id, body.style_id)
-                await self._styles.choose(session, tournament_id, body.style_id)
+                await self._styles.choose(session, tournament_id, style_id=body.style_id, theme=body.theme)
         return await self.tournament_style(session, workspace_id, tournament_id)
 
     # ── files ────────────────────────────────────────────────────────────

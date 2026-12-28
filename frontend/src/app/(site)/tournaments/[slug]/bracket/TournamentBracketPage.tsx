@@ -34,6 +34,7 @@ import {
   buildBracketTabs,
   buildGroupStagePanels,
   embeddablePanelKey,
+  tabNamesStage,
   selectBracketStages
 } from "./bracketStages.model";
 import { EliminationStagePanel } from "./EliminationStagePanel";
@@ -196,7 +197,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
   });
 
   if (loadState.kind === "initial-error") {
-    return <TournamentPageState state="initial-error" onRetry={retryQueries} />;
+    return <TournamentPageState state="initial-error" error={[stagesQuery.error, encountersQuery.error, standingsQuery.error]} onRetry={retryQueries} />;
   }
 
   if (loadState.kind === "initial-loading") {
@@ -278,6 +279,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       canReport={actions.canReport}
                       onSwapSlots={actions.handleSwapSlots}
                       bracketTabs={index === 0 ? bracketTabs : undefined}
+                      showStageName={!tabNamesStage(bracketTabs, panel.stage)}
                       action={panel.key === embedPanelKey ? embed : undefined}
                       liveTeamStreams={liveTeamStreams}
                       air={air}
@@ -374,7 +376,7 @@ export default function TournamentBracketPage({ slug }: Readonly<{ slug: string 
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentBracketSkeleton />;

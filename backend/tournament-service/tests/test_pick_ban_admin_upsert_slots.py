@@ -297,11 +297,15 @@ class _FakeSession:
     async def execute(self, query):
         entity = self._record(query)
         if entity is pick_ban_models.PickBanConfig:
-            return _Result(self._configs)
+            saved = [obj for obj in self.added if isinstance(obj, pick_ban_models.PickBanConfig)]
+            return _Result([*self._configs, *saved])
         if entity is models.Tournament:
             return _Result([])  # no other tournament to copy rules from
         if entity is models.Stage:
-            return _Result([STAGE_ID])
+            stage_type = enums.StageType.SINGLE_ELIMINATION
+            return _Result(
+                [SimpleNamespace(id=STAGE_ID, tournament_id=self._stage_tournament_id, stage_type=stage_type)]
+            )
         if entity is catalog_models.CatalogEntity:
             sql = str(query.compile(compile_kwargs={"literal_binds": True}))
             if query.column_descriptions[0]["name"] == "id":

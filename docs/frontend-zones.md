@@ -140,23 +140,30 @@ things in this codebase are single-instance today and would need an owner first:
 
 ## Message payload
 
-`NextIntlClientProvider` serialises its `messages` into the RSC payload, and given no
-`messages` prop it serialises the **entire** tree. Every anonymous visitor was therefore
-downloading the admin draft console's strings, the quota editor's, and the registration form
-builder's. Each zone ships its own slice:
+The browser gets the texts as files, not inside the pages. `NextIntlClientProvider` serialises whatever `messages` it
+is given into the RSC payload, so until December 2026 every page, and every `router.refresh()`, carried ~120 kB of
+gzipped texts it had already sent. Now `src/i18n/ZoneIntlProvider.tsx` puts only an address into the page
+(`/bff/messages/{locale}/{zone}?v={hash}`, `src/app/bff/messages/`) with a `preload` for it, and its client half
+(`ZoneMessages.tsx`) reads the file. The hash is of the content, so the browser keeps a file for good and downloads it
+again only after a release that changed its texts. A page is visible at once and comes alive when both its scripts and
+its texts are here; a failed download is repeated until it succeeds.
 
-| Zone | Namespaces | Compact `en` | Compact `ru` |
-| --- | --- | --- | --- |
-| full tree | 49 | 201 kB | 213 kB |
-| `root` | 21 | 89 kB | 94 kB (−56%) |
-| `web` | 40 | 158 kB | 167 kB (−22%) |
-| `admin` | 40 | 178 kB | 188 kB (−12%) |
-| `tools` | 32 | 130 kB | 138 kB (−35%) |
+The root layout loads `root` on every page, and a zone's file holds only what `root` does not:
+
+| File | gzip `ru` | gzip `en` |
+| --- | --- | --- |
+| `root` | 67 kB | 52 kB |
+| `web` | 54 kB | 42 kB |
+| `admin` | 151 kB | 116 kB |
+| `tools` | 52 kB | 41 kB |
+| `cast` | 24 kB | 19 kB |
+
+`src/i18n/zones.test.ts` holds a limit for each file. Over it, split a namespace (`SPLIT`, below) or raise the limit
+knowingly.
 
 **The bundle is mounted by the layout that owns the zone**, not chosen from the request path.
-`src/i18n/ZoneIntlProvider.tsx` takes a zone and hands that slice to the client; `app/layout.tsx`
-mounts `root` for the chrome it renders outside `{children}` (auth modal, account settings,
-cookie notice, toaster) and `app/(site)`, `app/admin`, `app/balancer` and `app/(site)/draft` each
+`src/i18n/ZoneIntlProvider.tsx` takes a zone; `app/layout.tsx` mounts `root` for the chrome it renders
+outside `{children}` (auth modal, account settings, cookie notice, toaster) and `app/(site)`, `app/admin`, `app/balancer` and `app/(site)/draft` each
 mount their own inside it: the draft room stands in the site's shell, which keeps the `web` bundle,
 and reads `tools` below it. Rule Z5 of the gate checks that every zone does.
 
@@ -166,19 +173,18 @@ deepest *shared* layout, so the first version — one provider in the root layou
 load picked, for the life of the tab. Clicking through from a tournament page to its draft room
 rendered 20 raw `draftRedesign.*` keys, because the root layout never re-rendered and the tab
 was still holding the `web` bundle. A zone's own layout re-renders exactly when its zone is
-entered, which is exactly when the bundle must change. `src/i18n/request.ts` now returns the
-whole tree: server rendering pays no payload for a message it does not render, and narrowing
-where it is *observable* is what the split needed all along.
+entered, which is exactly when the bundle must change. `src/i18n/request.ts` returns the
+whole tree: server rendering pays no payload for a message it does not render.
 
-Because `use-intl`'s `IntlProvider` replaces `messages` rather than merging with the parent,
-every zone bundle is generated as a superset of `root`.
+`use-intl`'s `IntlProvider` replaces `messages` rather than merging with the parent, so `ZoneMessages`
+merges a zone's file over what the providers above it have loaded.
 
 `src/i18n/zone-namespaces.json` is **generated**: `bun run lint:zones --write-i18n` walks the
 import graph from each zone's route entries and collects every namespace any reachable module
 could address. Rule Z4 of the gate recomputes it and fails on drift, so the map cannot rot as
 code moves. A directory import (`@/components/x` → `…/index`) resolves to its index file; before
 it did, the edge dangled and the modules behind it were invisible to Z4. The one namespace not in
-`en.json` is `adminKit`, the table and form kit's own strings, merged in by `i18n/request.ts`: any
+`en.json` is `adminKit`, the table and form kit's own strings, merged in by `i18n/dictionary.ts`: any
 module importing `@craazzzyyfoxx/admin-kit/*` brings it into its zone.
 
 The collection is deliberately over-inclusive. The dominant call-site idiom is a bare
@@ -194,7 +200,7 @@ the generator's `SPLIT` (`pickBan`, ~33 kB of constructor and room copy; `balanc
 a module's dotted literal (`"pickBan.rules.preset"`, or the static head of
 `` `pickBan.room.${key}` ``) is what it needs, a zone ships the union of its modules' subtrees,
 and the whole namespace only when one of them names it bare. A dotted literal with no message under
-it is another vocabulary (`"cast.control"` is a permission) and ships nothing. `pickMessages` projects a dotted
+it is another vocabulary (`"cast.control"` is a permission) and ships nothing. `zoneMessages` projects a dotted
 entry into fresh nodes under the same key path, so `useTranslations("pickBan.rules.preset")`
 reads it unchanged. That keeps the mix settings in the root chrome and the mix header in `tools`
 to the preset names and two labels.

@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository.notification import NotificationWorkspaceConfigRepository
 from shared.services.discord_errors import DiscordError
 from shared.services.notifications import BROADCASTABLE_KINDS
@@ -76,16 +77,18 @@ async def write_config(
     if wanted:
         guild_id = workspace.discord_guild_id
         if not guild_id:
-            raise HTTPException(status_code=409, detail="discord_guild_not_linked")
+            raise HTTPException(status_code=409, detail=Refusal("discord_guild_not_linked", "discord_guild_not_linked"))
         try:
             channels = await list_channels(str(guild_id))
         except DiscordError as exc:
-            raise HTTPException(status_code=503, detail="discord_unavailable") from exc
+            raise HTTPException(status_code=503, detail=Refusal("discord_unavailable", "discord_unavailable")) from exc
         # The listing carries voices and categories too; a notification posts a
         # message, so only a text channel (ids as strings) is a valid target.
         valid = {str(channel.get("id")) for channel in channels if channel.get("type") == "text"}
         if not wanted <= valid:
-            raise HTTPException(status_code=422, detail="discord_channel_not_in_guild")
+            raise HTTPException(
+                status_code=422, detail=Refusal("discord_channel_not_in_guild", "discord_channel_not_in_guild")
+            )
 
     stored = await repository.upsert(
         session,

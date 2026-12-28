@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, selectinload
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.core.pagination import PaginationSortParams
 from shared.core.social import SocialProvider
 from shared.models.identity.rbac import role_permissions, user_lacks_roles, user_roles
@@ -245,7 +245,11 @@ class WorkspaceRepository(BaseRepository[models.Workspace]):
                 row = versions.get(version_id)
                 if row is None or row[1] != code or row[2] not in (None, workspace.id):
                     raise BaseAPIException(
-                        status_code=422, detail="division_grid_discipline_mismatch: invalid workspace default"
+                        status_code=422,
+                        detail=Refusal(
+                            "division_grid_discipline_mismatch",
+                            "division_grid_discipline_mismatch: invalid workspace default",
+                        ),
                     )
                 effective[code] = row[0]
             workspace._effective_grid_versions = effective

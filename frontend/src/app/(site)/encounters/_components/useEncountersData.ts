@@ -14,6 +14,7 @@ import type { Encounter, EncounterInsights, EncounterOverview } from "@/types/en
 
 import {
   aggregateFilters,
+  DEFAULT_FILTERS,
   ENCOUNTERS_PAGE_SIZE,
   listReadArgs,
   sameFilters,
@@ -21,6 +22,9 @@ import {
   type EncountersUrlState,
   type EncountersView
 } from "./encounters.helpers";
+
+/** The hero's read: the filters with nothing set, the same request the counts make then. */
+const UNFILTERED = aggregateFilters(DEFAULT_FILTERS);
 
 /** The server render's reads and the game they were made for (`null` = every game). */
 export interface EncountersSeed {
@@ -107,8 +111,9 @@ export function useEncountersData({
   });
 
   const overviewQuery = useQuery({
-    queryKey: encounterQueryKeys.overview(workspaceId, disciplineKey, {}, ""),
-    queryFn: ({ signal }) => encounterService.getOverview("", { discipline }, workspaceId, { signal }),
+    queryKey: encounterQueryKeys.overview(workspaceId, disciplineKey, UNFILTERED, ""),
+    queryFn: ({ signal }) =>
+      encounterService.getOverview("", { ...UNFILTERED, discipline }, workspaceId, { signal }),
     enabled,
     initialData: gameSeed?.overview,
     retry: 1

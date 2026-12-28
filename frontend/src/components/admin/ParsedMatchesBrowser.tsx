@@ -150,7 +150,7 @@ export function ParsedMatchesBrowser({
     return list;
   }, [games, chipTournamentGame, tournamentId, discipline, mapGame, tournamentsQuery.data, mapsQuery.data, t, tGame]);
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   // Read only while the map chip is declared, i.e. while a game is known.
   const mapFilter = String(filters.values.map_id ?? "");
   const statusFilter = Array.isArray(filters.values.log_status)

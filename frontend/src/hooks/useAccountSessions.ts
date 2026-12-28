@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 
 import type { AccountSession } from "@/types/auth.types";
 
@@ -42,6 +43,7 @@ export function useAccountSessions() {
 }
 
 export function useRevokeAccountSession() {
+  const t = useTranslations("accountSettings.sessions");
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -49,5 +51,6 @@ export function useRevokeAccountSession() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY });
     },
+    meta: { errorTitle: t("revokeFailed"), errorRow: (id: string) => id, retrySafe: true },
   });
 }

@@ -18,6 +18,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.enums import FirstBanRotation, MapVetoMode, PickBanKind
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.pick_ban_rules import mix_ban_preset
 from shared.models.encounter.encounter import Encounter
 from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigItem
@@ -69,7 +70,8 @@ async def ensure_room_organizer(session: AsyncSession, auth_user: Any, encounter
         ensure_workspace_permission(auth_user, owner.workspace_id, "match", "result")
     elif not await is_mix_host(session, auth_user, owner.custom_game_id):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Only the mix's host or a co-host runs this room"
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Refusal("mix_host_only", "Only the mix's host or a co-host runs this room"),
         )
     return int(owner.workspace_id)
 

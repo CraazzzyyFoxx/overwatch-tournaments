@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { getSocialProviderConfig } from "@/lib/social/providers";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 
 // Error codes the auth routes redirect with in `?auth_error=` — see

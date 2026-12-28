@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,7 +23,7 @@ class RateLimited(Exception):
 
 
 class NotFound(Exception):
-    """The requested resource is not available on marvelrivalsapi.com."""
+    """RivalsTracker does not know the player."""
 
 
 class MarvelRivalsError(Exception):
@@ -72,17 +71,15 @@ async def cooling_down(redis: Any) -> bool:
     return await redis.get(COOLDOWN_KEY) is not None
 
 
-async def get_json(http: Any, path: str, *, redis: Any, limit: int, params: Mapping[str, Any] | None = None) -> Any:
+async def _send(http: Any, method: str, path: str, *, redis: Any, limit: int) -> httpx.Response:
+    """One request inside the shared window; every answer but 200 raises."""
     wait = await reserve(redis, limit)
     if wait:
         raise OverBudget(wait)
-    response = await http.get(path, params=params)
+    response = await http.request(method, path)
     status = response.status_code
     if status == 200:
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise MarvelRivalsError("marvelrivalsapi returned invalid JSON") from exc
+        return response
     if status == 429:
         raw = response.headers.get("Retry-After", "")
         retry_after = float(raw) if raw.isdigit() else None
@@ -90,15 +87,27 @@ async def get_json(http: Any, path: str, *, redis: Any, limit: int, params: Mapp
         raise RateLimited(retry_after)
     if status == 404:
         raise NotFound()
-    raise MarvelRivalsError(f"marvelrivalsapi answered {status}")
+    raise MarvelRivalsError(f"RivalsTracker answered {status}")
+
+
+async def get_json(http: Any, path: str, *, redis: Any, limit: int) -> Any:
+    response = await _send(http, "GET", path, redis=redis, limit=limit)
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise MarvelRivalsError("RivalsTracker returned invalid JSON") from exc
 
 
 async def request_update(http: Any, uid: str, *, redis: Any, limit: int) -> bool:
+    """Ask RivalsTracker to re-read the player from the game; a later poll sees the result.
+
+    The answer carries the player's ranks even when the profile is hidden, so nothing but its status is used.
+    """
     key = f"marvel_rivals:update:{uid}"
     if not await redis.set(key, "1", nx=True, ex=UPDATE_LOCK_SECONDS):
         return False
     try:
-        await get_json(http, f"/api/v1/player/{uid}/update", redis=redis, limit=limit)
+        await _send(http, "POST", f"/update-player/{uid}", redis=redis, limit=limit)
     except BaseException as exc:
         await redis.delete(key)
         if isinstance(exc, (RateLimited, NotFound, MarvelRivalsError, OverBudget, httpx.HTTPError, CircuitBreakerOpen)):

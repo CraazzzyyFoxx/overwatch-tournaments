@@ -12,6 +12,7 @@ from shared.messaging.config import (
 )
 from shared.observability import observe_message_processing
 from shared.schemas.events import TournamentStandingsInvalidatedEvent
+from shared.services.scrim_scope import is_scrim_container
 from src.core import db
 from src.services.computation.jobs import jobs_service
 
@@ -35,5 +36,8 @@ async def process_standings_invalidated(data: dict[str, Any], msg: RabbitMessage
     ):
         event = TournamentStandingsInvalidatedEvent.model_validate(data)
         async with db.async_session_maker() as session:
+            # A log bound or rescored in a scrim room; why its container has no standings: ``enqueue_tournament_recalculation``.
+            if await is_scrim_container(session, event.tournament_id):
+                return
             await jobs_service.request_standings_recalculation(session, event.tournament_id)
             await session.commit()

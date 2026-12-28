@@ -84,6 +84,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
 
   // A sort that cannot reorder anything is not offered.
   const hasPlacement = teams.some((team) => team.placement != null);
+  const hasDraws = [...(records?.values() ?? [])].some((record) => record.drawn > 0);
   const sortOptions = TEAMS_SORTS.filter(
     (sort) => (sort !== "placement" || hasPlacement) && (sort !== "group" || groups.length > 1)
   );
@@ -130,7 +131,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
   });
 
   if (presentation.initialState === "error") {
-    return <TournamentPageState state="initial-error" onRetry={() => void teamsQuery.refetch()} />;
+    return <TournamentPageState state="initial-error" error={teamsQuery.error} onRetry={() => void teamsQuery.refetch()} />;
   }
 
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {
@@ -286,13 +287,18 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
             </div>
           ) : (
             <Card className="overflow-hidden">
-              <TeamListHead tournament={tournament} hasPlacement={hasPlacement} />
+              <TeamListHead
+                tournament={tournament}
+                hasPlacement={hasPlacement}
+                hasDraws={hasDraws}
+              />
               {visibleTeams.map((team) => (
                 <TeamListRow
                   key={team.id}
                   team={team}
                   tournament={tournament}
                   hasPlacement={hasPlacement}
+                  hasDraws={hasDraws}
                   slug={slug}
                   record={records?.get(team.id) ?? null}
                   needle={needle}
@@ -338,7 +344,7 @@ const TournamentTeamsPage = ({ slug }: { slug: string }) => {
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentTeamsSkeleton />;

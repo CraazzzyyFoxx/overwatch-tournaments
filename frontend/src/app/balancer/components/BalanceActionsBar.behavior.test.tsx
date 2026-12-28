@@ -41,10 +41,10 @@ describe("BalanceActionsBar", () => {
     const html = render(ru, "ru");
     const actions = ru.balancerTool.actions;
 
-    for (const label of [actions.regenerate, actions.save, actions.export, actions.exportRanks, actions.advanced]) {
+    for (const label of [actions.regenerate, actions.save, actions.export, actions.advanced]) {
       expect(html).toContain(label);
     }
-    for (const english of ["Regenerate", ">Save<", "Export to tournament", "Re-export ranks", "Advanced"]) {
+    for (const english of ["Regenerate", ">Save<", "Export to tournament", "Advanced"]) {
       expect(html).not.toContain(english);
     }
   });

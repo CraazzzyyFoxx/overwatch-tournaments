@@ -18,7 +18,8 @@
 // Authority: raising a limit above what the key inherits is superuser-only, so
 // the field says so instead of spending a round trip on a 422 an admin cannot
 // act on.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -51,13 +52,15 @@ vi.mock("@/hooks/usePermissions", () => ({
 
 const notifySuccess = vi.fn();
 const notifyApiError = vi.fn();
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
     apiError: (...args: unknown[]) => notifyApiError(...args),
     error: vi.fn(),
-    warning: vi.fn()
-  }
+    warning: vi.fn(),
+    dismissFailures: vi.fn()
+  },
+  showFailure: vi.fn()
 }));
 
 const API_KEY: AccountApiKey = {
@@ -126,7 +129,10 @@ async function settle() {
 async function mount() {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   const root = createRoot(container);
   await act(async () => {
     root.render(
@@ -296,24 +302,25 @@ describe("ApiKeyQuotaDialog", () => {
     await mount();
 
     await type(field("heavy_per_day"), "5000");
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 422,
-      json: async () => ({
-        detail: "quota above inherited",
-        code: "unprocessable",
-        fields: [
-          {
-            field: null,
-            msg: "quota above inherited",
-            code: "quota_above_inherited",
-            limit_name: "heavy_per_day",
-            limit: 500,
-            requested: 5000
-          }
-        ]
-      })
-    });
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          detail: "quota above inherited",
+          code: "unprocessable",
+          fields: [
+            {
+              field: null,
+              msg: "quota above inherited",
+              code: "quota_above_inherited",
+              limit_name: "heavy_per_day",
+              limit: 500,
+              requested: 5000
+            }
+          ]
+        },
+        { status: 422 }
+      )
+    );
     await submit();
 
     const input = field("heavy_per_day");
@@ -329,18 +336,15 @@ describe("ApiKeyQuotaDialog", () => {
     expect(notifyApiError).not.toHaveBeenCalled();
   });
 
-  it("falls back to a toast when the failure names no dimension", async () => {
+  it("falls back to one toast when the failure names no dimension", async () => {
     const body = await mount();
 
     await type(field("requests_per_minute"), "30");
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 403,
-      json: async () => ({ detail: "Forbidden", code: "forbidden" })
-    });
+    fetchMock.mockResolvedValueOnce(Response.json({ detail: "Forbidden", code: "forbidden" }, { status: 403 }));
     await submit();
 
-    expect(notifyApiError).toHaveBeenCalled();
+    expect(notifyApiError).toHaveBeenCalledTimes(1);
+    expect(notifyApiError.mock.calls[0][1]).toEqual({ title: en.quota.errors.saveFailed });
     expect(field("requests_per_minute").getAttribute("aria-invalid")).toBeNull();
     expect(body.textContent).toContain(en.quota.overrideHeading);
   });

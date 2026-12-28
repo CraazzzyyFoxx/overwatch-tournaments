@@ -8,11 +8,13 @@ from typing import Any
 
 from faststream.rabbit import Channel
 from faststream.rabbit.annotations import RabbitMessage
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.messaging.config import (
     ACHIEVEMENT_EVALUATE_QUEUE,
     PROCESS_TOURNAMENT_LOGS_QUEUE,
     TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE,
+    TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE,
     TOURNAMENT_EVENTS_EXCHANGE,
     UPLOAD_MATCH_LOG_QUEUE,
     ingest_replay_queue,
@@ -24,6 +26,7 @@ from shared.repository import TournamentRepository
 from shared.schemas.events import (
     AchievementEvaluateEvent,
     EncounterCompletedEvent,
+    EncounterGamesChangedEvent,
     ProcessIngestJobEvent,
     ProcessTournamentLogsEvent,
     UploadMatchLogEvent,
@@ -39,6 +42,7 @@ from src.services.match_logs.uploads import upload_service
 
 __all__ = (
     "process_tournament_encounter_completed",
+    "process_tournament_encounter_games_changed",
     "process_tournament_log",
     "process_upload_match_log",
     "register",
@@ -133,8 +137,33 @@ async def process_tournament_log(data: dict, msg: RabbitMessage, *, broker: Any,
             raise
 
 
+async def _refresh_scores(session: AsyncSession, tournament_id: int, encounter_id: int) -> None:
+    """Give the encounter's Push/Clash maps the results its games have now, and stale what shows them."""
+    producers = await load_producers(session, s3_client, encounter_id)
+    if await resolve_encounter_maps(session, encounter_id, producers=producers):
+        await logs_flows.enqueue_match_scores_changed(session, tournament_id, encounter_id)
+
+
+async def process_tournament_encounter_games_changed(data: dict, msg: RabbitMessage, *, logger: Any) -> None:
+    """A log may come before its map's result, and a result may be corrected: the score follows while the series goes on.
+
+    No achievement run: those are due when the series completes, which has its own event.
+    """
+    async with observe_message_processing(
+        queue=TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE,
+        handler="process_tournament_encounter_games_changed",
+        message=msg,
+        logger=logger,
+    ):
+        event = EncounterGamesChangedEvent.model_validate(data)
+        async with db.async_session_maker() as session:
+            await _refresh_scores(session, event.tournament_id, event.encounter_id)
+            await session.commit()
+
+
 async def process_tournament_encounter_completed(data: dict, msg: RabbitMessage, *, logger: Any) -> None:
-    """Resolve the encounter's undecided maps, then ask for the achievement run its completion makes due."""
+    """Resolve the encounter's undecided maps, give the tournament's unbound logs another try, then ask for the
+    achievement run its completion makes due."""
     async with observe_message_processing(
         queue=TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE,
         handler="process_tournament_encounter_completed",
@@ -148,9 +177,19 @@ async def process_tournament_encounter_completed(data: dict, msg: RabbitMessage,
                 raise RuntimeError(f"Tournament {event.tournament_id} not found")
             # Before the achievement run below: it reads per-map winners, and a
             # completed series is what decides a Push/Clash map by exclusion.
-            producers = await load_producers(session, s3_client, event.encounter_id)
-            if await resolve_encounter_maps(session, event.encounter_id, producers=producers):
-                await logs_flows.enqueue_match_scores_changed(session, event.tournament_id, event.encounter_id)
+            await _refresh_scores(session, event.tournament_id, event.encounter_id)
+            # stats-service repeats the event after every bound log; only a result the tournament decided is news to
+            # the logs that found no game, or each bind would re-run all of them.
+            if event.source_service != "stats-service":
+                try:
+                    async with session.begin_nested():
+                        requeued = await log_records_service.requeue_awaiting(
+                            session, tournament_id=event.tournament_id, encounter_id=event.encounter_id
+                        )
+                    if requeued:
+                        logger.info("Encounter {}: {} unbound logs queued again", event.encounter_id, len(requeued))
+                except Exception:
+                    logger.exception("Failed to requeue unbound logs encounter_id={}", event.encounter_id)
             await enqueue_outbox_event(
                 session,
                 AchievementEvaluateEvent(
@@ -183,3 +222,7 @@ def register(broker: Any, logger: Any, *, channel: Channel) -> None:
     @broker.subscriber(TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE, exchange=TOURNAMENT_EVENTS_EXCHANGE)
     async def encounter_completed(data: dict, msg: RabbitMessage) -> None:
         await process_tournament_encounter_completed(data, msg, logger=logger)
+
+    @broker.subscriber(TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE, exchange=TOURNAMENT_EVENTS_EXCHANGE)
+    async def encounter_games_changed(data: dict, msg: RabbitMessage) -> None:
+        await process_tournament_encounter_games_changed(data, msg, logger=logger)

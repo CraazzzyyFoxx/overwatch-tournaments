@@ -32,14 +32,15 @@ import { CAST_HEIGHT, CAST_SCENE_KEYS, CAST_WIDTH } from "@/lib/cast/scenes";
 import { shownCastGame } from "@/lib/cast/series";
 import { createLayer } from "@/lib/cast/layer-factory";
 import { isNotFoundError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type {
   CastAsset,
   CastLayer,
   CastSceneKey,
   CastStyle,
-  CastStyleDocument
+  CastStyleDocument,
+  CastTransition
 } from "@/types/cast.types";
 import type { Workspace } from "@/types/workspace.types";
 import { AddPanel } from "./AddPanel";
@@ -73,6 +74,7 @@ import {
 import { RecoveryDialog, type Recovery } from "./RecoveryDialog";
 import { SceneProperties } from "./SceneProperties";
 import { shortcutOf } from "./shortcuts";
+import { TransitionProperties } from "./TransitionProperties";
 import { hasErrorCode, useStyleAssets } from "./useCastAssets";
 import { SAMPLE, usePreview } from "./usePreview";
 
@@ -156,9 +158,10 @@ export function StyleEditor({
           event: data?.workspace.color ?? null
         },
         // As `CastSceneView` finds it.
-        data?.result?.winner ?? data?.draft?.made.at(0)?.teamColor ?? null
+        data?.result?.winner ?? data?.draft?.made.at(0)?.teamColor ?? null,
+        document.theme
       ),
-    [document.colors, data]
+    [document.colors, document.theme, data]
   );
 
   useEffect(() => {
@@ -170,7 +173,7 @@ export function StyleEditor({
     mutationKey: styleSaveKey(workspaceId, style.id),
     mutationFn: (sent: CastStyleDocument) =>
       castService.updateStyle(workspaceId, style.id, { revision, document: sent }),
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("saveFailed") },
     onSuccess: async (stored, sent) => {
       settleDraft(workspaceId, sent, stored);
       setRevision(stored.revision);
@@ -203,7 +206,7 @@ export function StyleEditor({
   const saveAsNew = useMutation({
     mutationFn: (copy: { name: string; document: CastStyleDocument }) =>
       castService.createStyle(workspaceId, copy),
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("saveFailed") },
     onSuccess: (_, sent) => {
       dropDraftOf(workspaceId, style.id, sent.document);
       dispatch({ type: "saved", document: sent.document });
@@ -211,12 +214,11 @@ export function StyleEditor({
         queryKey: castQueryKeys.styles(workspaceId),
         exact: true
       });
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveFailed") })
+    }
   });
   const load = useMutation({
     mutationFn: onReload,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("recovery.loadFailed") },
     onError: (error) => {
       if (isNotFoundError(error)) setConfirming("deleted");
       else notify.apiError(error, { title: t("recovery.loadFailed") });
@@ -241,20 +243,30 @@ export function StyleEditor({
       ),
       group
     });
-  // Who changed a field of a layer last. An upload counts from its start, not from its end.
+  // Who changed a field last. An upload counts from its start, not from its end.
   const latest = useRef(new Map<string, symbol>());
   const claim = (field: string) => {
-    const key = `${sceneKey}:${field}`;
     const mine = Symbol(field);
-    latest.current.set(key, mine);
-    return () => latest.current.get(key) === mine;
+    latest.current.set(field, mine);
+    return () => latest.current.get(field) === mine;
+  };
+  const changeTransition = (transition: Partial<CastTransition>) => {
+    // Only another file: a new moment does not take back the video that is still on its way.
+    if ("asset_id" in transition) claim("transition");
+    dispatch({ type: "transition", transition });
+  };
+  const changeTransitionLater = () => {
+    const isLast = claim("transition");
+    return ({ id }: CastAsset) => {
+      if (isLast()) dispatch({ type: "transition", transition: { asset_id: id } });
+    };
   };
   const changeField = (id: string, patch: LayerPatch, field: string) => {
-    claim(`${id}:${field}`);
+    claim(`${sceneKey}:${id}:${field}`);
     change(id, patch, `${id}:${field}`);
   };
   const changeLater = (id: string, field: string) => {
-    const isLast = claim(`${id}:${field}`);
+    const isLast = claim(`${sceneKey}:${id}:${field}`);
     return (patch: LayerPatch) => {
       if (isLast()) change(id, patch, `${id}:${field}`);
     };
@@ -393,24 +405,26 @@ export function StyleEditor({
           </Link>
         </Button>
         <h1
-          className="min-w-0 max-w-64 truncate font-display text-heading font-bold"
+          className="min-w-24 max-w-64 shrink-99 truncate font-display text-heading font-bold"
           title={style.name}
         >
           {style.name}
         </h1>
-        <ToggleGroup
-          value={state.scene}
-          onValueChange={(next) => dispatch({ type: "scene", scene: next as CastSceneKey })}
-          aria-label={t("scenes")}
-          className="shrink-0 whitespace-nowrap"
-        >
-          {CAST_SCENE_KEYS.map((key) => (
-            <ToggleGroupItem key={key} value={key}>
-              {tScenes(key)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        {/* Seven scenes leave little room at 1100 pixels: the style's name is what gives way. */}
+        {/* Ten scenes do not fit into 1100 pixels: the style's name gives way first, then they scroll. */}
+        <div className="scroll-more min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ToggleGroup
+            value={state.scene}
+            onValueChange={(next) => dispatch({ type: "scene", scene: next as CastSceneKey })}
+            aria-label={t("scenes")}
+            className="w-max whitespace-nowrap"
+          >
+            {CAST_SCENE_KEYS.map((key) => (
+              <ToggleGroupItem key={key} value={key}>
+                {tScenes(key)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <p role="status" className="whitespace-nowrap text-body text-[color:var(--aqt-fg-muted)]">
             {dirty ? t("dirty") : null}
@@ -581,24 +595,39 @@ export function StyleEditor({
               onDelete={() => remove(selected.id)}
             />
           ) : (
-            <SceneProperties
-              title={tScenes(state.scene)}
-              background={scene.background}
-              colors={document.colors}
-              motion={document.motion}
-              palette={palette}
-              onBackground={(background) =>
-                dispatch({
-                  type: "edit",
-                  edit: (current) => ({ ...current, background }),
-                  group: "background"
-                })
-              }
-              onColors={(colors, field) =>
-                dispatch({ type: "colors", colors, group: `colors:${field}` })
-              }
-              onMotion={(motion) => dispatch({ type: "motion", motion })}
-            />
+            <>
+              <SceneProperties
+                title={tScenes(state.scene)}
+                background={scene.background}
+                backdrop={scene.backdrop}
+                colors={document.colors}
+                motion={document.motion}
+                palette={palette}
+                onBackground={(background) =>
+                  dispatch({
+                    type: "edit",
+                    edit: (current) => ({ ...current, background }),
+                    group: "background"
+                  })
+                }
+                onBackdrop={(backdrop) =>
+                  dispatch({ type: "edit", edit: (current) => ({ ...current, backdrop }), group: "backdrop" })
+                }
+                onColors={(colors, field) =>
+                  dispatch({ type: "colors", colors, group: `colors:${field}` })
+                }
+                onMotion={(motion) => dispatch({ type: "motion", motion })}
+              />
+              <TransitionProperties
+                workspaceId={workspaceId}
+                logoUrl={workspace?.icon_url ?? null}
+                document={document}
+                assets={assets}
+                shades={palette.event}
+                onChange={changeTransition}
+                onUpload={changeTransitionLater}
+              />
+            </>
           )}
         </aside>
       </div>

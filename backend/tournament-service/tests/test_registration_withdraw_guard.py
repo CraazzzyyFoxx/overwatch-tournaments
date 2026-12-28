@@ -25,13 +25,19 @@ from src.services.registration import service as reg_service  # noqa: E402
 
 
 class _RecordingSession:
-    """Stands in for the AsyncSession: only ``info`` and ``commit`` are touched
-    on the happy path (``register_tournament_realtime_update`` stashes into
+    """Stands in for the AsyncSession: only ``info``, ``commit`` and the entry's lock are
+    touched on the happy path (``register_tournament_realtime_update`` stashes into
     ``info``)."""
 
     def __init__(self) -> None:
         self.info: dict = {}
         self.commits = 0
+
+    async def execute(self, _statement: object) -> None:
+        """The profile's lock."""
+
+    async def refresh(self, _entry: object, _attributes: list[str], *, with_for_update: bool) -> None:
+        """The entry under its lock, as it was."""
 
     async def commit(self) -> None:
         self.commits += 1

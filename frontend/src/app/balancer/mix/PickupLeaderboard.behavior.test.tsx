@@ -68,12 +68,12 @@ async function click(node: Element | null | undefined) {
   });
 }
 
-function props(ranked: RatedPlayer[], overrides: { viewer?: RatedPlayer | null; period?: StatsPeriodKey; error?: boolean } = {}) {
+function props(ranked: RatedPlayer[], overrides: { viewer?: RatedPlayer | null; period?: StatsPeriodKey; error?: Error[] } = {}) {
   return {
     ranked,
     viewer: overrides.viewer ?? null,
     loading: false,
-    error: overrides.error ?? false,
+    error: overrides.error ?? null,
     onRetry: vi.fn(),
     period: overrides.period ?? ("all" as StatsPeriodKey),
     onPeriodChange: vi.fn(),
@@ -137,7 +137,7 @@ describe("MixLeaders", () => {
   });
 
   it("offers a retry when the record fails to load", async () => {
-    const shared = props([], { error: true });
+    const shared = props([], { error: [new Error("boom")] });
     const container = await mount(<MixLeaders {...shared} fullHref="#" />);
 
     await click(button(container, "Retry"));

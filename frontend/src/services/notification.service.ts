@@ -4,6 +4,7 @@ import type {
   AnnouncementCreateBody,
   NotificationAdminItem,
   NotificationDeleteResult,
+  NotificationDiscordDm,
   NotificationInbox,
   NotificationItem,
   NotificationMarkReadResult,
@@ -181,6 +182,20 @@ export default class notificationService {
     return apiFetch("/api/v1/notifications/preferences", {
       method: "PUT",
       body,
+      skipWorkspace: true
+    }).then((response) => response.json());
+  }
+
+  static async discordDm(): Promise<NotificationDiscordDm> {
+    return apiFetch("/api/v1/notifications/discord-dm", { skipWorkspace: true }).then((response) =>
+      response.json()
+    );
+  }
+
+  /** Sends the refused DM once more; `discordDm` says how it went. 409 when none is refused, 429 too soon. */
+  static async checkDiscordDm(): Promise<NotificationDiscordDm> {
+    return apiFetch("/api/v1/notifications/discord-dm/check", {
+      method: "POST",
       skipWorkspace: true
     }).then((response) => response.json());
   }

@@ -68,16 +68,23 @@ export default function PersonHubPage() {
     queryKey: adminQueryKeys.person(personId),
     queryFn: async () => {
       const page = await adminService.getUsers({ per_page: -1 });
-      const found = page.results.find((candidate) => candidate.id === personId);
-      if (!found) throw new Error(t("error", { id: personId }));
-      return found;
+      return page.results.find((candidate) => candidate.id === personId) ?? null;
     },
     enabled: canRead && Number.isFinite(personId)
   });
 
-  // Only asked once the gate passes (`enabled: canRead`), so an error here is
-  // always the person's, never the grant's.
   if (personQuery.isError) {
+    return (
+      <PageStateCard
+        state="error"
+        headingLevel={1}
+        error={personQuery.error}
+        onAction={() => void personQuery.refetch()}
+      />
+    );
+  }
+
+  if (personQuery.data === null) {
     return (
       <PageStateCard
         state="not-found"

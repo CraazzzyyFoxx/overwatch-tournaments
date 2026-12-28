@@ -15,11 +15,11 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.get_analytics": {
         "summary": "Tournament analytics",
-        "description": "Permission: public; no authentication required. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing.",
+        "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
     },
     "rpc.analytics.get_streaks": {
         "summary": "Player streaks",
-        "description": "Permission: public; no authentication required. Returns players' placement streaks across recent tournaments for the given tournament_id.",
+        "description": "Permission: public; authentication optional. Returns players' placement streaks across recent tournaments for the given tournament_id; 404 if the tournament is hidden from the caller.",
     },
     "rpc.analytics.performance": {
         "summary": "Performance rows",
@@ -31,15 +31,15 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.match_quality": {
         "summary": "Match quality",
-        "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id.",
+        "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id. `anomaly_flags` are null unless the caller also holds global `analytics.update`.",
     },
     "rpc.analytics.player_anomalies": {
         "summary": "Player anomalies",
-        "description": "Permission: global `analytics.read`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+        "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
     },
     "rpc.analytics.feedback_list": {
         "summary": "List anomaly feedback",
-        "description": "Permission: global `analytics.read`. Returns all anomaly-feedback rows recorded for a tournament.",
+        "description": "Permission: global `analytics.update`. Returns all anomaly-feedback rows recorded for a tournament.",
     },
     "rpc.analytics.explain": {
         "summary": "Explain player",

@@ -13,6 +13,7 @@ from faststream.rabbit import RabbitMessage
 
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models import IngestJobStatus
 from shared.rbac.workspace_lookup import captains_tournament_encounter
 from src import schemas
@@ -35,7 +36,12 @@ def register(broker: Any, logger: Any) -> None:
             user = c.actor(data)
             c.require_active(user)
             if not user.has_permission("log", "read"):
-                raise HTTPException(status_code=403, detail="Permission denied: log.read required")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal(
+                        "permission_required", "Permission denied: log.read required", permission="log.read"
+                    ),
+                )
             return await admin_reads._fetch_queue_depths()
 
         return await c.envelope(logger, "logs.queue_status", op, session_factory=_SF)
@@ -74,7 +80,10 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = await auth._get_encounter_workspace_id(session, encounter_id)
             await auth._require_workspace_permission(user, workspace_id=workspace_id, resource="log", action="read")
         elif not user.has_permission("log", "read"):
-            raise HTTPException(status_code=403, detail="Permission denied: log.read required")
+            raise HTTPException(
+                status_code=403,
+                detail=Refusal("permission_required", "Permission denied: log.read required", permission="log.read"),
+            )
         return workspace_id
 
     @broker.subscriber("rpc.stats.logs.history")

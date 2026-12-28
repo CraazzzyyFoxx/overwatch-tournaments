@@ -74,7 +74,7 @@ vi.mock("@/hooks/usePermissions", () => ({
     canAccessPermission: (permission: string) => permission !== "rank.read" || permissions.rankRead
   })
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 
 function statusMeta(
   value: string,

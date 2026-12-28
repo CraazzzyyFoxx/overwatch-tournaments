@@ -13,12 +13,13 @@ import Image from "@/components/ui/image";
 import { Textarea } from "@/components/ui/textarea";
 import { FileButton } from "@/components/ui/file-button";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationNoteService, {
   NOTE_ATTACHMENT_ACCEPT,
@@ -111,6 +112,7 @@ export function RegistrationNotesPanel({
     queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.registrationNotesAll(tournamentId) });
 
   const createMutation = useMutation({
+    meta: { errorTitle: t("addFailed") },
     mutationFn: async () => {
       const note = await registrationNoteService.create(tournamentId, target, draft.trim());
       // Sequential: a failed file must not take the already-saved note down with it.
@@ -124,22 +126,33 @@ export function RegistrationNotesPanel({
     onSettled: refresh
   });
   const updateMutation = useMutation({
+    meta: { errorTitle: t("saveFailed"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: (input: { id: number; body: string }) =>
       registrationNoteService.update(tournamentId, input.id, input.body.trim()),
     onSuccess: () => setEditing(null),
     onSettled: refresh
   });
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteFailed"), errorRow: (noteId: number) => noteId },
     mutationFn: (noteId: number) => registrationNoteService.remove(tournamentId, noteId),
     onSuccess: () => setPendingDelete(null),
     onSettled: refresh
   });
   const attachMutation = useMutation({
+    meta: {
+      errorTitle: ({ file }: { file: File }) => t("attachFailed", { name: file.name }),
+      errorRow: ({ noteId }: { noteId: number }) => noteId
+    },
     mutationFn: (input: { noteId: number; file: File }) =>
       registrationNoteService.uploadAttachment(tournamentId, input.noteId, input.file),
     onSettled: refresh
   });
   const removeAttachmentMutation = useMutation({
+    meta: {
+      errorTitle: t("removeFileFailed"),
+      errorRow: ({ attachmentId }: { attachmentId: number }) => attachmentId,
+      retrySafe: true
+    },
     mutationFn: (input: { noteId: number; attachmentId: number }) =>
       registrationNoteService.removeAttachment(tournamentId, input.noteId, input.attachmentId),
     onSettled: refresh
@@ -220,9 +233,9 @@ export function RegistrationNotesPanel({
       } else {
         window.location.assign(url);
       }
-    } catch {
+    } catch (error) {
       tab?.close();
-      notify.error(t("openFailed"));
+      notify.apiError(error, { title: t("openFailed") });
     }
   }
 
@@ -262,7 +275,7 @@ export function RegistrationNotesPanel({
       {notesQuery.isLoading ? (
         <Skeleton className="h-16 w-full rounded-md" />
       ) : notesQuery.isError ? (
-        <p className="text-xs text-destructive">{t("loadFailed")}</p>
+        <LoadErrorNote title={t("loadFailed")} error={notesQuery.error} onRetry={() => void notesQuery.refetch()} />
       ) : notes.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t("empty")}</p>
       ) : (

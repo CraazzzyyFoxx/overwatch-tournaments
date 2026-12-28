@@ -53,6 +53,18 @@ class UserCompareCacheTests(IsolatedAsyncioTestCase):
         self.assertEqual(third, response)
         self.assertEqual(2, compute.await_count)
 
+    async def test_a_pair_keeps_its_role_and_the_global_baseline_drops_it(self) -> None:
+        compute = AsyncMock(return_value={"result": "pair"})
+        role = RoleRef(dimension="player_role", role="support")
+        with patch.object(users, "get_compare", compute):
+            for baseline, target in (("target_user", 9), ("global", None)):
+                params = schemas.UserCompareParams(baseline=baseline, target_user_id=target, role=role, div_min=4)
+                await users.get_compare_cached(object(), 101, params, grid=_grid(17))
+
+        pair, everyone = (call.args[2] for call in compute.await_args_list)
+        self.assertEqual(("support", None), (pair.role.role, pair.div_min))
+        self.assertIsNone(everyone.role)
+
     async def test_two_workspaces_sharing_a_grid_version_do_not_share_an_entry(self) -> None:
         """``grid_version`` alone is not a workspace: two workspaces can sit on the
         same version while comparing different tournaments."""
@@ -221,10 +233,33 @@ class UserCompareCacheTests(IsolatedAsyncioTestCase):
             ),
             patch.object(league.compare, "get_compare_catalog_entities", AsyncMock(return_value=(None, None, None))),
             patch.object(league.compare, "get_user_hero_compare_stats", reads),
+            patch.object(league.compare, "get_head_to_head", AsyncMock(return_value=(0, 0, 0))),
         ):
             response = await league.get_hero_compare(object(), 202, params, grid=_grid())
         self.assertEqual([], response.metrics)
         self.assertEqual([[], []], [call.kwargs["stats"] for call in reads.await_args_list])
+
+    async def test_subjects_share_one_hero_baseline(self) -> None:
+        stat = enums.LogStatsName.Eliminations
+        baseline = AsyncMock(
+            return_value=({7: 1200.0, 8: 600.0, 9: 599.0}, {(7, stat): 10.0, (8, stat): 20.0, (9, stat): 99.0})
+        )
+        subject = AsyncMock(return_value=(1200.0, {stat: 30.0}))
+        params = schemas.UserCharacterCompareParams(baseline="global", stats=[stat])
+        with (
+            patch.object(users, "get", AsyncMock(side_effect=lambda _s, id, _e: SimpleNamespace(id=id, name=str(id)))),
+            patch.object(users.compare, "get_users_hero_compare_stats", baseline),
+            patch.object(users.compare, "get_user_hero_compare_stats", subject),
+        ):
+            first = await users.get_hero_compare_cached(AsyncMock(), 7, params, grid=_grid())
+            second = await users.get_hero_compare_cached(AsyncMock(), 11, params, grid=_grid())
+            await users.get_hero_compare_cached(AsyncMock(), 7, params, grid=_grid(), workspace_id=1)
+
+        self.assertEqual((2, 3), (baseline.await_count, subject.await_count))
+        for response in (first, second):
+            # Players under 10 minutes on the character stay out of the averages.
+            self.assertEqual((2, 900.0), (response.baseline.sample_size, response.right_playtime_seconds))
+            self.assertEqual((30.0, 15.0), (response.metrics[0].left_value, response.metrics[0].right_value))
 
     async def test_stampede_lock_computes_identical_request_once(self) -> None:
         entered = asyncio.Event()

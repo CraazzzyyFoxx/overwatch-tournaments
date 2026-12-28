@@ -1,57 +1,50 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import dynamic from "next/dynamic";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CheckCircle2, Info, Shuffle, Upload, Users } from "lucide-react";
-import type { PanelImperativeHandle } from "react-resizable-panels";
+import { AlertTriangle, CheckCircle2, Info, Shuffle, Users } from "lucide-react";
 
-import {
-  BalancingPoolSidebar,
-  type BalancingPoolSidebarHandle
-} from "@/app/balancer/components/BalancingPoolSidebar";
+import { BalancingPoolSidebar, type BalancingPoolSidebarHandle } from "@/app/balancer/components/BalancingPoolSidebar";
 import { WorkspacePlayersSidebar } from "@/app/balancer/components/WorkspacePlayersSidebar";
 import { PresetRunPanel } from "@/app/balancer/components/PresetRunPanel";
-import { TeamDistributionPanel } from "@/app/balancer/components/TeamDistributionPanel";
-import { VariantSelector } from "@/app/balancer/components/VariantSelector";
 import { useBalancerTournamentId } from "@/app/balancer/components/useBalancerTournamentId";
 import { FlowNodeSelect } from "@/components/kit/FlowNodeSelect";
 import { FlowNodeControls } from "@/components/tournaments/FlowNodeControls";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import {
-  UnlinkedRegistrationsNotice,
-  countUnlinkedRegistrations
-} from "@/components/kit/UnlinkedRegistrationsNotice";
+import { UnlinkedRegistrationsNotice, countUnlinkedRegistrations } from "@/components/kit/UnlinkedRegistrationsNotice";
 import { FLOW_NODE_PARAM, useFlowNodeParam } from "@/hooks/useFlowNodeParam";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { useBalancerJob } from "@/app/balancer/components/useBalancerJob";
 import { useBalancerMutations } from "@/app/balancer/components/useBalancerMutations";
-import {
-  balancerRealtimeTopic,
-  useBalancerRealtime
-} from "@/app/balancer/components/useBalancerRealtime";
+import { useDoublePress } from "@/app/balancer/components/useDoublePress";
+import { balancerRealtimeTopic, useBalancerRealtime } from "@/app/balancer/components/useBalancerRealtime";
 import { useTournamentDivisionGridVersion } from "@/hooks/useCurrentWorkspace";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { nodesOfKind, poolRegistrationNodeIds } from "@/lib/tournament/flow-nodes";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useDraftPlayerCardPrefetch } from "@/hooks/useDraftData";
 import { usePoolRegistrations } from "@/hooks/usePoolRegistrations";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
-import { mergeStatusOptions } from "@/lib/registration/balancer-statuses";
+import { localizedStatusMeta, mergeStatusOptions } from "@/lib/registration/balancer-statuses";
 import { ratedDimension, slotCodeOrder } from "@/lib/roster/ontology";
 import { slotCodesOf } from "@/lib/roster/shape";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { useFlowPath } from "@/hooks/useFlowPath";
+import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import type { FlowStep } from "@/lib/tournament/flow-path";
 import balancerAdminService from "@/services/balancer-admin.service";
 import balancerService from "@/services/balancer.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { BalancerPlayerExportFormat } from "@/types/balancer-admin.types";
-import type { BalancerConfig, BalancerConfigValue } from "@/types/balancer.types";
+import type { BalancerConfig } from "@/types/balancer.types";
+import type { StatusScope } from "@/types/registration.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -60,6 +53,8 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { BalancerActionsPanel } from "./BalancerActionsPanel";
 import { BalancerEditorPanel } from "./BalancerEditorPanel";
 import { BalancerPresenceStack } from "./BalancerPresenceStack";
+import { TeamDistributionPanel } from "./TeamDistributionPanel";
+import { VariantSelector } from "./VariantSelector";
 import {
   createOperationSteps,
   updateOperationStepStatus,
@@ -75,10 +70,8 @@ import {
 } from "./balancer-config-helpers";
 import {
   getCanRunBalance,
-  getDefaultCollapsedTeamIds,
   getPresetOptions,
   replaceVariantPayload,
-  toggleCollapsedTeamId,
   upsertSavedVariant,
   buildBalancerPageCollections,
   poolMismatch
@@ -93,23 +86,30 @@ import {
 } from "@/components/balancer/workspace-helpers";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import {
-  CONTENT_PANEL_ID,
   EXPORT_TO_TOURNAMENT_STEPS,
   IMPORT_JSON_STEPS,
-  PLAYERS_PANEL_ID,
-  POOL_PANEL_ID,
   RAIL_WIDTH_PX,
   SIDEBAR_MIN_PX,
-  getErrorMessage,
+  TEAMS_MIN_PX,
   useIsWideBalancerLayout,
-  usePersistedPanelLayout
+  usePersistedPoolWidth,
+  useRightPanel
 } from "./useBalancerLayout";
 
 /** Until the tournament's grid resolves: crests render their neutral missing state, never another grid's. */
 const EMPTY_GRID: DivisionGrid = { tiers: [] };
 
-// Dialogs and sheets that render nothing until opened: lazy chunks, so they
+/** Enough names to recognise a pool by. The count stands before them, and forty names would take the teams' room. */
+const NAMES_LISTED = 5;
+const listNames = (names: readonly string[]) =>
+  names.slice(0, NAMES_LISTED).join(", ") + (names.length > NAMES_LISTED ? "…" : "");
+
+// Dialogs, sheets and the player's card render nothing until opened: lazy chunks, so they
 // (and the image rasteriser behind the export dialog) are not first-load JS.
+const BalancerPlayerInspector = dynamic(
+  () => import("./BalancerPlayerInspector").then((m) => m.BalancerPlayerInspector),
+  { ssr: false }
+);
 const PlayerEditModal = dynamic(
   () => import("@/app/balancer/components/PlayerEditSheet").then((m) => m.PlayerEditModal),
   { ssr: false }
@@ -130,21 +130,15 @@ const BalancerOperationDialog = dynamic(
 export function BalancerMainPageClient() {
   const t = useTranslations("balancerTool.page");
   const tournamentId = useBalancerTournamentId();
-  const workspaceId = useWorkspaceStore(
-    (state) => state.entityWorkspaceId ?? state.currentWorkspaceId
-  );
+  const workspaceId = useWorkspaceStore((state) => state.entityWorkspaceId ?? state.currentWorkspaceId);
   const { canAccessPermission } = usePermissions();
-  const flowErrorMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const flowPath = useFlowPath(tournamentId);
   const tPath = useTranslations("common.flowPath");
-  const tActions = useTranslations("balancerTool.actions");
+  const tRegistrations = useTranslations("registrationsAdmin");
   const currentUserId = useAuthProfileStore((state) => state.user?.id ?? null);
   const queryClient = useQueryClient();
   const sidebarRef = useRef<BalancingPoolSidebarHandle>(null);
-  const balanceEditorRef = useRef<HTMLDivElement | null>(null);
-  const variantsRef = useRef<BalanceVariant[]>([]);
-  const sidebarPanelRef = useRef<PanelImperativeHandle>(null);
-  const playersPanelRef = useRef<PanelImperativeHandle>(null);
   const isWideLayout = useIsWideBalancerLayout();
 
   const [selectedPreset, setSelectedPreset] = useState("DEFAULT");
@@ -152,10 +146,10 @@ export function BalancerMainPageClient() {
   const [variants, setVariants] = useState<BalanceVariant[]>([]);
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
   const [presenceUserIds, setPresenceUserIds] = useState<number[]>([]);
+  /** Whose card is open beside the teams, and whose roles and ranks are being edited in the sheet over them. */
   const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(null);
   const [editingPlayerId, setEditingPlayerId] = useState<number | null>(null);
   const [excludeInvalidPlayers, setExcludeInvalidPlayers] = useState(false);
-  const [collapsedTeamIds, setCollapsedTeamIds] = useState<number[]>([]);
   const [isPoolSidebarCollapsed, setIsPoolSidebarCollapsed] = useState(false);
   const [isPlayersSidebarCollapsed, setIsPlayersSidebarCollapsed] = useState(true);
   const [isConfigDrawerOpen, setIsConfigDrawerOpen] = useState(false);
@@ -178,19 +172,15 @@ export function BalancerMainPageClient() {
   const [lastJsonImportFile, setLastJsonImportFile] = useState<File | null>(null);
   const [draftConfig, setDraftConfig] = useState<BalancerConfig>({});
   const [savedTournamentConfig, setSavedTournamentConfig] = useState<BalancerConfig>({});
+  /** What "Cancel" in the settings goes back to: a preset picked in the header before opening them stays picked. */
+  const [configBeforeEdit, setConfigBeforeEdit] = useState<{ config: BalancerConfig; preset: string } | null>(null);
   // Owner metadata supplies both roster shape and the player editor's grid pin.
   // Reuse the public shell's query and embedded version rather than refetching it.
   const tournamentQuery = useQuery({
     ...tournamentOverviewQueryOptions(tournamentId as number),
     enabled: tournamentId !== null
   });
-  // Only a loaded tournament renders the players panel; the saved layout is keyed by the panel set.
-  const hasPlayersPanel = workspaceId != null && Boolean(tournamentQuery.data);
-  const panelLayout = usePersistedPanelLayout(
-    "balancer-pool-panel-layout",
-    hasPlayersPanel ? [POOL_PANEL_ID, CONTENT_PANEL_ID, PLAYERS_PANEL_ID] : [POOL_PANEL_ID, CONTENT_PANEL_ID],
-    isWideLayout
-  );
+  const { panelRef: poolPanelRef, saveWidth: savePoolWidth } = usePersistedPoolWidth(isWideLayout);
   // The balance, its config and every export belong to one formation node of the tournament.
   const formationNodeId = useFlowNodeParam(tournamentQuery.data, "formation", "balancer");
   const formationNode = nodesOfKind(tournamentQuery.data, "formation").find((node) => node.id === formationNodeId);
@@ -214,8 +204,7 @@ export function BalancerMainPageClient() {
 
   const tournamentConfigQuery = useQuery({
     queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId),
-    queryFn: () =>
-      balancerAdminService.getTournamentConfig(tournamentId as number, formationNodeId as number),
+    queryFn: () => balancerAdminService.getTournamentConfig(tournamentId as number, formationNodeId as number),
     enabled: tournamentId !== null && formationNodeId !== null,
     refetchOnWindowFocus: false
   });
@@ -235,18 +224,15 @@ export function BalancerMainPageClient() {
     enabled: configDiscipline !== null,
     staleTime: Number.POSITIVE_INFINITY
   });
-  const ontology = useDisciplineMetadata(
-    tournamentQuery.data?.workspace_id ?? "all",
-    tournamentQuery.data?.discipline ?? null
-  ).data ?? null;
+  const ontology =
+    useDisciplineMetadata(tournamentQuery.data?.workspace_id ?? "all", tournamentQuery.data?.discipline ?? null).data ??
+    null;
   const slotLabel = useSlotLabel(ontology);
   // Whose handle answers name a player; `null` while the game's metadata loads or for a game with no identity.
   const identityProvider = ontology?.discipline.identity_provider ?? null;
   // The buckets a balance file may carry: the owner game's role codes and the open slot. `null` while they load.
   const slotCodes = ontology ? slotCodeOrder(ontology) : null;
-  const roleCodes = tournamentQuery.data?.roster_shape
-    ? slotCodesOf(tournamentQuery.data.roster_shape.slots)
-    : null;
+  const roleCodes = tournamentQuery.data?.roster_shape ? slotCodesOf(tournamentQuery.data.roster_shape.slots) : null;
 
   const customStatusesQuery = useQuery({
     queryKey: balancerQueryKeys.statusCatalog(workspaceId),
@@ -269,7 +255,7 @@ export function BalancerMainPageClient() {
     setEditingPlayerId(null);
     setExcludeInvalidPlayers(false);
     setIsPoolSidebarCollapsed(false);
-    sidebarPanelRef.current?.expand();
+    poolPanelRef.current?.expand();
     setIsConfigDrawerOpen(false);
     setIsImageExportOpen(false);
     setIsTournamentExportOpen(false);
@@ -283,21 +269,18 @@ export function BalancerMainPageClient() {
     setLastJsonImportFile(null);
     setDraftConfig({});
     setSavedTournamentConfig({});
-  }, [tournamentId, formationNodeId]);
+  }, [tournamentId, formationNodeId, poolPanelRef]);
 
   useEffect(() => {
     if (!balancerConfigQuery.data) {
       return;
     }
 
-    const nextConfig = resolveInitialBalancerConfig(
-      balancerConfigQuery.data,
-      tournamentConfigQuery.data?.config_json
-    );
+    const nextConfig = resolveInitialBalancerConfig(balancerConfigQuery.data, tournamentConfigQuery.data?.config_json);
     setDraftConfig(nextConfig);
     setSavedTournamentConfig(nextConfig);
     setSelectedPreset(
-      findMatchingPreset(nextConfig, balancerConfigQuery.data.presets) ??
+      findMatchingPreset(nextConfig, balancerConfigQuery.data.presets, balancerConfigQuery.data.defaults) ??
         (tournamentConfigQuery.data ? CUSTOM_PRESET : "DEFAULT")
     );
   }, [balancerConfigQuery.data, tournamentConfigQuery.data]);
@@ -311,19 +294,21 @@ export function BalancerMainPageClient() {
     setVariants((current) => upsertSavedVariant(current, savedVariant));
     setActiveVariantId((current) => current ?? savedVariant.id);
   }, [savedBalanceQuery.data]);
-
-  useEffect(() => {
-    variantsRef.current = variants;
-  }, [variants]);
-
-  useEffect(() => {
-    const activeVariant =
-      variantsRef.current.find((variant) => variant.id === activeVariantId) ?? null;
-    setCollapsedTeamIds(getDefaultCollapsedTeamIds(activeVariant));
-  }, [activeVariantId]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const registrations = registrationsQuery.data ?? [];
+  // Not a part of the pool while a node has yet to answer: a balance would be run from that part.
+  const poolRegistrations = registrationsQuery.isComplete ? registrationsQuery.data : undefined;
+  // The registration nodes to read are known only with the tournament: the pool waits for both, and fails with either.
+  const isPoolLoading = tournamentQuery.isLoading || registrationsQuery.isLoading;
+  const failedPoolRead =
+    tournamentQuery.isError && !tournamentQuery.data
+      ? tournamentQuery
+      : registrationsQuery.isError && !poolRegistrations
+        ? registrationsQuery
+        : undefined;
+  const failedRead =
+    failedPoolRead ?? (savedBalanceQuery.isError && !savedBalanceQuery.data ? savedBalanceQuery : undefined);
+  const registrations = poolRegistrations ?? [];
   const {
     registrationsById,
     applications,
@@ -360,15 +345,27 @@ export function BalancerMainPageClient() {
   );
   // Only once the pool has loaded: an empty pool would put every placed player "outside" it.
   const activeMismatch = useMemo(
-    () =>
-      activeVariant && registrationsQuery.data ? poolMismatch(activeVariant.payload, readyPlayers, poolPlayers) : null,
-    [activeVariant, registrationsQuery.data, readyPlayers, poolPlayers]
+    () => (activeVariant && poolRegistrations ? poolMismatch(activeVariant.payload, readyPlayers, poolPlayers) : null),
+    [activeVariant, poolRegistrations, readyPlayers, poolPlayers]
   );
   // The persisted balance is only "current" while the active variant is the saved
   // one and nobody has edited it since. Any editor change or a regenerated variant
   // is new work, so Save/Export become available again.
   const isBalanceSaved = activeVariant?.source === "saved" && !activeVariant.dirty;
   const isBalanceExported = isBalanceSaved && savedBalanceQuery.data?.exported_at != null;
+  const inspectedRegistration = selectedPlayerId !== null ? registrationsById.get(selectedPlayerId) : undefined;
+  const inspectedState = enrichedPlayerValidationStates.find(({ player }) => player.id === selectedPlayerId);
+  const isCardOpen = inspectedRegistration !== undefined && inspectedState !== undefined && configDiscipline !== null;
+  const {
+    panelRef: playersPanelRef,
+    saveWidth: savePlayersWidth,
+    toggleList: togglePlayersList,
+    askForList
+  } = useRightPanel(isWideLayout, isCardOpen);
+  const poolUserIds = useMemo(
+    () => (poolRegistrations ?? []).flatMap((registration) => registration.user_id ?? []),
+    [poolRegistrations]
+  );
   const quickEditRegistration = useMemo(
     () => (editingPlayerId !== null ? (registrationsById.get(editingPlayerId) ?? null) : null),
     [editingPlayerId, registrationsById]
@@ -385,13 +382,13 @@ export function BalancerMainPageClient() {
         : null,
     [quickEditRegistration, divisionGrid, identityProvider]
   );
-  const playerStatusOptions = useMemo(
-    () => ({
-      registration: mergeStatusOptions("registration", customStatusesQuery.data),
-      balancer: mergeStatusOptions("balancer", customStatusesQuery.data)
-    }),
-    [customStatusesQuery.data]
-  );
+  const playerStatusOptions = useMemo(() => {
+    const optionsOf = (scope: StatusScope) => {
+      const { system, custom } = mergeStatusOptions(scope, customStatusesQuery.data);
+      return { system: system.map((status) => localizedStatusMeta(status, tRegistrations)), custom };
+    };
+    return { registration: optionsOf("registration"), balancer: optionsOf("balancer") };
+  }, [customStatusesQuery.data, tRegistrations]);
   const presetOptions = useMemo(
     () => getPresetOptions(balancerConfigQuery.data?.presets),
     [balancerConfigQuery.data?.presets]
@@ -416,7 +413,7 @@ export function BalancerMainPageClient() {
       : t("presets.CUSTOM");
   const saveConfigMutation = useMutation({
     mutationFn: async () => {
-      if (!tournamentId || formationNodeId === null) throw new Error(t("errors.noTournament"));
+      if (!tournamentId || formationNodeId === null) throw new WordedError(t("errors.noTournament"));
       const saved = await balancerAdminService.upsertTournamentConfig(tournamentId, formationNodeId, {
         config_json: sanitizeBalancerConfig(draftConfig) as Record<string, unknown>
       });
@@ -429,19 +426,14 @@ export function BalancerMainPageClient() {
         queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId)
       });
       notify.success(t("toasts.settingsSaved"));
-    }
+    },
+    meta: { errorTitle: t("failed.settings") }
   });
 
   const exportPlayersMutation = useMutation({
-    mutationFn: async ({
-      format,
-      includePrivate
-    }: {
-      format: BalancerPlayerExportFormat;
-      includePrivate: boolean;
-    }) => {
+    mutationFn: async ({ format, includePrivate }: { format: BalancerPlayerExportFormat; includePrivate: boolean }) => {
       const selectedTournamentId = tournamentId;
-      if (!selectedTournamentId || registrationNodeIds.length === 0) throw new Error(t("errors.noTournament"));
+      if (!selectedTournamentId || registrationNodeIds.length === 0) throw new WordedError(t("errors.noTournament"));
       // One export per feeding node, merged oldest first so the newest node's row wins per player.
       const payloads = await Promise.all(
         registrationNodeIds.map((nodeId) =>
@@ -460,7 +452,8 @@ export function BalancerMainPageClient() {
       notify.success(t("toasts.playersExported"), {
         description: t("toasts.playersExportedDescription", { count: playerCount, format: payload.format })
       });
-    }
+    },
+    meta: { errorTitle: t("failed.exportPlayers") }
   });
 
   const handleSelectPreset = useCallback(
@@ -470,8 +463,7 @@ export function BalancerMainPageClient() {
         return;
       }
 
-      const config =
-        balancerConfigQuery.data?.presets[preset] ?? balancerConfigQuery.data?.defaults;
+      const config = balancerConfigQuery.data?.presets[preset] ?? balancerConfigQuery.data?.defaults;
       if (!config) {
         return;
       }
@@ -482,10 +474,27 @@ export function BalancerMainPageClient() {
     [balancerConfigQuery.data]
   );
 
-  const handleConfigFieldChange = useCallback((key: string, value: BalancerConfigValue) => {
-    setSelectedPreset(CUSTOM_PRESET);
-    setDraftConfig((current) => sanitizeBalancerConfig({ ...current, [key]: value }));
-  }, []);
+  const handleConfigChange = (patch: BalancerConfig) => {
+    const nextConfig = sanitizeBalancerConfig({ ...draftConfig, ...patch });
+    setDraftConfig(nextConfig);
+    setSelectedPreset(
+      findMatchingPreset(nextConfig, balancerConfigQuery.data?.presets ?? {}, balancerConfigQuery.data?.defaults) ??
+        CUSTOM_PRESET
+    );
+  };
+
+  const openSettings = () => {
+    setConfigBeforeEdit({ config: draftConfig, preset: selectedPreset });
+    setIsConfigDrawerOpen(true);
+  };
+
+  const cancelSettings = () => {
+    if (configBeforeEdit) {
+      setDraftConfig(configBeforeEdit.config);
+      setSelectedPreset(configBeforeEdit.preset);
+    }
+    setIsConfigDrawerOpen(false);
+  };
 
   const handleConfigSavedFromRun = useCallback(
     (config: BalancerConfig) => {
@@ -568,47 +577,55 @@ export function BalancerMainPageClient() {
     ]
   );
   const handleFocusNeedsFixView = useCallback(() => {
-    setIsPoolSidebarCollapsed(false);
+    poolPanelRef.current?.expand();
     sidebarRef.current?.focusNeedsFixView();
-  }, []);
+  }, [poolPanelRef]);
 
   const handleFocusExcludedView = useCallback(() => {
-    setIsPoolSidebarCollapsed(false);
+    poolPanelRef.current?.expand();
     sidebarRef.current?.focusExcludedView();
-  }, []);
-  const handleToggleSidebarCollapsed = useCallback(() => {
-    const panel = sidebarPanelRef.current;
-    if (panel) {
-      if (panel.isCollapsed()) {
-        panel.expand();
-      } else {
-        panel.collapse();
-      }
-      return;
-    }
-    setIsPoolSidebarCollapsed((current) => !current);
-  }, []);
+  }, [poolPanelRef]);
 
-  const handleOpenPlayerEditor = useCallback((playerId: number | null) => {
-    setSelectedPlayerId(playerId);
-    setEditingPlayerId(playerId);
-  }, []);
+  const handleTogglePoolCollapsed = useCallback(() => {
+    const panel = poolPanelRef.current;
+    if (panel?.isCollapsed()) panel.expand();
+    else panel?.collapse();
+  }, [poolPanelRef]);
+
+  const { notePress, onClickCapture } = useDoublePress(setEditingPlayerId);
+  const handleSelectPlayer = useCallback(
+    (playerId: number | null) => {
+      notePress(playerId);
+      setSelectedPlayerId(playerId);
+    },
+    [notePress]
+  );
+
+  const handleCloseInspector = useCallback(() => setSelectedPlayerId(null), []);
+  const handleBackToList = useCallback(() => {
+    askForList();
+    setSelectedPlayerId(null);
+  }, [askForList]);
+
+  // The stats of the player the pointer rests on, in the pool or in a team, are read ahead: the card opens with them.
+  const prefetchPlayerCard = useDraftPlayerCardPrefetch(configDiscipline ?? "");
+  const handlePlayerHover = (event: PointerEvent<HTMLDivElement>) => {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-player-id]") : null;
+    prefetchPlayerCard(row ? (registrationsById.get(Number(row.dataset.playerId))?.user_id ?? null) : null);
+  };
 
   const handleSetPoolMembership = useCallback(
-    (playerId: number, isInPool: boolean) =>
-      setPlayerPoolMembershipMutation.mutateAsync({ playerId, isInPool }),
+    (playerId: number, isInPool: boolean) => setPlayerPoolMembershipMutation.mutateAsync({ playerId, isInPool }),
     [setPlayerPoolMembershipMutation]
   );
 
   const handleSetBalancerStatus = useCallback(
-    (playerId: number, balancerStatus: string) =>
-      setBalancerStatusMutation.mutateAsync({ playerId, balancerStatus }),
+    (playerId: number, balancerStatus: string) => setBalancerStatusMutation.mutateAsync({ playerId, balancerStatus }),
     [setBalancerStatusMutation]
   );
 
   const handleBulkPoolMembership = useCallback(
-    (playerIds: number[], isInPool: boolean) =>
-      bulkPoolMembershipMutation.mutateAsync({ playerIds, isInPool }),
+    (playerIds: number[], isInPool: boolean) => bulkPoolMembershipMutation.mutateAsync({ playerIds, isInPool }),
     [bulkPoolMembershipMutation]
   );
 
@@ -629,10 +646,6 @@ export function BalancerMainPageClient() {
     [activeVariantId]
   );
 
-  const handleToggleTeam = useCallback((teamId: number) => {
-    setCollapsedTeamIds((current) => toggleCollapsedTeamId(current, teamId));
-  }, []);
-
   const handleScreenshot = useCallback(() => {
     setIsImageExportOpen(true);
   }, []);
@@ -646,19 +659,13 @@ export function BalancerMainPageClient() {
     }
   }, [activeVariant, t]);
 
-  const handleTournamentExportStageChange = useCallback(
-    (stepId: string, status: BalancerOperationStepStatus) => {
-      setTournamentExportSteps((current) => updateOperationStepStatus(current, stepId, status));
-    },
-    []
-  );
+  const handleTournamentExportStageChange = useCallback((stepId: string, status: BalancerOperationStepStatus) => {
+    setTournamentExportSteps((current) => updateOperationStepStatus(current, stepId, status));
+  }, []);
 
-  const handleJsonImportStageChange = useCallback(
-    (stepId: string, status: BalancerOperationStepStatus) => {
-      setJsonImportSteps((current) => updateOperationStepStatus(current, stepId, status));
-    },
-    []
-  );
+  const handleJsonImportStageChange = useCallback((stepId: string, status: BalancerOperationStepStatus) => {
+    setJsonImportSteps((current) => updateOperationStepStatus(current, stepId, status));
+  }, []);
 
   const runTournamentExport = useCallback(() => {
     setTournamentExportSteps(createOperationSteps(EXPORT_TO_TOURNAMENT_STEPS));
@@ -677,16 +684,16 @@ export function BalancerMainPageClient() {
           );
         },
         onError: (error) => {
-          const known = flowErrorMessage(error);
           // A refusal names one blocked step; the plan names all of them, in the order the server takes them.
-          const steps = formationNodeId !== null ? flowPath.describeSteps(flowPath.plan(formationNodeId, "forming")) : null;
-          setTournamentExportError(
-            known ? [known, steps].filter(Boolean).join("\n\n") : getErrorMessage(error, t("errors.exportFailed"))
-          );
+          const steps =
+            formationNodeId !== null && error instanceof ApiError && error.status === 409
+              ? flowPath.describeSteps(flowPath.plan(formationNodeId, "forming"))
+              : null;
+          setTournamentExportError([describeError(error).message, steps].filter(Boolean).join("\n\n"));
         }
       }
     );
-  }, [exportToTournamentMutation, handleTournamentExportStageChange, flowErrorMessage, flowPath, formationNodeId, t]);
+  }, [exportToTournamentMutation, handleTournamentExportStageChange, describeError, flowPath, formationNodeId, t]);
 
   // Export writes teams only while the formation is forming: the moves that get it there are confirmed, run, then exported.
   const startTournamentExport = useCallback(() => {
@@ -702,7 +709,7 @@ export function BalancerMainPageClient() {
       setExportPrerequisites(null);
       runTournamentExport();
     } catch (error) {
-      notify.error(flowErrorMessage(error) ?? getErrorMessage(error, t("errors.exportFailed")));
+      notify.apiError(error, { title: t("errors.exportFailed") });
     } finally {
       setIsPreparingExport(false);
     }
@@ -725,17 +732,15 @@ export function BalancerMainPageClient() {
         { file, onStageChange: handleJsonImportStageChange },
         {
           onSuccess: (result) => {
-            setJsonImportSummary(
-              t("operation.importSummary", { count: result.teamCount, file: file.name })
-            );
+            setJsonImportSummary(t("operation.importSummary", { count: result.teamCount, file: file.name }));
           },
           onError: (error) => {
-            setJsonImportError(getErrorMessage(error, t("errors.importFailed")));
+            setJsonImportError(describeError(error).message);
           }
         }
       );
     },
-    [handleJsonImportStageChange, importBalanceMutation, t]
+    [describeError, handleJsonImportStageChange, importBalanceMutation, t]
   );
 
   const quickPoolActionsPending =
@@ -755,16 +760,6 @@ export function BalancerMainPageClient() {
     });
   }, []);
 
-  const variantSelector =
-    variants.length > 1 ? (
-      <VariantSelector
-        variants={variants}
-        activeVariantId={activeVariantId}
-        onSelectVariant={setActiveVariantId}
-        onDeleteVariant={handleDeleteVariant}
-      />
-    ) : undefined;
-
   if (!tournamentId) {
     return (
       <Alert>
@@ -774,12 +769,16 @@ export function BalancerMainPageClient() {
     );
   }
 
-  const sidebarElement = (
+  const poolElement = (
     <BalancingPoolSidebar
       ref={sidebarRef}
       key={tournamentId}
       collapsed={isWideLayout && isPoolSidebarCollapsed}
-      onToggleCollapsed={isWideLayout ? handleToggleSidebarCollapsed : undefined}
+      // Stacked (below `lg`) the panel is a full-width row, where a rail would be a
+      // viewport-wide strip of vertical text — so it only folds beside the teams.
+      onToggleCollapsed={isWideLayout ? handleTogglePoolCollapsed : undefined}
+      isLoading={isPoolLoading}
+      isFailed={failedPoolRead !== undefined}
       allPlayerValidationStates={enrichedPlayerValidationStates}
       ontology={ontology}
       divisionGrid={divisionGrid}
@@ -787,7 +786,8 @@ export function BalancerMainPageClient() {
       registrationsById={registrationsById}
       balancerStatusOptions={playerStatusOptions.balancer}
       selectedPlayerId={selectedPlayerId}
-      onSelectPlayer={handleOpenPlayerEditor}
+      onSelectPlayer={handleSelectPlayer}
+      onEditPlayer={setEditingPlayerId}
       onSetPoolMembership={handleSetPoolMembership}
       onSetBalancerStatus={handleSetBalancerStatus}
       onBulkPoolMembership={handleBulkPoolMembership}
@@ -798,106 +798,50 @@ export function BalancerMainPageClient() {
     />
   );
 
-  // Stacked (below `xl`) the sidebars are full-width rows, where a collapsed rail
-  // would be a viewport-wide strip of vertical text — so the rail only exists
-  // beside the editor.
   const playersElement =
-    workspaceId == null || !tournamentQuery.data ? null : (
+    workspaceId != null && tournamentQuery.data ? (
       <WorkspacePlayersSidebar
         key={workspaceId}
         workspaceId={workspaceId}
         discipline={tournamentQuery.data.discipline}
         canEdit={canAccessPermission("team.update", workspaceId)}
         collapsed={isWideLayout && isPlayersSidebarCollapsed}
-        onToggleCollapsed={
-          isWideLayout
-            ? () => {
-                const panel = playersPanelRef.current;
-                if (panel) {
-                  if (panel.isCollapsed()) panel.expand();
-                  else panel.collapse();
-                  return;
-                }
-                setIsPlayersSidebarCollapsed((current) => !current);
-              }
-            : undefined
-        }
+        onToggleCollapsed={isWideLayout ? togglePlayersList : undefined}
       />
-    );
+    ) : null;
 
-  const balancerContentElement = (
-    // `min-w-0`: same grid-item rule the two sidebars already carry. Without it
-    // this column keeps its min-content width (~1350px: the team-card grid's
-    // preferred three tracks) and the panel's own `overflow: hidden` clips the
-    // right-hand cards, the variant strip and the actions bar the moment the
-    // pool sidebar is widened.
-    <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <FlowNodeSelect
-          tournament={tournamentQuery.data}
-          kind="formation"
-          value={formationNodeId}
-          onChange={(nodeId) => setParams({ [FLOW_NODE_PARAM]: nodeId })}
+  const cardElement =
+    inspectedRegistration && inspectedState && configDiscipline !== null ? (
+      <BalancerPlayerInspector
+        registration={inspectedRegistration}
+        state={inspectedState}
+        payload={activeVariant?.payload ?? null}
+        poolUserIds={poolUserIds}
+        discipline={configDiscipline}
+        ontology={ontology}
+        divisionGrid={divisionGrid}
+        statusOptions={playerStatusOptions.balancer}
+        actionsDisabled={quickPoolActionsPending}
+        onClose={handleCloseInspector}
+        onBackToList={isWideLayout && playersElement ? handleBackToList : undefined}
+        onEdit={setEditingPlayerId}
+        onSetPoolMembership={handleSetPoolMembership}
+        onSetBalancerStatus={handleSetBalancerStatus}
+      />
+    ) : null;
+
+  const notices = (
+    <>
+      {/* Over the teams, or in their place while there are none (`BalancerEditorPanel`): the pool's own panel may be
+          folded or behind the players' list. */}
+      {failedPoolRead ? (
+        <LoadErrorNote
+          title={t("errors.poolLoadFailed")}
+          error={failedPoolRead.error}
+          onRetry={() => void failedPoolRead.refetch()}
         />
-        {formationNode && tournamentQuery.data ? (
-          <FlowNodeControls
-            tournament={tournamentQuery.data}
-            node={formationNode}
-            canUpdate={canAccessPermission("tournament.update", workspaceId)}
-          />
-        ) : null}
-      </div>
-      {/* Completing a forming formation waits for its teams: until the export, say so where the export is one click. */}
-      {formationNode?.status === "forming" && savedBalanceQuery.data?.exported_at == null ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[color:var(--aqt-border)] p-3 text-caption">
-          <span className="flex items-center gap-2">
-            <Info aria-hidden className="size-4 shrink-0 text-[color:var(--aqt-fg-dim)]" />
-            {tPath("balancerExportHint")}
-          </span>
-          <Button
-            size="sm"
-            onClick={startTournamentExport}
-            disabled={!activeVariant || exportToTournamentMutation.isPending || saveBalanceMutation.isPending}
-          >
-            <Upload className="size-4" aria-hidden />
-            {tActions("export")}
-          </Button>
-        </div>
       ) : null}
       <UnlinkedRegistrationsNotice count={countUnlinkedRegistrations(registrations)} />
-      <PresetRunPanel
-        counters={[
-          { label: t("counters.pool"), value: poolPlayers.length, icon: Users },
-          { label: t("counters.ready"), value: readyPlayers.length, icon: CheckCircle2 },
-          { label: t("counters.needFix"), value: invalidPlayerStates.length, icon: AlertTriangle },
-          { label: t("counters.flex"), value: flexPoolCount, icon: Shuffle }
-        ]}
-        presetOptions={visiblePresetOptions}
-        selectedPreset={selectedPreset}
-        onSelectPreset={handleSelectPreset}
-        invalidPlayerCount={invalidPlayerStates.length}
-        excludeInvalidPlayers={excludeInvalidPlayers}
-        onExcludeInvalidPlayersChange={setExcludeInvalidPlayers}
-        onOpenSettings={() => setIsConfigDrawerOpen(true)}
-        settingsDirty={isConfigDirty}
-        canRunBalance={canRunBalance}
-        onRunBalance={() => runBalanceMutation.mutate()}
-        isRunPending={runBalanceMutation.isPending}
-        onImportBalance={startJsonImport}
-        isImportPending={importBalanceMutation.isPending}
-        onExportPlayers={(format, includePrivate) =>
-          exportPlayersMutation.mutate({ format, includePrivate })
-        }
-        isExportPlayersPending={exportPlayersMutation.isPending}
-        jobStatus={jobState.status}
-        jobMessage={jobState.message}
-        jobProgress={jobState.progress}
-      />
-
-      {activeVariant ? (
-        <TeamDistributionPanel variant={activeVariant} variantSelector={variantSelector} />
-      ) : null}
-
       {activeMismatch ? (
         <Alert tone="warning">
           <AlertTriangle aria-hidden />
@@ -907,7 +851,7 @@ export function BalancerMainPageClient() {
               <p>
                 {t("poolMismatch.missing", {
                   count: activeMismatch.missing.length,
-                  names: activeMismatch.missing.map((player) => player.identity).join(", ")
+                  names: listNames(activeMismatch.missing.map((player) => player.identity))
                 })}
               </p>
             ) : null}
@@ -915,7 +859,7 @@ export function BalancerMainPageClient() {
               <p>
                 {t("poolMismatch.outside", {
                   count: activeMismatch.outside.length,
-                  names: activeMismatch.outside.join(", ")
+                  names: listNames(activeMismatch.outside)
                 })}
               </p>
             ) : null}
@@ -923,28 +867,114 @@ export function BalancerMainPageClient() {
           </AlertDescription>
         </Alert>
       ) : null}
+    </>
+  );
 
-      <BalancerEditorPanel
-        activeVariant={activeVariant}
-        balanceEditorRef={balanceEditorRef}
-        divisionGrid={divisionGrid}
-        ontology={ontology}
-        selectedPlayerId={selectedPlayerId}
-        collapsedTeamIds={collapsedTeamIds}
-        poolPlayerCount={poolPlayers.length}
-        invalidPlayerCount={invalidPlayerStates.length}
-        canRunBalance={canRunBalance}
-        isRunPending={runBalanceMutation.isPending}
-        realtimeTopic={balancerRealtimeTopic(tournamentId)}
-        currentUserId={currentUserId}
-        workspaceId={workspaceId}
-        onChangePayload={handleBalancePayloadChange}
-        onSelectPlayer={handleOpenPlayerEditor}
-        onToggleTeam={handleToggleTeam}
-        onBrowseExcluded={handleFocusExcludedView}
-        onReviewConflicts={handleFocusNeedsFixView}
-        onRunBalance={() => runBalanceMutation.mutate()}
-      />
+  const balancerContentElement = (
+    // `min-w-0`: same grid-item rule the two sidebars already carry. Without it this
+    // column keeps its min-content width and the panel's own `overflow: hidden`
+    // clips the right-hand cards and the actions the moment the pool is widened.
+    <div className="flex min-h-0 min-w-0 flex-col gap-3">
+      {/* All of it scrolls, not the teams alone: under everything above them a laptop left them 320px. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 *:shrink-0">
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          <FlowNodeSelect
+            tournament={tournamentQuery.data}
+            kind="formation"
+            value={formationNodeId}
+            onChange={(nodeId) => setParams({ [FLOW_NODE_PARAM]: nodeId })}
+          />
+        </div>
+        {/* Completing a forming formation waits for its teams: until the export, say so. */}
+        {formationNode?.status === "forming" && savedBalanceQuery.data?.exported_at == null ? (
+          <p className="flex items-center gap-2 rounded-xl border border-[color:var(--aqt-border)] p-3 text-caption">
+            <Info aria-hidden className="size-4 shrink-0 text-[color:var(--aqt-fg-dim)]" />
+            {tPath("balancerExportHint")}
+          </p>
+        ) : null}
+        <PresetRunPanel
+          tournamentId={tournamentId}
+          phase={
+            formationNode && tournamentQuery.data ? (
+              <FlowNodeControls
+                compact
+                tournament={tournamentQuery.data}
+                node={formationNode}
+                canUpdate={canAccessPermission("tournament.update", workspaceId)}
+              />
+            ) : null
+          }
+          // Unread, the pool has no counts: zeros would claim there is nobody in it.
+          counters={
+            isPoolLoading || failedPoolRead
+              ? []
+              : [
+                  { label: t("counters.pool"), value: poolPlayers.length, icon: Users },
+                  { label: t("counters.ready"), value: readyPlayers.length, icon: CheckCircle2 },
+                  { label: t("counters.needFix"), value: invalidPlayerStates.length, icon: AlertTriangle },
+                  { label: t("counters.flex"), value: flexPoolCount, icon: Shuffle }
+                ]
+          }
+          presetOptions={visiblePresetOptions}
+          selectedPreset={selectedPreset}
+          onSelectPreset={handleSelectPreset}
+          invalidPlayerCount={invalidPlayerStates.length}
+          excludeInvalidPlayers={excludeInvalidPlayers}
+          onExcludeInvalidPlayersChange={setExcludeInvalidPlayers}
+          onOpenSettings={openSettings}
+          settingsDirty={isConfigDirty}
+          canRunBalance={canRunBalance}
+          onRunBalance={() => runBalanceMutation.mutate()}
+          isRunPending={runBalanceMutation.isPending}
+          onImportBalance={startJsonImport}
+          isImportPending={importBalanceMutation.isPending}
+          onExportPlayers={(format, includePrivate) => exportPlayersMutation.mutate({ format, includePrivate })}
+          isExportPlayersPending={exportPlayersMutation.isPending}
+          jobStatus={jobState.status}
+          jobMessage={jobState.message}
+          jobProgress={jobState.progress}
+        />
+
+        {activeVariant ? (
+          <TeamDistributionPanel
+            variant={activeVariant}
+            variantSelector={
+              variants.length > 1 ? (
+                <VariantSelector
+                  variants={variants}
+                  activeVariantId={activeVariantId}
+                  onSelectVariant={setActiveVariantId}
+                  onDeleteVariant={handleDeleteVariant}
+                />
+              ) : undefined
+            }
+          />
+        ) : null}
+        {/* With no teams on screen a failed read is told in their place. */}
+        {activeVariant || !failedRead ? notices : null}
+
+        <BalancerEditorPanel
+          activeVariant={activeVariant}
+          isLoading={isPoolLoading || savedBalanceQuery.isLoading}
+          onRetry={failedRead ? () => void failedRead.refetch() : undefined}
+          error={failedRead?.error}
+          divisionGrid={divisionGrid}
+          ontology={ontology}
+          selectedPlayerId={selectedPlayerId}
+          poolPlayerCount={poolPlayers.length}
+          invalidPlayerCount={invalidPlayerStates.length}
+          canRunBalance={canRunBalance}
+          isRunPending={runBalanceMutation.isPending}
+          realtimeTopic={balancerRealtimeTopic(tournamentId)}
+          currentUserId={currentUserId}
+          workspaceId={workspaceId}
+          onChangePayload={handleBalancePayloadChange}
+          onSelectPlayer={handleSelectPlayer}
+          onBrowseExcluded={handleFocusExcludedView}
+          onReviewConflicts={handleFocusNeedsFixView}
+          onRunBalance={() => runBalanceMutation.mutate()}
+        />
+      </div>
 
       <BalancerActionsPanel
         activeVariant={activeVariant}
@@ -992,14 +1022,26 @@ export function BalancerMainPageClient() {
         onOpenChange={setIsConfigDrawerOpen}
         fields={balancerConfigQuery.data?.fields ?? []}
         config={draftConfig}
+        presets={balancerConfigQuery.data?.presets ?? {}}
+        presetOptions={presetOptions}
+        selectedPreset={selectedPreset}
         selectedPresetLabel={selectedPresetLabel}
+        onSelectPreset={handleSelectPreset}
         dirty={isConfigDirty}
         saving={saveConfigMutation.isPending}
-        onChange={handleConfigFieldChange}
-        onSave={() => saveConfigMutation.mutate()}
+        onChange={handleConfigChange}
+        onSave={() => saveConfigMutation.mutate(undefined, { onSuccess: () => setIsConfigDrawerOpen(false) })}
         onReset={handleResetConfig}
+        onCancel={cancelSettings}
         roleCodes={roleCodes}
         ontology={ontology}
+        divisionGrid={divisionGrid}
+        topRank={Math.max(
+          0,
+          ...poolPlayers.flatMap(({ role_entries_json }) =>
+            role_entries_json.map(({ is_active, rank_value }) => (is_active ? (rank_value ?? 0) : 0))
+          )
+        )}
       />
 
       <BalanceImageExportDialog
@@ -1035,8 +1077,7 @@ export function BalancerMainPageClient() {
               <ol className="list-decimal space-y-1 pl-5">
                 {exportPrerequisites.map((step) => (
                   <li key={`${step.node.id}-${step.to}`}>
-                    {flowPath.stepLabel(step)}.{" "}
-                    {tPath(`consequence.${step.node.kind}.${step.to}` as never)}
+                    {flowPath.stepLabel(step)}. {tPath(`consequence.${step.node.kind}.${step.to}` as never)}
                   </li>
                 ))}
               </ol>
@@ -1065,59 +1106,66 @@ export function BalancerMainPageClient() {
       {/* Renders into the tool top-bar via a portal; returns null when nobody is viewing. */}
       <BalancerPresenceStack userIds={presenceUserIds} workspaceId={workspaceId} />
 
-      {/* The shell already insets the tool with `p-3 md:p-4`; a second bottom pad just wasted space. */}
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
+      <div
+        className="flex min-h-0 w-full flex-1 flex-col gap-3"
+        onPointerOver={handlePlayerHover}
+        onClickCapture={onClickCapture}
+      >
         {isWideLayout ? (
-          <ResizablePanelGroup
-            orientation="horizontal"
-            className="min-h-0 flex-1"
-            groupRef={panelLayout.groupRef}
-            onLayoutChanged={panelLayout.onLayoutChanged}
-          >
-            {/* Sizes are px/% strings: v4 reads a bare number as pixels. A sidebar is collapsed
-                exactly when it sits at the rail width, which `onResize` reports. */}
+          <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+            {/* v4 reads a bare number as pixels. A sidebar is collapsed exactly when it sits at the rail
+                width, which `onResize` reports; both keep their pixels while the teams take the rest. */}
             <ResizablePanel
-              panelRef={sidebarPanelRef}
-              id={POOL_PANEL_ID}
+              panelRef={poolPanelRef}
+              id="balancer-pool"
               defaultSize="27%"
               minSize={SIDEBAR_MIN_PX}
               maxSize="45%"
               collapsible
               collapsedSize={RAIL_WIDTH_PX}
+              groupResizeBehavior="preserve-pixel-size"
               onResize={({ inPixels }) => setIsPoolSidebarCollapsed(inPixels <= RAIL_WIDTH_PX + 1)}
               className="grid min-h-0"
             >
-              {sidebarElement}
+              {poolElement}
             </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel id={CONTENT_PANEL_ID} minSize="40%" className="grid min-h-0 pl-3">
+            {/* The separator holds the pointer while it is dragged, so the release is its own event wherever it happens. */}
+            <ResizableHandle withHandle onPointerUp={savePoolWidth} onKeyUp={savePoolWidth} />
+            <ResizablePanel id="balancer-teams" minSize={TEAMS_MIN_PX} className="grid min-h-0 pl-3">
               {balancerContentElement}
             </ResizablePanel>
-            {playersElement ? (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel
-                  panelRef={playersPanelRef}
-                  id={PLAYERS_PANEL_ID}
-                  // `defaultSize === collapsedSize` starts the panel collapsed on a first visit.
-                  defaultSize={RAIL_WIDTH_PX}
-                  minSize={SIDEBAR_MIN_PX}
-                  maxSize="36%"
-                  collapsible
-                  collapsedSize={RAIL_WIDTH_PX}
-                  onResize={({ inPixels }) => setIsPlayersSidebarCollapsed(inPixels <= RAIL_WIDTH_PX + 1)}
-                  className="grid min-h-0 pl-3"
-                >
-                  {playersElement}
-                </ResizablePanel>
-              </>
-            ) : null}
+            {/* There from the start, empty until the tournament is read: a panel joining the group later resets the
+                other widths, and the library throws when one is resized in that moment. */}
+            <ResizableHandle withHandle onPointerUp={savePlayersWidth} onKeyUp={savePlayersWidth} />
+            <ResizablePanel
+              panelRef={playersPanelRef}
+              id="balancer-players"
+              // `defaultSize === collapsedSize` starts the panel collapsed on a first visit.
+              defaultSize={RAIL_WIDTH_PX}
+              minSize={SIDEBAR_MIN_PX}
+              maxSize="45%"
+              collapsible
+              collapsedSize={RAIL_WIDTH_PX}
+              groupResizeBehavior="preserve-pixel-size"
+              onResize={({ inPixels }, _id, previous) => {
+                const folded = inPixels <= RAIL_WIDTH_PX + 1;
+                setIsPlayersSidebarCollapsed(folded);
+                // Dragged shut, the card is closed: a rail has nothing of it to show.
+                if (folded && previous && previous.inPixels > RAIL_WIDTH_PX + 1) handleCloseInspector();
+              }}
+              className="grid min-h-0 pl-3"
+            >
+              {/* Hidden, not unmounted, behind the card: its search and page are still there on return. */}
+              <div className={isCardOpen ? "hidden" : "contents"}>{playersElement}</div>
+              {cardElement}
+            </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
           <div className="grid min-h-0 flex-1 gap-3">
-            {sidebarElement}
+            {poolElement}
             {balancerContentElement}
             {playersElement}
+            {cardElement}
           </div>
         )}
       </div>

@@ -227,13 +227,18 @@ export function buildChecklist(
     // The dashboard's cards do not carry the verdict, and stay silent about it.
     if (!matchAccess || readiness.pregame_configured != null) {
       const blocked = readiness.pregame_rounds_blocked ?? 0;
-      const warn = readiness.pregame_configured === true && blocked > 0;
+      const outdated = (readiness.pregame_stages ?? []).reduce((sum, stage) => sum + stage.rounds_outdated, 0);
+      const problems = [
+        blocked > 0 ? t("roundsBlocked", { count: blocked }) : null,
+        outdated > 0 ? t("roundsOutdated", { count: outdated }) : null
+      ].filter((part) => part !== null);
+      const warn = readiness.pregame_configured === true && problems.length > 0;
       items.push({
         key: "pregame",
         phase: "bracket",
         label: t("mapsAndBans"),
         state: !matchAccess ? "no-access" : !readiness.pregame_configured ? "todo" : warn ? "warn" : "done",
-        detail: matchAccess && warn ? t("roundsBlocked", { count: blocked }) : undefined,
+        detail: matchAccess && warn ? problems.join(" · ") : undefined,
         href: `${ctx.basePath}/settings/pre-game`
       });
     }

@@ -48,6 +48,7 @@ from faststream.rabbit import RabbitMessage
 
 from shared.clients.s3 import delete_old_avatar, upload_avatar
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import paginated_dump
 from shared.core.social import PROVIDERS, SOCIAL_PROVIDERS, matches_handle_pattern
 from shared.messaging.rpc import request_rpc
@@ -73,7 +74,12 @@ def _gate(data: dict, action: str) -> Any:
     user = c.actor(data)
     c.require_active(user)
     if not user.has_permission("user", action):
-        raise HTTPException(status_code=403, detail=f"Permission denied: user.{action} required")
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required", f"Permission denied: user.{action} required", permission=f"user.{action}"
+            ),
+        )
     return user
 
 
@@ -92,7 +98,12 @@ def _scope(data: dict, action: str) -> int | None:
         return None
     workspace_id: int | None = c.q1(data, "workspace_id", int)
     if workspace_id is None:
-        raise HTTPException(status_code=403, detail=f"Permission denied: user.{action} required")
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required", f"Permission denied: user.{action} required", permission=f"user.{action}"
+            ),
+        )
     ensure_workspace_permission(user, workspace_id, "user", action)
     return workspace_id
 
@@ -108,7 +119,10 @@ def _visibility_scope(data: dict, workspace_id: int | None) -> None:
     c.require_active(user)
     if workspace_id is None:
         if not user.has_permission("user", "read"):
-            raise HTTPException(status_code=403, detail="Permission denied: user.read required")
+            raise HTTPException(
+                status_code=403,
+                detail=Refusal("permission_required", "Permission denied: user.read required", permission="user.read"),
+            )
         return
     ensure_workspace_permission(user, workspace_id, "user", "read")
 
@@ -119,7 +133,9 @@ def _account_gate(data: dict) -> Any:
     user = c.actor(data)
     c.require_active(user)
     if user.is_denied("account", "social"):
-        raise HTTPException(status_code=403, detail="You are not allowed to manage your accounts")
+        raise HTTPException(
+            status_code=403, detail=Refusal("account_restricted", "You are not allowed to manage your accounts")
+        )
     return user
 
 
@@ -259,11 +275,19 @@ def register(broker: Any, logger: Any) -> None:
                     )
                 except Exception as exc:
                     raise HTTPException(
-                        status_code=503, detail="Identity session finalization is unavailable; merge was not committed."
+                        status_code=503,
+                        detail=Refusal(
+                            "merge_sessions_not_closed",
+                            "Identity session finalization is unavailable; merge was not committed.",
+                        ),
                     ) from exc
                 if reply is None or not reply.ok:
                     raise HTTPException(
-                        status_code=503, detail="Identity session finalization failed; merge was not committed."
+                        status_code=503,
+                        detail=Refusal(
+                            "merge_sessions_not_closed",
+                            "Identity session finalization failed; merge was not committed.",
+                        ),
                     )
 
             # ``execute_merge`` commits (and rolls back on failure), so this row is
@@ -300,13 +324,21 @@ def register(broker: Any, logger: Any) -> None:
         if payload.provider not in SOCIAL_PROVIDERS:
             raise HTTPException(status_code=400, detail=f"Unknown provider: {payload.provider}")
         if not payload.username.strip():
-            raise HTTPException(status_code=400, detail="username is required")
+            raise HTTPException(status_code=400, detail=Refusal("handle_required", "username is required"))
         # The canonical grammar, not a hand-rolled "has a '#'" check: an admin
         # adding an identity must produce the same shape self-registration does,
         # or the two paths disagree about what the platform considers a handle.
         if not matches_handle_pattern(payload.provider, payload.username):
             spec = PROVIDERS[payload.provider]
-            raise HTTPException(status_code=400, detail=f"Invalid {spec.label} handle: {payload.username!r}")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal(
+                    "handle_invalid",
+                    f"Invalid {spec.label} handle: {payload.username!r}",
+                    provider=spec.label,
+                    handle=payload.username,
+                ),
+            )
 
     @broker.subscriber("rpc.app.users.social_add")
     async def _social_add(data: dict, msg: RabbitMessage) -> dict:

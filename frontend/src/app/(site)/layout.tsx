@@ -5,11 +5,13 @@ import { FloatStack } from "@/components/notifications/FloatStack";
 import disciplineService from "@/services/discipline.service";
 import notificationService from "@/services/notification.service";
 import workspaceService from "@/services/workspace.service";
-import { RELEASE_SEEN_COOKIE, releaseForCard } from "@/lib/changelog/releases";
+import { getAccessToken, getRefreshToken } from "@/lib/auth/cookies";
+import { RELEASE_SEEN_COOKIE, RELEASES, releaseForCard } from "@/lib/changelog/releases";
 import {
   DISMISSED_ANNOUNCEMENTS_COOKIE,
   withoutDismissedAnnouncements
 } from "@/lib/notifications/announcement-dismissed";
+import { COOKIE_CONSENT_COOKIE } from "@/lib/site/cookie-consent";
 import { SIDEBAR_COOKIE_NAMES, SITE_SHELL_WIDE_COOKIE, parseSidebarOpenCookie } from "@/lib/site/sidebar-cookies";
 import { deriveWorkspacePalette } from "@/lib/workspace/theme";
 import { InstalledGames } from "@/components/workspace/InstalledGames";
@@ -74,6 +76,15 @@ export default async function SiteLayout({
     cookies()
   ]);
 
+  // A browser with no trace of an earlier visit: to its reader nothing here is a new version. The refresh cookie
+  // counts as signed in, it outlives the access one.
+  const seenRelease = cookieStore.get(RELEASE_SEEN_COOKIE)?.value;
+  const isNewcomer =
+    !seenRelease &&
+    !cookieStore.get(COOKIE_CONSENT_COOKIE)?.value &&
+    !getAccessToken(cookieStore) &&
+    !getRefreshToken(cookieStore);
+
   const seed = workspace ? deriveWorkspacePalette(workspace) : null;
   const style: React.CSSProperties | undefined = seed
     ? ({ ...seed, backgroundColor: "var(--aqt-bg)" } as React.CSSProperties)
@@ -109,7 +120,8 @@ export default async function SiteLayout({
                 )}
                 tenantWorkspaceId={tenantMode && workspace ? workspace.id : null}
                 // A community's own host speaks for the community, not for the platform's releases.
-                release={tenantMode ? null : releaseForCard(cookieStore.get(RELEASE_SEEN_COOKIE)?.value)}
+                release={tenantMode || isNewcomer ? null : releaseForCard(seenRelease)}
+                newcomerRelease={!tenantMode && isNewcomer ? RELEASES[0].version : null}
               />
             }
           >

@@ -60,7 +60,7 @@ export function RankTaskHistory({ discipline }: Readonly<{ discipline: string }>
     ],
     [t, tCommon, statusLabels]
   );
-  const filters = useFilters(filterDefs);
+  const filters = useFilters(filterDefs, { shallow: true });
   const status = String(filters.values.status ?? "");
   const source = String(filters.values.source ?? "");
   // Rows come back scoped to the workspace `apiFetch` injects — key on it so a
@@ -153,6 +153,9 @@ export function RankTaskHistory({ discipline }: Readonly<{ discipline: string }>
       <DataTable<RankFetchLogRow>
         rows={query.data ?? []}
         isLoading={query.isLoading}
+        // It polls: a refetch that failed keeps the rows and says nothing.
+        error={query.data ? null : query.error}
+        onRetry={() => query.refetch()}
         columns={columns}
         initialPageSize={20}
         pageSizeOptions={[20, 50, 100, 200]}

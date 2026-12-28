@@ -311,6 +311,8 @@ export interface Registration {
   form_version_stale: boolean;
   status: RegistrationStatus;
   status_meta?: StatusMeta;
+  /** Why the entry is incomplete or rejected, in the organizer's words. Only on the caller's OWN registration. */
+  status_reason?: string | null;
   balancer_status?: BalancerStatus;
   balancer_status_meta?: StatusMeta;
   checked_in?: boolean;
@@ -416,6 +418,13 @@ export interface RoleInput {
  */
 export interface RegistrationSubmitInput {
   form_version_id: number;
+  answers: Answers;
+}
+
+/** What a new sign-up opens with: the caller's last entry in the same game, cut to what this form asks and accepts. */
+export interface PreviousAnswers {
+  tournament_name: string;
+  submitted_at: string;
   answers: Answers;
 }
 

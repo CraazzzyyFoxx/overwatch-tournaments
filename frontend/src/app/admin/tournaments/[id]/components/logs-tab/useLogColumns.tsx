@@ -10,7 +10,7 @@ import { disclosureChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { StatusPill } from "@/components/kit/StatusPill";
 import { RawLogStatus } from "@/components/match/MatchLogIndicator";
 import { cn } from "@/lib/utils";
-import type { LogProcessingRecord } from "@/types/admin.types";
+import type { LogOperationErrorCode, LogProcessingRecord } from "@/types/admin.types";
 import { getLogFileName, getRetryKind } from "../logs.helpers";
 import {
   SOURCE_LABELS,
@@ -38,6 +38,7 @@ export function useLogColumns({
 }>): ColumnDef<LogProcessingRecord>[] {
   const t = useTranslations("adminTournament.logs");
   const tx = useTranslations("adminTournament.logsExtra");
+  const refusal = useTranslations("adminErrors") as unknown as (code: LogOperationErrorCode) => string;
   const format = useFormatter();
   return useMemo<ColumnDef<LogProcessingRecord>[]>(
     () => [
@@ -93,11 +94,11 @@ export function useLogColumns({
         cell: ({ row }) => {
           const record = row.original;
           const meta = STATUS_META[record.status];
-          const refusal = getRetryRefusal(record);
+          const retryRefusal = getRetryRefusal(record);
           const note = !record.raw_available ? (
             <RawLogStatus raw_status={record.raw_status} raw_available={record.raw_available} />
-          ) : refusal ? (
-            tx(refusal)
+          ) : retryRefusal ? (
+            tx(retryRefusal)
           ) : record.status === "awaiting_link" ? (
             tx("awaitingLinkHint")
           ) : null;
@@ -133,7 +134,7 @@ export function useLogColumns({
                 row.original.status === "failed" ? "text-danger" : "text-muted-foreground"
               )}>
                 <ChevronDown className={cn(disclosureChevronClass, "size-3")} aria-hidden />
-                {"code" in summary ? tx(`opError.${summary.code}`) : summary.message}
+                {"code" in summary ? refusal(summary.code) : summary.message}
               </summary>
               <pre
                 tabIndex={0}
@@ -201,6 +202,6 @@ export function useLogColumns({
         { rowLabel: (record) => getLogFileName(record.filename) }
       )
     ],
-    [noEncounters, onRetry, onAttach, format, t, tx]
+    [noEncounters, onRetry, onAttach, format, t, tx, refusal]
   );
 }

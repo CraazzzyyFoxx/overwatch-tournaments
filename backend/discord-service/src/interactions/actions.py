@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from shared.services.notifications import NOTIFICATION_GROUPS
+from shared.services.notifications import INVITE_WORKSPACES_KEY, NOTIFICATION_GROUPS
 from src.discipline_look import DisciplineLook
 
 __all__ = (
@@ -294,6 +294,12 @@ ACTIONS: dict[str, Action] = {
         # In-app notifications are not affected, and settings turn DMs back on.
         lambda _all, _fields: {"payload": {"discord_dm": dict.fromkeys(NOTIFICATION_GROUPS, False)}},
         accepts=_everything,
+    ),
+    # The invite card's: no more invites from the one community that sent it.
+    "notifications.mute_workspace": Action(
+        "rpc.app.notification_preferences_update",
+        lambda workspace_id, _fields: {"payload": {INVITE_WORKSPACES_KEY: {workspace_id: False}}},
+        settles=frozenset({"notifications.mute_workspace"}),
     ),
     # Self-signup for a pickup mix. The gate is the mix's own policy, so a
     # stale card button answers "signup closed" rather than doing anything.

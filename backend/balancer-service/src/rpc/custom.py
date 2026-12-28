@@ -1572,7 +1572,8 @@ def register(broker: Any, logger: Any) -> None:
             _require_mix(user, workspace_id, "update")
             return await custom_game_service.voice_options(
                 session,
-                discord=_voice_discord(broker),
+                # A list out of the bot's cache: a silent bot is "unreachable" long before the gateway gives up.
+                discord=DiscordClient(broker=broker),
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
                 actor_user_id=user.id,

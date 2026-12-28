@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import http_status as status
 from shared.core.enums import FlowNodeKind, FlowNodeStatus, TournamentStatus
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.flow.legacy import X_STEP
 from shared.domain.tournament_slug import slugify
@@ -30,6 +30,7 @@ from shared.services.team_format import copy_for_tournament, save_tournament_for
 from shared.services.tournament.slug import generate_unique_tournament_slug
 from src import schemas
 from src.clients.challonge import challonge_client
+from src.services.admin.tournament_copy import COPIED_COLUMNS, tournament_copy_service
 from src.services.draft_guards import assert_no_active_draft_session
 from src.services.flow.lifecycle import flow_node_service
 
@@ -127,15 +128,24 @@ class AdminTournamentService:
                 )
             ).one_or_none()
             if owner is None or owner[0] not in {None, workspace_id}:
-                raise HTTPException(status_code=400, detail="Division grid version does not belong to this workspace")
+                raise HTTPException(
+                    status_code=400,
+                    detail=Refusal("grid_wrong_workspace", "Division grid version does not belong to this workspace"),
+                )
             if owner[1] != discipline:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"division_grid_discipline_mismatch: the grid is {owner[1]!r}, the tournament {discipline!r}",
+                    detail=Refusal(
+                        "division_grid_discipline_mismatch",
+                        f"division_grid_discipline_mismatch: the grid is {owner[1]!r}, the tournament {discipline!r}",
+                    ),
                 )
         await require_event_grid(session, version_id=resolved_version_id, discipline=discipline)
         if resolved_version_id is None:
-            raise HTTPException(status_code=400, detail="Workspace does not have a default division grid version")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("default_grid_missing", "Workspace does not have a default division grid version"),
+            )
         return int(resolved_version_id)
 
     async def get_tournament(self, session: AsyncSession, tournament_id: int) -> models.Tournament:
@@ -199,8 +209,11 @@ class AdminTournamentService:
         await session.commit()
         return await self.get_tournament(session, tournament_id)
 
-    async def create_tournament(self, session: AsyncSession, data: schemas.TournamentCreate) -> models.Tournament:
-        """Create a new tournament, announced until a node of its flow starts."""
+    async def create_tournament(
+        self, session: AsyncSession, data: schemas.TournamentCreate, *, viewer: models.AuthUser | None = None
+    ) -> models.Tournament:
+        """Create a new tournament, announced until a node of its flow starts; with ``copy_from_id`` it is set up like
+        that one, which ``viewer`` must be allowed to see, in the same transaction."""
         existing_tournament = await self.tournament_repo.get_by(
             session,
             workspace_id=data.workspace_id,
@@ -210,7 +223,7 @@ class AdminTournamentService:
         if existing_tournament:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tournament with this name already exists in this workspace",
+                detail=Refusal("tournament_name_taken", "Tournament with this name already exists in this workspace"),
             )
 
         workspace = await WorkspaceRepository().get(session, data.workspace_id)
@@ -218,7 +231,24 @@ class AdminTournamentService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
         assert_discipline_enabled(workspace, data.discipline)
 
-        payload = data.model_dump()
+        payload = data.model_dump(exclude={"copy_from_id"})
+        source = None
+        if data.copy_from_id is not None:
+            source = await tournament_copy_service.get_source(
+                session,
+                data.copy_from_id,
+                workspace_id=data.workspace_id,
+                discipline=data.discipline,
+                viewer=viewer,
+            )
+            payload |= {
+                column: getattr(source, column) for column in COPIED_COLUMNS if column not in data.model_fields_set
+            }
+            # Not public by default: its shifted windows would announce themselves before anyone checked them.
+            if "is_hidden" not in data.model_fields_set:
+                payload["is_hidden"] = True
+            if "division_grid_version_id" not in data.model_fields_set:
+                payload["division_grid_version_id"] = await tournament_copy_service.grid_version_id(session, source)
         if data.slug:
             requested_slug = slugify(data.slug)
             slug_taken = await self.tournament_repo.get_by_slug(session, requested_slug)
@@ -228,7 +258,9 @@ class AdminTournamentService:
                 )
             )
             if slug_taken is not None or redirect_taken is not None:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("slug_taken", "Slug already in use")
+                )
             payload["slug"] = requested_slug
         else:
             payload["slug"] = await generate_unique_tournament_slug(session, data.name)
@@ -237,10 +269,24 @@ class AdminTournamentService:
             session,
             workspace_id=data.workspace_id,
             discipline=data.discipline,
-            division_grid_version_id=data.division_grid_version_id,
+            division_grid_version_id=payload["division_grid_version_id"],
         )
 
         tournament = await self.tournament_repo.create(session, models.Tournament(**payload))
+        if source is None:
+            await self._add_starter_setup(session, tournament)
+        else:
+            await tournament_copy_service.copy_setup(
+                session, source, tournament, start_date=data.start_date, timezone=workspace.timezone
+            )
+        await publish_tournament_invalidation(session, tournament.id, STRUCTURE_RESOURCES)
+        await session.commit()
+        await division_grid_cache.invalidate_tournament(tournament.id)
+        await division_grid_cache.invalidate_workspace(tournament.workspace_id)
+        return await self.get_tournament(session, tournament.id)
+
+    async def _add_starter_setup(self, session: AsyncSession, tournament: models.Tournament) -> None:
+        """The workspace's team format and a registration → formation pair."""
         await copy_for_tournament(session, tournament)
         registration = models.FlowNode(
             tournament_id=tournament.id,
@@ -268,11 +314,6 @@ class AdminTournamentService:
                 target_port="players",
             )
         )
-        await publish_tournament_invalidation(session, tournament.id, STRUCTURE_RESOURCES)
-        await session.commit()
-        await division_grid_cache.invalidate_tournament(tournament.id)
-        await division_grid_cache.invalidate_workspace(tournament.workspace_id)
-        return await self.get_tournament(session, tournament.id)
 
     async def get_team_format_scope(self, session: AsyncSession, tournament_id: int) -> sa.Row:
         """The three columns a team-format read uses, not the admin tournament load
@@ -354,7 +395,9 @@ class AdminTournamentService:
                     )
                 )
                 if slug_taken is not None or redirect_taken is not None:
-                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("slug_taken", "Slug already in use")
+                    )
                 session.add(models.TournamentSlugRedirect(old_slug=tournament.slug, tournament_id=tournament.id))
                 tournament.slug = new_slug
 

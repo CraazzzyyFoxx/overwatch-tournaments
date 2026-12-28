@@ -25,7 +25,16 @@ import { CastSceneView } from "./CastSceneView";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const START = Date.parse("2026-01-01T12:00:00Z");
-const box: CastBox = { fill: "#ff0000", fill_to: null, angle: 90, radius: 0, lean: "none", fade: "none", fade_size: 45 };
+const box: CastBox = {
+  fill: "#ff0000",
+  fill_to: null,
+  angle: 90,
+  radius: 0,
+  lean: "none",
+  fade: "none",
+  fade_size: 45,
+  mirror: false
+};
 const nothing: CastData = {
   workspace: { id: 5, name: "GNC", logoUrl: null, color: null },
   tournament: null,
@@ -35,6 +44,8 @@ const nothing: CastData = {
   bracket: null,
   result: null,
   draft: null,
+  casters: [],
+  teams: [],
   pauseUntil: null
 };
 
@@ -44,7 +55,13 @@ const draw = (layers: CastLayer[], data: CastData, size?: { w: number; h: number
   act(() =>
     root.render(
       <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
-        <CastSceneView scene={{ background: null, layers }} document={BLANK_DOCUMENT} assets={assets} data={data} size={size} />
+        <CastSceneView
+          scene={{ background: null, backdrop: null, layers }}
+          document={BLANK_DOCUMENT}
+          assets={assets}
+          data={data}
+          size={size}
+        />
       </NextIntlClientProvider>
     )
   );
@@ -176,6 +193,36 @@ const tables: CastData = (() => {
     }
   };
 })();
+
+it("turns the pages of the teams without motion too, but not in a still picture", () => {
+  const teams = Array.from({ length: 60 }, (_, id) => ({
+    id,
+    name: `Team ${id}`,
+    players: [1, 2, 3, 4, 5].map((player) => ({ id: id * 10 + player, name: `Player ${player}`, roleIconUrl: null }))
+  }));
+  const layer = createLayer("teams", { id: "teams", x: 0, y: 0, w: 1800, h: 800 });
+  const show = (still: boolean) =>
+    act(() =>
+      root.render(
+        <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
+          <CastSceneView
+            scene={{ background: null, backdrop: null, layers: [layer] }}
+            document={{ ...BLANK_DOCUMENT, motion: false }}
+            assets={[]}
+            data={{ ...nothing, teams }}
+            still={still}
+          />
+        </NextIntlClientProvider>
+      )
+    );
+  const first = () => host.querySelector('[data-part="team"]')!.textContent;
+  show(true);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(first()).toContain("Team 0");
+  show(false);
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(first()).not.toContain("Team 0");
+});
 
 it("draws the tables of a stage without a bracket, the two teams told apart", () => {
   draw([bracketLayer()], tables);

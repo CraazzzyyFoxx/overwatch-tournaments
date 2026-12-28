@@ -21,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { getTournamentWorkspaceQueryKeys, invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { formatTiebreakOrder } from "@/lib/tournament/tiebreakers";
 import { useTiebreakerLabel } from "@/lib/tournament/useTiebreakerLabel";
 import adminService from "@/services/admin.service";
@@ -127,7 +127,7 @@ export function StandingsBrowser({
     t
   });
 
-  const filters = useFilters(defs);
+  const filters = useFilters(defs, { shallow: true });
   const stageFilter = String(filters.values.stage ?? "");
   const groupFilter = String(filters.values.group ?? "");
 
@@ -166,6 +166,7 @@ export function StandingsBrowser({
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (standingId: number) => standingId },
     mutationFn: (standingId: number) => adminService.deleteStanding(standingId),
     onSuccess: () => {
       invalidate();
@@ -175,6 +176,7 @@ export function StandingsBrowser({
   });
 
   const recalculateMutation = useMutation({
+    meta: { errorTitle: t("recalculateError") },
     mutationFn: () => adminService.recalculateStandings(scopeTournamentId!),
     onSuccess: () => {
       invalidate();
@@ -184,6 +186,7 @@ export function StandingsBrowser({
   });
 
   const syncMutation = useMutation({
+    meta: { errorTitle: t("syncError") },
     mutationFn: () => adminService.syncEncountersFromChallonge(scopeTournamentId!),
     onSuccess: () => {
       invalidate();
@@ -228,9 +231,6 @@ export function StandingsBrowser({
     : stagesQuery.isError
       ? stagesQuery
       : null;
-  if (failedQuery) {
-    return <PageStateCard state="error" onAction={() => void failedQuery.refetch()} />;
-  }
 
   const canRecalculate = canUpdate && scopeTournamentId != null;
   const canSync = canAccessPermission("challonge.update", workspaceId) && scopeTournamentId != null;
@@ -286,17 +286,27 @@ export function StandingsBrowser({
       {arranging ? (
         <>
           {toolbar}
-          <StandingsArrangeBoard
-            rows={rows}
-            stages={stageList}
-            canUpdate={canUpdate}
-            onChanged={invalidate}
-          />
+          {failedQuery ? (
+            <PageStateCard
+              state="error"
+              error={failedQuery.error}
+              onAction={() => void failedQuery.refetch()}
+            />
+          ) : (
+            <StandingsArrangeBoard
+              rows={rows}
+              stages={stageList}
+              canUpdate={canUpdate}
+              onChanged={invalidate}
+            />
+          )}
         </>
       ) : (
         <DataTable<Standings>
           rows={rows}
           isLoading={standingsQuery.isLoading}
+          error={failedQuery?.error}
+          onRetry={failedQuery ? () => failedQuery.refetch() : undefined}
           columns={columns}
           initialPageSize={PAGE_SIZE}
           searchPlaceholder={t("searchPlaceholder")}

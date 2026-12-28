@@ -1,4 +1,4 @@
-Every community setting lives in the admin panel's **Settings** section. The list on the left is split into groups: Workspace, Competitive and Entitlements. This article walks each page and explains what it decides.
+Every community setting lives in the admin panel's **Settings** section. The list of pages on the left is split into two groups, Workspace and Competitive. Three pages are split into tabs: **Profile** into **General**, **Branding** and **Visibility**; **Roles & statuses** into **Sub-roles** and **Player statuses**; **Subscriptions & limits** into **Subscriptions** and **Rate limits**. This article walks each page and explains what it decides.
 
 One rule applies almost everywhere: changes do not save themselves. An **Unsaved changes** bar appears at the bottom with **Save changes** and **Discard**, and leaving the page asks "Discard unsaved changes?".
 
@@ -24,7 +24,7 @@ The palette the public site paints your workspace in.
 
 - The **Site branding** switch turns your own palette on or off.
 - **Seed colours** — four base colors: **Primary accent**, **Secondary accent**, **Background** and **Surface**.
-- **Core palette · optional overrides** — six optional refinements (**Accent**, **Foreground (text)**, **Muted surface**, **Border**, **Focus ring**, **Destructive**). An empty field is derived from the seed colors.
+- **Core palette overrides** — six optional refinements (**Accent**, **Foreground (text)**, **Muted surface**, **Border**, **Focus ring**, **Destructive**). An empty field is derived from the seed colors.
 - The **Preview** block shows the result before you save.
 
 ## Visibility
@@ -68,7 +68,7 @@ The single Discord server the community runs in, plus everything the bot does th
 ### Server
 
 1. Until a server is linked, the page lists the servers you administer: ones you own, or ones where you can manage the server. If the list is empty, link or reconnect Discord in your account settings and come back.
-2. Press **Link this server** on the right one. The page then shows the linked server with its status: **Ownership verified** and whether the bot is in it.
+2. Press **Link this server** on the right one. The page then shows the linked server and warns you if the bot is not in it. If your right to the server is not confirmed, it is marked **Ownership not verified**.
 3. If the bot is missing, press **Add bot to server** in the warning. Without the bot, match logs are not read, announcements are not posted and mix players are not moved.
 4. **Change server** opens the list again to switch to another server. The **⋯** menu holds **Re-invite bot** and **Unlink server**.
 
@@ -109,7 +109,7 @@ The rank bands players are sorted into, and the version tournaments read. See [D
 The status catalog every tournament in the workspace shares. A status has a scope: **Registration** for registration statuses, **Balancer** for the ones the balancer takes into account.
 
 - System statuses can be renamed, re-described and given a different icon, and reset back to the original later.
-- Your own statuses are created and deleted outright. A balancer status has two switches: **Excludes from balancer pool** — a registration holding it is treated as removed from the pool — and **Blocks Ready** — such a registration never counts as ready, even once every role has a rank.
+- Your own statuses are created and deleted outright. A balancer status has two switches: **Excludes from balancer pool** — a registration holding it is treated as removed from the pool — and **Blocks ready** — such a registration never counts as ready, even once every role has a rank.
 
 The "ready" and "incomplete" states are set automatically: they are derived from the registration's roles and ranks and cannot be assigned by hand.
 

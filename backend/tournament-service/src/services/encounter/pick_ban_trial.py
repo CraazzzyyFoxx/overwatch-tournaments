@@ -29,7 +29,7 @@ from shared.core.enums import (
     PickBanKind,
     VetoSeedSource,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import discipline as discipline_spec
 from shared.division_grid import DEFAULT_GRID
@@ -56,9 +56,10 @@ from src.services.encounter.pick_ban_action import (
     serialize_target,
 )
 from src.services.encounter.pick_ban_session import (
-    pool_rotation,
+    playable_heroes,
     pool_snapshot,
     round_candidates,
+    round_rotation,
     slot_reserves_of,
     unavailable_reason_for,
 )
@@ -281,7 +282,9 @@ class _Match:
         past = self.past[kind]
         try:
             opener = engine.resolve_round_opener(
-                rotation=pool_rotation(pool),
+                rotation=round_rotation(
+                    pool, self.rulesets[kind], number, kind=kind.value, best_of=self.encounter.best_of
+                ),
                 round_number=number,
                 participants=SLOTS,
                 session_opener=SLOTS[0],
@@ -335,6 +338,7 @@ class _Match:
                     kind=kind,
                     first_team_id=SLOTS[0],
                     seed_source=VetoSeedSource.BRACKET_SLOT,
+                    ruleset_json=self.configs[kind].ruleset_json,
                     slot_reserves_json=slot_reserves_of(self.configs[kind], best_of=self.encounter.best_of),
                     status=MapVetoSessionStatus.ACTIVE,
                     awaiting_choice=False,
@@ -510,21 +514,33 @@ class _Match:
     def _apply(self, move: Mapping[str, Any]) -> None:
         room = pick_ban_action_service
         if self.stop is not None:
-            raise _refused(f"The match cannot go on: map {self.stop.map} has too little to choose from")
+            raise _refused(
+                Refusal(
+                    "trial_maps_short",
+                    f"The match cannot go on: map {self.stop.map} has too little to choose from",
+                    map=self.stop.map,
+                )
+            )
         if move["type"] == "result":
             if not self.reached:
-                raise _refused("The series is already decided")
+                raise _refused(Refusal("series_decided", "The series is already decided"))
             if self.owing() is not None:
-                raise _refused(f"Map {self.reached} is not played yet: its pick-ban is still going")
+                raise _refused(
+                    Refusal(
+                        "map_pick_ban_open",
+                        f"Map {self.reached} is not played yet: its pick-ban is still going",
+                        map=self.reached,
+                    )
+                )
             self.report(move["winner"])
             return
         kind = PickBanKind(move["kind"])
         rt = self.rooms.get(kind)
         if rt is None:
-            raise _refused("Pick-ban session is not initialized")
+            raise _refused(Refusal("pick_ban_not_started", "Pick-ban session is not initialized"))
         if move["type"] == "elect_opener":
             if not rt.pick_ban.awaiting_choice:
-                raise _refused("No round is awaiting an opener choice")
+                raise _refused(Refusal("opener_not_awaited", "No round is awaiting an opener choice"))
             self.elect(kind, move["first_team"])
             return
         slot = move["team"]
@@ -622,7 +638,10 @@ class _Match:
                     map_round_one_settled=False,
                 )
             )
-            state = build_unavailable_state(reason, readiness=dict(_READY))
+            playable = (
+                playable_heroes(config.ruleset_json, best_of=self.encounter.best_of) if config is not None else ()
+            )
+            state = build_unavailable_state(reason, readiness=dict(_READY), playable=playable)
         else:
             rt = self._whole(kind)
             targets = None
@@ -654,7 +673,7 @@ def _other(slot: int) -> int:
     return SLOTS[1] if slot == SLOTS[0] else SLOTS[0]
 
 
-def _refused(detail: str) -> HTTPException:
+def _refused(detail: Refusal) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
 

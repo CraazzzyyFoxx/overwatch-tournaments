@@ -2,6 +2,7 @@ import { Children, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { Crown } from "lucide-react";
 
+import { PlayerAvatar } from "@/components/PlayerAvatar";
 import Image from "@/components/ui/image";
 import { cn, initials } from "@/lib/utils";
 
@@ -10,11 +11,15 @@ import styles from "./Podium.module.css";
 /** How many stand on it; whoever comes next goes into `PodiumRows`. */
 export const PODIUM = 3;
 
-/** By place: #1 stands in the middle, #2 on its left, #3 on its right. */
+/** By order: the first stands in the middle, the second on its left, the third on its right. */
 const PLACE_CLASS = [styles.p1, styles.p2, styles.p3];
+/** By rank: the medal and the height of the step. */
+const RANK_CLASS = [styles.r1, styles.r2, styles.r3];
 
 export interface PodiumPlace {
   key: string | number;
+  /** The place, where a tie makes it differ from the order (1, 1, 3): the medal, the step and the crown follow it. */
+  rank?: number;
   /** Their profile; `null` for somebody who has none. */
   href: string | null;
   /** The whole name, under the pointer. */
@@ -24,6 +29,10 @@ export interface PodiumPlace {
   tag?: string | null;
   /** What to show instead of the name's first letter. */
   portrait?: { src: string; title: string } | null;
+  /** The player's own avatar instead of a portrait, `null` for a player without one: initials then, and when it fails. */
+  avatar?: string | null;
+  /** A team's logo in the avatar's place, `null` for a team without one; its name wraps, no profile opens the rest. */
+  mark?: ReactNode;
   /** One line under the name. */
   note?: ReactNode;
   /** The figure on the step, and the same figure formatted. */
@@ -37,33 +46,49 @@ export interface PodiumPlace {
 /**
  * The top three on a podium in medal colours, their figures on the steps. Inside `NumbersReveal` the steps rise and
  * the figures count up once; without it, or already on screen, it stands as drawn. `low` steps leave room beside a
- * shorter card.
+ * shorter card; without `crowned` nobody has won yet.
  *
  * Server-safe: presentational only, no hooks.
  */
-export function Podium({ places, low = false }: Readonly<{ places: readonly PodiumPlace[]; low?: boolean }>) {
+export function Podium({
+  places,
+  low = false,
+  crowned = true
+}: Readonly<{ places: readonly PodiumPlace[]; low?: boolean; crowned?: boolean }>) {
   return (
     <ol className={cn(styles.podium, low && styles.low)}>
       {places.slice(0, PODIUM).map((place, index) => {
+        const team = place.mark !== undefined;
+        const rank = place.rank ?? index + 1;
+        const first = rank === 1;
+        const avatarClass = cn("mb-2.5", first ? "size-[72px] text-headline" : "size-[46px] text-title");
         const body = (
           <>
             <span className={cn(styles.who, "flex max-w-full flex-col items-center px-1 pb-3.5")}>
-              {index === 0 ? (
+              {crowned && first ? (
                 <Crown
                   aria-hidden
                   className={cn(styles.crown, "mb-1.5 size-[34px] fill-current text-[color:var(--aqt-medal-gold)]")}
                 />
               ) : null}
-              <PodiumAvatar
-                name={place.name}
-                portrait={place.portrait}
-                className={cn("mb-2.5", index === 0 ? "size-[72px] text-headline" : "size-[46px] text-title")}
-              />
+              {team ? (
+                place.mark
+              ) : place.avatar !== undefined ? (
+                <PlayerAvatar
+                  user={{ name: place.name, avatar_url: place.avatar }}
+                  size={first ? 72 : 46}
+                  className={cn(styles.avatar, styles.own, "border-0 font-display", avatarClass)}
+                />
+              ) : (
+                <PodiumAvatar name={place.name} portrait={place.portrait} className={avatarClass} />
+              )}
               <span
                 className={cn(
-                  "block max-w-full truncate font-display font-bold text-[color:var(--aqt-fg)]",
-                  index === 0 ? "text-title" : "text-heading",
-                  low && (index === 0 ? "max-sm:text-heading" : "max-sm:text-ui")
+                  "block max-w-full font-display font-bold text-[color:var(--aqt-fg)]",
+                  team ? "text-balance hyphens-auto wrap-anywhere" : "truncate",
+                  first ? "text-title" : "text-heading",
+                  low && (first ? "max-sm:text-heading" : "max-sm:text-ui"),
+                  team && "max-sm:text-ui"
                 )}
               >
                 {place.name}
@@ -73,7 +98,7 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
             </span>
             <span className={styles.slot}>
               <span className={styles.block}>
-                <span className="flex items-baseline font-display text-display">
+                <span className={cn("flex items-baseline font-display text-display", team && styles.share)}>
                   <b data-count={place.count} className={cn(styles.gradient, "font-extrabold tabular-nums")}>
                     {place.shown}
                   </b>
@@ -81,7 +106,7 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
                 </span>
                 <span className="mt-1.5 text-label text-[color:var(--aqt-fg-muted)]">{place.unit}</span>
                 <span aria-hidden className={styles.rank}>
-                  {index + 1}
+                  {rank}
                 </span>
               </span>
             </span>
@@ -89,7 +114,7 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
         );
         const className = "flex flex-col items-center rounded-xl text-center";
         return (
-          <li key={place.key} className={cn(PLACE_CLASS[index], "min-w-0")}>
+          <li key={place.key} value={rank} className={cn(PLACE_CLASS[index], RANK_CLASS[rank - 1], "min-w-0")}>
             {place.href ? (
               <Link
                 href={place.href}
@@ -112,6 +137,22 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
         );
       })}
     </ol>
+  );
+}
+
+/** The steps while it is not known who stands on them: no names, no medals. The text beside it says why. */
+export function BlankPodium({ places = PODIUM }: Readonly<{ places?: number }>) {
+  return (
+    <div aria-hidden className={cn(styles.podium, styles.blank, "text-center")}>
+      {Array.from({ length: places }, (_, index) => (
+        <span key={index} className={cn(PLACE_CLASS[index], RANK_CLASS[index], styles.slot)}>
+          <span className={styles.block}>
+            <span className="font-display text-display font-extrabold text-[color:var(--aqt-fg-faint)]">?</span>
+            <span className={styles.rank}>{index + 1}</span>
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 

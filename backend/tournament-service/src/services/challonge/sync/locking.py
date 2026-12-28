@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from redis import asyncio as redis_async
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.services.distributed_lock import DistributedLockUnavailable, distributed_lock
 from src.core import config
 
@@ -43,5 +44,10 @@ async def _sync_job_lock(tournament_id: int, direction: str, *, wait_seconds: fl
             yield token.value
     except DistributedLockUnavailable as exc:
         raise HTTPException(
-            status_code=409, detail=f"A Challonge {direction} of this tournament is already running"
+            status_code=409,
+            detail=Refusal(
+                "challonge_sync_running",
+                f"A Challonge {direction} of this tournament is already running",
+                direction=direction,
+            ),
         ) from exc

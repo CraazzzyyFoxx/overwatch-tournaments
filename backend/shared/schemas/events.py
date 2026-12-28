@@ -231,7 +231,8 @@ class MatchIngestedEvent(BaseEvent):
     Consumed by: the tournament match layer, which alone decides whether it is official. Carries no raw document,
     S3 reference or interpreted score facts: only opaque evidence identity, the game-result basis it was captured
     against, canonical placements, the extra participants the roster lacks and the observed map and mode (an accepted
-    result fills a game that named neither).
+    result fills a game that named neither). ``replaced_map_id``/``replaced_mode_id`` are set only by an operator's bind
+    that replaces the map: what the game named then. While it still names exactly those, it takes ``map_id``/``mode_id``.
     """
 
     event_type: str = Field(default="match_ingested", frozen=True)
@@ -247,6 +248,8 @@ class MatchIngestedEvent(BaseEvent):
     extra_participants: list[MatchIngestExtraParticipant] = Field(default_factory=list)
     map_id: int | None = Field(default=None, gt=0, description="catalog map the observation was played on")
     mode_id: int | None = Field(default=None, gt=0, description="catalog mode of the observation, when it has one")
+    replaced_map_id: int | None = Field(default=None, gt=0, description="map of the game an operator replaced")
+    replaced_mode_id: int | None = Field(default=None, gt=0, description="mode of the game an operator replaced")
 
 
 class CacheInvalidatedEvent(BaseEvent):
@@ -282,6 +285,18 @@ class EncounterCompletedEvent(BaseEvent):
     home_team_id: int | None = Field(default=None, description="Home team ID")
     away_team_id: int | None = Field(default=None, description="Away team ID")
     winner_team_id: int | None = Field(default=None, description="Winner team ID if determinable")
+
+
+class EncounterGamesChangedEvent(BaseEvent):
+    """A game of the encounter was confirmed, corrected or cancelled, or took another map.
+
+    Published by: tournament-service, through ``shared.services.encounter.events`` (transactional outbox).
+    Consumed by: stats-service, whose Push/Clash logs take their score from the game's result.
+    """
+
+    event_type: str = Field(default="encounter_games_changed", frozen=True)
+    tournament_id: int = Field(..., description="Tournament ID")
+    encounter_id: int = Field(..., description="Encounter ID")
 
 
 class PlayerRefreshRequestedEvent(BaseEvent):

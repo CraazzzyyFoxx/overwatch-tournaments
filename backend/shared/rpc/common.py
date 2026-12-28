@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.rpc.identity import MissingIdentityError, rehydrate_user, rehydrate_user_optional
 from shared.schemas.rpc import rpc_error, rpc_ok, status_to_code
@@ -151,7 +152,11 @@ def require_permission(user: AuthUser, resource: str, action: str) -> None:
     if not user.has_permission(resource, action):
         raise HTTPException(
             status_code=403,
-            detail=f"Permission denied: {resource}.{action} required",
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied: {resource}.{action} required",
+                permission=f"{resource}.{action}",
+            ),
         )
 
 
@@ -280,7 +285,8 @@ def http_error(exc: HTTPException) -> tuple[str, dict[str, Any]]:
     Python repr in ``message`` and every attribute was lost -- which is what
     ``shared.quota``'s refusals depend on not happening.
 
-    Anything else is a plain string.
+    Anything else is a plain string; one that names itself (``Refusal``) becomes
+    its message and ONE ``fields`` entry with its code and values.
     """
     detail = exc.detail
     details: dict[str, Any] = {}
@@ -301,6 +307,9 @@ def http_error(exc: HTTPException) -> tuple[str, dict[str, Any]]:
             entry: dict[str, Any] = {"field": detail.get("field"), "msg": message, "code": code}
             entry.update({k: v for k, v in detail.items() if k not in ("code", "field", "msg")})
             details["fields"] = [entry]
+    elif isinstance(detail, Refusal):
+        message = str(detail)
+        details["fields"] = [{**detail.values, "field": detail.field, "msg": message, "code": detail.code}]
     else:
         message = str(detail)
     retry_after = retry_after_seconds(exc)

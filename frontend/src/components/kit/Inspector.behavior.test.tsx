@@ -188,6 +188,27 @@ describe("Inspector", () => {
     expect(onNext).not.toHaveBeenCalled();
   });
 
+  it("leaves Escape to a menu that closes on it and to a row lifted for a keyboard drag", async () => {
+    await render();
+    const row = document.body.appendChild(document.createElement("div"));
+    row.setAttribute("aria-roledescription", "draggable");
+    row.setAttribute("aria-pressed", "true");
+    await keyDown("Escape", row);
+
+    // Radix takes the key in the capture phase and prevents its default.
+    const menu = (event: Event) => event.preventDefault();
+    document.addEventListener("keydown", menu, true);
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    document.removeEventListener("keydown", menu, true);
+    expect(onClose).not.toHaveBeenCalled();
+
+    row.setAttribute("aria-pressed", "false");
+    await keyDown("Escape", row);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("still closes on Escape from inside its own sheet below lg", async () => {
     await render({}, false);
     const field = document.querySelector<HTMLInputElement>('input[aria-label="Note"]');

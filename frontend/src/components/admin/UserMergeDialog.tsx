@@ -17,6 +17,7 @@ import type {
   UserMergePreviewResponse
 } from "@/types/admin.types";
 import { UserSearchCombobox } from "@/components/kit/UserSearchCombobox";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
@@ -55,6 +56,7 @@ function UserMergeDialogSession({
   onMerged
 }: Readonly<UserMergeDialogProps>) {
   const t = useTranslations("adminPeople.merge");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>();
   const [fieldPolicy, setFieldPolicy] = useState<UserMergeFieldPolicy>({
@@ -142,7 +144,7 @@ function UserMergeDialogSession({
       resetConfirmations();
     } catch (error) {
       if (alive.current && sequence === previewSequence.current) {
-        setPreviewError(error instanceof Error ? error.message : t("previewBuildFailed"));
+        setPreviewError(describeError(error).message);
       }
     } finally {
       if (alive.current && sequence === previewSequence.current) setPreviewPending(false);
@@ -150,6 +152,7 @@ function UserMergeDialogSession({
   };
 
   const executeMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (payload: UserMergeExecuteRequest) => adminService.executeUserMerge(payload),
     onSuccess: async (result) => {
       // Auth deletion can transfer resources across all user/workspace surfaces.
@@ -323,7 +326,8 @@ function UserMergeDialogSession({
                   t("preview")
                 )}
               </Button>
-              {previewError ? (
+              {/* Once there is a preview, its own "run it again" line below says why the new one failed. */}
+              {previewError && !preview ? (
                 <p role="alert" className="text-sm text-danger">{previewError}</p>
               ) : null}
             </div>
@@ -391,7 +395,10 @@ function UserMergeDialogSession({
                 </div>
                 {!reviewed ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className={previewError ? "text-sm text-danger" : "text-sm text-muted-foreground"}>
+                    <p
+                      role={previewError ? "alert" : undefined}
+                      className={previewError ? "text-sm text-danger" : "text-sm text-muted-foreground"}
+                    >
                       {previewError ?? t("choicesChanged")}
                     </p>
                     <Button
@@ -486,9 +493,9 @@ function UserMergeDialogSession({
 
         <DialogFooter variant="panel" className="sm:items-center">
           {submitError && <p role="alert" className="text-sm text-danger sm:mr-auto">{submitError}</p>}
-          {executeMutation.error instanceof Error && (
+          {executeMutation.error && (
             <p role="alert" className="text-sm text-danger sm:mr-auto">
-              {t("failedWithMessage", { message: executeMutation.error.message })}
+              {t("failedWithMessage", { message: describeError(executeMutation.error).message })}
             </p>
           )}
           <Button type="button" variant="outline" disabled={executeMutation.isPending} onClick={() => {

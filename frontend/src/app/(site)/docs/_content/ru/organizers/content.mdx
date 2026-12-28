@@ -1,80 +1,80 @@
 Два раздела админки отвечают за то, чем платформа наполняет статистику: справочники героев, карт и режимов и фоновый сбор рангов, подписок и трансляций. Здесь — что в них лежит и что с этим делать.
 
-## Game content
+## <Ui k="adminShell.nav.gameContent" />
 
-Раздел **Admin → Game content** — герои, карты и режимы, которыми пользуются разбор логов и аналитика. Справочники общие для всей платформы, поэтому раздел открыт только администраторам платформы. В нём четыре страницы: **Heroes**, **Maps**, **Gamemodes** и **Unresolved names**.
+Раздел **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.gameContent" />** — герои, карты и режимы, которыми пользуются разбор логов и аналитика. Справочники общие для всей платформы, поэтому раздел открыт только администраторам платформы. В нём четыре вкладки. Первые три названы словами выбранной игры, для Overwatch это **<Ui k="disciplineKinds.overwatch.character" />**, **<Ui k="disciplineKinds.overwatch.map" />** и **<Ui k="disciplineKinds.overwatch.mode" />**. Четвёртая — **<Ui k="adminShell.nav.unresolvedNames" />**.
 
-### Heroes
+### <Ui k="disciplineKinds.overwatch.character" />
 
-Список героев: иконка, имя и роль. Кнопки **Create hero**, **Edit hero** и **Delete hero**. У героя задаются имя, ссылка на иконку, роль и цвет, которым он подсвечивается в статистике.
+Список героев: иконка, имя и роль. Кнопка **Создать: Герой** добавляет запись, **Изменить: Герой** и **Удалить: Герой** лежат в меню строки. У героя задаются имя, ссылка на иконку, роль и цвет, которым он подсвечивается в статистике.
 
-### Maps
+### <Ui k="disciplineKinds.overwatch.map" />
 
-Список карт: изображение, название, режим и **Mode Pool** — **Competitive** или **Casual**. Кнопки **Create map**, **Edit map** и **Delete map**. У каждой карты выбирается режим.
+Список карт: изображение, название, режим и **<Ui k="adminWorkspace.content.columns.modePool" />**: значком **<Ui k="adminWorkspace.content.catalog.casual" />** отмечены карты вне соревновательного пула. Действия — **Создать: Карта**, **Изменить: Карта** и **Удалить: Карта**. У каждой карты выбирается режим.
 
-### Gamemodes
+### <Ui k="disciplineKinds.overwatch.mode" />
 
-Список режимов с кнопками **Create gamemode**, **Edit gamemode** и **Delete gamemode**.
+Список режимов. Действия — **Создать: Режим**, **Изменить: Режим** и **Удалить: Режим**.
 
 <Callout type="warning">
 Удаление героя, карты или режима необратимо. Режим при этом не удалится, пока на него ссылается хотя бы одна карта: сначала переназначьте такие карты.
 </Callout>
 
-### Unresolved names
+### <Ui k="adminShell.nav.unresolvedNames" />
 
 Сюда попадают названия из логов матчей, которые не совпали ни с одним героем, картой или режимом: другой язык клиента, опечатка, новое имя после обновления игры. Пока название не разобрано, связанная с ним строка статистики не учитывается.
 
-В таблице видно: **Type** (**Hero**, **Map** или **Gamemode**), **Raw name** — название ровно так, как оно было в логе, **Times seen**, **Last seen** и **Last log** — ссылка на лог, где оно встретилось последний раз. Фильтры вверху: **Type** и **Include resolved**.
+В таблице видно: **<Ui k="adminWorkspace.content.columns.origin" />** — игра и вид названия (например, <Ui k="adminWorkspace.content.catalog.kinds.character" />, <Ui k="adminWorkspace.content.catalog.kinds.map" /> или <Ui k="adminWorkspace.content.catalog.kinds.mode" />), **<Ui k="adminWorkspace.content.columns.rawName" />** — название ровно так, как оно было в логе, **<Ui k="adminWorkspace.content.columns.timesSeen" />**, **<Ui k="adminWorkspace.content.columns.lastSeen" />** и **<Ui k="adminWorkspace.content.columns.lastLog" />** — ссылка на лог, где оно встретилось последний раз. Фильтры вверху: **<Ui k="adminWorkspace.content.filters.type" />** и **<Ui k="adminWorkspace.content.filters.includeResolved" />**.
 
 Как разобрать строку:
 
-1. В колонке **Attach to** выберите героя, карту или режим, который это название обозначает.
-2. Нажмите **Attach**. Название станет синонимом выбранной записи, и следующие логи с ним разберутся сами.
-3. Если название не значит ничего полезного, нажмите **Dismiss** — строка уйдёт из очереди.
+1. В колонке **<Ui k="adminWorkspace.content.columns.attachTo" />** выберите героя, карту или режим, который это название обозначает.
+2. Нажмите **<Ui k="adminWorkspace.content.actions.attach" />**. Название станет синонимом выбранной записи, и следующие логи с ним разберутся сами.
+3. Если название не значит ничего полезного, нажмите **<Ui k="adminWorkspace.content.actions.dismiss" />** — строка уйдёт из очереди.
 
 Откуда берутся логи — в статье [Логи матчей](/docs/organizers/logs).
 
-## Collectors
+## <Ui k="adminShell.nav.collectors" />
 
-Раздел **Admin → Collectors** показывает, работает ли фоновый сбор данных. Три страницы: **Rank**, **Subscriptions** и **Streams**. У каждой есть вкладка **Status**; вкладка **Settings** с параметрами сбора открыта только администраторам платформы, как и кнопки паузы.
+Раздел **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.collectors" />** показывает, работает ли фоновый сбор данных. Три страницы: **<Ui k="collectors.hub.tabs.rank" />**, **<Ui k="collectors.hub.tabs.subscriptions" />** и **<Ui k="collectors.hub.tabs.streams" />**. У каждой есть вкладка **<Ui k="collectors.views.status" />**; вкладка **<Ui k="collectors.views.settings" />** с параметрами сбора открыта только администраторам платформы, как и кнопки паузы.
 
-Состояние сбора обозначается одним словом: **Healthy**, **Degraded**, **Failing** или **Paused**.
+Состояние сбора обозначается одним словом: **<Ui k="collectors.common.health.healthy" />**, **<Ui k="collectors.common.health.degraded" />**, **<Ui k="collectors.common.health.failing" />** или **<Ui k="collectors.common.health.paused" />**.
 
-### Rank
+### <Ui k="collectors.hub.tabs.rank" />
 
 Собирает собственные ранги каждой игры по привязанным аккаунтам: профили Overwatch — по BattleTag (через OverFast), Solo/Duo и Flex в League of Legends — по Riot ID (через Riot API), ранги Deadlock — по аккаунтам Steam (через deadlock-api.com). Переключатель игры вверху страницы выбирает, сборщик какой игры вы смотрите. Именно эти ранги подставляются, когда у игрока нет ранга в заявке и в справочнике воркспейса — см. статью [Ранги и дивизионы](/docs/organizers/divisions).
 
-Что видно: **Coverage (snapshots)**, **Fetches (24h)**, **Upstream**, **Accounts** и **Auto-disabled accounts** — аккаунты, сбор по которым отключился после череды неудач. Кнопка **Re-enable all accounts** включает их обратно; для Overwatch после этого стоит убедиться, что профиль игрока действительно открыт. Если источник отклоняет все запросы или при включённом сборе давно ничего не собрано, появляется баннер **Rank collection is down**.
+Что видно: **<Ui k="collectors.rank.tiles.coverage" />**, **<Ui k="collectors.rank.tiles.fetches" />**, **<Ui k="collectors.rank.tiles.upstream" />**, **<Ui k="collectors.rank.tiles.battleTags" />** и **<Ui k="collectors.rank.tiles.autoDisabled" />** — аккаунты, сбор по которым отключился после череды неудач. Кнопка **<Ui k="collectors.rank.tiles.reenableAll" />** включает их обратно; для Overwatch после этого стоит убедиться, что профиль игрока действительно открыт. Если источник отклоняет все запросы или при включённом сборе давно ничего не собрано, появляется баннер **<Ui k="collectors.rank.outage.title" />**.
 
-Ниже — **Task history**: время, аккаунт, статус, источник запуска, число снимков и текст ошибки.
+Ниже — **<Ui k="collectors.common.taskHistory" />**: время, аккаунт, статус, источник запуска, число снимков и текст ошибки.
 
-Перепроверить одного игрока можно на его карточке в разделе **Admin → People**. Там видны текущие ранги, таблица аккаунтов со статусом, временем последней проверки и числом неудач подряд, и кнопки **Collect all**, **Collect selected** и **Collect** для отдельной строки. Если у игрока нет аккаунта этой игры, собирать нечего — попросите его привязать Battle.net (Overwatch), Riot (League of Legends) или Steam (Deadlock).
+Перепроверить одного игрока можно на его карточке в разделе **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.people" />**, вкладка **<Ui k="adminPeople.person.tabs.ranks" />**. Там видны текущие ранги, таблица аккаунтов со статусом, временем последней проверки и числом неудач подряд, и кнопки **<Ui k="adminPeople.rank.collectAll" />** и **<Ui k="adminPeople.rank.collect" />** для отдельной строки. Если у игрока нет аккаунта этой игры, собирать нечего — попросите его привязать Battle.net (Overwatch), Riot (League of Legends) или Steam (Deadlock).
 
-### Subscriptions
+### <Ui k="collectors.hub.tabs.subscriptions" />
 
 Проверяет подписки участников турниров, где включено требование подписки.
 
-Что видно: **Entitlements**, **Players tracked**, **Coverage (checked)** и **Checks (24h)**. Кнопка **Check all now** запускает проверку по всем турнирам, где требование включено.
+Что видно: **<Ui k="collectors.subscriptions.tiles.entitlements" />**, **<Ui k="collectors.subscriptions.tiles.tracked" />**, **<Ui k="collectors.subscriptions.tiles.coverage" />** и **<Ui k="collectors.subscriptions.tiles.checks" />**. Кнопка **<Ui k="collectors.subscriptions.checkAll" />** запускает проверку по всем турнирам, где требование включено.
 
-Ниже — **Check history** с колонками **Time**, **Player**, **Provider**, **State**, **Tier**, **Trigger** и **Reason**. Колонка **Reason** — то же сообщение, которое видит игрок; расшифровка и таблица «что чинить» есть в статье [Подписки и допуск](/docs/organizers/subscriptions).
+Ниже — **<Ui k="collectors.subscriptions.history.title" />** с колонками **<Ui k="collectors.common.time" />**, **<Ui k="collectors.subscriptions.history.player" />**, **<Ui k="collectors.subscriptions.history.provider" />**, **<Ui k="collectors.subscriptions.history.state" />**, **<Ui k="collectors.subscriptions.history.tier" />**, **<Ui k="collectors.subscriptions.history.trigger" />** и **<Ui k="collectors.subscriptions.history.reason" />**. Колонка **<Ui k="collectors.subscriptions.history.reason" />** — то же сообщение, которое видит игрок; расшифровка и таблица «что чинить» есть в статье [Подписки и допуск](/docs/organizers/subscriptions).
 
-Сами провайдеры и правило подписки настраиваются не здесь, а в **Admin → Settings → Subscriptions**.
+Сами провайдеры и правило подписки настраиваются не здесь, а в **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.subscriptions" />**.
 
-### Streams
+### <Ui k="collectors.hub.tabs.streams" />
 
 Следит за тем, кто из участников сейчас в эфире на Twitch, чтобы трансляции показывались на страницах турниров, и запоминает POV-эфиры участников, чтобы в их записях появились таймкоды матчей. Опрос общий для всей платформы, поэтому страница открыта не всем организаторам и не делится по воркспейсам.
 
-Что видно: **Last tick**, **Tournaments**, **Channels polled**, **Live now** и **Rate limit left**. Истории проверок у этой страницы нет — отдельных запросов по каналам она не ведёт.
+Что видно: **<Ui k="collectors.streams.tiles.lastTick" />**, **<Ui k="collectors.streams.tiles.tournaments" />**, **<Ui k="collectors.streams.tiles.channels" />**, **<Ui k="collectors.streams.tiles.live" />** и **<Ui k="collectors.streams.tiles.rateLimit" />**. Истории проверок у этой страницы нет — отдельных запросов по каналам она не ведёт.
 
 ## Если что-то не получается
 
 | Проблема | Что сделать |
 | --- | --- |
-| У героя или карты в статистике не сходятся числа | Проверьте **Unresolved names**: скорее всего, часть строк лога не разобралась. |
-| У игрока не подтягивается ранг | Откройте его карточку в **Admin → People** и посмотрите статус по аккаунту; если сбор отключён, включите аккаунты в **Collectors → Rank**. |
+| У героя или карты в статистике не сходятся числа | Проверьте **<Ui k="adminShell.nav.unresolvedNames" />**: скорее всего, часть строк лога не разобралась. |
+| У игрока не подтягивается ранг | Откройте его карточку в **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.people" />** и посмотрите статус по аккаунту; если сбор отключён, включите аккаунты в **<Ui k="adminShell.nav.collectors" /> → <Ui k="collectors.hub.tabs.rank" />**. |
 | Проверка подписки не блокирует никого | Скорее всего, провайдер настроен не до конца — см. статью [Подписки и допуск](/docs/organizers/subscriptions). |
-| Трансляции не появляются на странице турнира | Посмотрите **Collectors → Streams**: если опрос на паузе или не проходит, дело не в турнире. |
-| В записи участника нет таймкодов матчей | Таймкод карты берётся из лога матча (если в логе нет часового пояса — из времени в имени файла лога) или из предыгровой комнаты, где перед картой заканчиваются баны. Без них — из начала предыгровой фазы, а без комнаты — из начала матча, отмеченного в админке. Ещё нужно, чтобы стример сохранял прошедшие трансляции на Twitch. Если таймкоды смещены, проверьте задержку POV-трансляций в разделе **Links** настроек турнира. |
+| Трансляции не появляются на странице турнира | Посмотрите **<Ui k="adminShell.nav.collectors" /> → <Ui k="collectors.hub.tabs.streams" />**: если опрос на паузе или не проходит, дело не в турнире. |
+| В записи участника нет таймкодов матчей | Таймкод карты берётся из лога матча (если в логе нет часового пояса — из времени в имени файла лога) или из предыгровой комнаты, где перед картой заканчиваются баны. Без них — из начала предыгровой фазы, а без комнаты — из начала матча, отмеченного в админке. Ещё нужно, чтобы стример сохранял прошедшие трансляции на Twitch. Если таймкоды смещены, проверьте задержку POV-трансляций в разделе **<Ui k="adminTournament.settings.sections.links" />** настроек турнира. |
 
 ## См. также
 

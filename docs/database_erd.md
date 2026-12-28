@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`factdrop01`** (217 revisions in `backend/migrations/versions/`).
+Alembic head: **`factdrop01`** (221 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1275,6 +1275,7 @@ erDiagram
         bigint stage_id FK "nullable"
         int round "nullable"
         boolean third_place
+        stagetype stage_type "nullable"
         pickbanmode mode
         pickbanfirstpickrule first_pick_rule
         pickbanrotation first_ban_rotation
@@ -2252,6 +2253,7 @@ erDiagram
         bigint registration_node_id FK
         bigint registration_id FK
         varchar(32) status
+        text status_reason "nullable"
         boolean checked_in
         timestamptz checked_in_at "nullable"
         bigint checked_in_by FK "nullable"
@@ -2857,8 +2859,7 @@ for official `encounter.game_team.score` results.
 The imported handle snapshot comes from the correctly scoped tournament roster, then the
 primary game-provider identity; a site display name is not a missing-handle fallback.
 
-`match_line` and `round_line` hold the numbers: one row per player and character, the stats in an
-array by their `stat_def.slot`. The view `fact_rows` shows them one number per row.
+`fact` stores one numeric observation per natural key, with NULL-equal uniqueness.
 Segment zero means the whole match; positive rounds have `segment` rows. Character and
 team facts retain their own grain. `event` preserves nullable endpoints, equal-time
 multiplicity and type-specific payloads, with discipline-local smallint vocabulary ids.
@@ -3962,6 +3963,7 @@ erDiagram
         varchar(64) invite_tag "nullable"
         boolean caster_hosts
         jsonb banner "nullable"
+        jsonb casters
         jsonb live_logs
         int replay_command
         int revision
@@ -3981,6 +3983,7 @@ erDiagram
         timestamptz updated_at "nullable"
         bigint tournament_id FK,UK
         bigint style_id FK "nullable"
+        varchar(16) theme "nullable"
     }
     STREAM_SESSION {
         bigint id PK

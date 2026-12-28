@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BalanceEditor } from "@/components/balancer/BalanceEditor";
 import ru from "@/i18n/messages/ru.json";
@@ -43,13 +43,23 @@ function payloadOf(roster: Record<string, InternalBalancePlayer[]>): InternalBal
   };
 }
 
-async function mount(payload: InternalBalancePayload, ontology: RoleOntology) {
+async function mount(
+  payload: InternalBalancePayload,
+  ontology: RoleOntology,
+  onSelectPlayer?: (playerId: number | null) => void,
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
     createRoot(container).render(
       <QueryClientProvider client={new QueryClient()}>
-        <BalanceEditor value={payload} onChange={() => {}} divisionGrid={{ tiers: [] }} ontology={ontology} />
+        <BalanceEditor
+          value={payload}
+          onChange={() => {}}
+          divisionGrid={{ tiers: [] }}
+          ontology={ontology}
+          onSelectPlayer={onSelectPlayer}
+        />
       </QueryClientProvider>,
     );
   });
@@ -98,6 +108,27 @@ describe("BalanceEditor", () => {
 
     for (const name of names) expect(scope.textContent).toContain(name);
     expect(rowRoles(scope)).toEqual(["Top", "Jungle", "Mid", "Bot", "Support"]);
+  });
+
+  it("opens a player on Enter and lifts them on Space", async () => {
+    const onSelectPlayer = vi.fn();
+    const payload = payloadOf({ tank: [{ ...seat("Tank One", "tank"), uuid: "7" }], damage: [], support: [] });
+    const scope = await mount(payload, OW_METADATA, onSelectPlayer);
+    const row = scope.querySelector<HTMLElement>("tr[data-player-id='7']")!;
+    const press = (key: string, code = key) =>
+      act(async () => {
+        row.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }));
+      });
+
+    // dnd-kit lifts a row on Enter too by default, which left the keyboard no way to the player.
+    await press("Enter");
+    expect(onSelectPlayer).toHaveBeenCalledWith(7);
+    expect(row.getAttribute("aria-pressed")).not.toBe("true");
+
+    onSelectPlayer.mockClear();
+    await press(" ", "Space");
+    expect(row.getAttribute("aria-pressed")).toBe("true");
+    expect(onSelectPlayer).not.toHaveBeenCalled();
   });
 
   it("reads Russian in the ru locale", async () => {

@@ -23,7 +23,7 @@ export function BalanceTeamHeader({
   const average = Math.round(calculateTeamAverageFromPayload(team));
 
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3">
+    <div className="flex items-center justify-between gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3">
       <div className="flex min-w-0 items-center gap-2">
         <Badge
           shape="pill"

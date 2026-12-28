@@ -172,7 +172,8 @@ class EncounterRead(BaseRead):
     #: When a decided series was played (``chrono.played_at_expr``); ``None`` when nothing trustworthy says, where
     #: readers show the tournament's dates. Imported history's confirmation time is not a play time.
     played_at: datetime | None = None
-    #: The server's one reading of "in play" (``service._live_condition``); readers never re-derive it from the clocks.
+    #: The server's one reading of "in play" (``services/encounter/live.py``): the hand-set clocks, or a pre-game room
+    #: that began at most three hours ago. Readers never re-derive it.
     is_live: bool = False
     #: The last positive championship round (excluding the third-place match) -- the same predicate as the
     #: browse's ``is_final`` filter. Set on the browse, the detail and the overview/insights strips; a match's nested
@@ -186,6 +187,8 @@ class EncounterRead(BaseRead):
     #: The live seats only; retired participations are history.
     teams: list[EncounterTeamRead] = []
     matches: list[MatchRead]
+    #: The series' positions: with ``entities=matches``, and always for a live series, so a card can name the map
+    #: being played.
     games: list[EncounterGameRead] = []
 
 
@@ -296,6 +299,7 @@ class EncounterStageKindRead(BaseModel):
 class EncounterMapMetricRead(BaseModel):
     name: str
     count: int
+    image_path: str | None = None
 
 
 class EncounterInsightsRead(BaseModel):
@@ -344,6 +348,7 @@ class EncounterSearchParams(pagination.PaginationSortSearchParams):
     player_id: int | None = None
     #: One game's encounters (every aggregate and the live/upcoming strips included); ``None`` is every game.
     discipline: str | None = None
+    known_only: bool = False
 
 
 #: The browse's sort keys. ``played_at`` orders by when a series was played (else when it is due, else its
@@ -377,6 +382,9 @@ class EncounterSearchQueryParams(pagination.PaginationSortSearchQueryParams):
     #: Only encounters with this player (``/users/{id}``) on the roster of a live seat.
     player_id: int | None = None
     discipline: InstalledDisciplineFilter = None
+    #: Leaves out what has not been played and says nothing yet: a series with no team known, or one left over in a
+    #: completed or archived tournament.
+    known_only: bool = False
 
 
 @dataclass

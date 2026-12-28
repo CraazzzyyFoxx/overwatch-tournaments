@@ -5,6 +5,7 @@ the same logging verbosity, the deadline middleware, graceful shutdown and
 (opt-in) RPC concurrency. Mirrors the ``setup_*`` helpers in this package.
 """
 
+import asyncio
 import logging
 from typing import Any
 
@@ -12,6 +13,27 @@ from faststream.rabbit import Channel, RabbitBroker
 
 #: Seconds ``broker.stop()`` waits for running handlers before closing (compose ``stop_grace_period`` is longer).
 GRACEFUL_TIMEOUT_SECONDS = 20
+
+
+class _DrainingBroker(RabbitBroker):
+    """Stops taking messages before it waits for the running handlers.
+
+    FastStream waits first and cancels its consumers after, dropping without an ack whatever RabbitMQ delivers
+    meanwhile. Those messages come back only once the channel closes: during a release one slow handler of the old
+    copy held every other request of that queue for as long as it ran, although the new copy was idle.
+    """
+
+    async def stop(self, *exc_info: Any) -> None:
+        try:
+            async with asyncio.timeout(5):
+                for subscriber in self.subscribers:
+                    queue, tag = subscriber._queue_obj, subscriber._consumer_tag
+                    if queue is not None and tag is not None and not queue.channel.is_closed:
+                        await queue.cancel(tag)
+                        subscriber._consumer_tag = None  # what FastStream's own stop() would cancel again
+        except Exception:  # the connection is going down as well: nothing is delivered any more, drain all the same
+            logging.getLogger(__name__).warning("consumers were not cancelled before the drain", exc_info=True)
+        await super().stop(*exc_info)
 
 
 def make_rabbit_broker(
@@ -59,7 +81,7 @@ def make_rabbit_broker(
         kwargs.setdefault("default_channel", Channel(prefetch_count=prefetch_count))
         configure_rpc_concurrency(prefetch_count)
     kwargs.setdefault("graceful_timeout", GRACEFUL_TIMEOUT_SECONDS)
-    return RabbitBroker(url, logger=logger, log_level=log_level, middlewares=middlewares, **kwargs)
+    return _DrainingBroker(url, logger=logger, log_level=log_level, middlewares=middlewares, **kwargs)
 
 
 # ── Process-global worker broker registry ──────────────────────────────────

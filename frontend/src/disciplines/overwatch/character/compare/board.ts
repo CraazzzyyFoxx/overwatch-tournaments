@@ -8,9 +8,29 @@ export interface RankedEntry {
   rank: number;
 }
 
+/** The sample floor's choices. */
+export const MIN_GAMES_OPTIONS = [1, 3, 5, 10, 20] as const;
+
+/** A board shorter than this gives way to a lower floor. */
+const SHORT_BOARD = 10;
+
+/**
+ * The floor until the reader picks one: ten games, or the highest lower one that still ranks ten players, so a rare
+ * character keeps a board. One tournament gives a player only a handful of games, so its board keeps everyone.
+ */
+export function defaultMinGames(rows: readonly CharacterLeaderboardEntry[], tournamentId: number | undefined): number {
+  if (tournamentId !== undefined) return 1;
+  return [10, 5, 3].find((floor) => atSampleFloor(rows, floor).length >= SHORT_BOARD) ?? 1;
+}
+
+/** `?min_games=`: one of the offered floors, else none picked. */
+export function parseMinGames(value: string | null): number | undefined {
+  return MIN_GAMES_OPTIONS.find((floor) => String(floor) === value);
+}
+
 /**
  * The players at or above the sample floor. Under it a per-10 average rests on a game or two, so the player is left
- * off the board and its headline figures rather than ranked on noise.
+ * off the board rather than ranked on noise.
  */
 export function atSampleFloor(
   rows: readonly CharacterLeaderboardEntry[],
@@ -67,16 +87,8 @@ export function beatsShare(sorted: readonly number[], value: number, lowerIsBett
   return beaten / others;
 }
 
-/** A heat-map cell's tier: better than 90, 75 or 50% of the board, the middle, or the bottom tenth (0). */
-export function heatTier(share: number): 0 | 1 | 2 | 3 | 4 {
-  if (share >= 0.9) return 4;
-  if (share >= 0.75) return 3;
-  if (share >= 0.5) return 2;
-  return share < 0.1 ? 0 : 1;
-}
-
 /**
- * A top-chart bar: the value as a share of the leader's, turned around for a lower-is-better column, so the leader's
+ * The sorted column's bar: the value as a share of the leader's, turned around for a lower-is-better column, so the leader's
  * bar is full and a weaker value's is shorter in every column.
  */
 export function shareOfBest(best: number, value: number, lowerIsBetter: boolean): number {

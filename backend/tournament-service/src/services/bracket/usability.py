@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.encounter.encounter import Encounter
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.stage import Stage
@@ -51,5 +52,5 @@ async def assert_encounter_live(session: AsyncSession, encounter: Encounter) -> 
     if not await is_encounter_live(session, encounter):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Stage bracket is a preview and is not active yet",
+            detail=Refusal("stage_not_live", "Stage bracket is a preview and is not active yet"),
         )

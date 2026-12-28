@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Check, Circle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
@@ -17,7 +18,6 @@ import {
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import type { CatalogSync } from "@/hooks/useCatalogSync";
 import { useKindLabel } from "@/hooks/useKindLabel";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { cn } from "@/lib/utils";
 import type { CatalogSyncStage } from "@/types/catalog.types";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
@@ -40,6 +40,7 @@ export function CatalogSyncDialog({
 }: Readonly<{ descriptor: DisciplineDescriptor; sync: CatalogSync }>) {
   const t = useTranslations("adminWorkspace.content.catalog.sync");
   const kindLabel = useKindLabel();
+  const describeError = useDescribeError();
   const { state, interrupted, startError } = sync;
   const failed = startError != null || interrupted || state?.status === "failed";
   const running = !failed && state?.status === "running";
@@ -48,7 +49,7 @@ export function CatalogSyncDialog({
   let detail: string | undefined;
   if (startError) {
     status = t("startError");
-    detail = getApiErrorMessage(startError);
+    detail = describeError(startError).message;
   } else if (interrupted || state?.error?.code === "interrupted") {
     status = t("interrupted");
     // Only the server's own verdict has a reason; a worker that vanished left none.

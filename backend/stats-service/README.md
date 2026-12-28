@@ -21,7 +21,7 @@ reads never share a channel with it, and exactly one process family owns the sch
 | Compose service | `stats-svc` | `stats-worker` |
 | Entry point | `serve_rpc.py` | `serve_worker.py` |
 | Run command | `faststream run serve_rpc:app` | `faststream run serve_worker:app` |
-| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch and registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock, marvelrivalsapi.com for Marvel Rivals) |
+| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `tournament_encounter_games_changed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch and registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock, RivalsTracker for Marvel Rivals) |
 | Schedules | outbox drain | rank collection, stall reaper (selected disciplines), failed-log retention, match fetch (selected disciplines), subscription collection, outbox drain; the debounced `stats.mv_entity_global_stats` refresh |
 | Health | `GET :9100/health` | `GET :9100/health` |
 
@@ -57,7 +57,7 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 - **Native rank collection** — each game's module collector selects due accounts in `rank.account_state`
   (its `discipline`), fetches them upstream (Overwatch: the whole OverFast profile per BattleTag; LoL:
   Riot API Solo/Duo and Flex per Riot ID; Deadlock: deadlock-api `/v1/players/rank`, up to 1000 Steam
-  accounts per request; Marvel Rivals: marvelrivalsapi.com per self-declared UID) and keeps the
+  accounts per request; Marvel Rivals: RivalsTracker per self-declared UID) and keeps the
   per-account collection state, snapshot series and fetch log.
 - **Overwatch profile and career collection** — the same OverFast poll also keeps the account's current
   profile (`rank.account_profile`: name, avatar, namecard, title, endorsement level, Blizzard career id)
@@ -122,7 +122,7 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 | `rpc.stats.ach.*` | Achievement rules CRUD, condition-type catalog and tree validation, seed/reset, export/import and cross-workspace library import, evaluation trigger and runs, rule test/dry-run, qualifying-user list, manual overrides |
 | `rpc.stats.subscription.*` | Subscription collection admin: health stats, check log, per-user entitlement, trigger a re-check or a sweep |
 | `rpc.stats.impact.*` | Superuser recompute of the impact-scoring baselines |
-| `rpc.stats.catalog.sync`, `rpc.stats.catalog.sync_status` | Superuser `POST`/`GET /api/v1/admin/catalog-sync/{discipline}`: POST starts a background sync through `shared.disciplines` from that module's source (OverFast, Data Dragon, deadlock-api, valorant-api.com or marvelrivalsapi.com) and returns its first snapshot, 409 `catalog_sync_running` while one runs; GET reads the snapshot from Redis (`catalog_sync:{discipline}`, `null` when none). Stage changes are published to the starter's `user:{id}:catalog-sync` topic (`src/services/catalog_sync.py`) |
+| `rpc.stats.catalog.sync`, `rpc.stats.catalog.sync_status` | Superuser `POST`/`GET /api/v1/admin/catalog-sync/{discipline}`: POST starts a background sync through `shared.disciplines` from that module's source (OverFast, Data Dragon, deadlock-api, valorant-api.com or the Marvel Rivals Wiki) and returns its first snapshot, 409 `catalog_sync_running` while one runs; GET reads the snapshot from Redis (`catalog_sync:{discipline}`, `null` when none). Stage changes are published to the starter's `user:{id}:catalog-sync` topic (`src/services/catalog_sync.py`) |
 | `rpc.stats.settings.*` | Superuser global settings CRUD (`public.settings`) |
 | `rpc.stats.statistics.*` | Public statistics: `character_playtime`, `character_leaderboard`, `maps`, `champion`, `winrate`, `players`, `season`, `records`, `tournament_player_stats`, `tournament_moments` (see [Public reads](#public-reads)) |
 | `rpc.stats.users.*` | Public `/users/*` player statistics: `overview`, `overview_stats`, `overview_catalog`, `compare`, `compare_characters`, `get_profile`, `draft_card`, `tournaments`, `tournament`, `tournament_encounters`, `tournament_leaderboard`, `maps`, `maps_summary`, `encounters`, `matches_summary`, `characters`, `teammates`, `rivals`. The player directory, search and name lookup stay app-service's (`rpc.app.users.{list,search,by_name}`) |
@@ -165,7 +165,11 @@ per-user maps read filters by `mode_id` and expands `parent` / `character_stats`
 home/away means slots 1/2, never ingestion source order or today's active seats. `map_index` is the game's position.
 Hidden-tournament policies, strict >60-second character qualification, the 600-second leaderboard threshold, rank
 ties and null handling are preserved. Profile/comparison per-10 denominators are match duration; character
-leaderboards use character playtime. MVP placement is `ImpactRank` (absent for an unscored player, never 0). See
+leaderboards use character playtime. A character comparison scales only summed stats to 10 minutes: accuracy and K/D
+are a mean over the maps. A side under 600 seconds on the character has null averages. A comparison baseline is the
+players with a map in a finished tournament, not every account; a pair carries `baseline.head_to_head`. Comparison and overview
+placements count a tournament once, by the member's final team, and their map records include team-less seats.
+MVP placement is `ImpactRank` (absent for an unscored player, never 0). See
 [player statistics semantics](../../docs/users-identity.md#93-public-player-app-service-identity-stats-service-statistics).
 Native floating-point reductions have a fixed observation order: match and historical workspace member, then
 character/stat identity when a group spans them; rolled-up character totals use character identity order. A last-bit
@@ -186,8 +190,8 @@ generation (bumped by app-service profile/identity edits) and, for the compare r
 generations when a workspace is hidden, shown or deleted. Achievement rarity (`RARITY_GENERATIONS`) depends on rosters,
 any user's edit and `ACHIEVEMENTS`: whoever changes an award, an override or a rule must bump it after the commit
 (`invalidate_after_commit`). Nothing is invalidated by pattern; the TTLs (`USERS_CACHE_TTL`,
-`USER_PROFILE_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
-image's serializers (app-svc's startup flushes the same database).
+`USER_PROFILE_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup and after shutdown, so a redeploy never serves entries written by the previous
+image's serializers (app-svc flushes the same database).
 
 **Invalidation consumer (worker).** `cache_invalidation_stats_service` (`CACHE_INVALIDATION_STATS_QUEUE`), bound to
 the `cache.invalidation` exchange (`cache.invalidated.#`), on its own channel (prefetch 4). A service whose write
@@ -220,7 +224,8 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 | `process_tournament_logs` | `ProcessTournamentLogsEvent` | Re-pend the tournament's actual native jobs, each committed with its ingest request in the outbox, including imported raw references |
 | `achievement_evaluate` | `AchievementEvaluateEvent` | Run the achievement engine for a workspace |
 | `achievement_evaluate.deferred` | `AchievementEvaluateEvent` | Resumes a `queued` run an unverified workspace's manual/`rule_version_bump` recompute was parked as; own channel, prefetch 1 |
-| `tournament_encounter_completed` | `EncounterCompletedEvent` | Bound to the `tournament.events` exchange; fills in the encounter's Push/Clash map scores (`match_logs/objectiveless.py`), then enqueues an achievement evaluation |
+| `tournament_encounter_completed` | `EncounterCompletedEvent` | Bound to the `tournament.events` exchange; fills in the encounter's Push/Clash map scores (`match_logs/objectiveless.py`), re-queues the tournament's fresh `awaiting_link` logs, then enqueues an achievement evaluation |
+| `tournament_encounter_games_changed` | `EncounterGamesChangedEvent` | Bound to the `tournament.events` exchange; a game was confirmed, corrected, cancelled or given another map: brings the Push/Clash map scores in line with the games while the series goes on |
 | `rank_player_refresh` | `PlayerRefreshRequestedEvent` | Bound to the `player.events` exchange (routing key `player.refresh_requested`: tournament registration approved or re-checked, mix signup); prioritises and enqueues a rank check for an Overwatch player, skips another game's |
 | `rank_fetch`, `rank_fetch_priority` | `FetchRankEvent` | One OverFast call per battle tag; shared channel with prefetch `RANK_FETCH_WORKER_PREFETCH` |
 | `lol_rank_fetch`, `lol_rank_fetch_priority` | LoL fetch request | One Riot API fetch per Riot account; shared channel with prefetch `LOL_RANK_FETCH_WORKER_PREFETCH` (3) |
@@ -284,12 +289,20 @@ lists the selected disciplines' ingest queues.
    historical seats count). A unique fitting game is the binding whether or not it already has an
    observation; several fitting games, or none, persist `awaiting_link` with the document, a
    structured explanation and **zero** writes (no virtual identity, anchor, observation or success
-   event). Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   event). Several fitting games are told apart by time only (`domain/log_timing.py`): when each has a
+   confirmed result, the one confirmed −2 to +15 minutes after the log's end wins, the log's local clock
+   (its file name) read under the whole-hour UTC offsets of the same uploader's bound logs of games
+   confirmed within 30 days of it, either way; no offset, not exactly one such game, or a document team of
+   which at most half of the participants are on that seat's line-up or its tournament team's roster waits.
+   Unless an operator hinted the encounter or the game, time also refutes a fitting game, the only one
+   included: under every UTC offset (−12..+14) the log ends more than 15 minutes after the game's
+   confirmation or over 48 hours before it. A tie is never decided by such a refusal alone. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
-   document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict (or that
-   plays another map or mode) fails with `binding_mismatch`, never a binding. Stage-generated seats carry their
-   team's roster line-up (tournament-service, P8); stage encounters generated before that have none.
+   document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
+   `binding_mismatch`, one that plays another map or mode with `binding_map_mismatch`, never a binding.
+   Stage-generated seats carry their team's roster line-up (tournament-service, P8); stage encounters
+   generated before that have none.
 6. **Write atomically.** Final lock order is encounter, game, job, existing `stats.match`; the
    claim token, roster evidence, map, mode and the tournament/stage/round pool are checked again under
    them: the pool's map items refuse another map (`map_not_in_pool`), its mode items another mode
@@ -321,11 +334,13 @@ lists the selected disciplines' ingest queues.
    `n` that revision; required when the target is occupied). It never carries the document: the
    job's stored document is validated, bound and published by the same writer in **one**
    transaction that also claims the job, so no broker delivery competes and a refusal
-   (`stale_revision`, `binding_mismatch`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
+   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `participant_other_team`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
    leaves the parked job exactly as it was. The operator's map is checked against the line-ups
    (`check_forced_teams`) and, for the participants no line-up places, against the encounter's
-   tournament rosters (`check_roster_owners`): one rostered on another team of the tournament (a
-   reversed map over seats without a line-up, a third team's member) is `binding_mismatch` — the
+   tournament rosters (`check_roster_owners`): one rostered on other teams of the tournament only (a
+   reversed map over seats without a line-up, a third team's member, an unregistered stand-in) is
+   `participant_other_team`, which names the participant and both teams; a registered substitute of the
+   mapped team passes, whatever other team they play for — the
    match layer's `extra_member_other_team` rule applied before anything is written (mix encounters
    skip it). Retry of a `done` log is refused
    (`reparse_required`); `retry` with `reparse=true` and the `expected_revision` the operator saw
@@ -337,7 +352,16 @@ lists the selected disciplines' ingest queues.
    pending/failed/awaiting jobs use the queue. `GET /api/v1/admin/logs/games/{encounter_game_id}/observation`
    (`rpc.stats.ingest.game_observation`, workspace `log.read`) answers the target game's current observation
    (`match_id`, `revision`, `ingest_job_id`, `is_historical`) or `null`: the authoritative `expected_revision`
-   for a bind.
+   for a bind. `GET /api/v1/admin/logs/{id}/suggestion` (`rpc.stats.ingest.suggestion`, `log.read`)
+   proposes the encounter, game and seats for an unbound job from rosters and time, ignoring the map
+   (`binding.suggest`); it writes nothing.
+   `replaced_map_id` on a bind (the map the operator was shown) accepts a game that names another map or mode,
+   while it still names that one (`binding_map_mismatch`) and only if its result is confirmed
+   (`replace_map_unconfirmed`): the event of such a bind never decides a game. The observation is written
+   here and `match.ingested` carries `replaced_map_id`/`replaced_mode_id`; the match layer, the only writer
+   of `encounter.game`, then gives the game the document's map if it still names the replaced one. Until it
+   does, the observation is left out of the per-game statistics reads. Its Push/Clash score is the standing
+   result of the bound game, written with the bind. The audit row keeps both maps.
 
 **Result routing.** A Discord upload's `channel_id`/`message_id` (and `correlation_id`) ride the
 job's `ProcessIngestJobEvent` and come back on its `MatchLogProcessedEvent`, published to the
@@ -354,8 +378,9 @@ is UNIQUE). Every transition to `pending` stages its ingest request. These durab
 their creation evidence share the writing transaction; both stats processes drain the outbox every
 second. The reaper
 claims stalled `pending`/`processing` jobs with `FOR UPDATE SKIP LOCKED`; only entering processing
-costs an attempt. Exhausted claims become `failed`. Neither `failed` nor `awaiting_link` is
-automatically retried. Explicit admin retry resets the budget after ownership/hint validation.
+costs an attempt. Exhausted claims become `failed`. `failed` is never retried automatically;
+`awaiting_link` is whenever the tournament side completes a series that has a confirmed game without
+an observation, the tournament's awaiting logs of the last 24 hours are queued again. Explicit admin retry resets the budget after ownership/hint validation.
 
 **Maintenance cutover.** Drain the retired `process_match_log` queue (and its `.dlq`) before deploying
 the per-discipline queues: no consumer reads it afterwards and there is no compatibility adapter.
@@ -459,12 +484,19 @@ defers every claimed account by `backoff_base_seconds` without counting a failur
 row; a 429 also sets `deadlock_rank:cooldown`. `rate_limit_per_minute` counts requests (20 without
 `DEADLOCK_API_KEY`, 100 with it). There is no per-account pending/in-flight dedup.
 
-Marvel Rivals (`shared/disciplines/marvel_rivals/collector.py`) polls unverified `marvel_rivals` UIDs.
-It takes the latest `update_time` in the current season (`starts_at` inclusive, `ends_at` exclusive when
-present). A profile with only last season's entry has **no rank**; an unavailable season window defers the
-fetch instead. An explicit numeric `season_key` in `marvel_rivals.rank_collection` selects that entry by
-key instead of consulting the window. The API `level` determines the tier; the score is clamped to its band.
-The best fresh account rank applies to all three roles.
+Marvel Rivals (`shared/disciplines/marvel_rivals/collector.py`) polls unverified `marvel_rivals` UIDs on
+RivalsTracker. A profile holds one entry per season and platform; the entry of the current season with
+finished placement matches (`fixed_finished`) is the rank, of several platforms the one updated last. The
+game files a default tier and then an estimate before that, so any other entry, last season's included, is
+**no rank**. The season's number is cached for 6 h; while it is unknown the fetch is deferred. The API
+`level` determines the tier; the score is clamped to its band. The best fresh account rank applies to all
+three roles.
+
+A hidden profile (`visibility.overview` false) is `not_found` with the error `private profile`, and an unranked
+snapshot retires the rank collected while it was open. An unknown UID (404), an outage, a 429 or an answer of
+an unknown shape writes no snapshot: the stored rank stays, subject to its 30 days. Once a poll is stored,
+RivalsTracker is asked to refresh the profile, which a later poll sees. The answer to that request holds a hidden
+profile's ranks too, so only its status is used.
 
 ### Events published
 
@@ -507,7 +539,7 @@ idempotent (`ow_rank_fetch_log_purge`, `lol_rank_fetch_log_purge`, `deadlock_ran
 | OverFast hero rates | 1h tick | Leader-locked (`ow_rank:character_rates:leader`); does nothing once today's `rank.character_rate` rows exist, else asks OverFast's `/maps` and every slice's `/heroes/stats` (a map outside the competitive rotation answers 400 and is skipped) within the rank fetches' per-minute budget and 429 cooldown, and writes the day in one transaction. No-ops while OverFast rank collection is disabled. |
 | LoL rank collection | 60s tick | The same for League (`lol_rank:*` keys, `lol.rank_collection` settings): claims due Riot accounts and publishes one fetch each. Off by default. |
 | Deadlock rank collection | 60s tick | The same for Deadlock (`deadlock_rank:*` keys, `deadlock.rank_collection` settings): claims up to 1000 due Steam accounts and publishes them as one batched fetch. On by default (seeded by `deadlock01`). |
-| Marvel Rivals rank collection | 60s tick | `marvel_rivals_rank:*` leader and per-account dedup keys, `marvel_rivals.rank_collection` settings. On by default (`marvelrivals01`), registrations only, every 6 h per account. The tick skips collection without an API key. |
+| Marvel Rivals rank collection | 60s tick | `marvel_rivals_rank:*` leader and per-account dedup keys, `marvel_rivals.rank_collection` settings. On by default (`marvelrivals01`), registrations only, every 6 h per account. |
 | Match-log stall reaper | `LOG_REAPER_TICK_SECONDS` (300s) | Requeues native jobs dropped by the queue: `pending` older than `LOG_REAPER_PENDING_AFTER_SECONDS` and `processing` older than `LOG_REAPER_PROCESSING_AFTER_SECONDS`. Exhausted attempts become `failed`; awaiting-link is never claimed. Keep the pending threshold above the queue TTL. |
 | Failed match-log retention | 1h tick | Deletes only expired failed jobs whose raw reference is unused by another job or match. A linked match keeps both its job row and raw object, not an orphaned object with no usable reference. Storage deletion failure keeps the row; an upload's raw-key lock prevents concurrent deletion. Alias breadcrumb SET NULL and deleted-owner evidence share the deletion transaction. Invalid/uncompleted uploads are rejected before persistence; processing never deletes raw bytes as validation cleanup. |
 | Match fetch | 60s tick (selected disciplines with a `match_fetchers` entry) | Import by external id (`stats.match_fetch`, `src/services/ingest/fetch.py`): per discipline, under that discipline's own Redis lease (`stats:match_fetch:leader:<code>`, shared by every worker selecting it, renewed before each attempt), calls the module's fetcher for up to 20 due `pending` rows. `MatchFetchNotReady` backs off 1, 2, 5, 10, 20, 40 min then hourly, until 24 h after the request (`failed`, `last_error`); `MatchFetchFailed` fails at once. Fetched bytes are stored and queued exactly like an upload (`logs/{tournament}/{sha256}` or `logs/mix/{mix}/{sha256}`, the normal ingest job with the game hint); a workspace's match already stored reuses its job, whatever the source answers now, and a job orphaned by a mix Undo is re-pointed at the request's game and re-pended. Tournament requests come from tournament-service over the internal `rpc.stats.ingest.fetch` / `fetch_list`; a pickup mix round's come over this service's own `rpc.stats.ingest.mix_fetch` / `mix_fetch_list` (`/api/v1/custom-games/{custom_game_id}/matches/{match_id}/match-import`, the mix log upload's audience, `hint_tournament_id` NULL, statistics only). One workspace's match id is reserved for one game (a transaction advisory lock serializes concurrent submissions, the loser gets 409 `match_already_imported`); organizer warnings (`fetch_failed`, `participants_dropped` against the tournament format's starters or the mix round's seats, `banned_character_played`) are derived on the list read. |
@@ -570,11 +602,14 @@ No service ships its own migrations — there is one Alembic project at
   rank collector (`/v1/players/rank`) and match fetcher (`/v1/matches/{id}/metadata`).
 - **valorant-api.com** (`https://valorant-api.com`, public, no key) — the VALORANT module's catalog
   (`/v1/agents`, `/v1/maps`: bomb-site maps only).
-- **marvelrivalsapi.com** (`https://marvelrivalsapi.com`, unofficial, `x-api-key`) — the Marvel Rivals
-  catalog (`/api/v1/heroes`, `/api/v1/maps`) and ranks (`/api/v2/seasons?current=true`,
-  `/api/v1/player/{uid}`, `/api/v1/player/{uid}/update`). Catalog images use a separate client without
-  the key. Both integrations still need a live payload check. All five catalog sources mirror images
-  through `shared.catalog_sync`.
+- **RivalsTracker** (`https://api.rivalstracker.com/api`, the API behind its site: no key, no documentation,
+  no promises) — Marvel Rivals ranks (`GET /player/{uid}`, `POST /update-player/{uid}`) and the current
+  season's number (`season` of `GET /heroes/stats`). Catalog images come from `https://rivalstracker.com/images`.
+  rivalsmeta.com serves the same backend, so it is no fallback.
+- **Marvel Rivals Wiki** (`https://marvelrivals.fandom.com/api.php`, MediaWiki, CC BY-SA) — the Marvel Rivals
+  heroes, by role category; the infobox `id` names the picture on RivalsTracker. Maps are not read from
+  anywhere: they are listed in `shared/disciplines/marvel_rivals/catalog_sync.py`. All five catalogs mirror
+  images through `shared.catalog_sync`.
 - **discord-service** (RabbitMQ RPC `discord_member_roles`) — Boosty entitlement verification; this
   service holds no Discord bot token.
 - **Twitch API** — Twitch subscription verification, egressing through the outbound **`proxy`**
@@ -620,12 +655,12 @@ to a matching discipline and kind and closes the miss in one request.
 - **deadlock-api** — `DEADLOCK_API_KEY` (optional; unset means the public per-IP limits). It belongs
   to the Deadlock module (`shared/disciplines/deadlock/client.py`); the collector's runtime
   parameters live in `public.settings` under `deadlock.rank_collection`.
-- **Marvel Rivals** — set `MARVEL_RIVALS_API_KEY` for both stats processes. Optional
+- **Marvel Rivals** — no key. Requests are signed with `PUBLIC_SITE_URL` in `User-Agent`. Optional
   `MARVEL_RIVALS_REQUESTS_PER_MINUTE` defaults to 30. The collector stops at half the shared Redis
   window `marvel_rivals:rl:<minute>` by default (15 requests/min, not 15 players). If you change the
   budget, adjust `rate_limit_per_minute` in `marvel_rivals.rank_collection` too: the migration seeds 15.
   Scheduled and priority requests share the window and `marvel_rivals:cooldown` on HTTP 429
-  (`Retry-After`, otherwise 60 s). A successful `/update` holds the UID's update lock for 30 min;
+  (`Retry-After`, otherwise 60 s). A successful update request holds the UID's update lock for 30 min;
   a failure releases it. Catalog sync runs outside the worker's window.
 - **Outbound proxy** — `PROXY_TYPE`, `PROXY_IP`, `PROXY_PORT`, `PROXY_USERNAME`, `PROXY_PASSWORD`.
 - **Subscription verification** — `TWITCH_CLIENT_ID`. Unset means every live Twitch check resolves
@@ -673,7 +708,8 @@ deployment slice: its schedules are Redis leader-locked, so extra replicas are s
   every other consumer shares.
 - **DLQs.** The worker declares `upload_match_log.dlq`, `stats.ingest.<discipline>.dlq` and
   `stats.ingest.<discipline>.replay.dlq` (selected disciplines), `process_tournament_logs.dlq`, `achievement_evaluate.dlq`,
-  `achievement_evaluate.deferred.dlq`, `tournament_encounter_completed.dlq`, `discord_member_changed.dlq` and
+  `achievement_evaluate.deferred.dlq`, `tournament_encounter_completed.dlq`,
+  `tournament_encounter_games_changed.dlq`, `discord_member_changed.dlq` and
   `cache_invalidation_stats_service.dlq`; the Overwatch module
   declares its own (`rank_fetch.dlq`, `rank_fetch_priority.dlq`, `rank_player_refresh.dlq`) from its `start_jobs`
   hook, and so do the LoL, Deadlock and Marvel Rivals modules (`lol_rank_fetch.dlq`, `lol_rank_fetch_priority.dlq`,

@@ -174,6 +174,39 @@ class RegistrationAnswerService:
         client sending back the document it just read must not get
         ``unknown_field``. A CHANGED undeclared key still does.
         """
+        values, errors = await self.check(
+            session,
+            schema=schema,
+            answers=answers,
+            partial=partial,
+            enforce_required=enforce_required,
+            player_id=player_id,
+            workspace_id=workspace_id,
+            discipline=discipline,
+            hero_catalog=hero_catalog,
+            registration=registration,
+            entry=entry,
+        )
+        if errors:
+            raise_field_errors(errors)
+        return values
+
+    async def check(
+        self,
+        session: AsyncSession,
+        *,
+        schema: FormSchema,
+        answers: Mapping[str, Any],
+        partial: bool,
+        enforce_required: bool,
+        player_id: int | None,
+        workspace_id: int,
+        discipline: str,
+        hero_catalog: HeroCatalog | None,
+        registration: models.Registration | None = None,
+        entry: models.RegistrationEntry | None = None,
+    ) -> tuple[dict[str, Any], list[FieldError]]:
+        """:meth:`validate` without the refusal: the typed values and every error found."""
         if registration is not None:
             stored = self.answers_of(registration, entry)
             answers = {
@@ -227,11 +260,8 @@ class RegistrationAnswerService:
                 )
             )
 
-        if errors:
-            raise_field_errors(errors)
-
         values.update(_explicit_clears(schema, answers, values))
-        return values
+        return values, errors
 
     async def _verified_errors(
         self,
@@ -280,7 +310,7 @@ class RegistrationAnswerService:
             errors.extend(_not_verified(key) for key, _, _ in gated)
             return errors
 
-        verified = await self._verified_handles(
+        verified = await self.verified_handles(
             session, player_id=player_id, providers={provider for _, provider, _ in gated}
         )
         errors.extend(
@@ -290,13 +320,14 @@ class RegistrationAnswerService:
         )
         return errors
 
-    async def _verified_handles(
+    async def verified_handles(
         self,
         session: AsyncSession,
         *,
         player_id: int,
         providers: set[str],
     ) -> dict[str, set[str]]:
+        """The player's OAuth-verified handles, normalized, by provider."""
         # Analytical: a two-column projection over one player's verified handles.
         rows = (
             await session.execute(

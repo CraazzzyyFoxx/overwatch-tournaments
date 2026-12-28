@@ -13,14 +13,17 @@ export const analyticsQueryKeys = {
   explanation: (playerId: KeyPart, tournamentId: KeyPart, algorithmId: KeyPart) =>
     ["analytics-explanation", playerId, tournamentId, algorithmId] as const,
   job: (jobId: KeyPart) => ["analytics-job", jobId] as const,
-  matchQuality: (tournamentId: KeyPart) => ["analytics-match-quality", tournamentId] as const,
+  /** `withFlags`: as in `performance` below. */
+  matchQuality: (tournamentId: KeyPart, withFlags: boolean) =>
+    ["analytics-match-quality", tournamentId, withFlags] as const,
   standingsDistribution: (tournamentId: KeyPart) =>
     ["analytics-standings-distribution", tournamentId, undefined] as const,
   algorithms: (tournamentId: KeyPart) => ["analytics", "algorithms", tournamentId] as const,
   performanceV2: (tournamentId: KeyPart) =>
     ["analytics", "performance-v2", tournamentId] as const,
-  performance: (workspaceScope: KeyPart, tournamentId: KeyPart, algorithmId: KeyPart) =>
-    ["analytics", workspaceScope, tournamentId, algorithmId] as const,
+  /** `withFlags`: the server answers those who run the tournament with the players' flags, everybody else without. */
+  performance: (workspaceScope: KeyPart, tournamentId: KeyPart, algorithmId: KeyPart, withFlags: boolean) =>
+    ["analytics", workspaceScope, tournamentId, algorithmId, withFlags] as const,
   all: () => ["analytics"] as const,
   /** Every tournament's distribution, for the realtime job signal. */
   standingsDistributionAll: () => ["analytics-standings-distribution"] as const,

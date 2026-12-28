@@ -108,7 +108,7 @@ export default function TournamentStatsPage({ slug }: Readonly<{ slug: string }>
   const tournament = tournamentQuery.data;
   if (!tournament) {
     return tournamentQuery.isError ? (
-      <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+      <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
     ) : (
       <TournamentHeroesSkeleton />
     );
@@ -622,7 +622,7 @@ function HeroesTab({ tournament }: Readonly<{ tournament: Tournament }>) {
 
   if (!query.data) {
     return query.isError ? (
-      <TournamentPageState state="initial-error" onRetry={() => void query.refetch()} />
+      <TournamentPageState state="initial-error" error={query.error} onRetry={() => void query.refetch()} />
     ) : (
       <TournamentHeroesSkeleton />
     );
@@ -765,6 +765,7 @@ function MapsTab({ tournament, slug }: Readonly<{ tournament: Tournament; slug: 
     return (
       <TournamentPageState
         state="initial-error"
+        error={[playedQuery.error, ...mapPool.error]}
         onRetry={() => {
           mapPool.refetch();
           void playedQuery.refetch();

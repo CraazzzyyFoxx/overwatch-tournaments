@@ -78,10 +78,6 @@ export interface CharacterCompareProps {
   tournamentId: number | undefined;
   axis: WorkspaceAxis;
   metadata: DisciplineMetadata;
-  /** The sample floor: a player with fewer games on the character is left off the board and its figures. */
-  minGames: number;
-  /** Moves the floor (the board's way back to the players it leaves off). */
-  onMinGamesChange: (value: number) => void;
 }
 
 /** What a game's analytics board hands back to the host's tournament hero (slice 9 amendment). */
@@ -118,6 +114,8 @@ export type SlotProps = {
     characters: CharacterWithUserStats[];
     /** The player's maps with their per-character records; `undefined` while the read is in flight. */
     maps: UserMapRead[] | undefined;
+    /** Why the maps read failed. */
+    mapsError?: unknown;
     /** Set when the maps read failed: retries it. */
     retryMaps?: () => void;
     filterSlot?: ReactNode;
@@ -152,12 +150,14 @@ export type SlotProps = {
   };
   /**
    * The character comparison (`/users/heroes-compare`), 8b fix amendment: the host owns the browsed game, the
-   * checked character (`undefined` until one is picked and found in that game), the tournament scope and the sample
-   * floor; the module reads that character's leaderboard itself (its wire and column catalog are the module's) and
-   * draws everything under the picker: the hero card, the top chart and the board. A game without a renderer gets
-   * the host's explicit "not available" state and no read.
+   * checked character (`undefined` until one is picked and found in that game) and the tournament scope, whose picker
+   * it passes as `filterSlot`; the module reads that character's leaderboard itself (its wire and column catalog are
+   * the module's) and draws the board, sample floor included. A game without a renderer gets the host's explicit
+   * "not available" state and no read.
    */
-  characterCompare: CharacterCompareProps;
+  characterCompare: CharacterCompareProps & { filterSlot?: ReactNode };
+  /** The line under the character's name on the same page: how many play it, off the read the board is drawn from. */
+  characterFacts: CharacterCompareProps;
   /**
    * The profile's game-career tab (a game that collects its players' career from the game itself): the host passes the
    * player and the stats scope of the tournament side; the module reads and draws the rest.
@@ -185,6 +185,8 @@ export type SlotProps = {
     canReadV2: boolean;
     /** The viewer may recalculate / edit analytics. */
     canUpdate: boolean;
+    /** The viewer may update analytics in the owner workspace: the server sends the players' flags to nobody else. */
+    canSeeFlags: boolean;
     /** The tournament has ended: its places 1–3 are medals (DESIGN.md §2). */
     ended: boolean;
     hero: (parts: AnalyticsHeroParts) => ReactNode;
@@ -237,6 +239,7 @@ export type ProfileSlot =
   | "tournamentSummary"
   | "lobbyRankTiles"
   | "characterCompare"
+  | "characterFacts"
   | "careerTab"
   | "sessionsTab"
   | "careerOverview";
@@ -244,6 +247,11 @@ export type MatchSlot = "matchStats" | "seriesStats" | "matchRowBadge" | "matchC
 export type PregameSlot = "pregameCharacterBans";
 export type AdminSlot = "nativeRankEditor";
 export type AnalyticsSlot = "analytics";
+
+/** The cards of the player comparison (`users.compare.cards`). */
+export type CompareCardKey = Exclude<keyof Messages["users"]["compare"]["cards"], "all" | "per10">;
+/** Cards in order, each with its stat codes in reading order. */
+export type CompareCardLayout = readonly (readonly [CompareCardKey, readonly string[]])[];
 
 /** What a broadcast can tell of a player: it has a message of its own. */
 export type CastStat = keyof Messages["cast"]["render"]["result"]["columns"];

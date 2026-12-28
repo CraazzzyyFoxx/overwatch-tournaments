@@ -9,14 +9,37 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.messaging.config import TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE, TOURNAMENT_EVENTS_EXCHANGE
+from shared.messaging.config import (
+    TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE,
+    TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE,
+    TOURNAMENT_EVENTS_EXCHANGE,
+)
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.models.encounter.encounter import Encounter
-from shared.schemas.events import EncounterCompletedEvent
+from shared.schemas.events import EncounterCompletedEvent, EncounterGamesChangedEvent
 from shared.services.encounter.participants import active_teams
 from shared.services.scrim_scope import is_scrim_container
 
-__all__ = ("enqueue_encounter_completed",)
+__all__ = ("enqueue_encounter_completed", "enqueue_encounter_games_changed")
+
+
+async def enqueue_encounter_games_changed(session: AsyncSession, encounter: Encounter) -> None:
+    """Queue the news that a game of ``encounter`` has another result or map, whether or not the series goes on.
+
+    A mix round has no tournament and its games take nothing from logs: nobody to tell.
+    """
+    if encounter.tournament_id is None:
+        return
+    await enqueue_outbox_event(
+        session,
+        EncounterGamesChangedEvent(
+            tournament_id=encounter.tournament_id,
+            encounter_id=encounter.id,
+            source_service="tournament-service",
+        ),
+        exchange=TOURNAMENT_EVENTS_EXCHANGE,
+        routing_key=TOURNAMENT_ENCOUNTER_GAMES_CHANGED_QUEUE.routing_key,
+    )
 
 
 async def enqueue_encounter_completed(

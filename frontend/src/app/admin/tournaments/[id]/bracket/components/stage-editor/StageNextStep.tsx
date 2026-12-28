@@ -1,17 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { getApiErrorMessage } from "@/lib/api/error";
 import type { StageProgress } from "@/lib/bracket/projection";
 import type { FlowStep, PathNode } from "@/lib/tournament/flow-path";
-import { notify } from "@/lib/notify";
+import { getTournamentWorkspaceQueryKeys } from "@/lib/tournament/workspace-query-keys";
+import adminService from "@/services/admin.service";
 import type { Stage } from "@/types/tournament.types";
 
 /**
@@ -35,10 +36,13 @@ export function StageNextStep({
   canUpdate: boolean;
 }>) {
   const t = useTranslations("common.flowPath");
-  const flowMessage = useFlowErrorMessage();
   const { stepLabel, run } = useFlowPath(stage.tournament_id);
   const [asking, setAsking] = useState<FlowStep | null>(null);
-  const [running, setRunning] = useState(false);
+  const runMutation = useMutation({
+    meta: { errorTitle: (step: FlowStep) => t("stepError", { step: stepLabel(step) }) },
+    mutationFn: (step: FlowStep) => run([step]),
+    onSettled: () => setAsking(null)
+  });
 
   if (plan === null) return <Warning>{t("blocked")}</Warning>;
   if (plan.length === 0 || plan[0].node.id === stage.node_id) return null;
@@ -68,18 +72,6 @@ export function StageNextStep({
   // Nothing to press before the wait: the one line is the whole story.
   if (shown.length === 0) return <Warning>{then}</Warning>;
 
-  const confirm = async (step: FlowStep) => {
-    setRunning(true);
-    try {
-      await run([step]);
-    } catch (error) {
-      notify.error(flowMessage(error) ?? getApiErrorMessage(error, t("blocked")));
-    } finally {
-      setRunning(false);
-      setAsking(null);
-    }
-  };
-
   return (
     <section
       aria-label={t("planTitle", { name: stage.name })}
@@ -97,7 +89,7 @@ export function StageNextStep({
         {then ? <p className="text-caption text-[color:var(--aqt-fg-dim)]">{then}</p> : null}
       </div>
       {canUpdate ? (
-        <Button size="sm" disabled={running} onClick={() => setAsking(shown[0])}>
+        <Button size="sm" disabled={runMutation.isPending} onClick={() => setAsking(shown[0])}>
           {t("doFirst")}
         </Button>
       ) : null}
@@ -112,11 +104,38 @@ export function StageNextStep({
             confirmLabel: t("run"),
             tone: asking.to === "closed" || asking.to === "completed" ? "warning" : "neutral"
           }}
-          pending={running}
-          onConfirm={() => confirm(asking)}
+          pending={runMutation.isPending}
+          onConfirm={() => runMutation.mutate(asking)}
         />
       ) : null}
     </section>
+  );
+}
+
+/** The rounds with something wrong in their maps or bans, said beside the button that starts the stage: it starts anyway. */
+export function StageMapsWarning({ stage }: Readonly<{ stage: Stage }>) {
+  const t = useTranslations("adminBracket.editor");
+  const { data: readiness } = useQuery({
+    queryKey: getTournamentWorkspaceQueryKeys(stage.tournament_id).readiness,
+    queryFn: () => adminService.getTournamentReadiness(stage.tournament_id),
+    meta: { suppressErrorToast: true }
+  });
+  const gaps = readiness?.pregame_stages?.find((one) => one.stage_id === stage.id);
+  if (!gaps) return null;
+  return (
+    <Warning>
+      <Link
+        href={`/admin/tournaments/${stage.tournament_id}/settings/pre-game`}
+        className="underline underline-offset-4"
+      >
+        {[
+          gaps.rounds_blocked > 0 ? t("mapsNotReady", { count: gaps.rounds_blocked }) : null,
+          gaps.rounds_outdated > 0 ? t("mapsOutdated", { count: gaps.rounds_outdated }) : null
+        ]
+          .filter((part) => part !== null)
+          .join(" · ")}
+      </Link>
+    </Warning>
   );
 }
 

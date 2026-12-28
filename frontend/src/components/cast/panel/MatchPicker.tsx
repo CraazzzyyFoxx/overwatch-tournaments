@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
@@ -29,6 +30,7 @@ import { useCastUpdate } from "./hooks";
 import { selectableTournaments, type MatchOption } from "./model";
 import { NextStep } from "./NextStep";
 import type { Offer, Step } from "./steps";
+import type { AutopilotChoice } from "./useAutopilot";
 import type { CastMatches } from "./useCastMatches";
 
 const HEADING = "text-caption font-semibold text-[color:var(--aqt-fg-muted)]";
@@ -42,8 +44,16 @@ export function MatchPicker({
   matches,
   offer,
   step,
+  autopilot,
   children
-}: PickerProps & Readonly<{ offer: Offer | null; step: Step; /** The teams of the offered match. */ children: ReactNode }>) {
+}: PickerProps &
+  Readonly<{
+    offer: Offer | null;
+    step: Step;
+    autopilot: AutopilotChoice;
+    /** The teams of the offered match. */
+    children: ReactNode;
+  }>) {
   const t = useTranslations("cast.panel");
   const workspaceId = state.workspace_id;
   const list = (
@@ -55,7 +65,7 @@ export function MatchPicker({
   if (!offer) {
     return (
       <div className="space-y-4">
-        {step.hint.length > 0 ? <NextStep workspaceId={workspaceId} onAirId={null} step={step} /> : null}
+        {step.hint.length > 0 ? <NextStep state={state} onAirId={null} step={step} autopilot={null} /> : null}
         {list}
       </div>
     );
@@ -64,7 +74,7 @@ export function MatchPicker({
   return (
     <section aria-label={t("next.title")} className="space-y-4">
       {children ?? <p className="font-display text-heading font-bold wrap-anywhere">{t("pair", pairOf(match))}</p>}
-      <NextStep workspaceId={workspaceId} onAirId={null} step={step} />
+      <NextStep state={state} onAirId={null} step={step} autopilot={autopilot} />
       {warned ? (
         <div className="flex gap-2">
           {/* The caster need not wait for the teams: the step alone has nothing to press yet. */}
@@ -133,7 +143,7 @@ function TournamentSelect({ state }: Readonly<{ state: CastState }>) {
   });
 
   if (tournaments.isPending) return <Skeleton className="h-10 w-full" />;
-  if (tournaments.isLoadingError) return <ReadFailed onRetry={tournaments.refetch} />;
+  if (tournaments.isLoadingError) return <ReadFailed error={tournaments.error} onRetry={tournaments.refetch} />;
   if (tournaments.data?.length === 0) return <p className={HINT}>{t("noTournaments")}</p>;
   return (
     <Select
@@ -158,7 +168,7 @@ function TournamentSelect({ state }: Readonly<{ state: CastState }>) {
 function MatchList({ state, matches }: PickerProps) {
   const t = useTranslations("cast.panel.picker");
   const update = useCastUpdate(state.workspace_id);
-  if (matches.isError) return <ReadFailed onRetry={matches.refetch} />;
+  if (matches.isError) return <ReadFailed error={matches.error} onRetry={matches.refetch} />;
   if (!matches.isReady) return <Skeleton className="h-44 w-full" />;
 
   // What is on air is not next.
@@ -280,8 +290,9 @@ function NextMatch({ state, match }: Readonly<{ state: ReceivedCastState; match:
   );
 }
 
-function ReadFailed({ onRetry }: Readonly<{ onRetry: () => Promise<unknown> }>) {
+function ReadFailed({ error, onRetry }: Readonly<{ error: unknown; onRetry: () => Promise<unknown> }>) {
   const t = useTranslations("cast.panel");
+  useErrorShown(error);
   return (
     <div role="alert" className="flex items-center justify-between gap-3">
       <p className={HINT}>{t("picker.failed")}</p>

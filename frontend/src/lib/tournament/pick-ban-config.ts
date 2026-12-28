@@ -325,6 +325,7 @@ export function parseRulesetJson(text: string): PickBanRuleset | null {
   for (const phase of candidate.phases) {
     if (!phase || typeof phase.id !== "string" || !Array.isArray(phase.steps)
         || (phase.name != null && typeof phase.name !== "string")
+        || (phase.playable !== undefined && (!Array.isArray(phase.playable) || !phase.playable.every(Number.isInteger)))
         || !validTree(phase.when ?? {}) || !validTree(phase.pool_filter ?? {})) return null;
     const steps: PickBanRulesetStep[] = [];
     for (const step of phase.steps) {
@@ -424,6 +425,7 @@ export function decodeScope(value: string): number | null {
 /** The encounter fields the round list and the series length read. */
 export interface PickBanScopeEncounter {
   stage_id: number | null;
+  stage_item_id?: number | null;
   round: number;
   best_of: number;
   is_third_place?: boolean;

@@ -68,15 +68,15 @@ const competitionOnlySections = new Set<TournamentSectionId>(["bracket", "matche
  * The rail's order is a function of the phase, not a constant. Before play the
  * viewer's job is to register and see who else did, so Participants sits second;
  * once play starts the registration list is history and moves to the end, behind
- * everything that describes the competition itself.
+ * everything that describes the competition itself. Stream is secondary to the
+ * competition and stays near the end in every phase.
  */
 const preCompetitionOrder: TournamentSectionId[] = [
   "overview",
-  // The regulations sit directly under the overview in BOTH orders, and they
-  // are the one section that does not move with the phase: before play they
-  // are what a player reads to decide whether to sign up, during play they are
-  // what a dispute is settled by. Neither is a thing to hunt for at the far end
-  // of the rail.
+  // The regulations lead both orders, behind the overview, and do not move with
+  // the phase: before play they are what a player reads to decide whether to
+  // sign up, during play they are what a dispute is settled by. Neither is a
+  // thing to hunt for at the far end of the rail.
   "rules",
   "participants",
   // Which maps the tournament plays is reference data a registering player
@@ -199,7 +199,10 @@ export function buildTournamentSectionNav({
   const hasRanking = individualStages.length > 0;
   // A completed personal table keeps its tab open whatever the phase shows.
   const rankingOpen = competitionStarted || individualStages.some((stage) => stage.status === "completed");
-  const sections = (competitionStarted ? competitionOrder : preCompetitionOrder).filter(
+  // A live tournament may already be streamed before its first stage starts.
+  const waitingOrder: TournamentSectionId[] =
+    status === "live" ? [...preCompetitionOrder, "stream"] : preCompetitionOrder;
+  const sections = (competitionStarted ? competitionOrder : waitingOrder).filter(
     (id) =>
       (id !== "stream" || hasStreams) &&
       (id !== "rules" || hasRules) &&

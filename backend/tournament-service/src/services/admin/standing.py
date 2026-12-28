@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import StandingPinRepository, StandingRepository, TournamentRepository
 from src import schemas
 from src.services.computation.jobs import jobs_service
@@ -137,7 +138,10 @@ class AdminStandingService:
         if not rows:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="This stage has no standings table for that group; recalculate standings first",
+                detail=Refusal(
+                    "standings_table_missing",
+                    "This stage has no standings table for that group; recalculate standings first",
+                ),
             )
         position_by_team = {row.team_id: row.position for row in rows}
         wanted = {pin.team_id: pin.position for pin in data.pins}
@@ -145,13 +149,17 @@ class AdminStandingService:
         if strangers:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Teams {strangers} are not in this standings table",
+                detail=Refusal("team_not_in_standings", f"Teams {strangers} are not in this standings table"),
             )
         beyond = sorted(team_id for team_id, position in wanted.items() if position > len(rows))
         if beyond:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"The table has {len(rows)} places; teams {beyond} are pinned past its end",
+                detail=Refusal(
+                    "pin_past_table_end",
+                    f"The table has {len(rows)} places; teams {beyond} are pinned past its end",
+                    places=len(rows),
+                ),
             )
 
         # A pin of a team that has since left the table is dropped, not diffed.
@@ -172,9 +180,11 @@ class AdminStandingService:
                 ):
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
-                        detail=(
+                        detail=Refusal(
+                            "pins_locked_by_playoff",
                             f"A playoff seeded from places 1-{cut} of this group is already under way; "
-                            f"only places below {cut} can be pinned, and no pin can be removed"
+                            f"only places below {cut} can be pinned, and no pin can be removed",
+                            cut=cut,
                         ),
                     )
 

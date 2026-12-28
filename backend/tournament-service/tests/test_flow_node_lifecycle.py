@@ -220,3 +220,40 @@ class RegistrationOpenFilterTests(FlowCase):
             await s.execute(sa.update(models.FlowNode).where(models.FlowNode.id == reg).values(status="closed"))
             await s.commit()
         self.assertEqual([], await self._listed())
+
+
+class UnderwayFilterTests(FlowCase):
+    async def test_a_live_tournament_is_underway_unless_it_is_only_signing_players_up(self) -> None:
+        reg = await self.node("registration", "draft")
+        _, stage = await self.stage()
+        params = schemas.TournamentPaginationSortSearchParams.from_query_params(
+            schemas.TournamentPaginationSortSearchQueryParams(workspace_id=self.workspace_id, underway=True)
+        )
+        # Tournament, registration and stage statuses, then whether the "Live" chip lists the tournament.
+        for tournament_status, reg_status, stage_status, underway in (
+            ("live", "open", "draft", False),
+            ("live", "check_in", "ready", False),
+            ("live", "closed", "draft", True),
+            ("live", "open", "live", True),
+            ("live", "check_in", "completed", True),
+            ("announcement", "closed", "draft", False),
+            ("completed", "closed", "completed", False),
+        ):
+            with self.subTest(tournament=tournament_status, registration=reg_status, stage=stage_status):
+                async with self.Session() as s:
+                    for node, status in ((reg, reg_status), (stage, stage_status)):
+                        await s.execute(
+                            sa.update(models.FlowNode).where(models.FlowNode.id == node).values(status=status)
+                        )
+                    await s.execute(
+                        sa.update(models.Tournament)
+                        .where(models.Tournament.id == self.tournament_id)
+                        .values(status=enums.TournamentStatus(tournament_status))
+                    )
+                    await s.commit()
+                async with self.Session() as s:
+                    page = await flows_service.get_all(s, params)
+                    facets = await flows_service.get_facets(s, workspace_id=self.workspace_id)
+                expected = [self.tournament_id] if underway else []
+                self.assertEqual(expected, [row.id for row in page.results])
+                self.assertEqual((len(expected), len(expected)), (page.total, facets.underway))

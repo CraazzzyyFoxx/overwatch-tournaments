@@ -72,7 +72,7 @@ export function PicksLayer({ layer }: Readonly<{ layer: CastPicksLayer }>) {
                 marginLeft: 16 * k,
                 opacity: 0.65,
                 background: name.color,
-                mask: `url(${JSON.stringify(pick.roleIconUrl)}) center / contain no-repeat`
+                WebkitMask: `url(${JSON.stringify(pick.roleIconUrl)}) center / contain no-repeat`
               }}
             />
           ) : null}

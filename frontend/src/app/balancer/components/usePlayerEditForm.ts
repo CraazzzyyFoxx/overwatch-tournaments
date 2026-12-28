@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import Cookies from "js-cookie";
 import { useTranslations } from "next-intl";
 
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
+
 import {
   fetchPlayerRankHistoryPreview,
   type PlayerRankHistoryPreview,
@@ -80,6 +82,7 @@ export function usePlayerEditForm({
   onSave
 }: UsePlayerEditFormInput) {
   const t = useTranslations("balancerTool.playerEdit.history");
+  const describeError = useDescribeError();
   const divisionGrid: DivisionGrid = divisionGridVersion ?? EMPTY_GRID;
   const workspaceId = useCurrentWorkspaceId();
 
@@ -213,7 +216,7 @@ export function usePlayerEditForm({
       setHistoryPreview(preview);
     } catch (error) {
       setHistoryPreview(null);
-      setHistoryLoadError(error instanceof Error ? error.message : t("loadFailed"));
+      setHistoryLoadError(`${t("loadFailed")} ${describeError(error).message}`);
     } finally {
       setLoadingHistory(false);
     }

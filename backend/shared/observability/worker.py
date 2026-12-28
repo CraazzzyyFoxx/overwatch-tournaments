@@ -16,6 +16,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from loguru import logger as default_logger
 from opentelemetry import propagate, trace
+from opentelemetry.instrumentation.utils import suppress_instrumentation
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from prometheus_client import Counter, Gauge, Histogram, make_wsgi_app, start_http_server
 from sqlalchemy.orm import configure_mappers
@@ -348,7 +349,7 @@ async def observe_message_processing(
 
 
 @asynccontextmanager
-async def observe_scheduled_job(job_name: str, *, logger: Any = default_logger) -> Any:
+async def observe_scheduled_job(job_name: str, *, traced: bool = True, logger: Any = default_logger) -> Any:
     """Root-span a periodic/background job (APScheduler tick, cron, poll loop).
 
     Without this, a job that fires outside any request/message context (no
@@ -359,10 +360,19 @@ async def observe_scheduled_job(job_name: str, *, logger: Any = default_logger) 
     call. Wrapping the job body gives it one named root ("scheduled
     <job_name>") that every child span attaches to, mirroring how
     :func:`observe_message_processing` roots a RabbitMQ consumer.
+
+    ``traced=False`` leaves out that root and the job's query and httpx spans: a job of every second outnumbers
+    everything people do on the site. Its failures are still logged.
     """
     tracer = trace.get_tracer("shared.observability.worker")
     started_at = time.perf_counter()
-    with tracer.start_as_current_span(f"scheduled {job_name}", kind=SpanKind.INTERNAL) as span:
+    scope = (
+        tracer.start_as_current_span(f"scheduled {job_name}", kind=SpanKind.INTERNAL)
+        if traced
+        else suppress_instrumentation()
+    )
+    with scope:
+        span = trace.get_current_span()  # a no-op one when untraced
         span.set_attribute("job.name", job_name)
         try:
             yield

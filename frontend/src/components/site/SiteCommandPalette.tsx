@@ -37,6 +37,7 @@ import tournamentService from "@/services/tournament.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { FoundPlayer, FoundTournament } from "@/types/search.types";
 import type { Tournament } from "@/types/tournament.types";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Command, CommandGroup, CommandList } from "@craazzzyyfoxx/admin-kit/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/dialog";
@@ -196,6 +197,7 @@ function Palette({
     networkMode: "always",
     meta: { suppressErrorToast: true }
   });
+  useErrorShown(found.error);
   const answered = !idle && query === typed && !found.isPending && !found.isPlaceholderData;
   const failed = answered && found.isLoadingError;
 

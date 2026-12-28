@@ -13,7 +13,7 @@ import type { AdminRegistration, BalancerPlayerRecord } from "@/types/balancer-a
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { DivisionGrid } from "@/types/workspace.types";
 import type { StatusOptionGroups } from "./BalancerStatusMenu";
-import { PoolPlayerCard, type PoolPlayerCardProps } from "./PoolPlayerCard";
+import { isPlayerPress, PoolPlayerCard, type PoolPlayerCardProps } from "./PoolPlayerCard";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 
 type PoolPlayerCompactListProps = {
@@ -30,7 +30,10 @@ type PoolPlayerCompactListProps = {
   selectedPlayerId?: number | null;
   selectedBulkIds?: ReadonlySet<number>;
   onToggleBulkSelection?: (playerId: number) => void;
+  /** Shows the player's card. */
   onSelectPlayer?: (playerId: number | null) => void;
+  /** Opens the editor of the player's roles and ranks. */
+  onEditPlayer?: (playerId: number) => void;
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
   actionsDisabled?: boolean;
@@ -39,8 +42,8 @@ type PoolPlayerCompactListProps = {
 };
 
 
-/** A single-line row is ~52px; rows carrying issue chips are ~76px. */
-const ESTIMATED_ROW_HEIGHT = 64;
+/** A row is two 28px lines whatever it says, 4px between them, the padding and the border. */
+const ESTIMATED_ROW_HEIGHT = 76;
 /** Seed used until the ResizeObserver reports the real scroller height. */
 const INITIAL_VIEWPORT_HEIGHT = 800;
 const ROW_GAP = 6;
@@ -77,8 +80,9 @@ const PoolPlayerRow = memo(function PoolPlayerRow({
           variant="outline"
           size="icon-sm"
           data-card-action
-          aria-pressed={isBulkSelected}
-          aria-label={t(isBulkSelected ? "unselect" : "select", { name: player.identity })}
+          role="checkbox"
+          aria-checked={isBulkSelected}
+          aria-label={t("select", { name: player.identity })}
           onClick={() => onToggleBulkSelection?.(player.id)}
           className={cn(
             "shrink-0",
@@ -115,6 +119,7 @@ export function PoolPlayerCompactList({
   selectedBulkIds,
   onToggleBulkSelection,
   onSelectPlayer,
+  onEditPlayer,
   onSetPoolMembership,
   onSetBalancerStatus,
   actionsDisabled = false,
@@ -157,6 +162,7 @@ export function PoolPlayerCompactList({
         isBulkSelected={selectedBulkIds?.has(player.id) ?? false}
         onToggleBulkSelection={onToggleBulkSelection}
         onSelectPlayer={onSelectPlayer}
+        onEditPlayer={onEditPlayer}
         onSetPoolMembership={onSetPoolMembership}
         onSetBalancerStatus={onSetBalancerStatus}
         actionsDisabled={actionsDisabled}
@@ -164,26 +170,19 @@ export function PoolPlayerCompactList({
     );
   };
 
-  // One click on a row opens the player sheet. The handler sits on the `<li>`
-  // rather than the row's own `div` — `onClick` on a non-interactive `div` is
-  // what the design gate rejects — and subtrees marked `data-card-action`
-  // (bulk select, status menu, copy controls) keep their own clicks. The check
-  // is `Element`, not `HTMLElement`: a click landing on a button's SVG icon
-  // has an `SVGElement` target and would otherwise fall through to here.
+  // One click on a row shows the player's card. The handler sits on the `<li>`
+  // rather than the row's own `div`: `onClick` on a non-interactive `div` is
+  // what the design gate rejects.
   const openRow = (index: number) => (event: MouseEvent<HTMLLIElement>) => {
-    if (event.target instanceof Element && event.target.closest("[data-card-action]")) {
-      return;
-    }
-    onSelectPlayer?.(playerStates[index].player.id);
+    if (isPlayerPress(event)) onSelectPlayer?.(playerStates[index].player.id);
   };
 
   return (
-    // Below `xl` the balancer shell drops its `h-svh`/`overflow-hidden`, so `flex-1` alone would
-    // resolve to the full virtual height and push a scrollbar onto the document. The cap keeps the
-    // pool its own scroll region; at `xl` the flex track is smaller and the cap never applies.
+    // Below `lg` the pool stands over the teams in a page that scrolls, and `flex-1` alone would
+    // resolve to the full virtual height. The cap keeps it its own scroll region.
     <div
       ref={scrollRef}
-      className="min-h-0 max-h-[calc(100svh-16rem)] flex-1 overflow-y-auto overflow-x-hidden pr-2"
+      className="min-h-0 max-h-[60svh] flex-1 overflow-y-auto overflow-x-hidden pr-2 lg:max-h-none"
     >
       {shouldVirtualize ? (
         <ul
@@ -196,7 +195,7 @@ export function PoolPlayerCompactList({
               key={playerStates[virtualRow.index].player.id}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
-              className="absolute inset-x-0 top-0"
+              className="absolute inset-x-0 top-0 @container/pool"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
               onClick={openRow(virtualRow.index)}
             >
@@ -207,7 +206,7 @@ export function PoolPlayerCompactList({
       ) : (
         <ul aria-label={t("label")} className="space-y-1.5">
           {playerStates.map((state, index) => (
-            <li key={state.player.id} onClick={openRow(index)}>
+            <li key={state.player.id} className="@container/pool" onClick={openRow(index)}>
               {row(index)}
             </li>
           ))}

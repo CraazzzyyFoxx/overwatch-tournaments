@@ -146,6 +146,8 @@ const RULES = [
     exempt: [
       // Satori renders these in its own pass; next/image does not exist there.
       [/^src[\\/]lib[\\/]og[\\/]/, "satori open-graph renderer"],
+      // The primitive itself: accounts keep avatars on hosts the optimizer does not allow, in a size of their own.
+      [/components[\\/]ui[\\/]avatar\.tsx$/, "avatar primitive"],
       // Author-supplied markdown: any host, any size.
       [/components[\\/]Markdown\.tsx$/, "user content"],
       // A 1x1 analytics beacon, not an image anyone sees.

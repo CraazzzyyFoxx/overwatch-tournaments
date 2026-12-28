@@ -35,6 +35,28 @@ export function FieldGroup({ title, children }: Readonly<{ title: string; childr
   );
 }
 
+/** A label and what it names on one line. Without `htmlFor` the control says its own name. */
+export function FieldRow({
+  label,
+  htmlFor,
+  children
+}: Readonly<{ label: string; htmlFor?: string; children: ReactNode }>) {
+  return (
+    <div className="flex min-h-8 items-center gap-2">
+      {htmlFor ? (
+        <Label htmlFor={htmlFor} className="min-w-0 flex-1 text-caption font-normal">
+          {label}
+        </Label>
+      ) : (
+        <span aria-hidden className="min-w-0 flex-1 text-caption">
+          {label}
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
+
 /** The rare fields: out of the way until asked for. */
 export function FoldedFields({
   title,
@@ -154,7 +176,7 @@ export function SwitchField({
 }
 
 const OWNERS = ["a", "b", "event", "focus"] as const;
-const SHADES = ["", "-body", "-soft", "-fill", "-dark", "-plate"] as const;
+const SHADES = ["", "-body", "-soft", "-fill", "-dark", "-plate", "-ink"] as const;
 /** What an own colour starts from when the layer wore a shade of a side. */
 const OWN_START = "#ffffff";
 

@@ -84,7 +84,7 @@ def is_sign_up_late(
     schedule: Iterable[NodeScheduleEntry],
     now: datetime | None = None,
 ) -> bool:
-    """Whether a sign-up at ``now`` is only possible past the announced closing time (it is written as a reserve)."""
+    """Whether a sign-up at ``now`` is only possible past the announced closing time."""
     if status == _CHECK_IN:
         return True
     entry = _row(schedule, "open")

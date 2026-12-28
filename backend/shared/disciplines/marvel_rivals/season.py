@@ -1,90 +1,58 @@
-"""Resolve the current season independently of a player's last ranked game."""
+"""The current season's number, asked for independently of any player, and a player's rank in it."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field
 
 from shared.clients.circuit_breaker import CircuitBreakerOpen
-from shared.disciplines.marvel_rivals import quota
+from shared.disciplines.marvel_rivals import ladder, quota
 
-SEASON_CACHE_KEY = "marvel_rivals:season:current"
-SEASON_CACHE_SECONDS = 86400
-SEASONS_PATH = "/api/v2/seasons"
-
-
-@dataclass(frozen=True, slots=True)
-class SeasonWindow:
-    starts_at: datetime
-    ends_at: datetime | None
-
-    def holds(self, at: datetime) -> bool:
-        return self.starts_at <= at and (self.ends_at is None or at < self.ends_at)
+SEASON_CACHE_KEY = "marvel_rivals:season:number"
+SEASON_CACHE_SECONDS = 21_600
+#: Hero statistics of the current season: the one answer that names it without naming a player.
+SEASON_PATH = "/heroes/stats"
 
 
-def instant(value: object) -> datetime | None:
-    if isinstance(value, bool):
-        return None
-    try:
-        if isinstance(value, str) and value.isdigit():
-            value = int(value)
-        if isinstance(value, (int, float)):
-            return datetime.fromtimestamp(value, UTC)
-        if isinstance(value, str):
-            at = datetime.fromisoformat(value)
-            return at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
-    except ValueError, OverflowError, OSError:
-        return None
-    return None
+class SeasonEntry(BaseModel):
+    """What the game files for a season on one platform. Strict, so that a changed API is an error and not a rank."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+
+    rank_game_id: int
+    level: int = Field(ge=1, le=ladder.LEVELS)
+    rank_score: float
+    update_time: float
+    #: Absent before season 10, which had no placement matches.
+    fixed_finished: Literal[0, 1]
+    win_count: Any = None
 
 
-def season_window(payload: object) -> SeasonWindow | None:
-    if isinstance(payload, list):
-        payload = next((item for item in payload if isinstance(item, dict)), None)
-    if not isinstance(payload, dict):
-        return None
-    starts_at = instant(payload.get("starts_at"))
-    if starts_at is None:
-        return None
-    return SeasonWindow(starts_at, instant(payload.get("ends_at")))
+def select_entry(seasons: Mapping[str, str], season: int) -> SeasonEntry | None:
+    """The player's rank of the current season; of several platforms' ranks, the one updated last.
+
+    ``seasons`` holds one JSON string per season and platform, and is never empty. The game files an entry before there
+    is a rank in it: a default tier with no games, then an estimate while the placement matches last; only
+    ``fixed_finished`` tells either from a rank. Last season's rank stands until RivalsTracker switches ``season``,
+    unless the player already has a newer one.
+    """
+    if not seasons:
+        raise ValueError("no seasons")
+    entries = [json.loads(entry) for entry in seasons.values()]
+    current = [SeasonEntry.model_validate(entry) for entry in entries if entry["rank_game_id"] >= season]
+    return max((entry for entry in current if entry.fixed_finished), key=lambda entry: entry.update_time, default=None)
 
 
-def select_entry(
-    seasons: Mapping[str, Any], *, season_key: str | None, window: SeasonWindow | None
-) -> tuple[int, Mapping[str, Any]] | None:
-    if season_key is not None:
-        entry = seasons.get(season_key)
-        return (int(season_key), entry) if isinstance(entry, Mapping) else None
-    if window is None:
-        return None
-    held = [
-        (at, key, entry)
-        for key, entry in seasons.items()
-        if key.isdigit()
-        and isinstance(entry, Mapping)
-        and (at := instant(entry.get("update_time"))) is not None
-        and window.holds(at)
-    ]
-    if not held:
-        return None
-    _, key, entry = max(held, key=lambda item: item[0])
-    return int(key), entry
-
-
-async def current_season(http: Any, *, redis: Any, limit: int) -> SeasonWindow | None:
+async def current_season(http: Any, *, redis: Any, limit: int) -> int | None:
     cached = await redis.get(SEASON_CACHE_KEY)
     if cached is not None:
-        window = season_window(json.loads(cached))
-        if window is not None and (window.ends_at is None or window.ends_at > quota._now()):
-            return window
-        await redis.delete(SEASON_CACHE_KEY)
+        return int(cached)
     try:
-        payload = await quota.get_json(http, SEASONS_PATH, redis=redis, limit=limit, params={"current": "true"})
+        payload = await quota.get_json(http, SEASON_PATH, redis=redis, limit=limit)
     except (
         quota.RateLimited,
         quota.NotFound,
@@ -94,15 +62,8 @@ async def current_season(http: Any, *, redis: Any, limit: int) -> SeasonWindow |
         CircuitBreakerOpen,
     ):
         return None
-    window = season_window(payload)
-    if window is None:
+    season = payload.get("season") if isinstance(payload, Mapping) else None
+    if type(season) is not int:
         return None
-    ttl = SEASON_CACHE_SECONDS
-    if window.ends_at is not None:
-        now = quota._now()
-        if window.ends_at <= now:
-            return None
-        ttl = min(ttl, int((window.ends_at - now).total_seconds()))
-    if ttl > 0:
-        await redis.set(SEASON_CACHE_KEY, json.dumps(payload), ex=ttl)
-    return window
+    await redis.set(SEASON_CACHE_KEY, str(season), ex=SEASON_CACHE_SECONDS)
+    return season

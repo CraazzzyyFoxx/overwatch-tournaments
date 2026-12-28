@@ -204,6 +204,25 @@ describe("MatchRow", () => {
     expect(container.textContent).toContain(en.tournamentDetail.matchRow.mapStats);
   });
 
+  it("names the map being played on a second line of a live series only", () => {
+    const dorado = {
+      position: 2,
+      map_id: 5,
+      map: { id: 5, name: "Dorado" },
+      state: "awaiting_result",
+      teams: []
+    } as unknown as Encounter["games"][number];
+
+    render({ ...encounter("open", []), games: [dorado] });
+    expect(container.textContent).toContain("Live, map 2: Dorado");
+
+    render(encounter("open", []));
+    expect(container.textContent).toContain(en.common.live);
+
+    render({ ...encounter("completed", []), games: [dorado] });
+    expect(container.textContent).not.toContain(en.common.live);
+  });
+
   it("offers the pre-game room only until the series is completed", () => {
     const pregame = `a[href^="/tournaments/${TOURNAMENT_ID}/pregame/${ENCOUNTER_ID}"]`;
 
@@ -227,6 +246,7 @@ describe("MatchRow", () => {
     const links = container.querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe(`/encounters/${ENCOUNTER_ID}`);
-    expect(links[0].getAttribute("aria-label")).toBe(en.bracket.viewMatch);
+    // Named by the match, so a list of thirty such rows is not thirty equal links.
+    expect(links[0].getAttribute("aria-label")).toBe("Alpha 2–1 Bravo");
   });
 });

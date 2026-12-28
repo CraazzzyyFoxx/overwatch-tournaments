@@ -230,6 +230,7 @@ export default function RegistrationTeamsList({
       <PageStateCard
         state="error"
         title={t("registrationTeams.list.loadError")}
+        error={teamsQuery.error}
         onAction={() => void teamsQuery.refetch()}
       />
     );

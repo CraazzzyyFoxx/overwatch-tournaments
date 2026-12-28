@@ -118,6 +118,22 @@ def test_a_generated_phase_declares_no_steps():
     assert codes(document, kind="map", mode="pool") == ["generator_with_steps"]
 
 
+def test_only_a_map_that_names_its_heroes_goes_without_a_ban():
+    assert codes(ruleset()) == ["phase_without_steps"]
+    assert codes(ruleset(phase={"playable": [1, 2]})) == []
+    assert codes(ruleset(step(), phase={"playable": [1, 2]})) == []
+    assert codes(ruleset(phase={"playable": []})) == ["playable_invalid"]
+    assert codes(ruleset(phase={"playable": [1, 1]})) == ["playable_invalid"]
+    assert codes(ruleset(phase={"playable": list(range(1, 900))})) == ["phase_too_large"]
+    assert codes(ruleset(step(action="pick"), phase={"playable": [1]}), kind="map") == ["playable_hero_only"]
+
+
+def test_rules_that_limit_no_heroes_are_stored_as_before():
+    # A release before this field refuses a document holding it, so only the rules that need it carry it.
+    assert "playable" not in pbr.parse_ruleset(ruleset(step())).to_json()["phases"][0]
+    assert pbr.parse_ruleset(ruleset(phase={"playable": [2]})).to_json()["phases"][0]["playable"] == [2]
+
+
 def test_a_progressive_pool_is_map_only_and_settles_one_map_per_phase():
     one_map = ruleset(step(id="b"), step(id="p", action="pick"))
     assert codes(one_map, kind="map", mode="progressive") == []

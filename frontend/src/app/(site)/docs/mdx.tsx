@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import type { MDXComponents } from "mdx/types";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -81,6 +82,12 @@ function Callout({
   );
 }
 
+/** A name the reader looks for on the screen, taken from the interface's own dictionary: rename it there and here it follows. */
+function Ui({ k }: Readonly<{ k: string }>) {
+  const t = useTranslations();
+  return t(k as never);
+}
+
 /** Everything an article may use. Anything else in an MDX file fails to render. */
 export const mdxComponents: MDXComponents = {
   h2: H2,
@@ -124,4 +131,5 @@ export const mdxComponents: MDXComponents = {
   th: TableHead,
   td: (props) => <TableCell {...props} className="align-top" />,
   Callout,
+  Ui,
 };

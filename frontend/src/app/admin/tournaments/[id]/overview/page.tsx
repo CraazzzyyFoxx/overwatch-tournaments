@@ -42,7 +42,7 @@ export default function OverviewTabPage() {
     return tabFallback;
   }
   if (!tournament) {
-    return tabError(tournamentQuery.refetch);
+    return tabError(tournamentQuery.refetch, tournamentQuery.error);
   }
 
   const readiness = readinessQuery.data;
@@ -90,7 +90,7 @@ export default function OverviewTabPage() {
       ) : null}
       <TournamentVoiceSummary tournamentId={tournamentId} canSync={canUpdateTournament} />
       {readinessQuery.isError ? (
-        tabError(readinessQuery.refetch)
+        tabError(readinessQuery.refetch, readinessQuery.error)
       ) : (
         <LifecycleChecklist items={checklistItems} isLoading={readinessQuery.isLoading} />
       )}

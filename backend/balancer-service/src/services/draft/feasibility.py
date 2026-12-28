@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.enums import DraftAutopickStrategy, DraftPlayerStatus, DraftStatus
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.roster_shape import RosterShape
 from shared.models.draft import DraftPick, DraftSession
@@ -303,7 +304,9 @@ class DraftFeasibilityService:
         is_workspace_admin: bool,
     ) -> tuple[DraftPickOption, ...]:
         if draft_session.current_pick_id != pick.id:
-            raise HTTPException(status_code=409, detail="Options are available only for the current pick")
+            raise HTTPException(
+                status_code=409, detail=Refusal("pick_not_on_clock", "Options are available only for the current pick")
+            )
         team = await self.teams_repo.get(
             session,
             pick.draft_team_id,
@@ -353,10 +356,10 @@ class DraftFeasibilityService:
         draft_session: DraftSession,
     ) -> tuple[DraftPick, list[FitResult]]:
         if draft_session.current_pick_id is None:
-            raise HTTPException(status_code=409, detail="Draft has no current pick")
+            raise HTTPException(status_code=409, detail=Refusal("draft_no_current_pick", "Draft has no current pick"))
         current = await self.picks_repo.get(session, draft_session.current_pick_id)
         if current is None:
-            raise HTTPException(status_code=409, detail="Draft has no current pick")
+            raise HTTPException(status_code=409, detail=Refusal("draft_no_current_pick", "Draft has no current pick"))
         snapshot = await self.load_snapshot(session, draft_session)
         available = [p for p in snapshot.players if p.status == DraftPlayerStatus.AVAILABLE.value]
         shape = await self.resolve_shape(session, draft_session)

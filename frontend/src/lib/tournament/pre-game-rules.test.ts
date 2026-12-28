@@ -50,6 +50,7 @@ const hero = (values: Partial<HeroRules>): HeroRules => ({
   roleLimit: false,
   noRepeat: false,
   freshBans: false,
+  firstMap: null,
   items: null,
   own: null,
   ...values
@@ -79,6 +80,20 @@ describe("a format reads back as itself", () => {
     hero({ format: "anti", bans: 5 })
   ])("heroes: $format x$bans", (rules) => {
     expect(readHeroRules(asRow(heroCore(rules), [1, 2]), [1, 2])).toEqual(rules);
+  });
+
+  it.each([
+    hero({ firstMap: { heroes: [2, 1], from: null } }),
+    hero({ bans: 2, roleLimit: true, noRepeat: true, firstMap: { heroes: [1], from: 3 } }),
+    hero({ format: "protect", firstMap: { heroes: [1], from: 5 } }),
+    hero({ format: "blind", bans: 2, firstMap: { heroes: [1], from: null } }),
+    hero({ format: "anti", bans: 5, freshBans: true, firstMap: { heroes: [1], from: null } }),
+    hero({ format: "anti", bans: 5, firstMap: { heroes: [1], from: 3 } })
+  ])("heroes: $format with a first map of its own, from Bo$firstMap.from", (rules) => {
+    const core = heroCore(rules);
+    expect(readHeroRules(asRow(core, [1, 2]), [1, 2])).toEqual(rules);
+    // Map 1 has no turn left in it, wherever the rule reaches.
+    expect(core.ruleset.phases[0]).toMatchObject({ steps: [], playable: rules.firstMap?.heroes });
   });
 
   it("no pick-ban is a row with no phase", () => {
@@ -174,6 +189,35 @@ describe("rules saved by real tournaments", () => {
       newMode: true,
       items: [1, 2]
     });
+  });
+});
+
+describe("the heroes of a map", () => {
+  const limited = (heroes: number[]) => heroCore(hero({ firstMap: { heroes, from: null } }));
+
+  it("tell rules apart: a page that saw none would save them away", () => {
+    const signatures = [heroCore(hero({})), limited([1]), limited([1, 2])].map((core) =>
+      rulesSignature(core, "hero")
+    );
+    expect(new Set(signatures).size).toBe(3);
+    expect(rulesSignature(limited([2, 1]), "hero")).toBe(signatures[2]);
+  });
+
+  it("stay in rules no format describes, and in an own order started from a format", () => {
+    const [first, ...rest] = limited([1, 2]).ruleset.phases;
+    const later = { ...first, when: { type: "map_index", params: { op: "==", value: 2 } } };
+    const odd = {
+      ...limited([1, 2]),
+      ruleset: { ...limited([1, 2]).ruleset, phases: [later, ...rest] }
+    };
+    const read = readHeroRules(asRow(odd));
+    expect(read.format).toBe("own");
+    expect(heroCore(read).ruleset).toEqual(odd.ruleset);
+    // Another format chosen next takes the first map's heroes along: these are the second's.
+    expect(read.firstMap).toBeNull();
+
+    const rules = hero({ firstMap: { heroes: [1, 2], from: 3 } });
+    expect(heroCore(ownFromHero(rules)).ruleset).toEqual(heroCore(rules).ruleset);
   });
 });
 

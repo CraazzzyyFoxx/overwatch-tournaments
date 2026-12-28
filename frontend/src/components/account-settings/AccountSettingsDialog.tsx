@@ -15,6 +15,7 @@ import {
   Star,
   User as UserIcon
 } from "lucide-react";
+import { useIsMutating } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -34,7 +35,7 @@ import DeleteAccountSection from "./DeleteAccountSection";
 import FavoritesSection from "./FavoritesSection";
 import { LogDirectorySection } from "./LogDirectorySection";
 import MixBalancerSection from "./MixBalancerSection";
-import MyAccountSection from "./MyAccountSection";
+import MyAccountSection, { renameKey } from "./MyAccountSection";
 import NotificationsSection from "./NotificationsSection";
 import PrivacySection from "./PrivacySection";
 
@@ -91,6 +92,7 @@ const AccountSettingsDialog = () => {
     useAccountSettingsModalStore();
   const profileHref = getAuthProfileHref(useAuthProfileStore((state) => state.user));
   const isPhone = !useMediaQuery("(min-width: 768px)", true);
+  const renaming = useIsMutating({ mutationKey: renameKey }) > 0;
   const railRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -111,7 +113,7 @@ const AccountSettingsDialog = () => {
   }, [sectionOpen, isPhone]);
 
   return (
-    <Dialog open={isOpen} onOpenChange={(openState) => !openState && close()}>
+    <Dialog open={isOpen} onOpenChange={(openState) => !openState && !renaming && close()}>
       {/* The section heading and its one-line description are the visible
           context; there is no separate dialog description. */}
       <DialogContent
@@ -153,7 +155,7 @@ const AccountSettingsDialog = () => {
                     {tabs.map(({ id, icon: Icon }) => (
                       // Also on the open tab: Radix reports no change for it, and on a
                       // phone that tap is what opens its page again.
-                      <TabsTrigger key={id} value={id} onClick={() => setActiveTab(id)}>
+                      <TabsTrigger key={id} value={id} disabled={renaming} onClick={() => setActiveTab(id)}>
                         <Icon aria-hidden />
                         <span className="min-w-0 flex-1 truncate text-left">{t(`tabs.${id}`)}</span>
                         <ChevronRight aria-hidden className="text-[color:var(--aqt-fg-dim)] md:hidden" />
@@ -172,6 +174,7 @@ const AccountSettingsDialog = () => {
                 size="icon-sm"
                 className="mt-0.5 shrink-0 md:hidden"
                 aria-label={t("back")}
+                disabled={renaming}
                 onClick={showSections}
               >
                 <ArrowLeft aria-hidden />
@@ -191,7 +194,7 @@ const AccountSettingsDialog = () => {
                 </div>
                 {activeTab === "profile" && profileHref ? (
                   <Button variant="outline" size="sm" asChild className="shrink-0">
-                    <Link href={profileHref} onClick={close}>
+                    <Link href={profileHref} onClick={(event) => (renaming ? event.preventDefault() : close())}>
                       {t("publicProfile")}
                       <ArrowUpRight aria-hidden />
                     </Link>

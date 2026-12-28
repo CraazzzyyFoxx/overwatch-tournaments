@@ -36,6 +36,14 @@ import type { FfaColumn } from "@/types/ffa.types";
 
 import type { StageForm } from "../stageForm";
 
+/** Which fields of this section a refused save is about. */
+export function ffaRefusedFields(error: unknown): { formula: boolean; columns: boolean; any: boolean } {
+  const codes = ffaErrorEntries(error).map((entry) => entry.code);
+  const formula = codes.some((code) => code.startsWith("ffa_formula_"));
+  const columns = codes.some((code) => code.startsWith("ffa_column"));
+  return { formula, columns, any: formula || columns };
+}
+
 /**
  * How an FFA league is scored: the rule half of the stage's `scoring`.
  *
@@ -47,7 +55,7 @@ import type { StageForm } from "../stageForm";
  * The formula is the one field here the server parses rather than stores, so it
  * is the one field that can be refused by position. `saveError` is the last
  * refusal of the save; the parts of it this section owns are shown under the
- * field they are about, because a toast cannot point at character 14.
+ * field they are about, because the save bar cannot point at character 14.
  */
 export function FfaScoringSection({
   form,
@@ -66,13 +74,9 @@ export function FfaScoringSection({
   const places = form.ffaPlacementPoints;
   const preset = ffaScoringPresetOf(columns, places, form.ffaFormula);
 
-  const codes = ffaErrorEntries(saveError).map((entry) => entry.code);
-  const formulaError = codes.some((code) => code.startsWith("ffa_formula_"))
-    ? describeError(saveError)
-    : null;
-  const columnsError = codes.some((code) => code.startsWith("ffa_column"))
-    ? describeError(saveError)
-    : null;
+  const refused = ffaRefusedFields(saveError);
+  const formulaError = refused.formula ? describeError(saveError) : null;
+  const columnsError = refused.columns ? describeError(saveError) : null;
 
   const setColumn = (index: number, patch: Partial<FfaColumn>) =>
     onChange({

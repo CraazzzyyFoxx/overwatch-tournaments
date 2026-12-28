@@ -70,7 +70,7 @@ function AdmissionForm({
   const reportUnsaved = useUnsavedReporter();
   const t = useTranslations("registrationFormAdmin.page");
   const ids = useId();
-  const { value, saved, patch, dirty, summary, saving, save, discard, error, retry } =
+  const { value, saved, patch, dirty, summary, saving, save, saveError, discard, error, retry } =
     useRegistrationFormSection(tournamentId);
   // The profile rules are the form's, the subscription and team rules the node's: two endpoints, one save bar.
   const intake = useRegistrationNodeConfig(tournamentId, node);
@@ -86,7 +86,7 @@ function AdmissionForm({
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={error.message}
+        error={error}
         onAction={retry}
       />
     ) : (
@@ -294,7 +294,8 @@ function AdmissionForm({
         onDirtyChange={reportUnsaved}
         dirty={dirty || intake.dirty}
         summary={[dirty ? summary : null, intake.dirty ? intake.summary : null].filter(Boolean).join(" · ")}
-        error={intake.error}
+        // Two writes, each refused for its own reason; the same one is said once.
+        error={[...new Set([saveError, intake.error].filter(Boolean))].join("\n") || null}
         saving={saving || intake.saving}
         onDiscard={() => {
           discard();

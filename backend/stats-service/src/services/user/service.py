@@ -578,6 +578,7 @@ class UserService(DisciplineQueries):
             )
 
         baseline_target: schemas.UserCompareUser | None = None
+        head_to_head: schemas.UserHeadToHead | None = None
         sample_size = 0
         population_rows: list[dict[str, typing.Any]] = []
 
@@ -586,6 +587,7 @@ class UserService(DisciplineQueries):
             pair_rows = await self.compare.get_compare_population(
                 session,
                 user_ids=requested_ids,
+                role=resolved_role,
                 tournament_id=params.tournament_id,
                 workspace_id=workspace_id,
                 grid=grid,
@@ -606,6 +608,7 @@ class UserService(DisciplineQueries):
                 )
             sample_size = 1
             baseline_target = schemas.UserCompareUser(id=target_id, name=str(baseline_row["name"]))
+            head_to_head = await self._head_to_head(session, id, target_id, params.tournament_id, workspace_id)
         else:
             # Population already contains the subject on the common path (global, or
             # a cohort the subject belongs to). The 1-user query is only the fallback
@@ -692,12 +695,21 @@ class UserService(DisciplineQueries):
                 mode=mode,
                 sample_size=sample_size,
                 target_user=baseline_target,
-                role=resolved_role if mode == "cohort" else None,
+                head_to_head=head_to_head,
+                role=resolved_role if mode != "global" else None,
                 div_min=resolved_div_min if mode == "cohort" else None,
                 div_max=resolved_div_max if mode == "cohort" else None,
             ),
             metrics=metrics,
         )
+
+    async def _head_to_head(
+        self, session: AsyncSession, user_id: int, rival_id: int, tournament_id: int | None, workspace_id: int | None
+    ) -> schemas.UserHeadToHead:
+        wins, losses, draws = await self.compare.get_head_to_head(
+            session, user_id=user_id, rival_id=rival_id, tournament_id=tournament_id, workspace_id=workspace_id
+        )
+        return schemas.UserHeadToHead(wins=wins, losses=losses, draws=draws)
 
     # The whole baseline population, the same for every subject: computing it is the seconds of a compare miss, so
     # it is cached apart from the per-subject response. Keyed like ``_get_compare_cached`` minus the subject.
@@ -705,7 +717,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare_population:v1:{self.discipline}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare_population:v2:{self.discipline}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -737,7 +749,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare:v5:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -787,12 +799,13 @@ class UserService(DisciplineQueries):
         workspace_id: int | None = None,
     ) -> schemas.UserCompareResponse:
         is_cohort = params.baseline == "cohort"
+        has_role = params.baseline != "global" and params.role is not None
         return await self._get_compare_cached(
             session,
             id,
             params.baseline,
             params.target_user_id if params.baseline == "target_user" else None,
-            params.role.model_dump_json(exclude={"parent"}) if is_cohort and params.role is not None else None,
+            params.role.model_dump_json(exclude={"parent"}) if has_role else None,
             params.div_min if is_cohort else None,
             params.div_max if is_cohort else None,
             params.tournament_id,
@@ -856,6 +869,7 @@ class UserService(DisciplineQueries):
             )
         target: schemas.UserCompareUser | None = None
         baseline_target: schemas.UserCompareUser | None = None
+        head_to_head: schemas.UserHeadToHead | None = None
         sample_size = 0
 
         # No named stats → the game's own comparable vocabulary; a game that declares none compares nothing (empty
@@ -864,7 +878,6 @@ class UserService(DisciplineQueries):
             self.compare.comparable_stats
         )
 
-        left_playtime = None
         if mode == "target_user":
             target_model = await self.get(session, params.target_user_id, [])
             right_playtime, right_stats = await self.compare.get_user_hero_compare_stats(
@@ -877,31 +890,29 @@ class UserService(DisciplineQueries):
                 workspace_id=workspace_id,
                 grid=grid,
             )
-            if right_playtime < 600:
-                right_stats = {}
             target = schemas.UserCompareUser(id=target_model.id, name=target_model.name)
             baseline_target = target
+            head_to_head = await self._head_to_head(
+                session, subject.id, target_model.id, params.tournament_id, workspace_id
+            )
             sample_size = 1
         else:
-            # Population is resolved inside the stats query. The exists probe only
-            # tells the two 404s apart, so run it after an empty sample — not on
+            # The exists probe only tells the two 404s apart, so run it after an empty sample — not on
             # every cache miss.
-            baseline_playtime_by_user, baseline_stats_by_user = await self.compare.get_users_hero_compare_stats(
+            sample_size, right_playtime, right_stats = await self._hero_baseline_cached(
                 session,
-                user_ids=None,
-                hero_id=params.right_entity_id,
-                map_id=params.map_id,
-                stats=requested_stats,
-                role=compare_role,
-                div_min=compare_div_min,
-                div_max=compare_div_max,
-                tournament_id=params.tournament_id,
-                workspace_id=workspace_id,
+                params.right_entity_id,
+                params.map_id,
+                compare_role.model_dump_json(exclude={"parent"}) if compare_role is not None else None,
+                compare_div_min,
+                compare_div_max,
+                params.tournament_id,
+                workspace_id,
+                ",".join(sorted(requested_stats)),
+                grid.version_id if grid is not None else None,
                 grid=grid,
             )
-
-            sample_user_ids = [user_id for user_id, playtime in baseline_playtime_by_user.items() if playtime >= 600]
-            if not sample_user_ids:
+            if not sample_size:
                 if not await self.compare.compare_population_exists(
                     session,
                     role=compare_role,
@@ -920,54 +931,35 @@ class UserService(DisciplineQueries):
                     detail=[errors.ApiExc(code="not_found", msg="No users found for selected hero/map filters.")],
                 )
 
-            # Preserve the old merge join's reduction order across different query plans.
-            sample_user_ids.sort()
-            sample_size = len(sample_user_ids)
-            right_playtime = float(sum(baseline_playtime_by_user[user_id] for user_id in sample_user_ids) / sample_size)
-            right_stats = {
-                stat: float(
-                    sum(baseline_stats_by_user.get((user_id, stat), 0.0) for user_id in sample_user_ids) / sample_size
-                )
-                for stat in requested_stats
-            }
-            # The baseline already read the subject unless the hero differs or
-            # the subject is outside the finished-tournament cohort.
-            if params.left_entity_id == params.right_entity_id and subject.id in baseline_playtime_by_user:
-                left_playtime = baseline_playtime_by_user[subject.id]
-                left_stats = {stat: baseline_stats_by_user.get((subject.id, stat), 0.0) for stat in requested_stats}
-
-        if left_playtime is None:
-            left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
-                session,
-                user_id=subject.id,
-                hero_id=params.left_entity_id,
-                map_id=params.map_id,
-                stats=requested_stats,
-                role=compare_role,
-                div_min=compare_div_min,
-                div_max=compare_div_max,
-                tournament_id=params.tournament_id,
-                workspace_id=workspace_id,
-                grid=grid,
-            )
-        if left_playtime < 600:
-            left_stats = {}
-
+        left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
+            session,
+            user_id=subject.id,
+            hero_id=params.left_entity_id,
+            map_id=params.map_id,
+            stats=requested_stats,
+            role=compare_role,
+            div_min=compare_div_min,
+            div_max=compare_div_max,
+            tournament_id=params.tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
+        )
         metrics: list[schemas.UserCharacterCompareMetric] = []
         for stat in requested_stats:
-            left_value = float(left_stats.get(stat, 0.0))
-            right_value = float(right_stats.get(stat, 0.0))
-            delta = left_value - right_value
+            # Under 10 minutes on the character there is no average: null, never a zero that reads as a loss.
+            left_value = float(left_stats.get(stat, 0.0)) if left_playtime >= 600 else None
+            right_value = float(right_stats.get(stat, 0.0)) if right_playtime >= 600 else None
+            delta = left_value - right_value if left_value is not None and right_value is not None else None
             higher_is_better = not enums.is_ascending_stat(stat)
             delta_percent = None
-            if right_value != 0:
+            if delta is not None and right_value:
                 delta_percent = (delta / abs(right_value)) * 100
             metrics.append(
                 schemas.UserCharacterCompareMetric(
                     stat=stat,
-                    left_value=round(left_value, 2),
-                    right_value=round(right_value, 2),
-                    delta=round(delta, 2),
+                    left_value=round(left_value, 2) if left_value is not None else None,
+                    right_value=round(right_value, 2) if right_value is not None else None,
+                    delta=round(delta, 2) if delta is not None else None,
                     delta_percent=round(delta_percent, 2) if delta_percent is not None else None,
                     better_worse=_compute_better_worse(left_value, right_value, higher_is_better),
                     higher_is_better=higher_is_better,
@@ -989,6 +981,7 @@ class UserService(DisciplineQueries):
                 mode=mode,
                 sample_size=sample_size,
                 target_user=baseline_target,
+                head_to_head=head_to_head,
                 role=resolved_role if mode == "cohort" else None,
                 div_min=resolved_div_min if mode == "cohort" else None,
                 div_max=resolved_div_max if mode == "cohort" else None,
@@ -1001,11 +994,67 @@ class UserService(DisciplineQueries):
             metrics=metrics,
         )
 
+    # The averages of the whole baseline, the same for every subject: cached apart from the per-subject response, as
+    # ``_compare_population_cached`` is.
     @versioned(
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_character_compare:v5:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
+            "backend:user_character_compare_baseline:v1:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
+            "{tournament_id}:{workspace_id}:{stats_key}:{grid_version}"
+        ),
+        lock=True,
+    )
+    async def _hero_baseline_cached(
+        self,
+        session: AsyncSession,
+        hero_id: int | None,
+        map_id: int | None,
+        role: str | None,
+        div_min: int | None,
+        div_max: int | None,
+        tournament_id: int | None,
+        workspace_id: int | None,
+        stats_key: str,
+        grid_version: int | None,
+        *,
+        grid: DivisionGrid | None,
+    ) -> tuple[int, float, dict[str, float]]:
+        """``(players, mean playtime, mean of each stat)`` over the baseline's players with 10 minutes or more on the
+        character; no players when nobody has them."""
+        del grid_version
+        stats = [enums.LogStatsName(value) for value in stats_key.split(",") if value]
+        playtimes, averages = await self.compare.get_users_hero_compare_stats(
+            session,
+            user_ids=None,
+            hero_id=hero_id,
+            map_id=map_id,
+            stats=stats,
+            role=RoleRef.model_validate_json(role) if role is not None else None,
+            div_min=div_min,
+            div_max=div_max,
+            tournament_id=tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
+        )
+        # Sorted: a float sum must not depend on the plan's row order.
+        sample = sorted(user_id for user_id, playtime in playtimes.items() if playtime >= 600)
+        if not sample:
+            return 0, 0.0, {}
+        return (
+            len(sample),
+            float(sum(playtimes[user_id] for user_id in sample) / len(sample)),
+            {
+                stat.value: float(sum(averages.get((user_id, stat), 0.0) for user_id in sample) / len(sample))
+                for stat in stats
+            },
+        )
+
+    @versioned(
+        generations=COMPARE_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key=(
+            "backend:user_character_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
             "{right_hero_id}:{map_id}:{role}:{div_min}:{div_max}:{tournament_id}:{workspace_id}:"
             "{stats_key}:{grid_version}"
         ),

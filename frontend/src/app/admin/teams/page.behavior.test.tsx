@@ -47,7 +47,7 @@ vi.mock("@/services/tournament.service", () => ({
 vi.mock("@/services/admin.service", () => ({
   default: { deleteTeam: (...args: unknown[]) => deleteTeam(...args) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 const scopeGame = vi.hoisted(() => ({ value: null as string | null }));

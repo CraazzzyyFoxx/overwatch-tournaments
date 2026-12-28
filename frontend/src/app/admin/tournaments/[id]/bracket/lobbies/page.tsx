@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { FfaGameResultsDialog, useFfaErrorMessage } from "@/components/admin/ffa/FfaGameResultsDialog";
 import FfaLobbyTable, { lobbyGamePositions } from "@/components/ffa/FfaLobbyTable";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -17,14 +18,14 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
 import { standingsCuts, type StandingsCuts } from "@/lib/flow/standingsCuts";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import ffaService from "@/services/ffa.service";
 import flowService from "@/services/flow.service";
 import type { FfaLobby } from "@/types/ffa.types";
 import type { Stage } from "@/types/tournament.types";
 
-import { tabFallback, useHubStagesQuery } from "../../hubQueries";
+import { tabError, tabFallback, useHubStagesQuery } from "../../hubQueries";
 import { MatchesView } from "../../matches/MatchesView";
 
 /**
@@ -49,6 +50,7 @@ function LobbiesBoard({ tournamentId }: Readonly<{ tournamentId: number }>) {
   const t = useTranslations("adminBracket.lobbies");
   const stagesQuery = useHubStagesQuery(tournamentId);
   if (stagesQuery.isPending) return tabFallback;
+  if (stagesQuery.isLoadingError) return tabError(() => stagesQuery.refetch(), stagesQuery.error);
 
   const stages = (stagesQuery.data ?? []).filter((stage) => FFA_STAGE_TYPES.includes(stage.stage_type));
   if (stages.length === 0) {
@@ -95,12 +97,11 @@ function StageLobbies({ tournamentId, stage }: Readonly<{ tournamentId: number; 
       {lobbiesQuery.isPending ? (
         <Skeleton className="h-56 w-full rounded-xl" />
       ) : lobbiesQuery.isError ? (
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>{t("loadError")}</span>
-          <Button variant="outline" size="sm" onClick={() => void lobbiesQuery.refetch()}>
-            {t("tryAgain")}
-          </Button>
-        </div>
+        <LoadErrorNote
+          title={t("loadError")}
+          error={lobbiesQuery.error}
+          onRetry={() => void lobbiesQuery.refetch()}
+        />
       ) : lobbies.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t("empty")}
@@ -199,19 +200,15 @@ function LobbyCard({ lobby, cuts }: Readonly<{ lobby: FfaLobby; cuts: StandingsC
 function GamesCountForm({ lobby }: Readonly<{ lobby: FfaLobby }>) {
   const t = useTranslations("adminBracket.lobbies");
   const queryClient = useQueryClient();
-  const describeError = useFfaErrorMessage();
   const [games, setGames] = useState<number | null>(lobby.best_of);
 
   const mutation = useMutation({
+    meta: { errorTitle: t("gamesError"), errorRow: () => lobby.encounter_id },
     mutationFn: (value: number) => ffaService.setGamesCount(lobby.encounter_id, value),
     onSuccess: (updated) => {
       notify.success(t("saved", { name: lobby.name, count: updated.best_of }));
       void queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.ffaAll(lobby.tournament_id) });
-    },
-    // One message per failure: the translated one below, not that plus the
-    // mutation cache's generic validation toast.
-    meta: { suppressErrorToast: true },
-    onError: (error: unknown) => notify.error(describeError(error))
+    }
   });
 
   // The server takes 1..50 (`FfaGamesCountInput`); cutting below the games

@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   DropdownMenu,
@@ -71,6 +72,7 @@ function PerGameItem({
  */
 export default function AchievementsPage() {
   const t = useTranslations("adminAchievements");
+  const describeError = useDescribeError();
   const router = useRouter();
   const { canAccessPermission } = usePermissions();
   const workspaceId = useWorkspaceStore((s) => s.currentWorkspaceId);
@@ -80,7 +82,7 @@ export default function AchievementsPage() {
   const game = scope.game;
   const gameDefs = gameFilterDefs(scope.games, tGame("column"), undefined, tGame("all"));
   const evaluateReasonId = useId();
-  const filters = useFilters(gameDefs);
+  const filters = useFilters(gameDefs, { shallow: true });
   const games = (scope.games ?? []).filter((entry) => entry.enabled);
   const showGame = scope.resolution !== null && showsGameMarks(scope.resolution, scope.games ?? []);
 
@@ -133,6 +135,7 @@ export default function AchievementsPage() {
   });
 
   const openEvaluate = (ruleIds: Set<number>, ruleGame: string) => {
+    actions.evaluateMutation.reset();
     setEvalGame(ruleGame);
     setEvalSelectedRuleIds(ruleIds);
     setEvalTournamentId(undefined);
@@ -294,6 +297,9 @@ export default function AchievementsPage() {
                 onSelectedRuleIdsChange={setEvalSelectedRuleIds}
                 onRun={() => actions.evaluate(evalTournamentId, evalSelectedRuleIds)}
                 isRunning={actions.evaluateMutation.isPending}
+                error={
+                  actions.evaluateMutation.error ? describeError(actions.evaluateMutation.error).message : undefined
+                }
               />
             )}
 

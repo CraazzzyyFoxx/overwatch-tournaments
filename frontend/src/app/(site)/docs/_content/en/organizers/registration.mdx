@@ -1,10 +1,10 @@
 Registration is two things: the questionnaire a player fills in, and the list of entries an organizer works through afterwards. This page covers building the form, handling entries, filling in ranks, and admitting captain-registered teams.
 
-Everything lives on the tournament's **Registration** tab, which has the sections **Entries**, **Teams**, **Form**, **Sheets feed** and **Rank autofill**. **Teams** only appears on tournaments whose teams are formed by team registration.
+Everything lives on the tournament's **Registration** tab, which has the sections **Entries**, **Teams**, **Sheets feed** and **Ranks**. **Teams** only appears on tournaments whose teams are formed by team registration.
 
 ## The form builder
 
-Open it at **Registration → Form** (or from **Settings → Registration** via **Open the form builder**).
+It is in **Settings → Registration**, in the **Questionnaire** section.
 
 The questionnaire is made of **Sections**, and each section holds questions. Sections are on the rail, the selected section's questions on the right. Two tabs sit on top: **Build** and **Preview**. The preview is read-only and shows every question, including the organizers-only ones. A section with no questions is skipped in the form.
 
@@ -41,7 +41,7 @@ A game with one role (Deadlock, VALORANT) shows no **Roles** step: every entry i
 
 The **Templates** menu in the builder offers **Load a template…** and **Save as template…**. A template snapshots the tournament's **saved** questions, so save your edits first. Loading replaces the questions on screen but writes nothing until you save the form.
 
-Workspace-wide templates live in **Admin → Settings → Registration forms** and any tournament of that workspace can start from one.
+Workspace-wide templates live in **Control panel → Settings → Registration forms** and any tournament of that workspace can start from one.
 
 The form's version is shown beside it. If some entries were filled in on an earlier version, a counter appears: editing such an entry re-files it against the current version.
 
@@ -61,19 +61,21 @@ The bench size is set in **Settings → Roster shape** under **Substitutes per t
 
 ### Statuses
 
-An entry's status is one of the built-ins: **Pending**, **Approved**, **Rejected**, **Withdrawn**, **Banned**, **Incomplete**. Beside it sits the balancer status: **Not Added**, **Excluded**, **Incomplete**, **Ready**.
+An entry's status is one of the built-ins: **Pending**, **Approved**, **Rejected**, **Withdrawn**, **Banned**, **Incomplete**. Beside it sits the balancer status: **Not added**, **Excluded**, **Incomplete**, **Ready**.
 
 **Ready** and **Incomplete** in the balancer column are set automatically — they are derived from the player's roles and ranks and cannot be written by hand. The other statuses you control.
 
-Custom statuses are added per workspace in **Admin → Settings → Statuses**, separately for the **Registration** scope and the **Balancer** scope. A custom status behaves like **Approved**: an entry carrying one gets the same actions.
+Custom statuses are added per workspace in **Control panel → Settings → Player statuses**, separately for the **Registration** scope and the **Balancer** scope. A custom status behaves like **Approved**: an entry carrying one gets the same actions.
 
 ### Row actions
 
 The row menu offers **Edit**, **Change history**, **Approve**, **Reject**, **Add to balancer** / **Remove from balancer**, **Check-in** / **Uncheck-in**, **Withdraw**, **Restore** and **Delete**. **Approve** and **Reject** only show on entries in **Pending**.
 
-Select several entries and you get the bulk actions **Approve** and **Add to Balancer**; each offers an **Undo** button for a few seconds afterwards.
+A rejected or incomplete entry can carry a reason that only the player themselves sees. Rejecting asks for it in a dialog; in the editor the field stands under the status. A change of status clears it.
 
-**Create registration** adds an entry by hand. The **Group by** selector groups the table by check-in, balancer status or admission. The filters on top are **Status**, **Admission**, **Role**, **Subscription**, **Participation** and **Source**.
+Select several entries and you get the bulk actions **Approve N** and **Add to Balancer N**; each offers an **Undo** button for a few seconds afterwards.
+
+**Create registration** adds an entry by hand. The grouping selector splits the table into parts: **Group by check-in**, **Group by balancer** or **Group by admission**. The filters on top are **Status**, **Admission**, **Role**, **Subscription**, **Participation** and **Source**.
 
 Clicking a row opens a panel on the right; drag its left edge to resize it (or use the arrow keys with the edge focused), and double-click the edge to reset. Its header shows the entry's status, its balancer status and its admission; actions stay in the row's **⋯** menu. Below come the reasons admission was refused (when there are any), a ranks table with the roles across and, down the side, the declared rank and the questionnaire's ranks (a season peak, say), the player's accounts, and the questionnaire answers: question on the left, answer on the right, free text under its question. The bottom line holds the source, the submission and review times and a link to the player's rank history.
 
@@ -97,7 +99,7 @@ The same screen controls the public side of the list: **Announced capacity** (sh
 
 Team states are **Forming**, **Roster complete**, **In tournament**, **Rejected** and **Disbanded**. A complete roster does not mean entry: the organizer adds the team.
 
-The **Admission** column is your manual verdict on the team: **pending**, **accepted** or **waitlisted**. Waitlisting is how you hold a team back — it will not enter the tournament until you change the verdict.
+The **Admission** column is your manual verdict on the team: **Pending**, **Accepted** or **Waitlisted**. **Waitlisted** is how you hold a team back — it will not enter the tournament until you change the verdict.
 
 Organizer actions: **Reject team** (with a mandatory reason the captain reads, and a choice of withdrawing the members' entries or keeping them), **Unlock roster**, **Reset invite count**, **Withdraw invite**, **Place player** and **Organizer notes**.
 
@@ -107,16 +109,32 @@ Organizer actions: **Reject team** (with a mandatory reason the captain reads, a
 |---|---|
 | roster incomplete | not every starter slot is filled |
 | roster has no players | the team is empty |
-| team is waitlisted | the team's admission is **waitlisted** |
+| team is waitlisted | the team's admission is **Waitlisted** |
 | team subscription unpaid | the team-level subscription requirement is not met |
 
 The screen also warns when some players are on no team at all: the export cannot place them.
 
-## Rank autofill
+## Ranks
 
-**Registration → Rank autofill** fills in ranks on entries.
+**Registration → Ranks** sets the ranks of every entry in one table: a row per player and role. The **Ranks** button above the entries list leads there too.
 
-In the **Source chain** block you drag sources into priority order, disable the ones you do not want, and optionally limit how recent a source may be:
+A row has three suggestions and the rank field:
+
+| Column | What it shows |
+|---|---|
+| **Now** | The player's rank in the game now |
+| **Best** | Their best rank in the game over the last 120 days |
+| **Last tournament** | The player's rank in their last tournament of this game. Your own tournaments come first; without one, the rosters of finished public tournaments of other communities |
+
+A game whose ranks are not collected has no first two columns. Press a suggestion to put it in the field, or type your own number. The field starts with the saved rank or, without one, with the source chain's. The **Change** column shows what is not saved yet.
+
+On the keyboard, Tab and Enter move to the next row, the up and down arrows move between rows, and the left arrow goes to the suggestions.
+
+The button at the bottom saves exactly what the fields show for the selected players. With **Add ready players to the balancer** ticked, approved players with a rank on every role go straight to the balancer. The search and **Mismatches only** just hide rows: what you typed and selected stays.
+
+If someone saved another rank meanwhile, none of your save goes through: the page names the players, marks the changed rows and keeps what you typed. Check them and save again.
+
+The collapsed **Source chain** block decides which number a field holds until you touch it. Drag sources into priority order, disable the ones you do not want, and optionally limit how recent a source may be:
 
 | Source | Where the rank comes from |
 |---|---|
@@ -124,11 +142,9 @@ In the **Source chain** block you drag sources into priority order, disable the 
 | **Balancer history** | The latest rank from past balancer registrations |
 | **Analytics** | The latest rank from participation in past tournaments |
 
-The first source that has a rank wins, per role. Only the main BattleTag is used.
+The first source that has a rank wins, per role. The chain reads the main BattleTag only.
 
-The switches beside it: **Overwrite existing**, **Move eligible to balancer**, and **Partial** (fill the roles that were found even if some are missing).
-
-The **Preview** block shows exactly what would change: the lists **To assign**, **Skipped** and **Already set**, a **Mismatches only** filter, and the markers "mismatch", "partial" and "unverified". Select the rows you want and press **Apply to N** — the report then states how many players and how many ranks were updated, and how many were skipped.
+The checkboxes beside it: **Take the chain's rank even when one is already saved** and **Also select players who have a rank on some roles only**.
 
 ## Google Sheets import
 
@@ -141,19 +157,19 @@ The **Preview** block shows exactly what would change: the lists **To assign**, 
 5. The **Preview** block shows parsed rows: the source value and the parsed value for each field.
 6. Save (**Create feed** for a new source, **Save changes** for an existing one) and press **Sync now**.
 
-After a sync you get a summary of how many rows were created, updated, withdrawn and skipped, plus per-row errors. Entries that arrived this way are marked with the **Google Sheets** source in the list.
+After a sync you get a summary of how many rows were created, updated, withdrawn and skipped, plus per-row errors. Entries that arrived this way are marked with the **Sheets** source in the list.
 
 ## Check-in and admission
 
-The check-in window is the **Check-in** phase in **Settings → Schedule**; check-in only works while the tournament is in that phase and the time is inside the window. See [Phases and schedule](/docs/organizers/schedule).
+The check-in window is the **Check-in** row of the registration card in **Settings → Schedule**; check-in only works while the registration's status is **Check-in** and the time is inside the window. See [Phases and schedule](/docs/organizers/schedule).
 
-You can set and clear check-in by hand with the **Check-in** and **Uncheck-in** row actions. Grouping the table by check-in quickly shows who has not turned up, and the **Check-in** row of the **Overview** checklist shows how many approved entries have checked in.
+You can set and clear check-in by hand with the **Check-in** and **Uncheck-in** row actions. **Group by check-in** in the grouping selector quickly shows who has not turned up, and the **Check-in** row of the **Overview** checklist shows how many approved entries have checked in.
 
 **Require check-in** in **Settings → Registration** makes check-in mandatory: with it on, only approved entries that have checked in move on to team formation (or to the first stage of an individual Swiss).
 
-The admission decision in an entry's panel reads **Admitted**, **Check-in pending** or **Not admitted**, with the reasons listed. For teams, admission is set by hand in the **Admission** column of the **Teams** section. What is checked and how to configure it is covered in [Subscriptions and admission](/docs/organizers/subscriptions).
+The admission decision in an entry's panel reads **Admitted**, **Admitted (Check-in pending)** or **Not Admitted**, with the reasons listed. For teams, admission is set by hand in the **Admission** column of the **Teams** section. What is checked and how to configure it is covered in [Subscriptions and admission](/docs/organizers/subscriptions).
 
-Latecomers can still be taken in with the **Allow late registration** switch in **Settings → Schedule**: it extends sign-ups without erasing the closing date you advertised.
+Latecomers can still be taken in with the **Allow late registration** switch in **Settings → Registration**: it extends sign-ups without erasing the closing date you advertised.
 
 ## See also
 

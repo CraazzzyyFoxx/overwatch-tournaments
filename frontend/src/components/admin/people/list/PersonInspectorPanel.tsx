@@ -17,11 +17,12 @@ import { accessAccountsHref } from "./model";
 export function PersonInspectorPanel({
   person,
   account,
-  canReadAuth
+  accountsKnown
 }: Readonly<{
   person: User;
   account: AuthAdminUser | undefined;
-  canReadAuth: boolean;
+  /** False without the grant to read accounts, and while they have not been read. */
+  accountsKnown: boolean;
 }>) {
   const t = useTranslations("adminPeople.people");
 
@@ -44,7 +45,7 @@ export function PersonInspectorPanel({
       ) : null}
 
       <div className="grid grid-cols-2 gap-3">
-        {canReadAuth ? (
+        {accountsKnown ? (
           <InspectorField label={t("columns.account")}>
             {account ? (
               <Link

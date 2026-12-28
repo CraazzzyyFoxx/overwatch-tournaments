@@ -7,16 +7,17 @@ import { applyCastState } from "@/hooks/cast/useCastState";
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { formationModes } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import castService from "@/services/cast.service";
 import encounterService from "@/services/encounter.service";
 import tournamentService from "@/services/tournament.service";
 import type { CastControl, CastObs, CastUpdate } from "@/types/cast.types";
 
 /** What the public state leaves out. No event carries it: the panel's poll does. */
-export type CastCrew = Pick<CastControl, "invite_tag" | "aired" | "players">;
+export type CastCrew = Pick<CastControl, "invite_tag" | "aired" | "players" | "crew">;
 
 const OBS_POLL_MS = 15_000;
 /** A report lives a minute on the server; a panel that cannot reach it stops trusting its last one as fast. */
@@ -63,16 +64,17 @@ export function useCastObs(workspaceId: number) {
   };
 }
 
-const NO_CREW: CastCrew = { invite_tag: null, aired: [], players: [] };
+const NO_CREW: CastCrew = { invite_tag: null, aired: [], players: [], crew: [] };
 
-/** Whom the teams invite, whom the caster invites, and which matches were on air already. Filled by `useCastObs`. */
+/** Whom the teams invite, whom the caster invites, who may be casting, and which matches were on air already. Filled by `useCastObs`. */
 export function useCastCrew(workspaceId: number): CastCrew {
   const { data } = useQuery<CastCrew>({
     queryKey: castQueryKeys.crew(workspaceId),
     queryFn: () => castService.getControl(workspaceId),
     enabled: false
   });
-  return data ?? NO_CREW;
+  // For a minute of a deploy the older service answers, and names no `crew`.
+  return { ...NO_CREW, ...data };
 }
 
 /** Whether the tournament makes its teams by a draft. The same read `useCastData` keeps. */
@@ -109,6 +111,7 @@ export function useCastUpdate(workspaceId: number) {
   const queryClient = useQueryClient();
   const t = useTranslations("cast.panel.errors");
   return useMutation({
+    mutationKey: castQueryKeys.update(workspaceId),
     mutationFn: (update: CastUpdate) => castService.update(workspaceId, update),
     onSuccess: (state, update) => {
       const latest = applyCastState(queryClient, state).revision === state.revision;
@@ -130,9 +133,8 @@ export function useCastUpdate(workspaceId: number) {
       if (refusal === "cast_match_changed") {
         void queryClient.invalidateQueries({ queryKey: castQueryKeys.state(workspaceId) });
       }
-      if (refusal) notify.error(t(refusal));
-      else notify.apiError(error, { title: t("failed") });
+      notify.apiError(refusal ? new WordedError(t(refusal)) : error, { title: t("failed") });
     },
-    meta: { suppressErrorToast: true }
+    meta: { suppressErrorToast: true, errorTitle: t("failed") }
   });
 }

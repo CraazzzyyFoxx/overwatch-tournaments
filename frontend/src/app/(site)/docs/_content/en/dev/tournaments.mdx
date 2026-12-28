@@ -122,7 +122,7 @@ The central rule: **only fully closed rounds are counted**. A round is playable 
 
 Points are set on the stage by its `scoring` field (`win`, `draw`, `loss`); a `null` member takes the default: 1.0 for a win, 0.5 for a draw, 0.0 for a loss. A Swiss `bye` scores a win by default; the stage's `swiss_bye_points` sets its own value.
 
-A standings row carries `position`, `overall_position`, `matches`, `win`, `draw`, `lose`, `points`, `buchholz` (the trimmed, median one), `full_buchholz` (the untrimmed sum), `score_differential`, `tie_group`, `is_pinned`, `swiss_status` (`qualified` / `eliminated` once a Swiss threshold is reached, otherwise `null`), plus `tiebreak_order` and `source_rule_profile` — the order that was actually applied and the preset it came from.
+A standings row carries `position`, `overall_position`, `matches`, `win`, `draw`, `lose`, `points`, `buchholz` (the trimmed, median one), `full_buchholz` (the untrimmed sum), `score_differential`, `tie_group`, `is_pinned`, `swiss_status` (`qualified` / `eliminated` once a Swiss threshold is reached, otherwise `null`), `bye_rounds` (the Swiss rounds the team sat out, ascending; empty when there are none), plus `tiebreak_order` and `source_rule_profile` — the order that was actually applied and the preset it came from.
 
 The order itself is the stage's `tiebreak_order` field; while it is `null`, a preset is used — the stage's `ranking_preset`, or one chosen by stage type. The known metrics are `points`, `match_wins`, `head_to_head`, `buchholz`, `median_buchholz`, `score_differential`, `map_differential` and `wins_as_higher_stage_specific_metric`. Unknown entries in a configured order are dropped, and duplicates collapse to their first occurrence.
 
@@ -136,12 +136,13 @@ Recalculation is a background job: `POST /api/v1/admin/standings/recalculate/{to
 
 The public reads are `/api/v1/tournaments`, `/api/v1/tournaments/{id}`, `/api/v1/tournaments/{id}/stages`, `/api/v1/tournaments/{id}/standings`, `/api/v1/encounters` and `/api/v1/encounters/{id}`. The tournament list filters on `workspace_id` and `status`.
 
-The encounter list filters on `tournament_id`, `stage_id`, `stage_item_id`, `best_of`, `discipline`, `status`, `has_logs`, `is_final`, `is_upset`, `closeness_min`/`closeness_max` and `scope` (`all` or `my_team`), and searches with `query`:
+The encounter list filters on `tournament_id`, `stage_id`, `stage_item_id`, `best_of`, `discipline`, `status`, `has_logs`, `is_final`, `is_upset`, `closeness_min`/`closeness_max`, `scope` (`all` or `my_team`) and `known_only`, and searches with `query`:
 
-- `status` is a stored status (`open`, `pending`, `completed`) or a derived one: `live` (in play) or `upcoming` (open or pending and not in play). Any other value is a 400.
+- `status` is a stored status (`open`, `pending`, `completed`) or a derived one: `live` (in play: both captains got ready or the veto began at most three hours ago, or its start time or schedule says so) or `upcoming` (open or pending and not in play). Any other value is a 400.
 - `is_final=true` keeps the last positive championship round of an elimination stage; `false` leaves it out. The third-place match never matches this filter and instead carries `is_third_place=true`.
 - `is_upset=true` keeps the completed duels won by the seat standing lower (a larger `position`) in the same stage item; `false` leaves them out.
 - Closeness is the range `[closeness_min, closeness_max)`; a `closeness_max` of 1 closes it.
+- `known_only=true` leaves out unplayed encounters with no team known yet, and unplayed ones of a completed or archived tournament.
 - `query` with `fields=name` matches the title (either way round), the seats' names and the player names on their rosters.
 - `sort` is one of `id`, `name`, `best_of`, `status`, `scheduled_at`, `closeness`, `has_logs`, `discipline` and `played_at` (anything else is a 400). NULLs sort last either way and the id breaks ties; `played_at` orders by the play date, then the schedule, then the tournament's dates.
 

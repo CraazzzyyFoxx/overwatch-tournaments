@@ -208,6 +208,11 @@ OPERATIONS: dict[str, Op] = {
     "rpc.tournament.regteam_image_upload": Op(response=reg_team_schemas.RegistrationTeamRead),
     "rpc.tournament.regteam_image_delete": Op(response=reg_team_schemas.RegistrationTeamRead),
     # ── bespoke: tournament archive ────────────────────────────────────────
+    "rpc.tournament.tournament_copy_sources": Op(
+        response=schemas.TournamentCopySource,
+        response_array=True,
+        query_params=(_WS_REQUIRED, QueryParam("discipline", required=True, description="Explicit discipline code.")),
+    ),
     "rpc.tournament.tournament_archive": Op(request=schemas.TournamentArchiveSet, response=schemas.TournamentRead),
     # ── bespoke: voice channels ────────────────────────────────────────────
     "rpc.tournament.voice_get": Op(response=voice_schemas.VoiceStatus),
@@ -365,7 +370,9 @@ OPERATIONS: dict[str, Op] = {
         request=schemas.BalancerRegistrationUpdateRequest, response=schemas.BalancerRegistrationRead
     ),
     "rpc.tournament.reg_approve": Op(response=schemas.BalancerRegistrationRead),
-    "rpc.tournament.reg_reject": Op(response=schemas.BalancerRegistrationRead),
+    "rpc.tournament.reg_reject": Op(
+        request=schemas.RegistrationRejectRequest, response=schemas.BalancerRegistrationRead
+    ),
     "rpc.tournament.reg_include_balancer": Op(response=schemas.BalancerRegistrationRead),
     "rpc.tournament.reg_withdraw": Op(response=schemas.BalancerRegistrationRead),
     "rpc.tournament.reg_restore": Op(response=schemas.BalancerRegistrationRead),
@@ -416,6 +423,7 @@ OPERATIONS: dict[str, Op] = {
     ),
     # ── public registration (captain/self-service) ─────────────────────────
     "rpc.tournament.reg_pub_create": Op(request=reg_schemas.RegistrationSubmit, response=reg_schemas.RegistrationRead),
+    "rpc.tournament.reg_pub_previous": Op(response=reg_schemas.PreviousAnswersRead),
     "rpc.tournament.reg_pub_update_me": Op(
         request=reg_schemas.RegistrationUpdate, response=reg_schemas.RegistrationRead
     ),

@@ -66,7 +66,7 @@ vi.mock("@/services/rbac.service", () => ({
 vi.mock("@/services/tournament.service", () => ({
   default: { getAll: (...args: unknown[]) => getTournaments(...args) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 // Server action — nothing to revalidate in a DOM test.

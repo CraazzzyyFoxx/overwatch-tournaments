@@ -111,6 +111,8 @@ export default class tournamentService {
       workspaceId?: number | "all" | null;
       /** Only tournaments with a registration node `open` or in `check_in`: the "Registration" chip. */
       registrationOpen?: boolean;
+      /** Only `live` tournaments whose badge is neither "Registration" nor "Check-in": the "Live" chip. */
+      underway?: boolean;
       sort?: "start_date" | "participants_count";
       order?: "asc" | "desc";
       page?: number;
@@ -127,6 +129,7 @@ export default class tournamentService {
         order: params.order ?? "desc",
         workspace_id: params.workspaceId,
         registration_open: params.registrationOpen ? true : undefined,
+        underway: params.underway ? true : undefined,
         // `flow_nodes` lets a card say "Registration" or "Check-in" (`displayStatus`) for a tournament that is `live`.
         entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool"],
         ...tournamentFilterQuery(params)

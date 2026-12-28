@@ -50,6 +50,11 @@ sets 9108 and is consistent. This is a defect, not a convention.
   progress, its terminal status and its result summary.
 - **Anomaly review** — reviewer verdicts on flagged performances, unique per
   `(tournament, player, kind)`, so a reviewed anomaly is not raised again on recompute.
+  The public tournament read carries flags only for a viewer with `analytics.update` in the
+  tournament's own workspace; everyone else gets empty `anomalies`. The player-anomaly and
+  feedback reads, and `anomaly_flags` of match quality, need the global `analytics.update`.
+- **Hidden tournaments** — the public reads of one tournament, its analytics and streaks,
+  answer 404 to a viewer who may not see it.
 
 Analytics never ingests: match logs and tournament results are owned upstream. It only
 derives numbers from what is already in the database.
@@ -246,8 +251,8 @@ Under compose, `analytics-svc` starts by default; `analytics-worker` is behind t
 docker compose --profile workers up -d analytics-worker
 ```
 
-Both healthchecks in `docker-compose.production.yml` are `python -c "import sys; sys.exit(0)"`
-— they prove the interpreter runs, not that the broker is connected.
+Both healthchecks in `docker-compose.production.yml` ask `GET /health` on `WORKER_METRICS_PORT`: 200 once
+the broker connection is up and every consumer of the process runs.
 
 **GPU.** `docker-compose.gpu.yml` overrides `analytics-worker` alone: it swaps the image to
 one built from [`../analytics-worker.gpu.Dockerfile`](../analytics-worker.gpu.Dockerfile),

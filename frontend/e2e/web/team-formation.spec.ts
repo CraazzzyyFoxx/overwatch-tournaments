@@ -11,18 +11,21 @@ import { createMix, draftBoard, pickFirstSafe, seedDraft, seedMembers, type Draf
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The captain picks an available player through the pool card and its confirm dialog; returns the tag. */
+/** The room names people without the BattleTag's number. */
+const nameOf = (handle: string) => handle.split("#")[0];
+
+/** The captain picks an available player through the pool card and its confirm dialog; returns the player's name. */
 async function pickFromPool(page: Page, board: DraftBoard) {
   const player = board.players.find((p) => p.status === "available")!;
-  const tag = player.identity!.handle;
+  const name = nameOf(player.identity!.handle);
   const role = player.primary_role!.role;
-  await page.getByRole("button", { name: `Select ${tag} as ${role[0].toUpperCase()}${role.slice(1)}`, exact: true }).first().click();
-  await page.getByRole("dialog", { name: tag }).getByRole("button", { name: `Pick ${tag} as ${role}`, exact: true }).click();
-  return tag;
+  await page.getByRole("button", { name: `Select ${name} as ${role[0].toUpperCase()}${role.slice(1)}`, exact: true }).first().click();
+  await page.getByRole("dialog", { name }).getByRole("button", { name: `Pick ${name} as ${role}`, exact: true }).click();
+  return name;
 }
 
-const rosterSeat = (page: Page, tag: string) =>
-  page.getByRole("list", { name: "Team rosters" }).getByRole("button", { name: new RegExp(`^${escapeRe(tag)} · `) });
+const rosterSeat = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Team rosters" }).getByRole("button", { name: new RegExp(`^${escapeRe(name)} · `) });
 
 test("live draft: admin starts it, each captain sees the other's pick without reloading", async ({ adminApi, makeUser, page, pageAs }) => {
   const d = await seedDraft(adminApi, makeUser);
@@ -63,8 +66,11 @@ test("@mobile a spectator follows a live draft on a phone", async ({ adminApi, m
   await expect(page.getByRole("timer")).toBeVisible();
   const board = await draftBoard(adminApi, d.session.id);
   const safe = await pickFirstSafe(d.captains[0].api, board.current_pick!.id);
-  const tag = board.players.find((p) => p.id === safe.player_id)!.identity!.handle;
-  await expect(page.getByRole("button", { name: new RegExp(`^Select ${escapeRe(tag)} as`) }), "the drafted player leaves the pool live").toHaveCount(0);
+  const select = (player: DraftBoard["players"][number]) =>
+    page.getByRole("button", { name: new RegExp(`^Select ${escapeRe(nameOf(player.identity!.handle))} as`) }).first();
+  const left = board.players.find((p) => p.status === "available" && p.id !== safe.player_id)!;
+  await expect(select(left), "the pool lists who is left").toBeVisible();
+  await expect(select(board.players.find((p) => p.id === safe.player_id)!), "the drafted player leaves the pool live").toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "no horizontal scroll on a phone").toBeLessThanOrEqual(1);
 });
@@ -82,7 +88,7 @@ test("roster tab opens the tournament balancer with the registration pool", asyn
   await expect(page).toHaveURL(new RegExp(`/balancer\\?tournament=${t.id}`), { timeout: 240_000 });
   const players = page.getByRole("list", { name: "Pool players" });
   for (const reg of pool) {
-    await expect(players.getByRole("button", { name: `Select ${reg.primary_handle}` })).toBeVisible();
+    await expect(players.getByRole("checkbox", { name: `Select ${reg.primary_handle}` })).toBeVisible();
   }
   await page.getByRole("banner").getByRole("button", { name: "Run balance" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click({ timeout: 120_000 });
@@ -96,16 +102,16 @@ test("roster tab opens the tournament balancer with the registration pool", asyn
   }
 });
 
-test("pickup mix board: Balance teams balances the lineup; Create mix asks for community and game", async ({ adminApi, page }) => {
+test("pickup mix board: Build teams balances the lineup; Create mix asks for community and game", async ({ adminApi, page }) => {
   const ws = await createWorkspace(adminApi);
   const members = await seedMembers(adminApi, ws.id, 10);
   const mix = await createMix(adminApi, ws.id, members.map((m) => m.member_id));
   await openPage(page, `/balancer/mix/${mix.id}`);
-  await expect(page.getByRole("heading", { name: "Lineup" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "In the pool" }).getByRole("listitem").or(page.getByRole("region", { name: "In the pool" }).getByRole("button", { name: /^Mx/ }))).toHaveCount(10);
-  await page.getByRole("button", { name: "Balance teams" }).click();
+  await expect(page.getByRole("heading", { name: "Players", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Mix players" }).getByRole("listitem")).toHaveCount(10);
+  await page.getByRole("button", { name: "Build teams" }).click();
   await expect
-    .poll(async () => (await adminApi.get<Mix>(`/api/v1/balancer/custom-games/${mix.id}`)).status, { message: "the board's Balance teams balances the mix" })
+    .poll(async () => (await adminApi.get<Mix>(`/api/v1/balancer/custom-games/${mix.id}`)).status, { message: "the board's Build teams balances the mix" })
     .toBe("balanced");
 
   // Create mix: pick the community, name it, land on the new board.

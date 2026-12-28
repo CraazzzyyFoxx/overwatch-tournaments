@@ -35,7 +35,7 @@ vi.mock("@/services/flow.service", () => ({
   }
 }));
 
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -190,5 +190,17 @@ describe("Add stage", () => {
 
     expect(createStage).toHaveBeenCalledTimes(1);
     expect(applyChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe("Phase number", () => {
+  it("counts phases from 1 whatever gaps the stored order has, and parallel stages share one", async () => {
+    await mount([
+      { ...groups, id: 10, order: 4 },
+      { ...groups, id: 11, order: 4 },
+      { ...groups, id: 12, order: 7 }
+    ]);
+
+    expect(container.textContent?.match(/Phase \d+/g)).toEqual(["Phase 1", "Phase 1", "Phase 2"]);
   });
 });

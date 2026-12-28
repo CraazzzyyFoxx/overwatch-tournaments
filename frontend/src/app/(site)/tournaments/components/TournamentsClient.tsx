@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { useDebounce } from "use-debounce";
 
 import tournamentService from "@/services/tournament.service";
-import encounterService from "@/services/encounter.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { TOURNAMENT_PHASES } from "@/lib/tournament/lifecycle";
@@ -22,7 +21,6 @@ import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 
 import TournamentsHero from "./TournamentsHero";
-import FeaturedLive from "./FeaturedLive";
 import TournamentsFilters, {
   type SortBy,
   type StatusFilter,
@@ -30,7 +28,6 @@ import TournamentsFilters, {
 } from "./TournamentsFilters";
 import TournamentsGrid from "./TournamentsGrid";
 import TournamentsTable from "./TournamentsTable";
-import { groupLiveByTournament } from "./tournaments-helpers";
 
 /** Divides by 2, 3 and 4, so the card grid never ends on a ragged row. */
 const PER_PAGE = 12;
@@ -92,7 +89,7 @@ const TournamentsClient = ({
   const { searchParams, setParams } = useQueryParams();
 
   const statusParam = searchParams?.get("status");
-  // `registration` is not a stored status: it asks for the tournaments whose registration node is open or in check-in.
+  // `registration` and `live` are phases the server derives, not the stored status (see `StatusFilter`).
   const statusFilter: StatusFilter =
     statusParam && (["registration", ...TOURNAMENT_PHASES] as string[]).includes(statusParam)
       ? (statusParam as StatusFilter)
@@ -138,7 +135,8 @@ const TournamentsClient = ({
 
   const filterQuery = {
     workspaceId,
-    status: statusFilter === "all" || statusFilter === "registration" ? undefined : statusFilter,
+    status:
+      statusFilter === "all" || statusFilter === "registration" || statusFilter === "live" ? undefined : statusFilter,
     query: query || undefined,
     discipline: disciplineFilter
   };
@@ -147,6 +145,7 @@ const TournamentsClient = ({
     data: listPages,
     isLoading,
     isError,
+    error,
     refetch,
     hasNextPage,
     isFetchingNextPage,
@@ -161,6 +160,7 @@ const TournamentsClient = ({
         {
           ...filterQuery,
           registrationOpen: statusFilter === "registration",
+          underway: statusFilter === "live",
           ...SORT_QUERY[sortBy],
           page: pageParam,
           perPage: PER_PAGE
@@ -185,14 +185,6 @@ const TournamentsClient = ({
     enabled: ready
   });
 
-  const { data: overview } = useQuery({
-    queryKey: tournamentQueryKeys.encountersOverview(workspaceId, disciplineFilter),
-    queryFn: () => encounterService.getOverview("", { discipline: disciplineFilter }, workspaceId),
-    enabled: ready,
-    refetchInterval: 30_000,
-    staleTime: 15_000
-  });
-
   // Platform-wide totals have no per-game reader: they are shown for all games only.
 
   const results = useMemo(
@@ -200,13 +192,10 @@ const TournamentsClient = ({
     [listPages]
   );
 
-  // The overview is read for the chosen game, so its live strip is that game's before the server limit.
-  const liveGroups = useMemo(() => groupLiveByTournament(overview?.live ?? []), [overview]);
-
   if (resolution === null) {
     return gameScope.isError ? (
       <div className="text-body">
-        <PageStateCard state="error" headingLevel={1} onAction={gameScope.refetch} />
+        <PageStateCard state="error" headingLevel={1} error={gameScope.error} onAction={gameScope.refetch} />
       </div>
     ) : (
       <div className="text-body">
@@ -241,11 +230,13 @@ const TournamentsClient = ({
     <div className="space-y-6 text-body">
       <TournamentsHero />
 
-      <FeaturedLive groups={liveGroups} />
-
       <TournamentsFilters
         total={facets?.total ?? 0}
-        statusCounts={{ ...(facets?.by_status ?? NO_STATUS_COUNTS), registration: facets?.registration_open ?? 0 }}
+        statusCounts={{
+          ...(facets?.by_status ?? NO_STATUS_COUNTS),
+          registration: facets?.registration_open ?? 0,
+          live: facets?.underway ?? 0
+        }}
         statusFilter={statusFilter}
         onStatusChange={(value) => setParams({ status: value === "all" ? null : value })}
         search={searchInput}
@@ -257,7 +248,7 @@ const TournamentsClient = ({
       />
 
       {isError ? (
-        <PageStateCard state="error" onAction={() => void refetch()} />
+        <PageStateCard state="error" error={error} onAction={() => void refetch()} />
       ) : results.length === 0 ? (
         hasActiveFilters ? (
           <PageStateCard

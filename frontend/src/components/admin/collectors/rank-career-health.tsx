@@ -36,8 +36,9 @@ export function RankCareerHealth({ discipline }: Readonly<{ discipline: string }
   const query = useQuery({
     queryKey: adminQueryKeys.rankCareerHealth(workspaceId, discipline),
     queryFn: () => adminService.getCareerHealth(discipline),
-    // A 404 is the answer ("this game has no such read"), not a blip to retry.
-    retry: false
+    // A 404 is the answer ("this game has no such read"), not a blip to retry or to report.
+    retry: false,
+    meta: { quietNotFound: true }
   });
   const data = query.data;
 
@@ -147,7 +148,9 @@ export function RankCareerHealth({ discipline }: Readonly<{ discipline: string }
       </>
     );
   } else if (query.isError) {
-    body = <PageStateCard state="error" headingLevel={2} onAction={() => query.refetch()} />;
+    body = (
+      <PageStateCard state="error" headingLevel={2} error={query.error} onAction={() => query.refetch()} />
+    );
   } else {
     body = <StatTileGridSkeleton />;
   }

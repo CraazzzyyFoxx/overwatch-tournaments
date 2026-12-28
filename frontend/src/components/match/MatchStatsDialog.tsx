@@ -349,7 +349,7 @@ export default function MatchStatsDialog({
           aria-busy={switching || undefined}
         >
           {matchQuery.isError ? (
-            <PageStateCard state="error" onAction={() => void matchQuery.refetch()} />
+            <PageStateCard state="error" error={matchQuery.error} onAction={() => void matchQuery.refetch()} />
           ) : matchQuery.data ? (
             <div className={cn("transition-opacity", switching && "pointer-events-none opacity-50")}>
               <MatchStatistics match={matchQuery.data} />

@@ -22,9 +22,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import sqlalchemy as sa  # noqa: E402
+
+from shared import models  # noqa: E402
+from shared.testing import real_db_sessionmaker  # noqa: E402
 from tests.test_audit_workspace import _handler, _RecordingSession, _workspace  # noqa: E402
 
 workspace_service = importlib.import_module("src.services.workspace.service")
@@ -144,6 +149,7 @@ class CreateRPCTests(IsolatedAsyncioTestCase):
             patch.object(workspaces_rpc, "_SF", lambda: session),
             patch.object(workspaces_rpc.workspace_service, "ensure_create_limit", limit),
             patch.object(workspaces_rpc.workspace_service, "provision", provision),
+            patch.object(workspaces_rpc._recipient_repo, "superuser_auth_user_ids", AsyncMock(return_value=[])),
         ):
             envelope = await handler({"identity": identity, "payload": payload}, MagicMock())
         return envelope, provision, limit
@@ -237,3 +243,73 @@ class CreateRPCTests(IsolatedAsyncioTestCase):
 
         self.assertIn("data", envelope)
         provision.assert_awaited_once()
+
+
+class SuperusersHearOfItTests(IsolatedAsyncioTestCase):
+    async def test_every_active_superuser_but_the_creator_is_told_once(self) -> None:
+        tag = uuid4().hex[:12]
+        async with real_db_sessionmaker() as sessions:
+            async with sessions() as s:
+                accounts = {
+                    name: models.AuthUser(
+                        email=f"{name}-{tag}@example.test",
+                        username=f"{name}-{tag}",
+                        is_superuser=root,
+                        is_active=active,
+                    )
+                    for name, root, active in (
+                        ("creator", True, True),
+                        ("root", True, True),
+                        ("retired", True, False),
+                        ("player", False, True),
+                    )
+                }
+                s.add_all(accounts.values())
+                await s.commit()
+            ids = {name: account.id for name, account in accounts.items()}
+            notification = models.Notification
+            told = notification.kind == "workspace.created"
+            try:
+                identity = {**_SUPERUSER, "user_id": ids["creator"], "username": f"creator-{tag}"}
+                handler = _handler(workspaces_rpc, "rpc.app.workspaces.create")
+                with (
+                    patch.object(workspaces_rpc, "_SF", sessions),
+                    patch.object(workspace_service, "optional_broker", MagicMock(return_value=None)),
+                ):
+                    envelope = await handler(
+                        {"identity": identity, "payload": {"slug": f"ws-{tag}", "name": "Acme Cup"}}, MagicMock()
+                    )
+                self.assertIn("data", envelope, envelope)
+                workspace_id = envelope["data"]["id"]
+                async with sessions() as s:
+                    rows = (
+                        await s.scalars(
+                            sa.select(notification).where(told, notification.recipient_auth_user_id.in_(ids.values()))
+                        )
+                    ).all()
+                self.assertEqual([ids["root"]], [row.recipient_auth_user_id for row in rows])
+                self.assertEqual(f"workspace:{workspace_id}", rows[0].dedupe_key)
+                self.assertEqual(
+                    {
+                        "workspace_id": workspace_id,
+                        "workspace_name": "Acme Cup",
+                        "workspace_slug": f"ws-{tag}",
+                        "owner_name": f"creator-{tag}",
+                    },
+                    rows[0].payload_json,
+                )
+            finally:
+                async with sessions() as s:
+                    mine = sa.and_(told, notification.payload_json["workspace_slug"].as_string() == f"ws-{tag}")
+                    row_ids = [str(row_id) for row_id in await s.scalars(sa.select(notification.id).where(mine))]
+                    await s.execute(
+                        sa.delete(models.EventOutbox).where(
+                            models.EventOutbox.routing_key == "notification.created",
+                            models.EventOutbox.payload_json["notification_id"].as_string().in_(row_ids),
+                        )
+                    )
+                    await s.execute(sa.delete(notification).where(mine))
+                    await s.execute(sa.delete(models.Workspace).where(models.Workspace.slug == f"ws-{tag}"))
+                    await s.execute(sa.delete(models.User).where(models.User.auth_user_id.in_(ids.values())))
+                    await s.execute(sa.delete(models.AuthUser).where(models.AuthUser.id.in_(ids.values())))
+                    await s.commit()

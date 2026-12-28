@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 
 import { parseApiError } from "@/lib/api/error";
 import type {
@@ -40,20 +41,6 @@ export interface FetchAccountApiKeysArgs {
   search?: string;
 }
 
-async function parseError(response: Response, fallback: string): Promise<Error> {
-  const payload = await response.json().catch(() => null);
-  const detail = payload?.detail;
-  if (typeof detail === "string") {
-    return new Error(detail);
-  }
-  if (Array.isArray(detail) && detail.length > 0) {
-    const first = detail[0];
-    if (typeof first === "string") return new Error(first);
-    if (typeof first?.msg === "string") return new Error(first.msg);
-  }
-  return new Error(fallback);
-}
-
 export async function fetchAccountApiKeys(
   args: FetchAccountApiKeysArgs
 ): Promise<AccountApiKeyListResult> {
@@ -71,7 +58,7 @@ export async function fetchAccountApiKeys(
   });
 
   if (!response.ok) {
-    throw await parseError(response, "Failed to load API keys");
+    throw await parseApiError(response, "GET");
   }
 
   return response.json();
@@ -85,7 +72,7 @@ async function createApiKey(input: AccountApiKeyCreateInput): Promise<AccountApi
   });
 
   if (!response.ok) {
-    throw await parseError(response, "Failed to create API key");
+    throw await parseApiError(response, "POST");
   }
 
   return response.json();
@@ -99,7 +86,7 @@ async function renameApiKey(input: { id: number; name: string }): Promise<Accoun
   });
 
   if (!response.ok) {
-    throw await parseError(response, "Failed to rename API key");
+    throw await parseApiError(response, "PATCH");
   }
 
   return response.json();
@@ -111,7 +98,7 @@ async function revokeApiKey(id: number): Promise<void> {
   });
 
   if (!response.ok && response.status !== 204) {
-    throw await parseError(response, "Failed to revoke API key");
+    throw await parseApiError(response, "DELETE");
   }
 }
 
@@ -119,6 +106,8 @@ export function useCreateAccountApiKey() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    // `CreateApiKeyDialog` says it.
+    meta: { suppressErrorToast: true },
     mutationFn: createApiKey,
     onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({
@@ -129,9 +118,11 @@ export function useCreateAccountApiKey() {
 }
 
 export function useRenameAccountApiKey(workspaceId: number | null) {
+  const t = useTranslations("adminAccess.apiKeysUi");
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { errorTitle: t("renameError"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: renameApiKey,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [...ACCOUNT_API_KEYS_QUERY_KEY, workspaceId] });
@@ -140,9 +131,11 @@ export function useRenameAccountApiKey(workspaceId: number | null) {
 }
 
 export function useRevokeAccountApiKey(workspaceId: number | null) {
+  const t = useTranslations("adminAccess.apiKeysUi");
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { errorTitle: t("revokeError"), errorRow: (id: number) => id },
     mutationFn: revokeApiKey,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [...ACCOUNT_API_KEYS_QUERY_KEY, workspaceId] });
@@ -154,10 +147,6 @@ export function useRevokeAccountApiKey(workspaceId: number | null) {
  * Spent-versus-ceiling for one key, in every scope it is charged against: its
  * own (`key`) and the workspace pool it shares with every other principal in
  * the tenant. Both are needed to read a 429, which names exactly one of them.
- *
- * `parseApiError` rather than the local `parseError` above: the quota answers
- * carry machine detail (`limit_name`, `limit`, `requested`) that a plain
- * `Error` would throw away.
  */
 async function fetchApiKeyQuota(apiKeyId: number): Promise<QuotaUsage> {
   const response = await fetch(`/bff/account/api-keys/${apiKeyId}/quota`, {
@@ -165,7 +154,7 @@ async function fetchApiKeyQuota(apiKeyId: number): Promise<QuotaUsage> {
     cache: "no-store",
   });
   if (!response.ok) {
-    throw await parseApiError(response);
+    throw await parseApiError(response, "GET");
   }
   return response.json();
 }
@@ -185,6 +174,8 @@ export function useSetApiKeyQuota(workspaceId: number | null) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    // `ApiKeyQuotaDialog` says it: on the field the refusal names, else in its own toast.
+    meta: { suppressErrorToast: true },
     mutationFn: async (input: { id: number; limits: QuotaLimitsPayload }) => {
       const response = await fetch(`/bff/account/api-keys/${input.id}/quota`, {
         method: "PUT",
@@ -192,7 +183,7 @@ export function useSetApiKeyQuota(workspaceId: number | null) {
         body: JSON.stringify({ limits: input.limits }),
       });
       if (!response.ok) {
-        throw await parseApiError(response);
+        throw await parseApiError(response, "PUT");
       }
       return (await response.json()) as QuotaLimitsPayload;
     },

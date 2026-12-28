@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.catalog_aliases import normalize_aliases, slugify
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.pagination import paginated_dict
 from shared.disciplines import DISCIPLINES, DisciplineSpec
@@ -51,7 +51,9 @@ def check_attrs(spec: DisciplineSpec, kind: str, attrs: dict) -> None:
     try:
         spec.validate_attrs(kind, attrs)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Refusal("catalog_attrs_invalid", str(exc))
+        ) from exc
 
 
 def check_parent(spec: DisciplineSpec, kind: str, parent_id: int | None) -> None:
@@ -59,7 +61,8 @@ def check_parent(spec: DisciplineSpec, kind: str, parent_id: int | None) -> None
     if kind == "map" and "mode" in spec.kinds:
         if parent_id is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A map needs its mode as parent_id"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("map_mode_required", "A map needs its mode as parent_id"),
             )
     elif parent_id is not None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Only a map has a parent")
@@ -77,18 +80,25 @@ class CatalogAdminService:
             and await CatalogEntityRepository("mode", discipline=spec.code).get(session, parent_id) is None
         ):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="parent_id is not a mode of this discipline"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("map_mode_unavailable", "parent_id is not a mode of this discipline"),
             )
 
     async def _unique(
         self, session: AsyncSession, repo: CatalogEntityRepository, *, slug: str, name: str, own_id: int | None = None
     ) -> None:
         if len(slug) > 64:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="slug must fit 64 characters")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("catalog_name_too_long", "slug must fit 64 characters"),
+            )
         for field, value in (("slug", slug), ("name", name)):
             clash = await repo.get_by(session, **{field: value})
             if clash is not None and clash.id != own_id:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{field} {value!r} already exists")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=Refusal("catalog_name_taken", f"{field} {value!r} already exists"),
+                )
 
     async def list(
         self, session: AsyncSession, discipline: str, kind: str, params: schemas.CatalogEntityListParams
@@ -174,7 +184,10 @@ class CatalogAdminService:
         except IntegrityError as exc:
             await session.rollback()
             if getattr(exc.orig, "sqlstate", None) == "23503":
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Catalog entity is in use") from exc
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=Refusal("catalog_entry_in_use", "Catalog entity is in use"),
+                ) from exc
             raise
 
 

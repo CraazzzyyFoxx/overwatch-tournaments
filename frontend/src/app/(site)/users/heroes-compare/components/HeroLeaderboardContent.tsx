@@ -1,17 +1,17 @@
 "use client";
 
 import { useMemo } from "react";
-import { Sword } from "lucide-react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import statisticsService from "@/services/statistics.service";
 import tournamentService from "@/services/tournament.service";
+import { PageHero } from "@/components/site/PageHero";
+import { TournamentCombobox } from "@/components/tournaments/TournamentCombobox";
 import { type SearchableImageOption } from "@/components/ui/searchable-image-select";
 
-import HeroCompareHero from "./HeroCompareHero";
-import HeroLeaderboardControls, { defaultMinGames, parseMinGames } from "./HeroLeaderboardControls";
+import HeroHeader from "./HeroHeader";
 import HeroRail, { RAIL_MAX_CHARACTERS } from "./HeroRail";
 import { characterStatsQueryKeys } from "@/lib/characters/query-keys";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -34,12 +34,13 @@ const PAGE_PARAMS = ["discipline", "hero_id", "tournament_id", "min_games"];
 const HERO_GAME_PARAMS = PAGE_PARAMS.filter((param) => param !== "discipline");
 
 /**
- * Character comparison: the host resolves the browsed game, checks the picked character against that game's
- * catalog and owns the tournament scope and the sample floor; the game's module reads and draws everything under
- * the picker (`characterCompare` profile slot). A game without a renderer is told so, and nothing is read for it.
+ * The board of one character's best players: the host resolves the browsed game, checks the picked character against
+ * that game's catalog, draws its head and owns the tournament scope; the game's module reads and draws the board and
+ * the line under the name (`characterCompare`, `characterFacts` profile slots).
  *
- * The game comes from the site's game switcher only. Under "all games" the page shows the last game played and a
- * chip naming it that opens the switcher; it has no game tabs of its own.
+ * The game comes from the site's game switcher only. Under "all games" the page shows the last game played, or the
+ * first one with a board when that game has none. A game without a board, asked for by name, is told so and nothing
+ * is read for it.
  */
 const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: GameScopeInit }>) => {
   const t = useTranslations();
@@ -51,7 +52,6 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
   const tournamentId = searchParams.get("tournament_id")
     ? Number(searchParams.get("tournament_id"))
     : undefined;
-  const minGames = parseMinGames(searchParams.get("min_games"), tournamentId);
 
   const updateParams = (updates: Record<string, string | number | undefined>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -64,13 +64,16 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
     }
     router.replace(`${pathname}?${params.toString()}`);
   };
-  const setMinGames = (value: number) =>
-    updateParams({ min_games: value === defaultMinGames(tournamentId) ? undefined : value });
 
   // The server's inputs drive the first render, so what it draws is what the browser hydrates.
   const gameScope = useGameScope({ pageClass: "single", initial });
   useGameBoundParams(HERO_GAME_PARAMS);
-  const discipline = gameScope.game;
+  const picked = gameScope.resolution?.game;
+  const boards = gameScope.games?.filter((entry) => entry.enabled && entry.capabilities.character_leaderboard) ?? [];
+  const hasBoard = boards.some((entry) => entry.code === gameScope.game);
+  // Nobody asked for this game: it is only the last one played, or the first of the list.
+  const unasked = picked?.kind === "game" && (picked.source === "last" || picked.source === "default");
+  const discipline = hasBoard ? gameScope.game : unasked ? (boards[0]?.code ?? null) : null;
   const heroesQuery = useCatalogEntities(discipline, "character");
   // Nobody chosen: the area's most played character, so the page opens on a ranking and not on a prompt.
   const mostPlayed = useQuery({
@@ -83,7 +86,9 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
   });
   const heroId = chosenHeroId ?? mostPlayed.data?.results[0]?.entity.id;
   // The id comes from the URL: it must belong to this game's catalog before its statistics are requested (§3.4).
-  const heroSelection = useCatalogSelection(discipline, "character", heroId);
+  // The list the rail is drawn from answers for its own characters; only an id it lacks is asked about.
+  const listed = heroesQuery.data?.find((hero) => hero.id === heroId);
+  const heroSelection = useCatalogSelection(discipline, "character", heroId, { enabled: listed === undefined });
   const heroInvalid = heroSelection.status === "invalid";
 
   const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspaceId);
@@ -98,8 +103,6 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
   // The same read the comparison slot waits on (`ProfileWidget`): the rail's class order and role glyphs.
   const metadataQuery = useDisciplineMetadata(axis, discipline);
   const gameName = gameScope.games?.find((entry) => entry.code === discipline)?.name ?? discipline ?? "";
-  // Under "all games" the page picked its game itself; the switcher in the header does not name it.
-  const gameHint = gameScope.resolution?.tabs && discipline ? gameName : null;
 
   const heroOptions: SearchableImageOption[] = useMemo(
     () =>
@@ -107,6 +110,7 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
         value: String(hero.id),
         label: hero.name,
         imageSrc: hero.image_path,
+        keywords: hero.aliases,
       })),
     [heroesQuery.data]
   );
@@ -115,60 +119,88 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
       ? heroesQuery.data
       : null;
 
-  const selectedHero = heroSelection.entity ?? undefined;
-
   // Only a hero CHECKED valid in this game is handed to the board: an id of another game is never read.
-  const heroChecked = heroSelection.status === "valid";
-  const compareProps = {
-    character: heroChecked ? selectedHero : undefined,
-    tournamentId,
-    axis,
-    minGames,
-    onMinGamesChange: setMinGames
-  };
+  const hero = listed ?? heroSelection.entity ?? undefined;
+  const boardProps = { character: hero, tournamentId, axis };
+  const selectHero = (id: number) => updateParams({ hero_id: id });
+  const findingHero = heroId === undefined && (gameScope.resolution === null || mostPlayed.isLoading);
 
   if (gameScope.resolution?.game.kind === "invalid" || gameScope.resolution?.game.kind === "empty") {
     return <GameScopeControl scope={gameScope} variant="single" dropParams={HERO_GAME_PARAMS} headingLevel={1} />;
   }
 
+  if (picked?.kind === "game" && discipline === null) {
+    const other = boards[0];
+    return (
+      <div className="space-y-4">
+        <PageHero title={t("users.heroesCompare.hero.title")} />
+        <PageStateCard
+          state="empty"
+          title={t("users.heroesCompare.noBoard.title", {
+            game: gameScope.games?.find((entry) => entry.code === picked.code)?.name ?? picked.code
+          })}
+          description={t("users.heroesCompare.noBoard.description")}
+          onAction={other ? () => gameScope.selectTab(other.code, { dropParams: HERO_GAME_PARAMS }) : undefined}
+          actionLabel={other ? t("users.heroesCompare.noBoard.open", { game: other.name }) : undefined}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-[22px]">
-      <HeroCompareHero
-        aside={
-          <HeroLeaderboardControls
-            gameHint={gameHint}
-            showHeroPicker={!railHeroes && !heroesQuery.isLoading}
-            heroId={heroId}
-            heroOptions={heroOptions}
-            isLoadingHeroes={heroesQuery.isLoading}
-            isErrorHeroes={heroesQuery.isError}
-            onHeroChange={(v) => updateParams({ hero_id: v ? Number(v) : undefined })}
-            tournamentId={tournamentId}
-            tournaments={tournamentsQuery.data?.results ?? []}
-            isLoadingTournaments={tournamentsQuery.isLoading}
-            isErrorTournaments={tournamentsQuery.isError}
-            onTournamentChange={(id) => updateParams({ tournament_id: id })}
-            minGames={minGames}
-            onMinGamesChange={setMinGames}
-          />
+    <div className="space-y-4">
+      <HeroHeader
+        hero={hero}
+        loading={findingHero || (heroId !== undefined && !hero && heroSelection.status === "loading")}
+        options={heroOptions}
+        ontology={metadataQuery.data}
+        onSelect={selectHero}
+        facts={
+          hero && discipline ? (
+            <ProfileWidget axis={axis} discipline={discipline} slot="characterFacts" props={boardProps} fallback={null} />
+          ) : null
         }
       />
 
       {railHeroes ? (
-        <HeroRail
-          heroes={railHeroes}
-          selectedId={heroId}
-          ontology={metadataQuery.data}
-          onSelect={(id) => updateParams({ hero_id: id })}
-        />
+        <HeroRail heroes={railHeroes} selectedId={heroId} ontology={metadataQuery.data} onSelect={selectHero} />
       ) : heroesQuery.isLoading ? (
-        <Skeleton className="h-[152px] w-full rounded-xl" />
+        <Skeleton className="h-11 w-full rounded-lg" />
       ) : null}
 
-      {heroSelection.status === "error" ? (
+      {hero && discipline ? (
+        <ProfileWidget
+          axis={axis}
+          discipline={discipline}
+          slot="characterCompare"
+          props={{
+            ...boardProps,
+            filterSlot: (
+              <TournamentCombobox
+                tournaments={tournamentsQuery.data?.results ?? []}
+                value={tournamentId}
+                onValueChange={(id) => updateParams({ tournament_id: id })}
+                ariaLabel={t("users.heroesCompare.filters.tournamentScope")}
+                isLoading={tournamentsQuery.isLoading}
+                disabled={tournamentsQuery.isLoading || tournamentsQuery.isError}
+                size="sm"
+                triggerClassName="w-auto max-w-full max-sm:flex-1 sm:max-w-56"
+              />
+            )
+          }}
+          fallback={
+            <PageStateCard
+              state="empty"
+              title={gameName}
+              description={t("common.discipline.widgetUnsupported")}
+            />
+          }
+        />
+      ) : heroSelection.status === "error" ? (
         <PageStateCard
           state="error"
-          description={t("users.heroesCompare.invalidHero.checkFailed")}
+          title={t("users.heroesCompare.invalidHero.checkFailed")}
+          error={heroSelection.error}
           onAction={heroSelection.refetch}
           actionLabel={t("common.retry")}
         />
@@ -178,53 +210,31 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
           title={t("users.heroesCompare.invalidHero.title")}
           description={t("users.heroesCompare.invalidHero.description", { game: gameName })}
         />
-      ) : heroId !== undefined && !heroChecked ? (
-        // The board's frames while the id is checked: the character card and top chart over the leaderboard. The
-        // module's own skeleton is out of the page's reach (zone Z6), so the page draws their outlines.
-        <div role="status" aria-busy="true" className="space-y-[22px]">
-          <span className="sr-only">{t("common.loading")}</span>
-          <div className="grid gap-[22px] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <Skeleton className="h-[400px] rounded-xl" />
-            <Skeleton className="h-[400px] rounded-xl" />
-          </div>
-          <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
-              <span className="text-lg">
-                <Skeleton variant="text" className="w-28" />
-              </span>
-              <Skeleton className="h-10 w-full md:ml-auto md:h-9 md:w-64" />
-              <Skeleton className="h-8 w-32" />
-            </div>
-            <div className="h-14 border-b border-[color:var(--aqt-border)]" />
-            {Array.from({ length: 15 }, (_, row) => (
-              <div key={row} className="border-b border-[color:var(--aqt-border)] px-3 py-2">
-                <Skeleton className="h-4 w-full" />
-              </div>
-            ))}
-          </Card>
-        </div>
-      ) : heroId === undefined ? (
-        <Card className="flex flex-col items-center justify-center gap-3.5 py-[90px] text-center">
-          <Sword aria-hidden className="h-10 w-10 text-[color:var(--aqt-fg-faint)] opacity-50" />
-          <p className="max-w-sm text-sm leading-relaxed text-[color:var(--aqt-fg-dim)]">
-            {t("users.heroesCompare.selectHeroPrompt")}
-          </p>
-        </Card>
-      ) : discipline ? (
-        <ProfileWidget
-          axis={axis}
-          discipline={discipline}
-          slot="characterCompare"
-          props={compareProps}
-          fallback={
-            <PageStateCard
-              state="empty"
-              title={gameName}
-              description={t("common.discipline.widgetUnsupported")}
-            />
+      ) : heroId === undefined && !findingHero ? (
+        // Nobody has played anyone here yet, unless the read of who is played most failed: then the pick is the reader's.
+        <PageStateCard
+          state="empty"
+          title={mostPlayed.isError ? t("users.heroesCompare.filters.selectHero") : t("users.heroesCompare.nobodyPlayed.title")}
+          description={
+            mostPlayed.isError ? t("users.heroesCompare.selectHeroPrompt") : t("users.heroesCompare.nobodyPlayed.description")
           }
         />
-      ) : null}
+      ) : (
+        // The board's frame while the character is found or its id checked (the module's skeleton is out of the page's
+        // reach, zone Z6).
+        <Card role="status" aria-busy="true" className="overflow-hidden">
+          <span className="sr-only">{t("common.loading")}</span>
+          <div className="flex gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
+            <Skeleton className="h-8 w-52" />
+            <Skeleton className="h-8 w-40" />
+          </div>
+          {Array.from({ length: 15 }, (_, row) => (
+            <div key={row} className="flex h-12 items-center border-b border-[color:var(--aqt-border)] px-4">
+              <Skeleton className="h-4 w-full" />
+            </div>
+          ))}
+        </Card>
+      )}
     </div>
   );
 };

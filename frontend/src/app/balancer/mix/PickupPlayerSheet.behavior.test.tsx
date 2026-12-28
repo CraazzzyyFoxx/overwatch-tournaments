@@ -13,6 +13,8 @@
 //  4. role order is the host's stored order, never re-derived from a rank —
 //     turning a role on appends it, it does not jump to a rank-sorted slot.
 //
+// Removing a player and giving them the captain's crown are not edits: both act at once, past Save.
+//
 // There is no fourth rank field: the per-mix rank pin is gone, so every rank
 // the sheet writes goes to the author's book and nowhere else.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -98,6 +100,7 @@ async function mount(
   mixStats: MixMemberStats | null = null,
   lobbyCount = 1,
   owner: MixOwner = OWNER,
+  onMakeCaptain?: () => void,
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -117,6 +120,7 @@ async function mount(
             onOpenChange={onOpenChange}
             onSave={onSave}
             onRemove={onRemove}
+            onMakeCaptain={onMakeCaptain}
           />
         </NextIntlClientProvider>
       </QueryClientProvider>,
@@ -365,9 +369,9 @@ describe("PickupPlayerSheet bench", () => {
   it("stages a status change and writes both fields with the same Save as everything else", async () => {
     const scope = await mount();
 
-    const benchedOption = scope.querySelector<HTMLElement>('[aria-label="Benched for Aria#1111"]');
-    if (!benchedOption) throw new Error("Benched option not found");
-    await click(benchedOption);
+    const benchOption = scope.querySelector<HTMLElement>('[aria-label="Bench for Aria#1111"]');
+    if (!benchOption) throw new Error("Bench option not found");
+    await click(benchOption);
     expect(onSave).not.toHaveBeenCalled();
 
     await click(findButton(scope, "Save"));
@@ -375,12 +379,12 @@ describe("PickupPlayerSheet bench", () => {
     expect(patch).toMatchObject({ participation: "benched" });
   });
 
-  it("guarantees a seat when Must play is picked", async () => {
+  it("guarantees a seat when that status is picked", async () => {
     const scope = await mount();
 
-    const mustPlayOption = scope.querySelector<HTMLElement>('[aria-label="Must play for Aria#1111"]');
-    if (!mustPlayOption) throw new Error("Must play option not found");
-    await click(mustPlayOption);
+    const guaranteedOption = scope.querySelector<HTMLElement>('[aria-label="Guaranteed seat for Aria#1111"]');
+    if (!guaranteedOption) throw new Error("Guaranteed seat option not found");
+    await click(guaranteedOption);
 
     await click(findButton(scope, "Save"));
     const [patch] = onSave.mock.calls[0];
@@ -391,7 +395,7 @@ describe("PickupPlayerSheet bench", () => {
     const scope = await mount(row({ participation: "benched" }));
 
     expect(
-      scope.querySelector('[aria-label="Benched for Aria#1111"]')?.getAttribute("aria-checked"),
+      scope.querySelector('[aria-label="Bench for Aria#1111"]')?.getAttribute("aria-checked"),
     ).toBe("true");
   });
 });
@@ -416,6 +420,24 @@ describe("PickupPlayerSheet remove", () => {
 
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("PickupPlayerSheet captain", () => {
+  it("hands over the crown at once, outside of Save", async () => {
+    const onMakeCaptain = vi.fn();
+    const scope = await mount(row(), null, 1, OWNER, onMakeCaptain);
+
+    await click(findButton(scope, "Make captain"));
+
+    expect(onMakeCaptain).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("offers no crown where the page gives none to hand over", async () => {
+    const scope = await mount();
+
+    expect(scope.textContent).not.toContain("Make captain");
   });
 });
 
@@ -458,9 +480,7 @@ describe("PickupPlayerSheet mix record", () => {
   });
 });
 
-// The lobby pin. `next-intl` is mocked to echo the key, so the options are read
-// by position -- Auto first, then one per lobby the mix runs -- rather than by
-// a label every option would share once the letter is interpolated away.
+// The lobby pin's options are read by position: Auto first, then one per lobby the mix runs.
 describe("PickupPlayerSheet lobby pin", () => {
   const pinOptions = (scope: ParentNode) => [
     ...scope.querySelectorAll('[role="radiogroup"][aria-label="Lobby for Aria#1111"] [role="radio"]'),

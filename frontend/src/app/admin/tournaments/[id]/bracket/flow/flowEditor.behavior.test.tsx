@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { starterRead } from "@/test/flow-fixtures";
 
 import { FlowEditor } from "./FlowEditor";
@@ -77,7 +78,7 @@ vi.mock("../../hubQueries", () => ({
   tabFallback: null
 }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ canAccessPermission: () => true, isSuperuser: false }) }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/admin/tournaments/7/bracket/flow",
@@ -103,6 +104,7 @@ async function mount() {
     );
   });
   await wait(0);
+  return client;
 }
 const button = (name: string) =>
   [...container.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name)!;
@@ -136,6 +138,54 @@ describe("Flow tab", () => {
     await wait(0);
     expect(applyChanges).toHaveBeenCalledWith(7, expect.objectContaining({ delete_node_ids: [], delete_edge_ids: [] }));
     expect(button("Save flow")).toBeUndefined();
+  });
+
+  it("Save does not validate the saved draft once more: the nodes it deletes are gone by then", async () => {
+    await mount();
+    await act(async () => button("Add Filter").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    validate.mockClear();
+    await act(async () => button("Save flow").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    expect(applyChanges).toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it("Save pressed before the dry run was due keeps it from asking about a draft that is being saved", async () => {
+    await mount();
+    await act(async () => button("Add Filter").click());
+    const answer = Promise.withResolvers<void>();
+    applyChanges.mockImplementationOnce(async () => {
+      await answer.promise;
+      return starterRead();
+    });
+    await act(async () => button("Save flow").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    await act(async () => answer.resolve());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    expect(applyChanges).toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it("a read that overtakes the answer to Save does not send the old draft to the dry run", async () => {
+    const client = await mount();
+    await act(async () => button("Add Filter").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    validate.mockClear();
+    const answer = Promise.withResolvers<void>();
+    applyChanges.mockImplementationOnce(async () => {
+      await answer.promise;
+      return starterRead();
+    });
+    await act(async () => button("Save flow").click());
+    adminRead = { ...adminRead, issues: [{ code: "missing_input", severity: "warning", message: "m", node_id: 2, edge_id: null }] };
+    await act(async () => client.invalidateQueries({ queryKey: adminQueryKeys.tournamentFlow(7) }));
+    await wait(20);
+    expect(getAdmin).toHaveBeenCalledTimes(2);
+    expect(validate).not.toHaveBeenCalled();
+    await act(async () => answer.resolve());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    expect(validate).not.toHaveBeenCalled();
   });
 
   it("lists a server issue in its own words under the node's name, and the row brings that node into view", async () => {
@@ -172,10 +222,25 @@ describe("Flow tab", () => {
     expect(applyChanges).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Delete these steps?");
     expect(document.body.textContent).toContain("Teams (formation): its balancer config, saved balances and draft sessions");
+    expect(document.body.textContent).not.toContain(en.adminTournament.flow.confirmDelete.keepMaps);
 
     const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Save and delete")!;
     await act(async () => confirm.click());
     expect(applyChanges).toHaveBeenCalledWith(7, expect.objectContaining({ delete_node_ids: [2] }));
+  });
+
+  it("says that a stage takes its maps and bans with it, and how to keep them", async () => {
+    const [registration] = adminRead.nodes;
+    const playoffs = { ...registration, id: 3, kind: "stage", name: "Playoffs", stage_id: 30, config: {}, ports: [] };
+    adminRead = { ...adminRead, nodes: [...adminRead.nodes, playoffs as (typeof adminRead.nodes)[number]] };
+    await mount();
+    await act(async () => canvas.onNodesChange([{ type: "remove", id: "3" }]));
+    await act(async () => button("Save flow").click());
+
+    expect(document.body.textContent).toContain(
+      "Playoffs (stage): its groups, seats, bracket layout, matches, maps and bans"
+    );
+    expect(document.body.textContent).toContain(en.adminTournament.flow.confirmDelete.keepMaps);
   });
 
   it("saves a pure-node deletion without asking", async () => {

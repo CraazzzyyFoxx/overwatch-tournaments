@@ -1,0 +1,116 @@
+{
+  "open": {
+    "player": {
+      "_id": 1000000001,
+      "info": {
+        "aid": "1000000001",
+        "name": "player",
+        "level": "100",
+        "login_os": "1",
+        "rank_game_season": {
+          "1001022": "{\"rank_game_id\": 22, \"level\": 17, \"rank_score\": 4591.1, \"max_level\": 17, \"season_max_level\": 17, \"max_rank_score\": 4697.4, \"update_time\": 1796947200, \"win_count\": 118, \"protect_score\": 0, \"diff_score\": -22.7, \"battle_count\": 246, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "1001023": "{\"rank_game_id\": 23, \"level\": 18, \"rank_score\": 4746.5, \"max_level\": 18, \"season_max_level\": 18, \"max_rank_score\": 4772.3, \"update_time\": 1797994800, \"win_count\": 37, \"protect_score\": 0, \"diff_score\": 13.7, \"battle_count\": 66, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "2001022": "{\"rank_game_id\": 22, \"level\": 4, \"rank_score\": 3350, \"max_level\": 0, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1794589200, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "2001023": "{\"rank_game_id\": 23, \"level\": 4, \"rank_score\": 3350, \"max_level\": 4, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1796997600, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}"
+        }
+      }
+    },
+    "visibility": {
+      "platform": "1",
+      "overview": true,
+      "career_stats": true,
+      "match_history": true,
+      "timeline": true
+    }
+  },
+  "hidden": {
+    "player": {
+      "_id": 1000000002,
+      "info": {
+        "aid": "1000000002",
+        "name": "player",
+        "level": "100",
+        "login_os": "1"
+      }
+    },
+    "visibility": {
+      "platform": "1",
+      "overview": false,
+      "career_stats": false,
+      "match_history": false,
+      "timeline": true
+    }
+  },
+  "placing": {
+    "player": {
+      "_id": 1000000003,
+      "info": {
+        "aid": "1000000003",
+        "name": "player",
+        "level": "54",
+        "login_os": "1",
+        "rank_game_season": {
+          "1001022": "{\"rank_game_id\": 22, \"level\": 7, \"rank_score\": 3650, \"max_level\": 0, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1795107600, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "1001023": "{\"rank_game_id\": 23, \"level\": 8, \"rank_score\": 3770, \"max_level\": 7, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1798074000, \"win_count\": 4, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 6, \"fixed_battle_count\": 5, \"fixed_finished\": 0}"
+        }
+      }
+    },
+    "visibility": {
+      "platform": "1",
+      "overview": true,
+      "career_stats": true,
+      "match_history": true,
+      "timeline": true
+    }
+  },
+  "placeholders": {
+    "player": {
+      "_id": 1000000004,
+      "info": {
+        "aid": "1000000004",
+        "name": "player",
+        "level": "83",
+        "login_os": "1",
+        "rank_game_season": {
+          "1001022": "{\"rank_game_id\": 22, \"level\": 4, \"rank_score\": 3350, \"max_level\": 0, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1794592800, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "1001023": "{\"rank_game_id\": 23, \"level\": 4, \"rank_score\": 3350, \"max_level\": 4, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1797001200, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "2001022": "{\"rank_game_id\": 22, \"level\": 7, \"rank_score\": 3650, \"max_level\": 0, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1794592800, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "2001023": "{\"rank_game_id\": 23, \"level\": 7, \"rank_score\": 3650, \"max_level\": 7, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1797001200, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}"
+        }
+      }
+    },
+    "visibility": {
+      "platform": "1",
+      "overview": true,
+      "career_stats": true,
+      "match_history": true,
+      "timeline": true
+    }
+  },
+  "several_platforms": {
+    "player": {
+      "_id": 1000000005,
+      "info": {
+        "aid": "1000000005",
+        "name": "player",
+        "level": "100",
+        "login_os": "1",
+        "rank_game_season": {
+          "1001022": "{\"rank_game_id\": 22, \"level\": 17, \"rank_score\": 4677.3, \"max_level\": 18, \"season_max_level\": 18, \"max_rank_score\": 4704.7, \"update_time\": 1796875200, \"win_count\": 36, \"protect_score\": 0, \"diff_score\": 23.8, \"battle_count\": 68, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "1001023": "{\"rank_game_id\": 23, \"level\": 18, \"rank_score\": 4760.6, \"max_level\": 18, \"season_max_level\": 18, \"max_rank_score\": 4766.8, \"update_time\": 1797879600, \"win_count\": 17, \"protect_score\": 0, \"diff_score\": 21.4, \"battle_count\": 33, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "2001022": "{\"rank_game_id\": 22, \"level\": 15, \"rank_score\": 4381.5, \"max_level\": 15, \"season_max_level\": 15, \"max_rank_score\": 4400, \"update_time\": 1796086800, \"win_count\": 3, \"protect_score\": 0, \"diff_score\": -18.5, \"battle_count\": 11, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "2001023": "{\"rank_game_id\": 23, \"level\": 21, \"rank_score\": 5028.2, \"max_level\": 21, \"season_max_level\": 21, \"max_rank_score\": 5044.8, \"update_time\": 1798002000, \"win_count\": 38, \"protect_score\": 0, \"diff_score\": -16.6, \"battle_count\": 52, \"fixed_battle_count\": 10, \"fixed_finished\": 1}",
+          "4001022": "{\"rank_game_id\": 22, \"level\": 4, \"rank_score\": 3350, \"max_level\": 0, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1794585600, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}",
+          "4001023": "{\"rank_game_id\": 23, \"level\": 4, \"rank_score\": 3350, \"max_level\": 4, \"season_max_level\": 0, \"max_rank_score\": 0, \"update_time\": 1797004800, \"win_count\": 0, \"protect_score\": 0, \"diff_score\": 0, \"battle_count\": 0, \"fixed_battle_count\": 0, \"fixed_finished\": 0}"
+        }
+      }
+    },
+    "visibility": {
+      "platform": "1",
+      "overview": true,
+      "career_stats": true,
+      "match_history": true,
+      "timeline": true
+    }
+  }
+}

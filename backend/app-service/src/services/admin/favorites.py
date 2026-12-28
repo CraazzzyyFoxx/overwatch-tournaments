@@ -28,10 +28,10 @@ class FavoritePlayerService:
         self.bookmarks = bookmarks
         self.players = players
 
-    async def list_for(self, session: AsyncSession, auth_user_id: int) -> list[schemas.LookupItem]:
+    async def list_for(self, session: AsyncSession, auth_user_id: int) -> list[schemas.FavoritePlayerItem]:
         """The caller's favorites, newest bookmark first."""
         rows = await self.bookmarks.list_players(session, auth_user_id)
-        return [schemas.LookupItem(id=row.id, name=row.name) for row in rows]
+        return [schemas.FavoritePlayerItem(id=row.id, name=row.name, avatar_url=row.avatar_url) for row in rows]
 
     async def add(self, session: AsyncSession, *, auth_user_id: int, player_id: int) -> dict:
         """Bookmark ``player_id``. Idempotent — a double-click must not trip the

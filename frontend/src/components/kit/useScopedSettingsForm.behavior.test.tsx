@@ -31,7 +31,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -233,7 +233,7 @@ describe("useScopedSettingsForm › field validation", () => {
 
   it("puts a refused save's reason on its field and drops it once that field changes", async () => {
     submitProfile.mockRejectedValueOnce(
-      new ApiError(422, [{ msg: "Value error, must be an https link", code: "value_error", field: "link" }])
+      new ApiError(422, [{ msg: "must be an https link", code: "value_error", field: "link" }])
     );
     await renderValidated({ name: "Anakq", link: "https://discord.gg/a" });
     await typeInto("link", "https://discord.gg/b");

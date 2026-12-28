@@ -17,6 +17,8 @@ const empty: CastData = {
   match: null,
   next: null,
   bracket: null,
+  casters: [],
+  teams: [],
   pauseUntil: null
 };
 const team = (id: number, name: string) => ({
@@ -86,6 +88,18 @@ describe("castTextValues", () => {
   it("promises a time only while the break has one", () => {
     expect(castTextValues(live, t, NOW)).toMatchObject({ back_in: "Вернёмся через", timer: "4:32" });
     expect(castTextValues(live, t, NOW + 272_000)).toMatchObject({ back_in: "Скоро вернёмся", timer: "" });
+  });
+
+  it("counts down to the start and stays at zero, but shows no clock where none was set", () => {
+    expect(castTextValues(live, t, NOW).countdown).toBe("4:32");
+    expect(castTextValues(live, t, NOW + 300_000).countdown).toBe("0:00");
+    expect(castTextValues(empty, t, NOW).countdown).toBe("");
+  });
+
+  it("promises the next match only when the caster has named it", () => {
+    expect(fill("{next_label}: {next_pair}", empty)).toBeNull();
+    const next = { round: "Полуфинал", bestOf: 3, teams: live.match!.teams, now: false };
+    expect(fill("{next_label}: {next_pair}", { ...empty, next })).toBe("Следующий матч: Comet — Falcon");
   });
 
   it("has a name for the editor for every placeholder", () => {

@@ -38,11 +38,11 @@ export default function RegistrationTeamsPage() {
   const poolNodeIds = poolRegistrationNodeIds(formationNode);
   const registrationNodeIds =
     poolNodeIds.length > 0 ? poolNodeIds : nodesOfKind(tournament, "registration").slice(0, 1).map((node) => node.id);
-  const { setParams } = useQueryParams();
+  const { setParams } = useQueryParams({ shallow: true });
 
   if (tournamentQuery.isLoading) return tabFallback;
   if (validTournamentId == null || tournament?.workspace_id == null) {
-    return tabError(() => void tournamentQuery.refetch());
+    return tabError(tournamentQuery.refetch, tournamentQuery.error);
   }
 
   if (registrationNodeIds.length === 0) return tabError(() => void tournamentQuery.refetch());

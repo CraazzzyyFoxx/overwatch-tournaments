@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.models.balancer import WorkspaceBalancerConfig
 from shared.repository import (
@@ -221,16 +222,21 @@ class BalancerAdminService:
             row = await self.workspace_configs.config_with_guild(session, workspace_id)
             guild_id = row[1] if row is not None else None
             if not guild_id:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="discord_guild_not_linked")
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=Refusal("discord_guild_not_linked", "discord_guild_not_linked"),
+                )
             try:
                 channels = await list_channels(str(guild_id))
             except DiscordError as exc:
                 raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="discord_unavailable"
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=Refusal("discord_unavailable", "discord_unavailable"),
                 ) from exc
             if not wanted <= {(str(c.get("id")), c.get("type")) for c in channels}:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="discord_channel_not_in_guild"
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=Refusal("discord_channel_not_in_guild", "discord_channel_not_in_guild"),
                 )
         payload: dict[str, Any] = {
             "rank_delta_threshold": rank_delta_threshold,
@@ -272,7 +278,10 @@ class BalancerAdminService:
         normalized_result_json = normalize_balance_response_payload(data.result_json)
         payload = InternalBalancerTeamsPayload.model_validate(normalized_result_json)
         if not payload.teams:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Balance result does not contain teams")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("balance_empty", "Balance result does not contain teams"),
+            )
 
         balance = await self.get_balance(session, formation_node_id)
         if balance is None:

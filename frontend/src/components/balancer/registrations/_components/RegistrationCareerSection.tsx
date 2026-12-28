@@ -26,10 +26,13 @@ const DAY_MS = 86_400_000;
  */
 export default function RegistrationCareerSection({
   ontology,
-  signals
+  signals,
+  linkTarget
 }: Readonly<{
   ontology: LadderedOntology | null;
   signals: CareerUserSignals;
+  /** `_blank` where leaving the page would lose work on it (the balancer's unsaved teams). */
+  linkTarget?: "_blank";
 }>) {
   const t = useTranslations("registrationsAdmin.career");
   const format = useFormatter();
@@ -59,7 +62,7 @@ export default function RegistrationCareerSection({
         <h3 className={eyebrowClass("muted")}>{t("title")}</h3>
         {slug ? (
           <Button asChild variant="link" size="sm" className="h-auto shrink-0 gap-1 p-0 text-xs">
-            <Link href={`/users/${slug}?tab=ladder`}>
+            <Link href={`/users/${slug}?tab=ladder`} target={linkTarget}>
               {t("openProfile")}
               <ArrowRight className="size-3.5" aria-hidden />
             </Link>
@@ -73,7 +76,7 @@ export default function RegistrationCareerSection({
         <ul className="flex flex-wrap gap-1.5">
           {sortSignals(signals.signals).map((signal, index) => (
             <li key={`${signal.code}-${signal.social_account_id ?? index}`}>
-              <Badge tone={signalTone(signal.code)} size="sm">
+              <Badge tone={signalTone(signal.code)} size="sm" className="whitespace-normal leading-snug wrap-anywhere">
                 {wording(signal)}
               </Badge>
             </li>

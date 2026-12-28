@@ -10,20 +10,18 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useTeamFailureText, useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsRoles } from "@/lib/roster/ontology";
 import { isRoleSlot } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
-import meService from "@/services/me.service";
 import registrationService from "@/services/registration.service";
 import registrationTeamService from "@/services/registration-team.service";
 import type { RegistrationForm, RegistrationSubmitInput } from "@/types/registration.types";
 
 import RegistrationSchemaForm from "./RegistrationSchemaForm";
 import type { RoleCode } from "./types";
-import { userQueryKeys } from "@/lib/users/query-keys";
 
 interface InviteAcceptWizardProps {
   workspaceId: number;
@@ -65,18 +63,13 @@ export default function InviteAcceptWizard({
   onClose,
 }: Readonly<InviteAcceptWizardProps>) {
   const t = useTranslations("registrationTeams");
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
+  const failure = useTeamFailureToast();
   const { user: authUser } = useAuthProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [declineOpen, setDeclineOpen] = useState(false);
 
-  const userQuery = useQuery({
-    queryKey: userQueryKeys.mySocial(),
-    queryFn: () => meService.getSocialAccounts(),
-    enabled: !!authUser,
-    staleTime: 60_000,
-  });
 
   const reference = token ? { token } : { invite_id: inviteId };
 
@@ -98,6 +91,8 @@ export default function InviteAcceptWizard({
     // to a form payload: the server has nothing to read there.
     mutationFn: (registration?: RegistrationSubmitInput) =>
       registrationTeamService.accept({ ...reference, registration }),
+    // Said in the wizard.
+    meta: { suppressErrorToast: true },
     onSuccess: async () => {
       notify.success(t("accept.success", { team: teamName }));
       await invalidate();
@@ -110,18 +105,18 @@ export default function InviteAcceptWizard({
     // produce the field-less kind.
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.details.some((detail) => detail.field)) return;
-      setError(translateRegistrationTeamError(tErrors, err));
+      setError(failureText(err));
     },
   });
 
   const declineMutation = useMutation({
     mutationFn: () => registrationTeamService.decline(reference),
+    ...failure(t("accept.declineFailed")),
     onSuccess: async () => {
       notify.success(t("accept.declineSuccess"));
       await invalidate();
       onClose();
     },
-    onError: (err: unknown) => notify.error(translateRegistrationTeamError(tErrors, err)),
   });
 
   // `flex` has no matrix row, and a role-less roster asks no role question at all,
@@ -198,7 +193,6 @@ export default function InviteAcceptWizard({
           registrationNodeId={registrationNodeId}
           form={form}
           tournamentName={tournamentName}
-          userProfile={userQuery.data}
           lockedRole={lockedRole}
           onSubmit={async ({ form_version_id, answers }) => {
             setError(null);

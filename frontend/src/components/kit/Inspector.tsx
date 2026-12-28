@@ -25,6 +25,10 @@ export interface InspectorProps {
   onNext?: () => void;
   /** Route for this entity, when it has one. Renders "Open page". */
   openHref?: string;
+  /** A way back to what the panel showed before, over the title. */
+  back?: ReactNode;
+  /** The screen's own resizable panel holds it: it takes all of that and brings no width or grip of its own. */
+  fill?: boolean;
 }
 
 /** `lg` in `globals.css`'s `@theme` — the width at which the panel fits beside a table. */
@@ -62,7 +66,9 @@ export function Inspector({
   children,
   onPrev,
   onNext,
-  openHref
+  openHref,
+  back,
+  fill = false
 }: Readonly<InspectorProps>) {
   const t = useTranslations("kit.actions");
   const isWide = useMediaQuery(PANEL_MEDIA_QUERY);
@@ -92,12 +98,21 @@ export function Inspector({
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // A menu or a select that closed on this very Esc has already answered it.
+      if (event.defaultPrevented) return;
       // A dialog over the inspector (the notes sheet, an image viewer, a confirm) owns its keys: Esc
       // closes that layer only, and ↑/↓ must not page the row out from under it. The inspector's own
       // sheet below `lg` is not such a layer.
       const layer =
         event.target instanceof Element ? event.target.closest('[role="dialog"], [role="alertdialog"]') : null;
       if (layer && !layer.hasAttribute("data-inspector-sheet")) return;
+      // So does a lifted row: Esc drops a dnd-kit drag back, it must not close the panel with it.
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[aria-roledescription="draggable"][aria-pressed="true"]')
+      ) {
+        return;
+      }
       if (event.key === "Escape") {
         onClose();
         return;
@@ -154,6 +169,7 @@ export function Inspector({
       )}
     >
       <div className="min-w-0 flex-1">
+        {back}
         <h2
           ref={headingRef}
           tabIndex={-1}
@@ -227,33 +243,38 @@ export function Inspector({
   return (
     <Card
       asChild
-      className="sticky top-16 flex min-h-80 max-h-[calc(100dvh-6rem)] max-w-[50vw] flex-col self-stretch overflow-hidden [contain:size]"
-      style={{ width }}
+      className={cn(
+        "flex min-h-80 flex-col self-stretch overflow-hidden [contain:size]",
+        fill ? "relative w-full" : "sticky top-16 max-h-[calc(100dvh-6rem)] max-w-[50vw]"
+      )}
+      style={fill ? undefined : { width }}
     >
       <aside aria-label={t("rowInspector")} data-inspector-mode="panel">
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t("resizeInspector")}
-          aria-valuemin={PANEL_WIDTH.min}
-          aria-valuemax={PANEL_WIDTH.max}
-          aria-valuenow={width}
-          tabIndex={0}
-          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none outline-hidden transition-colors hover:bg-primary/40 focus-visible:bg-primary/60"
-          onKeyDown={handleResizeKey}
-          onDoubleClick={() => setSavedWidth(PANEL_WIDTH.initial)}
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = { x: event.clientX, width, last: width };
-          }}
-          onPointerMove={(event) => {
-            if (!drag.current) return;
-            drag.current.last = clampWidth(drag.current.width + drag.current.x - event.clientX);
-            setDragWidth(drag.current.last);
-          }}
-          onPointerUp={() => endDrag(true)}
-          onPointerCancel={() => endDrag(false)}
-        />
+        {fill ? null : (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("resizeInspector")}
+            aria-valuemin={PANEL_WIDTH.min}
+            aria-valuemax={PANEL_WIDTH.max}
+            aria-valuenow={width}
+            tabIndex={0}
+            className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none outline-hidden transition-colors hover:bg-primary/40 focus-visible:bg-primary/60"
+            onKeyDown={handleResizeKey}
+            onDoubleClick={() => setSavedWidth(PANEL_WIDTH.initial)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              drag.current = { x: event.clientX, width, last: width };
+            }}
+            onPointerMove={(event) => {
+              if (!drag.current) return;
+              drag.current.last = clampWidth(drag.current.width + drag.current.x - event.clientX);
+              setDragWidth(drag.current.last);
+            }}
+            onPointerUp={() => endDrag(true)}
+            onPointerCancel={() => endDrag(false)}
+          />
+        )}
         {renderHeader(true)}
         {body}
       </aside>

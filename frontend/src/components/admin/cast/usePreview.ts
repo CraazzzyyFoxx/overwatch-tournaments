@@ -263,7 +263,6 @@ export function usePreview(
     }
     return drawn && inPhase(drawn, phase);
   }, [drawn, phase]);
-  const data = own ?? example;
   const reads = useFailedReads(
     match && !drawn
       ? [
@@ -284,9 +283,10 @@ export function usePreview(
     retry: reads.retry,
     /** The example is drawn because the picked match has nothing like this to show. */
     lacking: drawn !== null && own === null,
-    data: useMemo(
-      () => (data && longNames ? withLongNames(data, { a: t("longA"), b: t("longB") }) : data),
-      [data, longNames, t]
-    )
+    data: useMemo(() => {
+      // Nobody is named as casting in a preview: the made-up ones show where they will stand.
+      const data = own && example ? { ...own, casters: example.casters } : (own ?? example);
+      return data && longNames ? withLongNames(data, { a: t("longA"), b: t("longB") }) : data;
+    }, [own, example, longNames, t])
   };
 }

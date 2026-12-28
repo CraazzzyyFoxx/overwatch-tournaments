@@ -20,6 +20,7 @@ import { swissPools } from "@/lib/bracket/swiss";
 import { duelSeats } from "@/lib/encounter/seats";
 import { isEncounterCompleted } from "@/lib/encounter/status";
 import { streamEntryKey } from "@/lib/social/stream-platform";
+import type { ByesByRound } from "@/lib/tournament/byes";
 import { airStateOf, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import type { Encounter } from "@/types/encounter.types";
@@ -31,6 +32,8 @@ import { MatchCard } from "../_components/MatchCard";
 type MobileBracketProps = {
   encounters: Encounter[];
   type: StageType;
+  /** Who sits each Swiss round out. */
+  byes?: ByesByRound;
   /** Round of the deep-linked `?match=`, so that round opens first. */
   highlightMatchId?: number | null;
   onEdit?: (encounter: Encounter) => void;
@@ -49,12 +52,14 @@ type MobileBracketProps = {
  * a round switcher, instead of a 1800px tree behind a horizontal scroll. The
  * tree (`BracketView`) is untouched and still renders at ≥768px.
  *
- * Round order is play order — upper rounds ascending, then lower rounds by
- * depth — the same order the tree's columns take.
+ * The chips list the upper rounds ascending, then the lower rounds by depth,
+ * the order the tree's columns take. The round that opens first is chosen in
+ * play order, where the grand final comes after the lower final.
  */
 export function MobileBracket({
   encounters,
   type,
+  byes,
   highlightMatchId = null,
   onEdit,
   onReport,
@@ -78,16 +83,17 @@ export function MobileBracket({
       swiss: type === "swiss" ? swissPools(upper) : null
     };
   }, [encounters, type]);
+  const playOrder = useMemo(() => orderEliminationRounds(encounters, type), [encounters, type]);
   // The tree's rule (`MatchNodeSeat.isLatest`): a team's stream is news for its
   // newest match only.
   const latestMatchByTeam = useMemo(
-    () => computeLatestMatchByTeam(encounters, orderEliminationRounds(encounters, type).matchNumbers),
-    [encounters, type]
+    () => computeLatestMatchByTeam(encounters, playOrder.matchNumbers),
+    [encounters, playOrder]
   );
 
   const initialRound =
     rounds.find((g) => g.matches.some((m) => m.id === highlightMatchId))?.round ??
-    activeRoundNumber(rounds);
+    activeRoundNumber(playOrder.groups);
   const [round, setRound] = useState<number | null>(initialRound);
   const current = rounds.find((g) => g.round === round) ?? rounds[0];
 
@@ -219,6 +225,11 @@ export function MobileBracket({
             })}
           </ul>
         </section>
+      ))}
+      {byes?.get(current.round)?.map((team, index) => (
+        <p key={index} data-bye className="text-caption text-[color:var(--aqt-fg-dim)]">
+          {t("bracket.bye", { team })}
+        </p>
       ))}
     </div>
   );

@@ -151,7 +151,7 @@ OPERATIONS: dict[str, Op] = {
     # Ad-hoc dict / 204 responses (me_favorite_add returns {"ok": True},
     # me_favorite_remove returns 204/None) are intentionally omitted -- see the
     # module docstring's "Endpoints returning ad-hoc dicts / None" convention.
-    "rpc.app.users.me_favorites_list": Op(response=schemas.LookupItem, response_array=True),
+    "rpc.app.users.me_favorites_list": Op(response=schemas.FavoritePlayerItem, response_array=True),
     "rpc.app.users.avatar_delete": Op(response=schemas.UserRead),
     "rpc.app.users.avatar_upload": Op(response=schemas.UserRead),
     # ── notification inbox + announcement banner ───────────────────────────
@@ -169,6 +169,8 @@ OPERATIONS: dict[str, Op] = {
     ),
     "rpc.app.notifications_delete": Op(request=schemas.NotificationDelete, response=schemas.NotificationDeleteResult),
     "rpc.app.notification_preferences_get": Op(response=schemas.NotificationPreferencesRead),
+    "rpc.app.notification_discord_dm_get": Op(response=schemas.NotificationDiscordDmRead),
+    "rpc.app.notification_discord_dm_check": Op(response=schemas.NotificationDiscordDmRead),
     "rpc.app.notification_preferences_update": Op(
         request=schemas.NotificationPreferencesUpdate, response=schemas.NotificationPreferencesRead
     ),

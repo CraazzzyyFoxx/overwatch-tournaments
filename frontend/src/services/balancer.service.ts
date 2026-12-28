@@ -17,7 +17,8 @@ const SUPPORTED_CONFIG_FIELD_TYPES: Record<string, true> = {
   float: true,
   integer: true,
   slider: true,
-  roles: true
+  roles: true,
+  open_slot: true
 };
 
 type RawBalancerConfigField = Omit<BalancerConfigField, "type"> & {
@@ -60,16 +61,8 @@ function normalizeConfigResponse(payload: RawBalancerConfigResponse): BalancerCo
 export default class balancerService {
   /** The solver defaults, presets and fields of `discipline`: its role weights, never another game's. */
   static async getConfig(discipline: string, signal?: AbortSignal): Promise<BalancerConfigResponse> {
-    try {
-      const response = await apiFetch("/api/v1/balancer/config", { query: { discipline }, signal, timeout: 10_000 });
-      const payload = (await response.json()) as RawBalancerConfigResponse;
-      return normalizeConfigResponse(payload);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw new Error("Failed to load balancer config: request timed out");
-      }
-      throw error;
-    }
+    const response = await apiFetch("/api/v1/balancer/config", { query: { discipline }, signal, timeout: 10_000 });
+    return normalizeConfigResponse((await response.json()) as RawBalancerConfigResponse);
   }
 
   /**
@@ -87,23 +80,13 @@ export default class balancerService {
     /** Balance only these pool registrations (the skip-invalid switch); omitted, the whole pool. */
     registration_ids?: number[];
   }): Promise<BalanceJobCreateResponse> {
-    try {
-      const response = await apiFetch(
-        `/api/v1/balancer/tournaments/${params.tournament_id}/balance`,
-        {
-          method: "POST",
-          query: { formation_node_id: params.formation_node_id },
-          body: { config_overrides: params.config_overrides ?? null, registration_ids: params.registration_ids },
-          timeout: 20_000
-        }
-      );
-      return response.json();
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw new Error("Failed to create balancer job: request timed out");
-      }
-      throw error;
-    }
+    const response = await apiFetch(`/api/v1/balancer/tournaments/${params.tournament_id}/balance`, {
+      method: "POST",
+      query: { formation_node_id: params.formation_node_id },
+      body: { config_overrides: params.config_overrides ?? null, registration_ids: params.registration_ids },
+      timeout: 20_000
+    });
+    return response.json();
   }
 
   static async getBalanceJobStatus(jobId: string): Promise<BalanceJobStatusResponse> {

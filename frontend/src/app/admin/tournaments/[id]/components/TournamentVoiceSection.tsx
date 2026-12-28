@@ -7,7 +7,7 @@ import { MoreHorizontal, RefreshCw } from "lucide-react";
 
 import { DiscordChannelSelect } from "@/components/discord/DiscordChannelSelect";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { SettingGroup, SettingRow } from "@/components/kit/SettingRow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
@@ -22,7 +22,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useDiscordRoles } from "@/hooks/useDiscordEntities";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { VoiceSettings } from "@/types/admin.types";
 import {
@@ -59,6 +59,7 @@ export function TournamentVoiceSection({
   const status = statusQuery.data;
 
   const putMutation = useMutation({
+    meta: { errorTitle: t("saveError") },
     mutationFn: (settings: VoiceSettings) => adminService.putVoice(tournamentId, settings),
     onSuccess: (next) => {
       queryClient.setQueryData(queryKey, next);
@@ -66,6 +67,7 @@ export function TournamentVoiceSection({
     }
   });
   const syncMutation = useMutation({
+    meta: { errorTitle: t("syncError") },
     mutationFn: () => adminService.syncVoice(tournamentId),
     onSuccess: (next) => {
       queryClient.setQueryData(queryKey, next);
@@ -102,7 +104,11 @@ export function TournamentVoiceSection({
     >
       {!status || !settings ? (
         statusQuery.isError ? (
-          <EmptyNote size="sm">{t("loadError")}</EmptyNote>
+          <LoadErrorNote
+            title={t("loadError")}
+            error={statusQuery.error}
+            onRetry={() => void statusQuery.refetch()}
+          />
         ) : (
           <Skeleton className="h-24 w-full" />
         )

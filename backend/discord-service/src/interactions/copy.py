@@ -143,6 +143,10 @@ _SUCCESS: dict[Locale, dict[str, str]] = {
             "Готово: личные сообщения Kacheli в Discord отключены. Уведомления на сайте остаются, "
             "а Discord можно включить обратно в настройках."
         ),
+        "notifications.mute_workspace": (
+            "Готово: приглашения в турниры этого сообщества больше не придут в Discord. "
+            "Уведомления на сайте остаются, а включить обратно можно в настройках."
+        ),
     },
     "en": {
         "invite.accept": "You're on the team — invite accepted.",
@@ -151,6 +155,10 @@ _SUCCESS: dict[Locale, dict[str, str]] = {
         "notifications.mute": (
             "Done — Kacheli won't message you in Discord anymore. Site notifications stay, "
             "and you can turn Discord back on in settings."
+        ),
+        "notifications.mute_workspace": (
+            "Done — no more tournament invites from this community in Discord. Site notifications stay, "
+            "and you can turn it back on in settings."
         ),
     },
 }
@@ -161,11 +169,13 @@ _SETTLED: dict[Locale, dict[str, str]] = {
         "invite.accept": f"{emoji('ok')} Вы приняли приглашение",
         "invite.decline": "Вы отклонили приглашение",
         "check_in": f"{emoji('ok')} Чек-ин пройден",
+        "notifications.mute_workspace": f"{emoji('ok')} Больше не пишем об этом сообществе",
     },
     "en": {
         "invite.accept": f"{emoji('ok')} You accepted this invite",
         "invite.decline": "You declined this invite",
         "check_in": f"{emoji('ok')} Checked in",
+        "notifications.mute_workspace": f"{emoji('ok')} We won't write about this community anymore",
     },
 }
 

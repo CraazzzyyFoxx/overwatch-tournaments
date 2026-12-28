@@ -45,7 +45,7 @@ class ScrimService {
       throwOnError: false, skipWorkspace: true, cache: "no-store"
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw await parseApiError(response);
+    if (!response.ok) throw await parseApiError(response, "GET");
     return response.json();
   }
 

@@ -18,6 +18,8 @@ type StateCopy = {
 type TournamentPageStateProps =
   | (StateCopy & {
       state: "initial-error";
+      /** The failed read's `error`: the card gives the reason instead of the default description. */
+      error?: unknown;
       onRetry: () => void;
       children?: never;
       onReset?: never;
@@ -87,8 +89,10 @@ export function TournamentPageState(props: TournamentPageStateProps) {
         state="error"
         title={props.title ?? t("tournamentDetail.pageState.initialError.title")}
         description={
-          props.description ?? t("tournamentDetail.pageState.initialError.description")
+          props.description ??
+          (props.error == null ? t("tournamentDetail.pageState.initialError.description") : undefined)
         }
+        error={props.error}
         actionLabel={t("tournamentDetail.pageState.retry")}
         onAction={props.onRetry}
         className={props.className}

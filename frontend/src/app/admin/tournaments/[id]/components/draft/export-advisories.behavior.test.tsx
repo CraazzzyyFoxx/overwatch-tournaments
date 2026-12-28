@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import draftService from "@/services/draft.service";
 import type { DraftBoard, DraftSession } from "@/types/draft.types";
 import { DraftHistoryPanel } from "./DraftHistoryPanel";
@@ -12,7 +12,7 @@ import { LifecycleControls } from "./LifecycleControls";
 
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: () => "Today" }) }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn(), apiError: vi.fn() } }));
 vi.mock("@/services/draft.service", () => ({ default: { listSessions: vi.fn(), lifecycle: vi.fn(), exportDraft: vi.fn() } }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/ConfirmDialog", () => ({
   ConfirmDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
@@ -89,7 +89,7 @@ describe("draft export advisories", () => {
     if (surface === "controls") await click("Confirm export");
     await vi.waitFor(() => expect(notify.warning).toHaveBeenCalled());
     expect(notify.warning).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      description: advisories.join("\n"), duration: Infinity
+      description: advisories.join("\n")
     }));
     expect(notify.success).not.toHaveBeenCalled();
   });

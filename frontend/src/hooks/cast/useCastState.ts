@@ -8,9 +8,15 @@ import { isNotFoundError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { readAfresh } from "@/lib/realtime/read-afresh";
 import castService from "@/services/cast.service";
-import type { CastMark, CastObs, CastState } from "@/types/cast.types";
+import type { CastCaster, CastMark, CastObs, CastState } from "@/types/cast.types";
 
 const isId = (id: number | null | undefined): id is number => typeof id === "number" && id > 0;
+
+/** One array for all: `useCastData` draws a new picture for every new one. */
+const NO_MARKS: CastMark[] = [];
+const NO_CASTERS: CastCaster[] = [];
+/** For a minute of a deploy the pages are new and the service that answers them is not: it names neither. */
+const UNSAID = { theme: null, casters: NO_CASTERS } satisfies Partial<CastState>;
 
 /** An older command is history: the caster may have switched by hand since, and the replay buffer has moved on. */
 const COMMAND_FRESH_MS = 10_000;
@@ -37,13 +43,10 @@ export function applyCastState(queryClient: QueryClient, state: CastState): Rece
   ) {
     return known;
   }
-  const received = { ...state, receivedAt: Date.now() };
+  const received = { ...UNSAID, ...state, receivedAt: Date.now() };
   queryClient.setQueryData(key, received);
   return received;
 }
-
-/** One array for all: `useCastData` draws a new picture for every new one. */
-const NO_MARKS: CastMark[] = [];
 
 /** The broadcast as a picture of one tournament sees it: while another one is on air, nothing is. */
 export function pinCastState(state: ReceivedCastState, tournamentId: number): ReceivedCastState {
@@ -56,6 +59,7 @@ export function pinCastState(state: ReceivedCastState, tournamentId: number): Re
     pause_until: null,
     swapped: false,
     marks: NO_MARKS,
+    casters: NO_CASTERS,
     lobby: null,
     next_lobby: null,
     wait_until: null

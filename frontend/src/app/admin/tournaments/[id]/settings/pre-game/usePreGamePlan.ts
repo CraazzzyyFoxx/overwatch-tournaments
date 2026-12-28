@@ -27,6 +27,10 @@ export interface PreGameDraft {
   discard: () => void;
 }
 
+/** An own order starts as the very rules it was opened from: only its format tells the two plans apart. */
+const formats = ({ scopes }: PreGamePlan) =>
+  JSON.stringify(scopes.map(({ map, hero }) => [map?.format, hero?.format]));
+
 /**
  * The plan under edit. Nothing is held until the organizer changes something, so the page follows whatever is saved
  * (their own save, a colleague's) on its own. An edit in progress outlives a refetch; if the rules were saved by
@@ -50,7 +54,7 @@ export function usePreGamePlan(document: PickBanRulesDocument, context: PlanCont
         const { from, revision } = current ?? { from: saved, revision: document.revision };
         const next = change(current?.plan ?? saved);
         // Back to what is saved. An exception just added has nothing to save yet either, but must stay on screen.
-        if (next.scopes.length === from.scopes.length && isSaved(planConfigs(next, context), from))
+        if (formats(next) === formats(from) && isSaved(planConfigs(next, context), from))
           return null;
         return { plan: next, from, revision };
       }),

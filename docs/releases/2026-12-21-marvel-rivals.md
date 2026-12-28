@@ -1,5 +1,8 @@
 # Marvel Rivals: release note
 
+> marvelrivalsapi.com died before this release was used. Ranks and the catalog have other sources and no API key since
+> [2026-12-26](./2026-12-26-marvel-rivals-source.md); what follows about that API, its key and `season_key` is history.
+
 This release adds **Marvel Rivals** (`marvel_rivals`, short name `MR`) as the fifth installed game. Workspaces can
 run 6v6 tournaments and mixes, sync the hero and map catalog and collect ranks by UID. **Match import is not
 included.** The catalog and rank integrations still need a live check against the unofficial

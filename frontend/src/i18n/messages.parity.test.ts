@@ -37,12 +37,12 @@ describe("interpolated message keys", () => {
     }
   });
 
-  it("every mix self-signup mode has a mixes.self.signupState label in both locales", () => {
-    // The `custom_game.self_signup` CHECK constraint is the contract; the header
-    // renders each mode as `t(`signupState.${mode}`)`.
+  it("every mix self-signup mode has a mixes.self.signupHint line in both locales", () => {
+    // The `custom_game.self_signup` CHECK constraint is the contract; the mix
+    // settings explain each mode as `t(`signupHint.${mode}`)`.
     const modes = ["closed", "pool", "benched"];
     for (const dict of [en, ru]) {
-      const labels: Record<string, unknown> = dict.mixes.self.signupState;
+      const labels: Record<string, unknown> = dict.mixes.self.signupHint;
       expect(modes.filter((value) => !(value in labels))).toEqual([]);
     }
   });
@@ -74,9 +74,8 @@ describe("interpolated message keys", () => {
     // The panel renders `t("inLobby", { letter })`; a translation that dropped
     // the placeholder would ship "You are in lobby" with no lobby in it.
     for (const dict of [en, ru]) {
-      const self: Record<string, string> = dict.mixes.self;
-      expect(self.inLobby).toContain("{letter}");
-      expect(self.waitingSeat).toBeTruthy();
+      expect(dict.mixes.self.inLobby).toContain("{letter}");
+      expect(dict.mixes.self.teamInLobby).toContain("{letter}");
     }
   });
 

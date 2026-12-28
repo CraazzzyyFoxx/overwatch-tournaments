@@ -6,8 +6,7 @@ import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { EncounterScoreControls } from "@/components/tournaments/EncounterScoreControls";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -31,6 +30,7 @@ import {
   type ReportCustomFieldDefinition
 } from "@/types/encounter.types";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 
 export interface MatchReportFormProps {
@@ -363,17 +363,14 @@ export function MatchReportForm({
       await refreshEncounterViews(qc, encounter.tournament_id);
       onSubmitted();
     },
+    // `onError` words it.
+    meta: { suppressErrorToast: true, errorTitle: t("matchReport.submitErrorMessage") },
     onError: (error) => {
       // A code the form knows is worded here, in the captain's language; anything
       // else keeps the server's own message.
       const known = seriesReportErrorCodes(error);
-      notify.apiError(error, {
-        title: t("matchReport.submitErrorMessage"),
-        description:
-          known.length > 0
-            ? known.map((code) => t(`matchReport.errors.${code}`)).join("\n")
-            : getApiErrorMessage(error)
-      });
+      const worded = new WordedError(known.map((code) => t(`matchReport.errors.${code}`)).join("\n"));
+      notify.apiError(known.length === 0 ? error : worded, { title: t("matchReport.submitErrorMessage") });
     }
   });
 

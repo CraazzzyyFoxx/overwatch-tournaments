@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { PageStateCard } from "@/components/ui/page-state-card";
 
-export default function TournamentShellError() {
+export default function TournamentShellError({ error }: Readonly<{ error: unknown }>) {
   const router = useRouter();
   const t = useTranslations();
 
@@ -15,6 +15,7 @@ export default function TournamentShellError() {
         state="error"
         headingLevel={1}
         title={t("common.loadError")}
+        error={error}
         onAction={() => router.refresh()}
       />
     </div>

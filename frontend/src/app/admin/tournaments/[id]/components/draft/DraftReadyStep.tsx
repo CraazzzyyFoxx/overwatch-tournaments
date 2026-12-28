@@ -6,6 +6,7 @@ import { ArrowUpRight, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { FactList } from "@/components/kit/FactList";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -18,8 +19,8 @@ interface DraftReadyStepProps {
   formationNodeId: number;
   session: DraftSession;
   feasibility: DraftFeasibility | null;
-  /** The feasibility request failed and nothing is cached to show instead. */
-  feasibilityFailed: boolean;
+  /** Why the feasibility request failed; shown while nothing is cached to show instead. */
+  feasibilityError: unknown;
   onRetryFeasibility: () => void;
   pending: boolean;
   onStart: () => void;
@@ -31,7 +32,7 @@ export function DraftReadyStep({
   formationNodeId,
   session,
   feasibility,
-  feasibilityFailed,
+  feasibilityError,
   onRetryFeasibility,
   pending,
   onStart,
@@ -47,14 +48,9 @@ export function DraftReadyStep({
 
   return (
     <div className="space-y-6">
-      {feasibility == null && feasibilityFailed ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p id={reasonId} className="text-sm text-danger">
-            {t("loadFailed")}
-          </p>
-          <Button size="sm" variant="outline" onClick={onRetryFeasibility}>
-            {t("retry")}
-          </Button>
+      {feasibility == null && feasibilityError ? (
+        <div id={reasonId}>
+          <LoadErrorNote title={t("loadFailed")} error={feasibilityError} onRetry={onRetryFeasibility} />
         </div>
       ) : feasibility == null ? (
         <p id={reasonId} role="status" className="flex items-center gap-2 text-sm text-muted-foreground">

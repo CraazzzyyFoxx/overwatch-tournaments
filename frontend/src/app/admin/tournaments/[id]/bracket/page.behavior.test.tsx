@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 //
 // The Bracket tab (T4, F7). What is pinned here:
-//  1. the permission gate that survived the split — only a superuser may change
-//     a stage's format after creation, and a non-superuser is told why rather
-//     than left with a control that silently does nothing;
+//  1. a stage's format is the organizer's to change until it has matches, and
+//     then the locked control says what to do about it;
 //  2. `?stage=` and `?section=` ARE the state: selecting pushes a linkable URL,
 //     and a tab that does not apply to the stage's format falls back to
 //     Settings instead of rendering an empty panel. Without `?stage=` a wide
@@ -21,6 +20,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import type { StageProgress } from "@/lib/bracket/projection";
 import type { Stage } from "@/types/tournament.types";
 
 import BracketTabPage from "./page";
@@ -58,9 +58,8 @@ vi.mock("@/services/encounter.service", () => ({
   default: { getAll: vi.fn().mockResolvedValue({ results: [], total: 0 }) }
 }));
 
-let isSuperuser = true;
 vi.mock("@/hooks/usePermissions", () => ({
-  usePermissions: () => ({ canAccessPermission: () => true, isSuperuser })
+  usePermissions: () => ({ canAccessPermission: () => true })
 }));
 
 let isMobile = false;
@@ -68,7 +67,7 @@ vi.mock("@/hooks/useMobile", () => ({
   useIsMobile: () => isMobile
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -79,6 +78,8 @@ const push = vi.fn((url: string) => {
   currentSearch = new URL(url, "http://localhost").search;
   rerender?.();
 });
+// The selection is a native History API push, which Next's History patch feeds back into `useSearchParams`.
+window.history.pushState = (_data, _unused, url) => push(String(url));
 // Deliberately NOT aliased to `push`: `MasterDetail`'s narrow-viewport "Back to
 // list" is `history.back()`, which only returns to the list if the selection
 // was PUSHED. A `replace` here would strand the user, so the test has to be
@@ -86,7 +87,7 @@ const push = vi.fn((url: string) => {
 const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace, back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace, back: vi.fn() }),
   usePathname: () => "/admin/tournaments/84/bracket",
   useParams: () => ({ id: "84" }),
   useSearchParams: () => new URLSearchParams(currentSearch)
@@ -211,11 +212,15 @@ function Harness() {
   return <BracketTabPage />;
 }
 
-async function mount(search = "", stages: Stage[] = [groupStage(), playoffStage()]) {
+async function mount(
+  search = "",
+  stages: Stage[] = [groupStage(), playoffStage()],
+  progress: Partial<StageProgress>[] = []
+) {
   currentSearch = search;
   getStages.mockResolvedValue(stages);
   getTournament.mockResolvedValue({ id: 84, name: "Cup" });
-  getStagesProgress.mockResolvedValue([]);
+  getStagesProgress.mockResolvedValue(progress);
   getTeams.mockResolvedValue({ results: [{ id: 1, name: "Team One" }] });
 
   container = document.createElement("div");
@@ -270,7 +275,6 @@ function sectionTab(text: string): HTMLAnchorElement | null {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  isSuperuser = true;
   isMobile = false;
   if (root) {
     act(() => root.unmount());
@@ -279,29 +283,19 @@ beforeEach(() => {
   deleteStage.mockResolvedValue(undefined);
 });
 
-describe("Bracket tab · permission gate", () => {
-  it("lets a superuser change the stage format", async () => {
-    await mount("?stage=10");
-
-    expect(label("button", "Format")).toBeNull();
-    const format = [...container.querySelectorAll("label")].find(
-      (element) => (element.textContent ?? "").trim() === "Format"
-    );
-    const trigger = format ? document.getElementById(format.htmlFor) : null;
-    expect(trigger?.hasAttribute("disabled")).toBe(false);
-    expect(bodyText()).not.toContain("Only superusers can modify stage type");
-  });
-
-  it("locks the format for a non-superuser and says why", async () => {
-    isSuperuser = false;
-    await mount("?stage=10");
+describe("Bracket tab · format", () => {
+  it.each([
+    { matches: 0, locked: false },
+    { matches: 3, locked: true }
+  ])("with $matches matches the format is locked: $locked", async ({ matches, locked }) => {
+    await mount("?stage=10", undefined, [{ stage_id: 10, total: matches, completed: 0, items: [] }]);
 
     const format = [...container.querySelectorAll("label")].find(
       (element) => (element.textContent ?? "").trim() === "Format"
     );
     const trigger = format ? document.getElementById(format.htmlFor) : null;
-    expect(trigger?.hasAttribute("disabled")).toBe(true);
-    expect(bodyText()).toContain("Only superusers can modify stage type after creation.");
+    expect(trigger?.hasAttribute("disabled")).toBe(locked);
+    expect(bodyText().includes(en.adminBracket.settings.lockedByMatches)).toBe(locked);
   });
 });
 

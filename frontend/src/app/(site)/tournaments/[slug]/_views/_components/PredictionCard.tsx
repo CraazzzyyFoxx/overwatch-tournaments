@@ -11,7 +11,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { ApiError } from "@/lib/api/error";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentPredictionsQueryOptions } from "@/lib/tournament/predictions-query";
 import tournamentService from "@/services/tournament.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
@@ -93,7 +93,7 @@ function ViewerPredictionCard({
 
   const teamsError = teamsQuery.isError ? (
     <div className="mt-4">
-      <LoadErrorNote title={t("teamsError")} onRetry={() => void teamsQuery.refetch()} />
+      <LoadErrorNote title={t("teamsError")} error={teamsQuery.error} onRetry={() => void teamsQuery.refetch()} />
     </div>
   ) : null;
   const { teams } = teamsQuery;
@@ -194,7 +194,7 @@ function PickForm({
   const save = useMutation({
     mutationFn: (teamIds: number[]) => tournamentService.savePrediction(tournamentId, teamIds),
     // Reported below: the global handler would say it a second time.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("saveError") },
     onSuccess: async (saved) => {
       // A read sent before the save would put the old prediction back.
       await queryClient.cancelQueries({ queryKey });

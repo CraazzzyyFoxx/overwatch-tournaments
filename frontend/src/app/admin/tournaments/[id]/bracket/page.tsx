@@ -9,7 +9,6 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { useIsMobile } from "@/hooks/useMobile";
-import { usePermissions } from "@/hooks/usePermissions";
 
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
 import { StageEditor } from "./components/StageEditor";
@@ -33,8 +32,7 @@ export default function BracketTabPage() {
   const params = useParams<{ id: string }>();
   const tournamentId = Number(params.id);
   const queryClient = useQueryClient();
-  const { isSuperuser } = usePermissions();
-  const { searchParams, setParams } = useQueryParams({ mode: "push" });
+  const { searchParams, setParams } = useQueryParams({ mode: "push", shallow: true });
   const isMobile = useIsMobile();
 
   const {
@@ -62,6 +60,7 @@ export default function BracketTabPage() {
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={failedQuery.error}
         onAction={() => void failedQuery.refetch()}
       />
     );
@@ -94,7 +93,6 @@ export default function BracketTabPage() {
             teams={teams}
             isTeamsLoading={isTeamsLoading}
             progressByStageId={progressByStageId}
-            isSuperuser={isSuperuser}
             encountersHref={`/admin/tournaments/${tournamentId}/matches/encounters?stage=${selectedStage.id}`}
             onChanged={() => void invalidateTournamentWorkspace(queryClient, tournamentId)}
             onSelect={(stageId) => setParams({ stage: stageId, section: null })}

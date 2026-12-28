@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -12,18 +13,27 @@ import { cn } from "@/lib/utils";
 import { hasPlayStarted } from "@/lib/tournament/stages";
 import { displayStatus } from "@/lib/tournament/status";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useViewerRegistrationNode } from "@/hooks/useViewerRegistrationNode";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import registrationService from "@/services/registration.service";
-import { isSignUpOpen, nodesOfKind, registrationIntake } from "@/lib/tournament/flow-nodes";
+import {
+  isCheckInOpen,
+  isSignUpOpen,
+  nodesOfKind,
+  registrationIntake
+} from "@/lib/tournament/flow-nodes";
 import { tournamentMyRegistrationQueryOptions } from "@/lib/tournament/registrations-query";
 import { tournamentHref } from "@/lib/tournament/url";
 import type { Tournament } from "@/types/tournament.types";
 
 import { useTranslations } from "next-intl";
+import { CheckInDialog, useCheckIn } from "@/components/registration/CheckInDialog";
 import RegistrationWizard from "@/components/registration/RegistrationWizard";
 import TeamRegistrationEntry from "@/components/registration/TeamRegistrationEntry";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+
+import { isTournamentOverviewPath } from "./tournament-section-nav";
 
 type Props = {
   tournament: Tournament;
@@ -47,12 +57,16 @@ export default function TournamentRegisterButton({
   const openAuthModal = useAuthModalStore((state) => state.open);
   const isAuthenticated = authStatus === "authenticated" && user !== null;
   const [showModal, setShowModal] = useState(false);
+  const submitting = useIsMutating({ mutationKey: tournamentQueryKeys.registrationSubmit(tournamentId) }) > 0;
   const viewerNode = useViewerRegistrationNode(tournament);
   const registrationNode =
     cardNodeId === undefined
       ? viewerNode
       : (nodesOfKind(tournament, "registration").find((node) => node.id === cardNodeId) ?? null);
   const registrationNodeId = registrationNode?.id ?? null;
+  const pathname = usePathname() ?? "";
+  const now = useMinuteClock() ?? undefined;
+  const checkIn = useCheckIn(tournament, registrationNode);
 
   const formQuery = useQuery({
     queryKey: tournamentQueryKeys.registrationForm(workspaceId, tournamentId),
@@ -82,9 +96,41 @@ export default function TournamentRegisterButton({
   // Who is asking is unknown until the profile resolves, and the server render
   // and hydration always see "idle" — with the form seeded server-side, a
   // signed-in viewer would otherwise be offered "Login to register" first, and
-  // a registered one "Registration closed" before their own status.
-  if (authStatus === "idle" || authStatus === "loading") return null;
-  if (isAuthenticated && myRegQuery.isLoading) return null;
+  // a registered one "Registration closed" before their own status. Until then
+  // a guest's control keeps its place, unseen, so the header does not grow.
+  const viewerKnown =
+    authStatus !== "idle" &&
+    authStatus !== "loading" &&
+    !(isAuthenticated && myRegQuery.isLoading);
+
+  // "Approved" would tell a player who still has to check in that they are done, and a later day checks in while an
+  // earlier one is played. Overview and Participants show a card with the button itself, so the slot leaves it to them.
+  if (
+    myReg?.status === "approved" &&
+    myReg.checked_in !== true &&
+    isCheckInOpen(registrationNode, now)
+  ) {
+    if (
+      isTournamentOverviewPath(pathname) ||
+      /^\/tournaments\/[^/]+\/participants\/?$/.test(pathname)
+    ) {
+      return null;
+    }
+    return (
+      <>
+        <Button
+          type="button"
+          variant="positive"
+          size={small ? "sm" : "default"}
+          onClick={() => checkIn.setOpen(true)}
+        >
+          <CheckCircle2 aria-hidden />
+          {t("registration.nextStep.checkIn.action")}
+        </Button>
+        <CheckInDialog checkIn={checkIn} />
+      </>
+    );
+  }
 
   // The viewer's own registration, for as long as it is news: through check-in
   // and the forming of the teams, open window or not. Once the matches are on,
@@ -94,6 +140,12 @@ export default function TournamentRegisterButton({
       pending: {
         icon: Clock,
         label: t("common.pendingReview"),
+        className:
+          "border-[color:color-mix(in_srgb,var(--aqt-amber)_20%,transparent)] bg-[color:color-mix(in_srgb,var(--aqt-amber)_10%,transparent)] text-[color:var(--aqt-amber)]"
+      },
+      insufficient_data: {
+        icon: AlertTriangle,
+        label: t("registration.nextStep.incomplete.title"),
         className:
           "border-[color:color-mix(in_srgb,var(--aqt-amber)_20%,transparent)] bg-[color:color-mix(in_srgb,var(--aqt-amber)_10%,transparent)] text-[color:var(--aqt-amber)]"
       },
@@ -145,7 +197,8 @@ export default function TournamentRegisterButton({
       <div
         className={cn(
           "inline-flex items-center gap-2 rounded-md border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] font-medium text-[color:var(--aqt-fg-dim)]",
-          small ? "h-8 px-3 text-caption" : "h-9 px-4 text-sm"
+          small ? "h-8 px-3 text-caption" : "h-9 px-4 text-sm",
+          !viewerKnown && "invisible"
         )}
       >
         <Clock className="size-4" aria-hidden />
@@ -154,9 +207,14 @@ export default function TournamentRegisterButton({
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !viewerKnown) {
     return (
-      <Button type="button" size={small ? "sm" : "default"} onClick={handleAuthClick}>
+      <Button
+        type="button"
+        size={small ? "sm" : "default"}
+        onClick={handleAuthClick}
+        className={viewerKnown ? undefined : "invisible"}
+      >
         <LogIn aria-hidden />
         {t("registration.button.loginToRegister")}
       </Button>
@@ -181,7 +239,7 @@ export default function TournamentRegisterButton({
           ? t("registration.button.registerFor", { node: registrationNode?.name ?? "" })
           : t("registration.button.register")}
       </Button>
-      <Dialog open={showModal} onOpenChange={setShowModal}>
+      <Dialog open={showModal} onOpenChange={(next) => setShowModal(next || submitting)}>
         <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-2xl lg:max-w-3xl">
           <DialogTitle className="sr-only">
             {tournamentName

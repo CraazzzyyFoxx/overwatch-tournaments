@@ -73,16 +73,19 @@ export function TimerRow({
 export function OpenerRow({
   label,
   value,
+  firstMap = true,
   onChange
 }: Readonly<{
   label: string;
   value: PickBanFirstBanRotation;
+  /** Whether map 1 has a turn to open at all. */
+  firstMap?: boolean;
   onChange: (value: PickBanFirstBanRotation) => void;
 }>) {
   const t = useTranslations("pickBan.admin.opener");
   const id = useId();
   return (
-    <SettingRow htmlFor={id} label={label} hint={t("hint")}>
+    <SettingRow htmlFor={id} label={label} hint={firstMap ? t("hint") : undefined}>
       <Select value={value} onValueChange={(next) => onChange(next as PickBanFirstBanRotation)}>
         <SelectTrigger id={id}>
           <SelectValue />

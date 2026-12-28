@@ -74,14 +74,14 @@ Method groups:
 | Public reads | `get_*`, `list_*`, `lookup_*`, `statistics_*`, `encounters_overview`, `encounters_insights`, `tournaments_facets`, `saved_view*` | Tournaments, teams, encounters, matches, stages, standings, statistics and saved encounter views |
 | Computation jobs | `job_*`, `standing_recalculate` | Job status reads and manual standings recomputation |
 | Registration (admin) | `reg_*`, `regstatus_*` | The registration queue, bulk operations, rank autofill, exports, status catalog |
-| Registration (public) | `reg_pub_*`, `sub_me`, `sub_redeem_code` | Self-service registration, check-in, subscription status |
+| Registration (public) | `reg_pub_*`, `sub_me`, `sub_redeem_code` | Self-service registration, the answers of the player's last entry, check-in, subscription status |
 | Registered teams | `regteam_*` | Captain team formation, invites and invite caps, roster changes, crest images |
 | Subscription config | `sub_config_*`, `sub_requirement_*` | Per-workspace provider credentials and the entitlement rule |
 | Stages and brackets | `stage_*` | Activation, generation, merge, wiring, seeding, best-of, planned rounds, progress, preview |
 | Encounters and results | `encounter_*`, `admin_encounter_reports_*`, `admin_match*`, `report_form_*` | Admin result writes, the result audit trail, the captain-report form, parsed-match reads, an organizer's match import by external id (`admin_match_import(s)`, with the stats warnings) |
 | Captain surfaces | `captain_*` | A captain's own role, readiness, map reports, report submission, match import by external id (`captain_match_import(s)`), pick-ban state and actions |
 | Pick/ban | `get_pick_ban_configs`, `admin_pick_ban_*` | Config CRUD, admin acting, opener election, session reset |
-| Lifecycle | `tournament_archive` | Archive / unarchive a completed tournament |
+| Lifecycle | `tournament_copy_sources`, `tournament_archive` | The past tournaments a new one can be copied from; archive / unarchive a completed tournament |
 | Individual Swiss | `get_player_standings`, `get_individual_rounds`, `player_standing_pins_set`, `individual_swiss_lock_qualification` | The personal table and round teams (public reads), organizer pins, and the qualification lock |
 | Podium predictions | `predictions_*` | A tournament's predictions, its table and the community's all-time one (public reads); the caller's own save |
 | Flow | get_flow, flow_get, flow_apply, flow_node_transition, flow_node_schedule_set | The tournament's node graph with resolved ports and per-node results (public read; admin read adds validation issues and the port catalogue), graph edits under the frozen-node rules, node lifecycle moves and node schedules |
@@ -143,9 +143,12 @@ Rules per area. `/api/docs` has them per subject:
     placement) is 409 `already_on_team`. `reg_create_manual` for a handle that already has a profile
     adds an entry to that node (409 when it has a live one); `sheet_upsert` cannot move a feed that
     already synced rows to another node (409 `feed_node_locked`).
-  - `registration.approved` / `registration.rejected` payloads carry `registration_node_id`, and
-    `node_name` (like `registration.opened` and `check_in.opened`) only when the tournament has more
-    than one registration node.
+  - `registration.approved` / `registration.rejected` / `registration.incomplete` payloads carry
+    `registration_node_id`, and `node_name` (like `registration.opened`, `registration.invite` and
+    `check_in.opened`) only when the tournament has more than one registration node.
+  - `registration_entry.status_reason` is the organizer's words about an `insufficient_data` or `rejected`
+    entry. Any change of status drops it. Only the registrant's own reads, their notification and the
+    organizers' reads carry it; the public list never does.
   - Team check-in evaluates every member's admission in one batch before it takes the team lock.
     409 `roster_changed` when the roster moved in between.
   - The admission gate commits the request's session before it answers, so the entitlement and
@@ -277,6 +280,7 @@ All of these go through the outbox, never directly from the request transaction:
 | `flow.node.state.changed` | `tournament.events` | A registration, formation or stage node changed status (`FlowNodeService.transition`, manual or scheduled); `FlowNodeStateChangedEvent{tournament_id, workspace_id, node_id, kind, old_status, new_status}` |
 | `player.refresh_requested` | `player.events` | Registration approved (`source: tournament_registration`) or the registrant asked to re-check their profile (`tournament_recheck`); `PlayerRefreshRequestedEvent`, none for a registration without a player |
 | `tournament.encounter.completed` | `tournament.events` | Encounter result confirmed |
+| `tournament.encounter.games_changed` | `tournament.events` | A game was confirmed, corrected or cancelled (`refresh_from_games`, the end of every such write) or took a log's map; consumed by `stats-worker`, whose Push/Clash scores follow the games |
 | `tournament.encounter.challonge_push_requested` | `tournament.events` | A write left a Challonge-linked encounter confirmed (every confirm path, corrections included); one per `result_version`, consumed by this service's `tournament_challonge_push` |
 | `tournament.compute.division-grid-import` | `tournament.compute` | Grid import job dispatched |
 | `pickup_mix_changed` (queue) | default (`""`) | A mix match's hero room completes, is cancelled, reopened or reset — the Pre-game ↔ Live crossing (`realtime_commit._announce_mix_overview_change`); `PickupMixChangedEvent{change: "pick_ban"}`, consumed by discord-service |
@@ -403,6 +407,19 @@ Candidates are selected with one coarse SQL filter, then each is handled in its 
 locked first and the node second (the order of `FlowNodeService.transition`), the due-ness is re-checked under the
 locks, and the node moves through `FlowNodeService.transition(automated=True)` — one transaction per node, so a
 failure on one never aborts the rest of the tick and two replicas never move the same node twice.
+
+## A tournament from a past one
+
+`copy_from_id` on tournament creation replaces the starter registration → formation pair with the setup of a past
+tournament of the same workspace and game (`TournamentCopyService`, `services/admin/tournament_copy.py`), in the
+transaction that creates the tournament. The caller must be allowed to see the source (404 otherwise), whose row stays
+locked while its setup is read, and the copy is hidden unless the request says otherwise. Stages get new items without seats and a scoring rule of their own, the flow
+graph starts over (`draft` / `pending`, no pins or manual picks), and the sign-up form starts at version 1 with the
+source's current questions. The schedule moves by whole days with `start_date` on the wall clock of the workspace's
+`timezone`; a start already past on the new dates is dropped, since the tick would act on it at once. Balancer settings
+(`balancer.tournament_config`) are inserted here too, to stay in that transaction. What is copied and what is left out,
+by table and by tournament column, is listed in `tests/test_tournament_copy.py`; a new table or column fails there
+until it is put on one side.
 
 ## The transactional outbox
 
@@ -600,7 +617,7 @@ faststream run serve:app
 In compose the dev container adds `--reload --reload-dir /app/tournament-service --reload-dir
 /app/shared` with forced polling (`WATCHFILES_FORCE_POLLING=true`), and bind-mounts both the service
 and `backend/shared`. Both environments' healthcheck probes `http://localhost:9103/health`, so
-`make prod-up` (`up --wait`) waits for the consumers, and `stop_grace_period: 30s` covers the broker's 20 s
+a release waits for the consumers before it stops the old copies, and `stop_grace_period: 30s` covers the broker's 20 s
 drain. No profile: the service starts with the default stack. Resource ceilings are 0.5 CPU /
 512 MB in dev and 1.0 CPU / 768 MB per replica in production, 2 replicas at `PROD_SIZE=small|medium`
 and 4 at `large` (`Makefile`).

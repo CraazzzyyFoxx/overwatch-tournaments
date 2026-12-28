@@ -1,4 +1,4 @@
-"""Which matches the ticks may act on, and when one began."""
+"""Which matches the ticks may act on."""
 
 from __future__ import annotations
 
@@ -8,34 +8,11 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core.enums import EncounterStatus
-from shared.services.encounter.participants import all_seats_ready
 
-__all__ = ("SOON", "is_ahead", "is_public_pairing", "room_began_at")
+__all__ = ("SOON", "is_ahead", "is_public_pairing")
 
 #: How long before its time a match is announced as about to start.
 SOON = timedelta(minutes=15)
-
-
-def room_began_at() -> sa.ColumnElement:
-    """When ``Encounter``'s own room says it began: the first pick-ban, or the moment the last captain was ready.
-
-    NULL before either. Hardly any match has a hand-set ``started_at``, so this is what a running one is known by; the
-    signals are the ones that close the predictions (``prediction.py``).
-    """
-    encounter, room, ready = models.Encounter, models.PickBanSession, models.EncounterReadiness
-    picks = (
-        sa.select(sa.func.min(room.started_at))
-        .where(room.encounter_id == encounter.id)
-        .correlate(encounter)
-        .scalar_subquery()
-    )
-    last_ready = (
-        sa.select(sa.func.max(ready.created_at))
-        .where(ready.encounter_id == encounter.id)
-        .correlate(encounter)
-        .scalar_subquery()
-    )
-    return sa.func.least(picks, sa.case((all_seats_ready(), last_ready)))
 
 
 def is_ahead() -> sa.ColumnElement[bool]:

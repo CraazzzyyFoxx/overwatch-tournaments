@@ -2,10 +2,10 @@
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Crown } from "lucide-react";
+import { Crown } from "lucide-react";
 
 import { lineupSeatKey, playerTransitionName } from "@/app/balancer/mix/_room/room-model";
-import { AWAY_CHIP_CLASS } from "@/app/balancer/mix/pickup-chrome";
+import { AWAY_TEXT_CLASS } from "@/app/balancer/mix/pickup-chrome";
 import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
@@ -19,13 +19,25 @@ import type { MixOwner, PickupSeat } from "../pickup-lineup";
 
 export type ActiveSeatDrag = { uuid: string; role: string; teamIndex: number; seat: PickupSeat };
 
+/** The block of a seat, tall enough to be read across a desk. A phone keeps both teams side by side: the rank goes under the name. */
+const SEAT_CLASS = cn(
+  "flex h-13 min-w-0 items-center gap-2 rounded-lg border px-2.5 @3xl/lobby:h-14 @3xl/lobby:gap-3 @3xl/lobby:px-3.5",
+  "@max-xl/lobby:grid @max-xl/lobby:grid-cols-[auto_auto_auto_minmax(0,1fr)] @max-xl/lobby:content-center",
+  "@max-xl/lobby:gap-x-2 @max-xl/lobby:gap-y-0 @max-xl/lobby:px-2"
+);
+
+/** A free place at the table, before the lobby has teams. */
+export function EmptySeat() {
+  return <li aria-hidden="true" className="h-9 rounded-lg border border-dashed border-[color:var(--aqt-border-3)]" />;
+}
+
 /**
- * One seat, wired as both drag source and drop target under the same id
- * (dnd-kit tracks the two registries independently, so this is safe): drag it
- * onto another team's seat of the same role to swap them. Cross-role or
- * same-team drops are still accepted here and left to the server's 422 --
- * this only dims a target that obviously cannot work, it does not duplicate
- * that validation.
+ * One seat as a block of its own: the role, the crest, the name, the rank the solver balanced on.
+ *
+ * Wired as both drag source and drop target under the same id (dnd-kit tracks the two registries independently, so
+ * this is safe): drag it onto another team's seat of the same role to swap them. Cross-role or same-team drops are
+ * still accepted here and left to the server's 422 -- this only dims a target that obviously cannot work, it does not
+ * duplicate that validation.
  */
 export function SeatRow({
   seat,
@@ -34,6 +46,8 @@ export function SeatRow({
   canDrag,
   activeDrag,
   away = false,
+  mine = false,
+  onOpen,
   onMakeCaptain
 }: Readonly<{
   seat: PickupSeat;
@@ -43,22 +57,36 @@ export function SeatRow({
   activeDrag: ActiveSeatDrag | null;
   /** Stepped away but still seated in this lineup (spec §7.4). */
   away?: boolean;
+  /** The viewer's own seat. */
+  mine?: boolean;
+  /** Opens the player's sheet from their name. Omitted -- a viewer, or a screenshot. */
+  onOpen?: () => void;
   /** Omitted -- no "Make captain" (a viewer, a live lineup, a screenshot, or this seat already wears the crown). */
   onMakeCaptain?: () => void;
 }>) {
   const tRoom = useTranslations("mixes.room");
   const tTeams = useTranslations("mixes.teams");
+  const tLineup = useTranslations("mixes.lineup");
   const dragData: ActiveSeatDrag = { uuid: seat.uuid, role: seat.role, teamIndex, seat };
   const draggable = useDraggable({ id: seat.uuid, data: dragData, disabled: !canDrag });
   const droppable = useDroppable({ id: seat.uuid, data: dragData, disabled: !canDrag });
-  const { grid } = owner;
   const slotLabel = useSlotLabel(owner.ontology);
-  const isValidTarget =
+  const isDropReady =
+    droppable.isOver &&
     activeDrag != null &&
     activeDrag.uuid !== seat.uuid &&
     activeDrag.role === seat.role &&
     activeDrag.teamIndex !== teamIndex;
-  const isDropReady = droppable.isOver && isValidTarget;
+  const name = (
+    <PersonLabel
+      display={seat.display}
+      tagClassName="@max-3xl/lobby:hidden"
+      className={cn(
+        "text-ui font-semibold @3xl/lobby:text-base @max-xl/lobby:text-body",
+        mine ? "text-[color:var(--aqt-teal)]" : "text-[color:var(--aqt-fg)]"
+      )}
+    />
+  );
 
   return (
     <li
@@ -68,79 +96,112 @@ export function SeatRow({
       }}
       // Pointer only (`useDragSensors`): without dnd-kit's `attributes` the row stays a list item, not a dead button.
       {...draggable.listeners}
-      // The same name the player wears in the room, so entering it flies them from this row to their side.
+      // The same name the player wears in the people list and in the room, so forming teams, paging the options and
+      // entering the room all fly them from one place to the next.
       style={{ viewTransitionName: playerTransitionName(lineupSeatKey(seat.uuid)) }}
       className={cn(
-        "flex items-center gap-3 rounded-lg border px-3.5 py-3 transition-colors",
-        canDrag && "touch-none active:cursor-grabbing",
+        SEAT_CLASS,
+        "group/seat transition-colors",
+        // Up and down stays the page's scroll: a swap is a sideways drag.
+        canDrag && "touch-pan-y active:cursor-grabbing",
         draggable.isDragging
-          ? "opacity-40"
+          ? "border-[color:var(--aqt-border)] opacity-40"
           : isDropReady
             ? "border-[color:var(--aqt-teal)] bg-[color:color-mix(in_srgb,var(--aqt-teal)_10%,transparent)]"
-            : "border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] hover:bg-[color:var(--aqt-overlay-3)]"
+            : "border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)]",
+        onOpen && !isDropReady && "hover:bg-[color:var(--aqt-overlay-3)]"
       )}
     >
       {owner.showsRoles ? (
         <IconTooltip
-          label={`${slotLabel(seat.role)}${seat.subRole ? ` \u00B7 ${seat.subRole}` : ""}`}
-          className="size-6 shrink-0 items-center justify-center opacity-90"
+          label={`${slotLabel(seat.role)}${seat.subRole ? ` \u00B7 ${seat.subRole}` : ""}${seat.offRole ? ` \u00B7 ${tTeams("offRole")}` : ""}`}
+          hint={seat.offRole ? tTeams("offRoleHint") : undefined}
+          className="relative shrink-0 items-center justify-center @max-xl/lobby:col-start-2 @max-xl/lobby:row-start-2 @max-xl/lobby:[zoom:0.65]"
         >
-          <PlayerRoleIcon role={seat.role} ontology={owner.ontology} size={24} decorative />
+          <PlayerRoleIcon role={seat.role} ontology={owner.ontology} size={22} decorative />
+          {seat.offRole ? (
+            // On the role it is about, not among the marks of the player.
+            <span
+              data-off-role=""
+              aria-hidden="true"
+              className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-[color:var(--aqt-card)] bg-[color:var(--aqt-amber)]"
+            />
+          ) : null}
         </IconTooltip>
       ) : null}
-      <RankCrest rank={seat.rating} grid={grid} size={32} />
-      <PersonLabel display={seat.display} className="flex-1 text-base font-semibold text-[color:var(--aqt-fg)]" />
-      {seat.isCaptain ? (
-        <IconTooltip label={tRoom("captain")} className="flex shrink-0 items-center">
-          <Crown aria-hidden className="size-3.5 text-[color:var(--aqt-amber)]" />
-        </IconTooltip>
-      ) : onMakeCaptain ? (
-        <IconTooltip control label={tRoom("makeCaptain")}>
+      <RankCrest
+        rank={seat.rating}
+        grid={owner.grid}
+        size={30}
+        // The narrowest phones have room for the rank or its crest, not for both.
+        className="@max-[18rem]/lobby:hidden @max-xl/lobby:col-start-1 @max-xl/lobby:row-span-2 @max-xl/lobby:row-start-1"
+      />
+      <span className="flex min-w-0 flex-1 @max-xl/lobby:col-span-3 @max-xl/lobby:col-start-2 @max-xl/lobby:row-start-1">
+        {onOpen ? (
           <Button
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={tRoom("makeCaptain")}
-            onClick={onMakeCaptain}
-            className="shrink-0 text-[color:var(--aqt-fg-faint)] hover:text-[color:var(--aqt-amber)]"
+            variant="link"
+            size="inline"
+            aria-label={tLineup("advancedFor", { name: seat.display.name })}
+            onClick={onOpen}
+            className="min-w-0 max-w-full shrink justify-start"
           >
-            <Crown aria-hidden />
+            {name}
           </Button>
-        </IconTooltip>
-      ) : null}
-      {away ? <span className={AWAY_CHIP_CLASS}>{tRoom("away")}</span> : null}
-      {seat.offRole ? (
-        <IconTooltip
-          label={tTeams("offRole")}
-          hint={tTeams("offRoleHint")}
-          className="size-4 shrink-0 items-center justify-center text-[color:var(--aqt-amber)]"
-        >
-          <AlertCircle className="size-3.5" aria-hidden="true" />
-        </IconTooltip>
-      ) : null}
-      <SeatRating seat={seat} />
+        ) : (
+          name
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 empty:hidden @max-xl/lobby:col-start-4 @max-xl/lobby:row-start-2">
+        {away ? <span className={AWAY_TEXT_CLASS}>{tRoom("away")}</span> : null}
+        {seat.isCaptain ? (
+          <IconTooltip label={tRoom("captain")} className="flex items-center">
+            <Crown aria-hidden className="size-4 text-[color:var(--aqt-amber)]" />
+          </IconTooltip>
+        ) : onMakeCaptain ? (
+          // Quiet until the row is under the pointer or its name has focus: twelve grey crowns say nothing. A finger
+          // makes a captain from the player's sheet.
+          <IconTooltip
+            control
+            label={tRoom("makeCaptain")}
+            className="hidden group-focus-within/seat:inline-flex group-hover/seat:inline-flex"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={tRoom("makeCaptain")}
+              onClick={onMakeCaptain}
+              className="text-[color:var(--aqt-fg-faint)] hover:text-[color:var(--aqt-amber)]"
+            >
+              <Crown aria-hidden />
+            </Button>
+          </IconTooltip>
+        ) : null}
+      </span>
+      <SeatRating
+        seat={seat}
+        className={cn("@max-xl/lobby:row-start-2", owner.showsRoles ? "@max-xl/lobby:col-start-3" : "@max-xl/lobby:col-start-2")}
+      />
     </li>
   );
 }
 
-/** The dragged seat's own row, detached from the list, following the pointer. */
+/** The dragged seat's own block, detached from the list, following the pointer. */
 export function SeatDragPreview({ seat, owner }: Readonly<{ seat: PickupSeat; owner: MixOwner }>) {
-  const slotLabel = useSlotLabel(owner.ontology);
   const tRoom = useTranslations("mixes.room");
   return (
-    <Card
-      className="flex cursor-grabbing items-center gap-3 rounded-lg border-[color:var(--aqt-teal)] px-3.5 py-3"
-    >
-      {owner.showsRoles ? (
-        <span className="flex size-6 shrink-0 items-center justify-center opacity-90">
-          <PlayerRoleIcon role={seat.role} ontology={owner.ontology} size={24} label={slotLabel(seat.role)} decorative />
-        </span>
-      ) : null}
-      <PersonLabel display={seat.display} className="flex-1 text-base font-semibold text-[color:var(--aqt-fg)]" />
+    <Card className="flex h-13 cursor-grabbing items-center gap-2.5 rounded-lg border-[color:var(--aqt-teal)] px-3">
+      <RankCrest rank={seat.rating} grid={owner.grid} size={30} tooltip={false} />
+      <PersonLabel
+        display={seat.display}
+        tag="hidden"
+        className="flex-1 text-ui font-semibold text-[color:var(--aqt-fg)]"
+      />
       {/* No tooltip: the pointer sits on this ghost for the whole drag. */}
       {seat.isCaptain ? (
         <span role="img" aria-label={tRoom("captain")} className="flex shrink-0 items-center">
-          <Crown aria-hidden className="size-3.5 text-[color:var(--aqt-amber)]" />
+          <Crown aria-hidden className="size-4 text-[color:var(--aqt-amber)]" />
         </span>
       ) : null}
       <SeatRating seat={seat} />
@@ -149,27 +210,26 @@ export function SeatDragPreview({ seat, owner }: Readonly<{ seat: PickupSeat; ow
 }
 
 /**
- * The number the solver balanced on. In ranker mode that is the effective
- * rating, so the host's own open rating rides along in small type -- but only
- * when the correction actually moved it, otherwise it is noise.
+ * The number the solver balanced on. In ranker mode that is the effective rating, so the host's own open rating is a
+ * hover away -- only when the correction actually moved it.
  */
-function SeatRating({ seat }: Readonly<{ seat: PickupSeat }>) {
+function SeatRating({ seat, className }: Readonly<{ seat: PickupSeat; className?: string }>) {
   const t = useTranslations("mixes.teams");
   const effective = seat.rating == null ? null : Math.round(seat.rating);
   const open = seat.openRating == null ? null : Math.round(seat.openRating);
   return (
-    <span className="flex shrink-0 items-baseline gap-1.5">
-      {open != null && effective != null && open !== effective ? (
-        <span
-          className="text-xs tabular-nums text-[color:var(--aqt-fg-dim)]"
-          title={t("openRatingHint", { open: String(open), effective: String(effective) })}
-        >
-          {t("openRating", { rating: String(open) })}
-        </span>
-      ) : null}
-      <span className="text-lg font-bold tabular-nums text-[color:var(--aqt-fg)]">
-        {effective == null ? "\u2014" : effective}
-      </span>
+    <span
+      title={
+        open != null && effective != null && open !== effective
+          ? t("openRatingHint", { open: String(open), effective: String(effective) })
+          : undefined
+      }
+      className={cn(
+        "aqt-tnum shrink-0 text-base font-bold text-[color:var(--aqt-fg)] @3xl/lobby:text-lg @max-xl/lobby:text-caption",
+        className
+      )}
+    >
+      {effective ?? "\u2014"}
     </span>
   );
 }

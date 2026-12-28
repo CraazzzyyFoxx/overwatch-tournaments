@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { hasUnsavedChanges } from "@/lib/form-change";
@@ -31,6 +32,7 @@ export function StandingEditDialog({
   onSave: (payload: { id: number; data: StandingUpdateInput }) => void;
 }>) {
   const t = useTranslations("adminTournaments.standings");
+  const describeError = useDescribeError();
   return (
     <EntityFormDialog
       open={editing != null}
@@ -41,7 +43,7 @@ export function StandingEditDialog({
       description={t("editDescription")}
       isSubmitting={isSubmitting}
       submittingLabel={t("updating")}
-      errorMessage={error ? t("updateError", { message: error.message }) : undefined}
+      errorMessage={error ? describeError(error).message : undefined}
       isDirty={editing != null && hasUnsavedChanges(form, standingFormOf(editing))}
       onSubmit={(event) => {
         event.preventDefault();

@@ -63,6 +63,7 @@ from shared.services.encounter.events import enqueue_encounter_completed
 from shared.services.encounter.game_audit import cancel_games as _cancel_games
 from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result import refresh_from_games
+from src.services.encounter.live import invalidate_encounter_lists
 from src.services.encounter.settle import settle_confirmed
 from src.services.encounter.veto_session import side_codes, side_pick_pending, side_pick_required
 
@@ -413,6 +414,9 @@ class EncounterGameService:
                     game.state = EncounterGameState.AWAITING_RESULT
         if stale:
             await self.cancel_games(session, encounter, stale, actor_user_id=None, reason="pick_undone")
+        else:
+            # Once for the whole step, however many maps it settled; a cancellation signals for itself.
+            await invalidate_encounter_lists(session, encounter)
         await session.flush()
         return sorted(
             (game for game in games if game.state != EncounterGameState.CANCELLED),
@@ -589,6 +593,8 @@ class EncounterGameService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=[ApiExc(code="map_locked", msg="A captain already reported this map; it cannot be changed")],
             )
+        if game.map_id != map_id:
+            await invalidate_encounter_lists(session, encounter)
         await self.name_map(session, game, map_id)
         if game.state == EncounterGameState.PLANNED:
             game.state = EncounterGameState.AWAITING_RESULT
@@ -611,6 +617,7 @@ class EncounterGameService:
         """
         if not _cancel_games(games):
             return
+        await invalidate_encounter_lists(session, encounter)
         await session.flush()
         await refresh_from_games(
             session,

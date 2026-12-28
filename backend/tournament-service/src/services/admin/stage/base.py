@@ -11,6 +11,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import (
     EncounterGameTeamRepository,
     EncounterRepository,
@@ -129,7 +130,10 @@ class StageServiceBase:
         if previous is not None and ({previous, kind} - BRACKET_STAGE_TYPES - GROUPED_GENERATION_STAGE_TYPES):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot convert between a team bracket and an individual or FFA stage",
+                detail=Refusal(
+                    "stage_type_incompatible",
+                    "Cannot convert between a team bracket and an individual or FFA stage",
+                ),
             )
 
         lower_type = enums.StageItemType.BRACKET_LOWER
@@ -298,7 +302,10 @@ class StageServiceBase:
         if await self._count_stage_encounters(session, stage_id):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This stage already has generated matches. Delete them first to edit the bracket.",
+                detail=Refusal(
+                    "stage_has_matches",
+                    "This stage already has generated matches. Delete them first to edit the bracket.",
+                ),
             )
 
     async def get_stage_item(self, session: AsyncSession, stage_item_id: int) -> models.StageItem:

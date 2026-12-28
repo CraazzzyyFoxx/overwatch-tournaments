@@ -223,6 +223,25 @@ class BoardTests(EncounterLayerCase):
         self.assertEqual({self.semi_two}, await self.ids(is_upset=True))
         self.assertEqual({self.semi_one, self.final, self.group}, await self.ids(is_upset=False))
 
+    async def test_known_only_leaves_out_what_nobody_can_look_at_yet(self) -> None:
+        empty = await self.encounter(None, None, round_number=2)
+        half = await self.encounter(1, None, round_number=2)
+        played = {self.semi_one, self.semi_two, self.group}
+        # Off by default: the bracket and the admin still read every card.
+        self.assertIn(empty, await self.ids())
+        self.assertEqual(played | {self.final, half}, await self.ids(known_only=True))
+        counts = (await self.overview(known_only=True))["counts"]
+        self.assertEqual((5, 2, 3), tuple(counts[key] for key in ("all", "upcoming", "completed")))
+
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(Tournament)
+                .where(Tournament.id == self.tournament_id)
+                .values(status=enums.TournamentStatus.COMPLETED)
+            )
+            await s.commit()
+        self.assertEqual(played, await self.ids(known_only=True))
+
     async def test_a_search_reads_the_seats_and_their_rosters(self) -> None:
         # Every encounter is named "E": these hits come from the seats and the roster, not the title.
         self.assertEqual({self.semi_two, self.final}, await self.ids(query="t3", fields=["name"]))

@@ -8,15 +8,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from src.schemas.cast_style import CastSceneKey
+from src.schemas.cast_style import CastSceneKey, CastThemeKey
 
 __all__ = (
     "KILL_PAUSE_SECONDS",
     "CastBannerRead",
     "CastBannerWrite",
+    "CastCasterRead",
+    "CastCasterWrite",
     "CastControlRead",
+    "CastCrewRead",
     "CastInviteRead",
     "CastLiveKills",
     "CastLiveReport",
@@ -65,6 +68,13 @@ class CastBannerRead(BaseModel):
     until: datetime
 
 
+class CastCasterRead(BaseModel):
+    """Somebody who casts, as the scenes name him."""
+
+    name: str
+    avatar_url: str | None
+
+
 class CastStateRead(BaseModel):
     """What the scenes show. Public, and the payload of ``cast.updated`` on ``workspace:{id}:cast``.
 
@@ -93,9 +103,13 @@ class CastStateRead(BaseModel):
     #: The caster makes the game lobby and invites the teams, not the other way round.
     caster_hosts: bool
     banner: CastBannerRead | None
+    #: Who casts now, in the order they are shown.
+    casters: list[CastCasterRead]
     #: Grows with every request to save OBS's replay buffer.
     replay_command: int
-    #: The style the scenes render; ``None`` is the platform's template.
+    #: The theme the tournament wears as it is; it has no style of its own then.
+    theme: CastThemeKey | None
+    #: The style the scenes render; ``None`` is the theme, and without one the platform's template.
     style_id: int | None
     style_revision: int | None
     #: The server's clock at the moment of the answer: a broadcasting PC's own may be minutes off.
@@ -110,12 +124,15 @@ class CastObsReport(BaseModel):
     #: The current scene, when it is one of ours.
     scene: CastSceneKey | None
     #: Which of our scenes this OBS has.
-    scenes: list[CastSceneKey] = Field(max_length=7)
+    scenes: list[CastSceneKey] = Field(max_length=10)
     streaming: bool
     #: The replay buffer is on, so a moment is saved on the caster's disk. A page from before it does not say.
     replay: bool = False
     #: Page permission level obs-browser granted (0..5); switching scenes needs 4.
     level: int = Field(ge=0, le=5)
+    #: One layer with every scene in it: it changes them itself, whatever OBS lets it do. A page from before it does
+    #: not say.
+    live: bool = False
 
 
 class CastObsRead(CastObsReport):
@@ -133,6 +150,13 @@ class CastLobbyPlayerRead(BaseModel):
     battletag: str | None
 
 
+class CastCrewRead(CastCasterRead):
+    """Somebody of the community who may run its broadcast."""
+
+    #: His account.
+    user_id: int
+
+
 class CastControlRead(BaseModel):
     """The caster's panel: the public state plus what OBS last reported."""
 
@@ -144,6 +168,8 @@ class CastControlRead(BaseModel):
     aired: list[int]
     #: Both rosters of the match on air, else of the next one; empty unless the caster makes the lobby himself.
     players: list[CastLobbyPlayerRead]
+    #: Whom the caster can name as casting: the accounts that hold ``cast.control`` in the community, by name.
+    crew: list[CastCrewRead]
 
 
 class CastInviteRead(BaseModel):
@@ -182,6 +208,21 @@ class CastBannerWrite(BaseModel):
     character_id: int | None = None
 
 
+class CastCasterWrite(BaseModel):
+    """One of the crew by his account, or a guest who is only a name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: int | None = None
+    name: Annotated[_Line, Field(max_length=40)] | None = None
+
+    @model_validator(mode="after")
+    def _account_or_name(self) -> CastCasterWrite:
+        if (self.user_id is None) == (self.name is None):
+            raise ValueError("A caster is either an account or a name")
+        return self
+
+
 class CastMomentWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -202,9 +243,15 @@ class CastUpdate(BaseModel):
     next_encounter_id: int | None = None
     #: On air. Clears the marks, the swap and, when it is the same match, the next one.
     encounter_id: int | None = None
+    #: ``null`` takes the scene off the screen.
     scene: CastSceneKey | None = None
     #: Length of the break from now; 0 ends it.
     pause_minutes: int | None = Field(default=None, ge=0, le=120)
+    #: When the clock runs out, instead of ``pause_minutes``: within a day from now (422 ``cast_pause_until``).
+    pause_until: AwareDatetime | None = None
+    #: Who casts from now on, whatever tournament or match is on. An account outside the crew is 422
+    #: ``cast_caster_unknown``.
+    casters: list[CastCasterWrite] | None = Field(default=None, max_length=4)
     swapped: bool | None = None
     mark: CastMarkWrite | None = None
     #: The answer to the teams that wait for the caster.
@@ -219,6 +266,12 @@ class CastUpdate(BaseModel):
     banner: CastBannerWrite | None = None
     #: Remembers this second of the match on air and has OBS save its replay buffer.
     moment: CastMomentWrite | None = None
+
+    @model_validator(mode="after")
+    def _one_clock(self) -> CastUpdate:
+        if {"pause_minutes", "pause_until"} <= self.model_fields_set:
+            raise ValueError("Send either pause_minutes or pause_until")
+        return self
 
 
 #: The longest pause between two kills of one streak.
