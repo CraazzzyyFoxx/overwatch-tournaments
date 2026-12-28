@@ -230,7 +230,9 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
                 other.score.label("other_score"),
             )
             .select_from(seat)
-            .join(side, side.id == seat.encounter_team_id)
+            # The side's own ``encounter_id`` is implied by the seat, but the planner must be told: without it ``side``
+            # and ``other`` meet on ``id !=`` alone, and it may pair every side of the platform with the round's.
+            .join(side, sa.and_(side.id == seat.encounter_team_id, side.encounter_id == seat.encounter_id))
             .join(models.Encounter, models.Encounter.id == seat.encounter_id)
             .join(models.CustomGameRound, models.CustomGameRound.encounter_id == models.Encounter.id)
             .join(other, sa.and_(other.encounter_id == models.Encounter.id, other.id != side.id))
