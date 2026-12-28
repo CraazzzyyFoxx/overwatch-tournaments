@@ -261,7 +261,7 @@ async def check_roster_owners(
             raise ParticipantOtherTeam(person.identity.id, played_for=played_for, rostered_on=", ".join(names))
 
 
-async def mostly_own_players(
+async def _mostly_own_players(
     session: AsyncSession,
     *,
     workspace_id: int,
@@ -430,9 +430,8 @@ async def find_binding(
     linked_game_id: int | None = None,
     filename: str | None = None,
     uploader_user_id: int | None = None,
-) -> tuple[BoundMatch, bool] | None:
-    """The one game ``doc`` provably belongs to and whether only time told it from other fitting ones (its rosters then
-    have to pass :func:`mostly_own_players`), or ``None`` (unlinked or ambiguous -> awaiting an administrator).
+) -> BoundMatch | None:
+    """The one game ``doc`` provably belongs to, or ``None`` (unlinked or ambiguous -> awaiting an administrator).
 
     ``hint`` is the job's current candidate constraint (the stored document's hint may predate an operator edit);
     ``linked_game_id`` pins a document whose observation already exists to that game. ``filename`` and
@@ -504,8 +503,7 @@ async def find_binding(
                 raise ModeNotInPool("the mode is outside the configured pool of every matching encounter")
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
-    timed = len(fitting) > 1
-    if timed:
+    if len(fitting) > 1:
         picked = pick_by_time(
             ended,
             {game.game_id: game.confirmed_at for game, _ in fitting},
@@ -513,7 +511,7 @@ async def find_binding(
         )
         fitting = [pair for pair in fitting if pair[0].game_id == picked]
         for game, teams in fitting:
-            if not await mostly_own_players(
+            if not await _mostly_own_players(
                 session, workspace_id=workspace_id, doc=doc.doc, known=known_players, game=game, teams=teams
             ):
                 return None
@@ -523,7 +521,7 @@ async def find_binding(
     game, teams = fitting[0]
     if hint is None and linked_game_id is None and not _holds_everyone(doc.doc, known_players, game, teams):
         return None
-    return bound_match(workspace_id, doc.discipline, game, teams), timed
+    return bound_match(workspace_id, doc.discipline, game, teams)
 
 
 def _holds_everyone(doc: MatchDoc, known: Mapping[str, int], game: GameSeats, teams: Mapping[str, int]) -> bool:

@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import sqlalchemy as sa
@@ -58,8 +59,6 @@ from src.services.ingest.binding import (
     find_binding,
     fits,
     load_game_seats,
-    match_teams,
-    mostly_own_players,
     suggest,
 )
 from src.services.ingest.decode_context import load_decode_context
@@ -328,17 +327,16 @@ async def _publish(
     validated: ValidatedDocument,
     producer: Producer,
     binding: BoundMatch,
-    known: Mapping[str, int],
     document_ref: str | None,
     producers: Mapping[int, str],
     admin: _Admin | None = None,
-    timed: bool = False,
+    search: Callable[..., Awaitable[BoundMatch | None]] | None = None,
 ) -> None:
     """Take the final locks, re-verify everything under them, materialize identities, derive and replace atomically.
 
     The caller commits. ``claim`` is the committed processing claim; an admin operation passes ``None`` and gets its
-    claim from the transition made in this very transaction. ``timed`` is :func:`find_binding`'s: such a game needs the
-    roster majority here too.
+    claim from the transition made in this very transaction. ``search`` is the :func:`find_binding` that gave a queued
+    job its ``binding``: it has to give the same one again.
     """
     locked = await lock_owners(
         session,
@@ -373,25 +371,21 @@ async def _publish(
         raise StaleTarget("the target game changed before it was locked")
     game: GameSeats = games[0]
     await check_pool(session, encounter_id=binding.encounter_id, map_id=validated.map_id, mode_id=validated.mode_id)
+    # The rosters are judged by the players being published: a handle may have changed hands since the search.
+    members = await resolve_identities(session, workspace_id=job.workspace_id, doc=validated.doc, producer=producer)
+    known = {key: member.player_id for key, member in members.items()}
     if admin is not None:
         check_forced_teams(validated.doc, known, game, admin.teams)
+        await check_roster_owners(
+            session, workspace_id=job.workspace_id, doc=validated.doc, known=known, game=game, teams=admin.teams
+        )
         teams = dict(admin.teams)
     else:
-        verdict, teams = match_teams(validated.doc, known, game)
-        if (
-            verdict != "bound"
-            or teams != dict(binding.team_ids)
-            or (
-                timed
-                and not await mostly_own_players(
-                    session, workspace_id=job.workspace_id, doc=validated.doc, known=known, game=game, teams=teams
-                )
-            )
-        ):
+        again = await search(known_players=known)
+        if again is None or (again.encounter_game_id, again.team_ids) != (game.game_id, binding.team_ids):
             raise StaleTarget("the roster evidence no longer proves this binding")
+        teams = dict(binding.team_ids)
     binding = bound_match(job.workspace_id, job.discipline, game, teams)
-
-    members = await resolve_identities(session, workspace_id=job.workspace_id, doc=validated.doc, producer=producer)
     participants = await bound_participants(session, doc=validated.doc, binding=binding, game=game, members=members)
     binding = dataclasses.replace(
         binding, participants=participants, basis_game_result_version=locked.game.result_version
@@ -438,19 +432,19 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
     known = await lookup_identities(
         session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
     )
-    found = await find_binding(
+    search = partial(
+        find_binding,
         session,
         workspace_id=job.workspace_id,
         doc=validated,
-        known_players=known,
         hint=hint,
         linked_game_id=None if linked is None else linked.encounter_game_id,
         filename=job.filename,
         uploader_user_id=job.uploader_user_id,
     )
-    if found is None:
+    binding = await search(known_players=known)
+    if binding is None:
         raise _NeedsLink(_AWAITING_MESSAGE, prepared)
-    binding, timed = found
     producers = await load_producers(session, s3, binding.encounter_id)
     try:
         await _publish(
@@ -460,10 +454,9 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
             validated=validated,
             producer=prepared.producer,
             binding=binding,
-            known=known,
             document_ref=prepared.document_ref,
             producers=producers,
-            timed=timed,
+            search=search,
         )
     except StaleTarget as exc:
         # The roster or the game moved between the search and the locks: the evidence no longer proves a binding.
@@ -604,7 +597,6 @@ async def _run_admin(
             validated=validated,
             producer=prepared.producer,
             binding=binding,
-            known=known,
             document_ref=prepared.document_ref,
             producers=producers,
             admin=admin,

@@ -40,6 +40,30 @@ Status = models.IngestJobStatus
 OFFSET, LASTS = timedelta(hours=3), timedelta(minutes=10)
 
 
+def handle_moves_to(case, player_id, participant):
+    """Between the search and the locks the handle ``participant`` (team, index) plays under becomes this player's."""
+
+    async def meanwhile(session, *_):
+        handle = case.handles[participant[0]][participant[1]]
+        session.add(
+            models.SocialAccount(
+                user_id=player_id, provider=case.provider, username=handle, username_normalized=handle.lower()
+            )
+        )
+        await session.flush()
+        return {}
+
+    return patch.object(process, "load_producers", meanwhile)
+
+
+async def forget_handle(env, case, team, index):
+    async with db(env) as session:
+        await session.execute(
+            sa.delete(models.SocialAccount).where(models.SocialAccount.user_id == case.player_ids[team][index])
+        )
+        await session.commit()
+
+
 def log_name(started: datetime) -> str:
     return f"Log-{started + OFFSET:%Y-%m-%d-%H-%M-%S}.txt"
 
@@ -232,7 +256,8 @@ def test_a_timed_game_needs_most_of_each_team_to_be_its_own(ingest_database):
             )
             await session.commit()
 
-        # That registration is withdrawn between the search and the locks; the parked log's rollback restores it here.
+        # One of the three stops being the team's between the search and the locks: the registration is withdrawn, or
+        # the handle in the log is no longer that player's. The parked log's rollback restores both here.
         async def withdrawn_meanwhile(session, *_):
             await session.execute(
                 sa.delete(models.Player).where(
@@ -241,9 +266,90 @@ def test_a_timed_game_needs_most_of_each_team_to_be_its_own(ingest_database):
             )
             return {}
 
-        with patch.object(process, "load_producers", withdrawn_meanwhile):
-            assert (await play("majority-withdrawn", day))[1] == Status.AWAITING_LINK
+        async def unlinked_meanwhile(session, *_):
+            await session.execute(
+                sa.delete(models.SocialAccount).where(models.SocialAccount.user_id == case.player_ids[0][3])
+            )
+            return {}
+
+        for meanwhile in (withdrawn_meanwhile, unlinked_meanwhile):
+            with patch.object(process, "load_producers", meanwhile):
+                assert (await play(f"majority-{meanwhile.__name__}", day))[1] == Status.AWAITING_LINK
+
+        # A handle nobody had at the search turns out to be an opponent's: refused as it would be a moment later.
+        await forget_handle(env, case, 0, 2)
+        with handle_moves_to(case, case.player_ids[1][0], (0, 2)):
+            opponent, status = await play("majority-opponent", day)
+        assert status == Status.FAILED and "binding_mismatch" in (await job_row(env, opponent)).error_message
         assert (await play("majority-3-of-5", day))[1] == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_the_search_is_repeated_under_the_lock(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "search-race")
+
+        async def unlinked_meanwhile(session, *_):
+            await session.execute(
+                sa.delete(models.SocialAccount).where(models.SocialAccount.user_id == case.player_ids[0][0])
+            )
+            return {}
+
+        # Without a hint every participant has to be on the line-up, also once the game is locked.
+        lost = await submit(env, case, external_id="search-race-lost")
+        with patch.object(process, "load_producers", unlinked_meanwhile):
+            assert await process_job(env, lost) == Status.AWAITING_LINK
+        assert await snapshot(env, case) == {}
+        whole = await submit(env, case, external_id="search-race-whole")
+        assert await process_job(env, whole) == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_an_operators_bind_is_judged_by_the_players_it_publishes(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "bind-race")
+        async with db(env) as session:
+            third_team = models.Team(tournament_id=case.tournament_id, name="Third", balancer_name="bind-race-third")
+            outsider = models.User(name="bind-race-outsider")
+            session.add_all([third_team, outsider])
+            await session.flush()
+            member = models.WorkspaceMember(workspace_id=case.workspace_id, player_id=outsider.id)
+            session.add(member)
+            await session.flush()
+            session.add(
+                models.Player(
+                    tournament_id=case.tournament_id,
+                    team_id=third_team.id,
+                    workspace_member_id=member.id,
+                    name="outsider",
+                    rank=800,
+                )
+            )
+            await session.commit()
+            outsider_id = outsider.id
+        await forget_handle(env, case, 0, 0)
+        job_id = await upload(env, case, "bind-race-1", status=Status.AWAITING_LINK)
+
+        async def bind():
+            async with db(env) as session:
+                return await process.bind_ingest_job(
+                    session,
+                    job_id=job_id,
+                    request=BindIngestRequest(
+                        encounter_game_id=case.game_id, teams=team_map(case), expected_revision=0
+                    ),
+                    user=admin(),
+                    s3=env.s3,
+                )
+
+        for owner, code in ((case.player_ids[1][0], "binding_mismatch"), (outsider_id, "participant_other_team")):
+            with handle_moves_to(case, owner, (0, 0)), pytest.raises(IngestRejected) as refused:
+                await bind()
+            assert (refused.value.status_code, refused.value.code) == (409, code)
+        assert await snapshot(env, case) == {}
+        assert (await bind()).status == Status.DONE, "a handle nobody has is a new player"
 
     run(ingest_database, scenario)
 
