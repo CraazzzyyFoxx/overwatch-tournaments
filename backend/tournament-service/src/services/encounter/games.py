@@ -346,7 +346,12 @@ class EncounterGameService:
         """
         if (await self.rules(session, encounter)).preset != "wins":
             return
+        seats = await active_teams(session, encounter.id)
+        live = {seat.id for seat in seats}
         games = await self.list_games(session, encounter.id, include_cancelled=True)
+        lines = await self.lines_by_game(session, games)
+        # What a line-up since replaced played, or was seated for, is no map of this result.
+        games = [game for game in games if live.issuperset(line.encounter_team_id for line in lines[game.id])]
         confirmed = [game for game in games if game.state == EncounterGameState.CONFIRMED]
         unnamed = [
             game
@@ -354,7 +359,6 @@ class EncounterGameService:
             # A confirmation left on a cancelled game is an annulled play, not a map waiting for its log.
             if game.state == EncounterGameState.CANCELLED and game.map_id is None and game.confirmed_at is None
         ]
-        seats = await active_teams(session, encounter.id)
         played = min(int(sum(seat.score or 0 for seat in seats)), encounter.best_of)
         last = max((game.position for game in confirmed), default=0)
         for extra in range(1, played - len(confirmed) - len(unnamed) + 1):

@@ -181,6 +181,8 @@ class _Play(NamedTuple):
     started: datetime | None
     duration_s: float | None
     map_id: int
+    #: the seat that won it, when the statistics tell
+    winner: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -488,14 +490,28 @@ def _winner[K](scores: Mapping[K, float]) -> K | None:
     return best[0] if len(best) == 1 else None
 
 
-async def _observed_plays(session: AsyncSession, games: Iterable[GameSeats]) -> dict[int, _Play]:
+async def _observed_plays(session: AsyncSession, games: Iterable[GameSeats], *, discipline: str) -> dict[int, _Play]:
     match, job = models.StatsMatch, models.IngestJob
-    rows = await session.execute(
-        sa.select(match.encounter_game_id, job.filename, match.duration_s, match.map_entity_id)
+    scores = team_scores(discipline=discipline, stat_code="score")
+    plays: dict[int, _Play] = {}
+    by_seat: dict[int, dict[int, float]] = {}
+    for game_id, filename, lasted, map_id, seat, value in await session.execute(
+        sa.select(
+            match.encounter_game_id,
+            job.filename,
+            match.duration_s,
+            match.map_entity_id,
+            scores.c.encounter_team_id,
+            scores.c.value,
+        )
         .outerjoin(job, job.id == match.ingest_job_id)
+        .outerjoin(scores, scores.c.match_id == match.id)
         .where(match.encounter_game_id.in_([game.game_id for game in games]))
-    )
-    return {game_id: _Play(log_clock(filename), lasted, map_id) for game_id, filename, lasted, map_id in rows}
+    ):
+        if seat is not None:
+            by_seat.setdefault(game_id, {})[seat] = value
+        plays[game_id] = _Play(log_clock(filename), lasted, map_id, _winner(by_seat.get(game_id, {})))
+    return plays
 
 
 async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, discipline: str) -> dict[int, _Series]:
@@ -525,6 +541,14 @@ async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, d
         sa.select(seat.encounter_id, seat.id, seat.score).where(seat.encounter_id.in_(decided), seat.active.is_(True))
     ):
         totals.setdefault(encounter_id, {})[seat_id] = score
+    # The result counts the maps of the line-ups it stands for, not those a replaced one played.
+    replaced = set(
+        await session.scalars(
+            sa.select(line.game_id)
+            .join(seat, seat.id == line.encounter_team_id)
+            .where(line.encounter_id.in_(decided), seat.active.is_(False))
+        )
+    )
     #: (encounter, game or match) -> seat -> score of every map something accounts for
     accounted: dict[tuple[int, int], dict[int, float]] = {}
     for encounter_id, game_id, seat_id, score, placement in await session.execute(
@@ -532,13 +556,14 @@ async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, d
         .join(line, line.game_id == game.id)
         .where(game.encounter_id.in_(decided), game.state == enums.EncounterGameState.CONFIRMED)
     ):
-        value = score if score is not None else -(placement or 0)
-        accounted.setdefault((encounter_id, game_id), {})[seat_id] = value
+        if game_id not in replaced:
+            value = score if score is not None else -(placement or 0)
+            accounted.setdefault((encounter_id, game_id), {})[seat_id] = value
     # A confirmed draw is no win of the result; a log without a winner still takes one of its maps.
     accounted = {key: scores for key, scores in accounted.items() if _winner(scores) is not None}
     scores = team_scores(discipline=discipline, stat_code="score")
-    for encounter_id, match_id, seat_id, value in await session.execute(
-        sa.select(match.encounter_id, match.id, scores.c.encounter_team_id, scores.c.value)
+    for encounter_id, game_id, seat_id, value in await session.execute(
+        sa.select(match.encounter_id, game.id, scores.c.encounter_team_id, scores.c.value)
         .join(game, game.id == match.encounter_game_id)
         .outerjoin(scores, scores.c.match_id == match.id)
         .where(
@@ -547,7 +572,8 @@ async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, d
             game.confirmed_at.is_(None),  # an annulled result is no map of the series
         )
     ):
-        accounted.setdefault((encounter_id, -match_id), {})[seat_id or 0] = value or 0
+        if game_id not in replaced:
+            accounted.setdefault((encounter_id, game_id), {})[seat_id or 0] = value or 0
     out: dict[int, _Series] = {}
     for encounter_id, confirmed_at in decided.items():
         wins = totals.get(encounter_id, {})
@@ -573,6 +599,15 @@ async def _official_scores(session: AsyncSession, game_ids: Iterable[int]) -> di
     return out
 
 
+def _of_result(matched: Iterable[Match], series: Mapping[int, _Series]) -> list[Match]:
+    """The games of ``series`` between the line-ups its result stands for, not one since replaced."""
+    return [
+        (game, teams)
+        for game, teams in matched
+        if game.encounter_id in series and series[game.encounter_id].wins_left.keys() >= set(teams.values())
+    ]
+
+
 def _misnamed(
     matched: Sequence[Match],
     doc: ValidatedDocument,
@@ -596,7 +631,6 @@ def _misnamed(
         offset = None if None in (ended, game.confirmed_at) else uploader_offset(ended, game.confirmed_at)
         if (
             game.state != REPLACEABLE
-            or game.encounter_id not in series
             or game.game_id in observed
             or fits(game, doc)
             or offset is None
@@ -630,13 +664,12 @@ def _unnamed(
     scores = _log_scores(doc.doc)
     places: dict[int, Match] = {}
     for game, teams in sorted(matched, key=lambda pair: (pair[0].map_id is None, pair[0].game_id)):
-        left = series.get(game.encounter_id)
+        left = series[game.encounter_id]
         if (
             game.state == enums.EncounterGameState.CANCELLED
             and game.confirmed_at is None  # not a played game whose result was annulled
             and game.game_id not in observed
             and fits(game, doc)
-            and left is not None
             and left.unrecorded > 0
             and not refuted_by_time(ended, left.confirmed_at)
             and (scores is None or left.wins_left.get(teams[_winner(scores)], 0) >= 1)
@@ -644,6 +677,29 @@ def _unnamed(
             places.setdefault(game.encounter_id, (game, teams))
     named = [pair for pair in places.values() if pair[0].map_id is not None]
     return named or list(places.values())
+
+
+def _recorded_again(
+    game: GameSeats,
+    teams: Mapping[str, int],
+    doc: ValidatedDocument,
+    *,
+    plays: Mapping[int, _Play],
+    series: Mapping[int, _Series],
+    filename: str | None,
+) -> bool:
+    """Whether the document is another recording of the map this cancelled position already has statistics of."""
+    play = plays.get(game.game_id)
+    if play is None or game.state != enums.EncounterGameState.CANCELLED or game.confirmed_at is not None:
+        return False
+    scores = _log_scores(doc.doc)
+    lasted = doc.doc.duration_s
+    return (
+        play.map_id == doc.map_id
+        and same_play(log_clock(filename), lasted, play.started, play.duration_s)
+        and not refuted_by_time(log_end(filename, lasted), series[game.encounter_id].confirmed_at)
+        and (scores is None or play.winner in (None, teams[_winner(scores)]))
+    )
 
 
 async def _played_around(
@@ -709,16 +765,11 @@ async def _find_off_map(
     series = await _load_series(session, {game.encounter_id for game, _ in matched}, discipline=doc.discipline)
     if any(game.encounter_id not in series and game.state != enums.EncounterGameState.CANCELLED for game, _ in matched):
         return None, True  # the teams are playing again: the log may be of that series, whose result retries it
-    plays = await _observed_plays(session, [game for game, _ in matched])
-    for game, teams in matched:
-        play = plays.get(game.game_id)
-        if (
-            play is not None
-            and game.state == enums.EncounterGameState.CANCELLED
-            and play.map_id == doc.map_id
-            and same_play(started, doc.doc.duration_s, play.started, play.duration_s)
-        ):
-            return (game, teams), True  # another recording of a map that already has its position
+    matched = _of_result(matched, series)
+    plays = await _observed_plays(session, [game for game, _ in matched], discipline=doc.discipline)
+    copies = [pair for pair in matched if _recorded_again(*pair, doc, plays=plays, series=series, filename=filename)]
+    if copies:
+        return copies[0] if len(copies) == 1 else None, True
     places = _unnamed(matched, doc, ended=ended, observed=plays.keys(), series=series)
     found = None
     if hint is not None and all(game.map_id is None for game, _ in places):
@@ -828,7 +879,7 @@ async def find_binding(
     ended = log_end(filename, doc.doc.duration_s)
     refuted: set[int] = set()
     if linked_game_id is None and (hint is None or (hint.encounter_id is None and hint.encounter_game_id is None)):
-        plays = await _observed_plays(session, [game for game, _ in fitting])
+        plays = await _observed_plays(session, [game for game, _ in fitting], discipline=doc.discipline)
         started = log_clock(filename)
         fitting = [
             pair
@@ -1000,7 +1051,7 @@ async def suggest(
     # Neither the map nor the time names a game: the series may count a map nobody entered.
     series = await _load_series(session, [found.encounter_id], discipline=doc.discipline)
     places = _unnamed(
-        [pair for pair in matched if pair[0].encounter_id == found.encounter_id],
+        _of_result(matched, series),
         doc,
         ended=None,
         observed=occupied,

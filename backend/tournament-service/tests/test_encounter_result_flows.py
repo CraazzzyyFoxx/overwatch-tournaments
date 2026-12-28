@@ -959,6 +959,41 @@ class AdminResultTests(ResultFlowCase):
             )
         self.assertEqual(expected, await decide(), "stated again, it needs no more of them")
 
+    async def test_a_position_of_a_replaced_line_up_is_not_the_new_ones(self) -> None:
+        async with self.Session() as s:
+            first, second = await self.seats(s)
+            await self.open_game(s, 1)
+            second = await s.get_one(EncounterTeam, second.id)
+            second.active = False
+            await s.flush()
+            successor = EncounterTeam(
+                encounter_id=second.encounter_id,
+                tournament_id=second.tournament_id,
+                slot=second.slot,
+                name="Successor",
+                active=True,
+            )
+            s.add(successor)
+            await s.commit()
+        async with self.Session() as s:
+            await captain_service.set_encounter_result(
+                s,
+                self.ids["e"],
+                results=[
+                    ReportResultIn(encounter_team_id=first.id, score=1.0, placement=1),
+                    ReportResultIn(encounter_team_id=successor.id, score=0.0, placement=2),
+                ],
+                reason="the captains left",
+                actor_user_id=self.users[0],
+            )
+        async with self.Session() as s:
+            games = await encounter_game_service.list_games(s, self.ids["e"], include_cancelled=True)
+            lines = await encounter_game_service.lines_by_game(s, games)
+        self.assertEqual(
+            [{first.id, second.id}, {first.id, successor.id}],
+            [{line.encounter_team_id for line in lines[game.id]} for game in sorted(games, key=lambda game: game.id)],
+        )
+
 
 class LobbyResultTests(ResultFlowCase):
     """``record_lobby_game``: an N-seat encounter scored by points."""
