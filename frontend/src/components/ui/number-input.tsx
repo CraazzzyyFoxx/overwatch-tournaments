@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,9 @@ function toRawValue(value: number | null | undefined): string {
 /**
  * Text-based numeric input with draft state: free typing (comma tolerated as a
  * decimal point), invalid characters rejected, and min/max clamping applied on
- * blur. Extracted from the balancer settings sheet.
+ * blur. Focus alone writes nothing: until something is typed the field follows
+ * `value`, and leaving it reports only a clamp. Extracted from the balancer
+ * settings sheet.
  */
 const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   (
@@ -52,9 +54,10 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   ) => {
     const [rawValue, setRawValue] = useState(() => toRawValue(value));
     const [isFocused, setIsFocused] = useState(false);
+    const typed = useRef(false);
 
     useEffect(() => {
-      if (!isFocused) {
+      if (!isFocused || !typed.current) {
         setRawValue(toRawValue(value));
       }
     }, [isFocused, value]);
@@ -68,6 +71,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         return;
       }
 
+      typed.current = true;
       setRawValue(normalized);
 
       if (normalized === "") {
@@ -83,8 +87,8 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
 
     const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(false);
-      if (rawValue === "") {
-        onValueChange(null);
+      // An emptied field reported its `null` while typing.
+      if (!typed.current || rawValue === "") {
         onBlur?.(event);
         return;
       }
@@ -99,7 +103,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
 
       const clamped = clampNumber(parsed, min, max, integer);
       setRawValue(String(clamped));
-      onValueChange(clamped);
+      if (clamped !== parsed) onValueChange(clamped);
       onBlur?.(event);
     };
 
@@ -112,6 +116,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         type="text"
         inputMode={integer ? "numeric" : "decimal"}
         onFocus={(event) => {
+          typed.current = false;
           setIsFocused(true);
           onFocus?.(event);
         }}

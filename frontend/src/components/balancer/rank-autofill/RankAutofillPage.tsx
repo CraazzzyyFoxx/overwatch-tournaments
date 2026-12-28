@@ -18,9 +18,10 @@ import {
   hasMismatch,
   planPlayer,
   playerLabel,
+  roleKey,
   typedRanks,
   withEdit,
-  withoutSaved,
+  withoutPlayers,
   type PlayerPlan,
   type RankEdits
 } from "./ranks-table";
@@ -37,10 +38,12 @@ import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useTournamentDivisionGridVersion } from "@/hooks/useCurrentWorkspace";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { ApiError } from "@/lib/api/error";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
   RegistrationRankAutofillPlayer,
-  RegistrationRankAutofillRequest
+  RegistrationRankAutofillRequest,
+  RegistrationTypedRank
 } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -48,6 +51,12 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { RankAutofillStageList } from "./_components/RankAutofillStageList";
 import { RanksTable } from "./_components/RanksTable";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
+
+interface SaveRequest {
+  registration_ids: number[];
+  add_to_balancer: boolean;
+  ranks: RegistrationTypedRank[];
+}
 
 const NO_PLAYERS: RegistrationRankAutofillPlayer[] = [];
 const NO_GRID: DivisionGrid = { tiers: [] };
@@ -76,15 +85,24 @@ function Option({
   );
 }
 
+interface RankAutofillPageProps {
+  tournamentId: number | null;
+  registrationNodeId: number | null;
+  /** Whether moving to another node now would lose typed ranks. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+}
+
+/** Everything on the page belongs to one node's entries, the typed ranks first of all: another node starts afresh. */
+export default function RankAutofillPage(props: Readonly<RankAutofillPageProps>) {
+  return <NodeRanks key={`${props.tournamentId}:${props.registrationNodeId}`} {...props} />;
+}
+
 /**
  * The ranks of one registration node's entries (`?node=`): a line per player and role with what the
  * sources suggest and the rank that will be saved. The chain only fills in the fields' first values;
  * what is saved is what the fields show.
  */
-export default function RankAutofillPage({
-  tournamentId,
-  registrationNodeId
-}: Readonly<{ tournamentId: number | null; registrationNodeId: number | null }>) {
+function NodeRanks({ tournamentId, registrationNodeId, onUnsavedChange }: Readonly<RankAutofillPageProps>) {
   const t = useTranslations("rankAutofill");
   const tCommon = useTranslations("common");
   const describeError = useDescribeError();
@@ -115,6 +133,8 @@ export default function RankAutofillPage({
   const [mismatchOnly, setMismatchOnly] = useState(false);
   // Both are kept apart from the preview, so a refetch or a filter takes nothing the organizer did.
   const [edits, setEdits] = useState<RankEdits>({});
+  // The saved ranks he decided against. One that is no longer the saved rank marks its line.
+  const [seen, setSeen] = useState<RankEdits>({});
   const [picked, setPicked] = useState<Readonly<Record<number, boolean>>>({});
 
   const previewRequest = useMemo<RegistrationRankAutofillRequest>(() => ({ stages }), [stages]);
@@ -150,34 +170,50 @@ export default function RankAutofillPage({
 
   const saveMutation = useMutation({
     // Offered only for the players a preview listed, and a preview needs both ids.
-    mutationFn: () =>
-      balancerAdminService.applyRegistrationRankAutofill(tournamentId as number, registrationNodeId as number, {
-        registration_ids: selected.map((player) => player.registration_id),
-        add_to_balancer: addToBalancer,
-        ranks: selected.flatMap((player) => typedRanks(player, edits[player.registration_id], overwrite))
-      }),
-    onSuccess: async (result) => {
+    mutationFn: (request: SaveRequest) =>
+      balancerAdminService.applyRegistrationRankAutofill(
+        tournamentId as number,
+        registrationNodeId as number,
+        request
+      ),
+    onSuccess: async (result, { registration_ids }) => {
       notify.success(t("successTitle"), {
         description: t("successDescription", {
           roles: result.role_updates,
           joins: result.balancer_additions
         })
       });
-      const [fresh] = await Promise.all([
+      await Promise.all([
         previewQuery.refetch(),
         queryClient.invalidateQueries({
           queryKey: balancerQueryKeys.registrations(tournamentId, registrationNodeId)
         })
       ]);
-      setEdits((current) => withoutSaved(current, fresh.data?.players ?? NO_PLAYERS, overwrite));
+      setEdits((current) => withoutPlayers(current, registration_ids));
+      setSeen((current) => withoutPlayers(current, registration_ids));
+      // Left on, it would offer the chain's rank over the one just saved.
+      setOverwrite(false);
+    },
+    onError: async (error, { ranks }) => {
+      // Something it named has changed: show what is there now, beside what was typed.
+      if (!(error instanceof ApiError) || (error.status !== 409 && error.status !== 404)) return;
+      setSeen((current) =>
+        ranks.reduce(
+          (all, rank) => withEdit(all, rank.registration_id, roleKey(rank), rank.expected_rank_value),
+          current
+        )
+      );
+      await previewQuery.refetch();
     },
     // The bar says it, next to the button that answers it.
     meta: { suppressErrorToast: true }
   });
 
   const setRank = useCallback(
-    (registrationId: number, key: string, rank: number | null | undefined) =>
-      setEdits((current) => withEdit(current, registrationId, key, rank)),
+    (registrationId: number, key: string, rank: number | null | undefined, saved: number | null) => {
+      setEdits((current) => withEdit(current, registrationId, key, rank));
+      setSeen((current) => withEdit(current, registrationId, key, rank === undefined ? undefined : saved));
+    },
     []
   );
   const pick = useCallback(
@@ -207,6 +243,13 @@ export default function RankAutofillPage({
   const changes = chosenPlans.reduce((sum, plan) => sum + plan.changes, 0);
   const joins = chosenPlans.filter((plan) => plan.joins).length;
   const edited = [...plans.values()].some((plan) => plan.edited);
+  const count = selected.length;
+  const saveLabel =
+    joins === 0
+      ? t("save", { count })
+      : joins === count
+        ? t("saveAndAdd", { count })
+        : t("saveAndAddSome", { count, joins });
 
   return (
     <div className="flex flex-col gap-4">
@@ -283,20 +326,24 @@ export default function RankAutofillPage({
           ) : null}
           {previewQuery.data && tournament ? (
             visiblePlayers.length > 0 ? (
-              <RanksTable
-                players={visiblePlayers}
-                plans={plans}
-                selectedIds={selectedIds}
-                edits={edits}
-                overwrite={overwrite}
-                grid={grid}
-                ontology={ontology}
-                onRank={setRank}
-                onToggle={pick}
-                onToggleAll={(ids, on) =>
-                  setPicked((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, on])) }))
-                }
-              />
+              // Nothing typed during a save could be in it.
+              <fieldset disabled={saveMutation.isPending} className="min-w-0">
+                <RanksTable
+                  players={visiblePlayers}
+                  plans={plans}
+                  selectedIds={selectedIds}
+                  edits={edits}
+                  seen={seen}
+                  overwrite={overwrite}
+                  grid={grid}
+                  ontology={ontology}
+                  onRank={setRank}
+                  onToggle={pick}
+                  onToggleAll={(ids, on) =>
+                    setPicked((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, on])) }))
+                  }
+                />
+              </fieldset>
             ) : (
               <div className="flex flex-col items-center gap-2 py-10 text-body text-muted-foreground">
                 {players.length === 0 ? (
@@ -331,21 +378,26 @@ export default function RankAutofillPage({
 
       {/* `dirty` alone: the chain's picks are work to offer, but leaving them loses nothing. */}
       <SaveBar
-        dirty={selected.length > 0 || edited}
+        dirty={selected.length > 0 || edited || saveMutation.isError}
         edited={edited}
+        onDirtyChange={onUnsavedChange}
         saving={saveMutation.isPending}
         summary={selected.length > 0 ? t("summary", { ranks: changes, joins }) : t("noneSelected")}
         error={saveMutation.isError ? describeError(saveMutation.error).message : null}
-        primaryLabel={
-          joins > 0 ? t("saveAndAdd", { count: selected.length }) : t("save", { count: selected.length })
-        }
+        primaryLabel={saveLabel}
         onDiscard={() => {
           setEdits({});
+          setSeen({});
           setPicked({});
           saveMutation.reset();
         }}
         onSave={() => {
-          if (selected.length > 0) saveMutation.mutate();
+          if (selected.length === 0) return;
+          saveMutation.mutate({
+            registration_ids: selected.map((player) => player.registration_id),
+            add_to_balancer: addToBalancer,
+            ranks: selected.flatMap((player) => typedRanks(player, edits[player.registration_id], overwrite))
+          });
         }}
       />
     </div>

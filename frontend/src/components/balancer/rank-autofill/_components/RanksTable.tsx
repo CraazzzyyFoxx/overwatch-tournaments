@@ -28,6 +28,7 @@ import type { DivisionGrid } from "@/types/workspace.types";
 
 import {
   changesRank,
+  needsRank,
   playerLabel,
   roleKey,
   shownRank,
@@ -76,13 +77,17 @@ function onGridKeyDown(event: KeyboardEvent<HTMLTableElement>) {
 interface RankPlayerRowsProps {
   player: RegistrationRankAutofillPlayer;
   edits: PlayerRankEdits | undefined;
+  /** The saved ranks the organizer decided against; one that differs from the current was changed by someone else. */
+  seen: PlayerRankEdits | undefined;
   selected: boolean;
   /** A save would do something for this player. */
   selectable: boolean;
   overwrite: boolean;
   grid: DivisionGrid;
   ontology: DisciplineMetadata | null;
-  onRank: (registrationId: number, key: string, rank: number | null | undefined) => void;
+  withRoles: boolean;
+  /** `rank` is `undefined` back at the starting rank; `saved` is the rank it would replace. */
+  onRank: (registrationId: number, key: string, rank: number | null | undefined, saved: number | null) => void;
   onToggle: (registrationId: number, selected: boolean) => void;
 }
 
@@ -90,18 +95,19 @@ interface RankPlayerRowsProps {
 const RankPlayerRows = memo(function RankPlayerRows({
   player,
   edits,
+  seen,
   selected,
   selectable,
   overwrite,
   grid,
   ontology,
+  withRoles,
   onRank,
   onToggle
 }: Readonly<RankPlayerRowsProps>) {
   const t = useTranslations("rankAutofill");
   const nameOfRole = useRoleCodeName(ontology);
   const name = playerLabel(player);
-  const withRoles = showsRoles(ontology);
   const withNative = ontology?.discipline.capabilities.native_rank_collection === true;
   const floor = grid.tiers.length > 0 ? Math.min(...grid.tiers.map((tier) => tier.rank_min)) : 0;
 
@@ -139,7 +145,13 @@ const RankPlayerRows = memo(function RankPlayerRows({
     const roleCode = roleOf(role.role);
     const who = withRoles ? `${name}, ${nameOfRole(roleCode)}` : name;
     const setRank = (next: number | null) =>
-      onRank(player.registration_id, key, next === startRank(role, overwrite) ? undefined : next);
+      onRank(
+        player.registration_id,
+        key,
+        next === startRank(role, overwrite) ? undefined : next,
+        role.current_rank_value
+      );
+    const changedByOthers = seen?.[key] !== undefined && seen[key] !== role.current_rank_value;
 
     const suggestion = (column: SuggestionColumn, value: number | null | undefined, from?: string | null) => {
       if (value == null) return null;
@@ -178,7 +190,12 @@ const RankPlayerRows = memo(function RankPlayerRows({
         {index === 0 ? nameCell : null}
         {withRoles ? (
           <TableCell className="py-1">
-            <PlayerRoleIcon role={{ dimension: role.role.dimension, role: roleCode }} ontology={ontology} size={18} />
+            {/* Without the game's metadata an icon would be the same "?" on every line. */}
+            {ontology ? (
+              <PlayerRoleIcon role={{ dimension: role.role.dimension, role: roleCode }} ontology={ontology} size={18} />
+            ) : (
+              nameOfRole(roleCode)
+            )}
           </TableCell>
         ) : null}
         {withNative ? (
@@ -203,8 +220,8 @@ const RankPlayerRows = memo(function RankPlayerRows({
               integer
               size="sm"
               data-col="rank"
-              // Only a floor, as in the player's card; a saved rank below it is not raised by passing through.
-              min={Math.min(floor, role.current_rank_value ?? floor)}
+              // Only a floor, as in the player's card.
+              min={floor}
               value={rank}
               // An emptied field keeps the saved rank, so it goes on showing it.
               placeholder={role.current_rank_value === null ? undefined : String(role.current_rank_value)}
@@ -222,13 +239,19 @@ const RankPlayerRows = memo(function RankPlayerRows({
         </TableCell>
         <TableCell className="py-1 tabular-nums">
           {/* What is not saved yet; a saved rank left as it is says nothing. */}
-          {changed ? (
+          {changedByOthers ? (
+            <span className={TONE_TEXT.warning}>
+              {role.current_rank_value === null
+                ? t("clearedByOthers")
+                : t("savedByOthers", { rank: String(role.current_rank_value) })}
+            </span>
+          ) : changed ? (
             <span className={TONE_TEXT.accent}>
               {role.current_rank_value === null
                 ? t("isNew")
                 : t("was", { rank: String(role.current_rank_value) })}
             </span>
-          ) : rank === null && role.current_rank_value === null ? (
+          ) : needsRank(role, rank) ? (
             <span className={TONE_TEXT.warning}>{t("needsRank")}</span>
           ) : null}
         </TableCell>
@@ -242,6 +265,7 @@ interface RanksTableProps {
   plans: ReadonlyMap<number, PlayerPlan>;
   selectedIds: ReadonlySet<number>;
   edits: RankEdits;
+  seen: RankEdits;
   overwrite: boolean;
   /** The tournament's grid: every rank here is on it. */
   grid: DivisionGrid;
@@ -257,6 +281,7 @@ export function RanksTable({
   plans,
   selectedIds,
   edits,
+  seen,
   overwrite,
   grid,
   ontology,
@@ -265,6 +290,8 @@ export function RanksTable({
   onToggleAll
 }: Readonly<RanksTableProps>) {
   const t = useTranslations("rankAutofill");
+  // Until the game's metadata is there, several roles on a player already say the game has roles to tell apart.
+  const withRoles = ontology ? showsRoles(ontology) : players.some((player) => player.roles.length > 1);
   const isSelectable = (id: number) => {
     const plan = plans.get(id);
     return plan !== undefined && (plan.changes > 0 || plan.joins);
@@ -295,7 +322,7 @@ export function RanksTable({
               {t("columns.player")}
             </span>
           </TableHead>
-          {showsRoles(ontology) ? (
+          {withRoles ? (
             <TableHead scope="col" className="w-14">
               {t("columns.role")}
             </TableHead>
@@ -325,11 +352,13 @@ export function RanksTable({
             key={player.registration_id}
             player={player}
             edits={edits[player.registration_id]}
+            seen={seen[player.registration_id]}
             selected={selectedIds.has(player.registration_id)}
             selectable={isSelectable(player.registration_id)}
             overwrite={overwrite}
             grid={grid}
             ontology={ontology}
+            withRoles={withRoles}
             onRank={onRank}
             onToggle={onToggle}
           />

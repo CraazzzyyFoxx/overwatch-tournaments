@@ -257,11 +257,16 @@ export interface RegistrationTypedRank {
   registration_id: number;
   role: RoleRef;
   rank_value: number;
+  /** The saved rank the organizer saw; another one there now refuses the whole request (409 `ranks_changed`). */
+  expected_rank_value: number | null;
 }
 
 export interface RegistrationRankAutofillRequest {
   registration_ids?: number[] | null;
-  /** Apply only: exactly these ranks are written and the chain fills nothing. */
+  /**
+   * Apply only: exactly these ranks are written and the chain fills nothing; `registration_ids` then names who else
+   * may join the balancer as they are.
+   */
   ranks?: RegistrationTypedRank[] | null;
   overwrite_existing?: boolean;
   add_to_balancer?: boolean;
@@ -297,6 +302,8 @@ export interface RegistrationRankAutofillRole {
   /** The rank in the player's last earlier tournament of this game, and that tournament's name. */
   previous_rank_value?: number | null;
   previous_tournament_name?: string | null;
+  /** The balancer already counts this role as ranked, by its own rank or an inherited one. */
+  is_ranked?: boolean;
 }
 
 export interface RegistrationRankAutofillPlayer {
@@ -307,8 +314,10 @@ export interface RegistrationRankAutofillPlayer {
   reason: string | null;
   will_add_to_balancer: boolean;
   balancer_reason: string | null;
-  /** Approved and outside the pool: it joins once every role has a rank. */
+  /** Approved and outside the pool: it joins once it is ready by `pool_rule`. */
   can_join_balancer?: boolean;
+  /** Ready takes a rank above zero on every listed role, on any of them, or nothing more. */
+  pool_rule?: "every_role" | "any_role" | "ready";
   /** Some active roles were filled but others had no parsed rank (allow_partial). */
   partial?: boolean;
   roles: RegistrationRankAutofillRole[];

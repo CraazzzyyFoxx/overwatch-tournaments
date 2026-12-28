@@ -4,17 +4,21 @@
 //   1. a suggestion goes into the field, and what the fields show is what is saved;
 //   2. what the organizer typed outlives a refetch, a search and a failed save;
 //   3. the button says how many players it saves and whether any joins the balancer;
-//   4. the keyboard walks the fields, and leaves them for the suggestions.
+//   4. a rank someone else saved meanwhile is neither written over nor hidden;
+//   5. another registration node starts afresh;
+//   6. the keyboard walks the fields, and leaves them for the suggestions.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import type {
   RegistrationRankAutofillPlayer,
-  RegistrationRankAutofillRole
+  RegistrationRankAutofillRole,
+  RegistrationTypedRank
 } from "@/types/balancer-admin.types";
 import RankAutofillPage from "./RankAutofillPage";
 
@@ -44,6 +48,7 @@ vi.mock("@/services/discipline.service", async () => {
     default: {
       ...disciplineServiceMock.default,
       metadata: async (axis: unknown, code: string) => {
+        if (code === "down") throw new Error("no metadata");
         // A game whose organizers enter every rank by hand.
         if (code !== "valorant") return disciplineServiceMock.default.metadata(axis, code);
         const base = await disciplineServiceMock.default.metadata(axis, "overwatch");
@@ -161,20 +166,23 @@ async function settle(times = 4) {
 }
 
 let client: QueryClient;
+let root: Root;
 
-async function render() {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  await act(async () => {
-    createRoot(container).render(
-      <NextIntlClientProvider locale="en" messages={en}>
-        <QueryClientProvider client={client}>
-          <RankAutofillPage tournamentId={80} registrationNodeId={7} />
-        </QueryClientProvider>
-      </NextIntlClientProvider>
-    );
-  });
+async function render(node = 7) {
+  const page = (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <QueryClientProvider client={client}>
+        <RankAutofillPage tournamentId={80} registrationNodeId={node} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>
+  );
+  await act(async () => root.render(page));
+  await settle();
+}
+
+async function refetch(players: RegistrationRankAutofillPlayer[]) {
+  preview.mockResolvedValue(response(players));
+  await act(async () => void (await client.refetchQueries()));
   await settle();
 }
 
@@ -210,11 +218,24 @@ async function press(key: string) {
 }
 
 const sent = () => apply.mock.calls.at(-1)?.[2];
+/** `[registration, role, rank, the saved rank it replaces]` of each line the last save sent. */
+const sentRanks = () =>
+  sent().ranks.map((rank: RegistrationTypedRank) => [
+    rank.registration_id,
+    rank.role.role,
+    rank.rank_value,
+    rank.expected_rank_value
+  ]);
+const change = (who: string) => field(who).closest("tr")!.lastElementChild!.textContent;
 
 beforeEach(() => {
   discipline = "overwatch";
   preview.mockReset().mockResolvedValue(response(PLAYERS));
   apply.mockReset().mockResolvedValue({ role_updates: 1, balancer_additions: 0 });
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  root = createRoot(container);
 });
 
 afterEach(() => {
@@ -228,7 +249,6 @@ describe("the fields", () => {
     expect(field("Ana, Tank").value).toBe("2500");
     expect(field("Bob, Damage").value).toBe("3100");
     expect(field("Cat, Tank").value).toBe("");
-    const change = (who: string) => field(who).closest("tr")!.lastElementChild!.textContent;
     expect(change("Ana, Tank")).toBe("");
     expect(change("Bob, Damage")).toBe("new");
     expect(change("Cat, Tank")).toBe("enter a rank");
@@ -238,23 +258,17 @@ describe("the fields", () => {
     await render();
     await click(suggestion("Last tournament, Autumn Cup: 2400"));
     expect(field("Ana, Tank").value).toBe("2400");
-    expect(field("Ana, Tank").closest("tr")!.lastElementChild!.textContent).toBe("was 2500");
+    expect(change("Ana, Tank")).toBe("was 2500");
 
     await type(field("Bob, Damage"), "3333");
     await click(saveButton());
 
     expect(apply.mock.calls.at(-1)?.slice(0, 2)).toEqual([80, 7]);
     expect(sent()).toMatchObject({ registration_ids: [1, 2], add_to_balancer: true });
-    expect(
-      sent().ranks.map((rank: { registration_id: number; role: { role: string }; rank_value: number }) => [
-        rank.registration_id,
-        rank.role.role,
-        rank.rank_value
-      ])
-    ).toEqual([
-      [1, "tank", 2400],
-      [2, "damage", 3333],
-      [2, "support", 1200]
+    expect(sentRanks()).toEqual([
+      [1, "tank", 2400, 2500],
+      [2, "damage", 3333, null],
+      [2, "support", 1200, null]
     ]);
   });
 
@@ -320,6 +334,94 @@ describe("what the organizer typed", () => {
     expect(field("Ana, Tank").value).toBe("2700");
     expect(saveButton()).toBeUndefined();
   });
+
+  it("is dropped once saved with the chain's ranks on top too, and the saved rank stays in the field", async () => {
+    const ana = (rank: number) =>
+      player(1, "Ana", [role("tank", { current_rank_value: rank, parsed_rank_value: 2500 })], {
+        can_join_balancer: false
+      });
+    preview.mockResolvedValue(response([ana(2000)]));
+    await render();
+    await click(container.querySelector('[aria-label="Toggle source chain"]')!);
+    await click(checkbox("Take the chain's rank even when one is already saved"));
+    expect(field("Ana, Tank").value).toBe("2500");
+    await type(field("Ana, Tank"), "2300");
+
+    preview.mockResolvedValue(response([ana(2300)]));
+    await click(saveButton());
+    await settle();
+    expect(field("Ana, Tank").value).toBe("2300");
+    expect(saveButton()).toBeUndefined();
+    await refetch([ana(2400)]);
+    expect(field("Ana, Tank").value).toBe("2400");
+  });
+
+  it("cannot be added to while a save is on its way", async () => {
+    await render();
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    apply.mockReturnValue(promise);
+    await click(saveButton());
+    expect(container.querySelector("fieldset")!.disabled).toBe(true);
+    resolve({ role_updates: 2, balancer_additions: 1 });
+    await settle();
+    expect(container.querySelector("fieldset")!.disabled).toBe(false);
+  });
+
+  it("belongs to one registration node, whose rows never stand in for another's", async () => {
+    await render(7);
+    await type(field("Ana, Tank"), "2600");
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    preview.mockReturnValue(promise);
+    await render(8);
+    expect(container.querySelector("table")).toBeNull();
+    expect(saveButton()).toBeUndefined();
+
+    resolve(response(PLAYERS));
+    await settle();
+    expect(field("Ana, Tank").value).toBe("2500");
+  });
+});
+
+describe("a rank someone else saved meanwhile", () => {
+  const ana = (rank: number | null) =>
+    player(1, "Ana", [role("tank", { current_rank_value: rank })], { can_join_balancer: false });
+
+  it("replaces an untouched field, focused or not, and is not an edit", async () => {
+    preview.mockResolvedValue(response([ana(2000)]));
+    await render();
+    await act(async () => field("Ana, Tank").focus());
+    await refetch([ana(2400)]);
+    expect(field("Ana, Tank").value).toBe("2400");
+    await act(async () => field("Ana, Tank").blur());
+    expect(field("Ana, Tank").value).toBe("2400");
+    expect(saveButton()).toBeUndefined();
+  });
+
+  it("refuses the save, marks the line, and is replaced only by the next save", async () => {
+    preview.mockResolvedValue(response([ana(2000)]));
+    await render();
+    await type(field("Ana, Tank"), "2600");
+    apply.mockRejectedValue(new ApiError(409, [{ msg: "changed", code: "ranks_changed" }]));
+    preview.mockResolvedValue(response([ana(2400)]));
+    await click(saveButton());
+    await settle();
+    expect(sentRanks()).toEqual([[1, "tank", 2600, 2000]]);
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(field("Ana, Tank").value).toBe("2600");
+    expect(change("Ana, Tank")).toBe("someone saved 2400");
+
+    await click(saveButton());
+    expect(sentRanks()).toEqual([[1, "tank", 2600, 2400]]);
+  });
+
+  it("marks a line that a background refetch changed under a typed rank", async () => {
+    preview.mockResolvedValue(response([ana(2000)]));
+    await render();
+    await type(field("Ana, Tank"), "2600");
+    await refetch([ana(null)]);
+    expect(field("Ana, Tank").value).toBe("2600");
+    expect(change("Ana, Tank")).toBe("someone cleared it");
+  });
 });
 
 describe("the save button", () => {
@@ -329,7 +431,7 @@ describe("the save button", () => {
     expect(saveButton()?.textContent).toBe("Save and add to balancer: 1");
 
     await type(field("Ana, Tank"), "2600");
-    expect(saveButton()?.textContent).toBe("Save and add to balancer: 2");
+    expect(saveButton()?.textContent).toBe("Save: 2, add to balancer: 1");
 
     await click(checkbox("Select Bob"));
     expect(saveButton()?.textContent).toBe("Save: 1");
@@ -339,6 +441,48 @@ describe("the save button", () => {
     expect(saveButton()?.textContent).toBe("Save: 2");
     await click(saveButton());
     expect(sent()).toMatchObject({ registration_ids: [1, 2], add_to_balancer: false });
+  });
+});
+
+describe("who the save promises to the balancer", () => {
+  const labelFor = async (roles: RegistrationRankAutofillRole[], overrides: Partial<RegistrationRankAutofillPlayer> = {}) => {
+    preview.mockResolvedValue(response([player(5, "Eve", roles, overrides)]));
+    await render();
+    return saveButton()?.textContent;
+  };
+  const saved = role("tank", { current_rank_value: 2500, is_ranked: true });
+
+  it("a player with every rank saved, who is sent without a rank to write", async () => {
+    expect(await labelFor([saved])).toBe("Save and add to balancer: 1");
+    await click(saveButton());
+    expect(sent()).toMatchObject({ registration_ids: [5], ranks: [] });
+  });
+
+  it("a player whose other role inherits its rank, or whose emptied field keeps the saved one", async () => {
+    expect(await labelFor([role("tank", { parsed_rank_value: 2500 }), role("damage", { is_ranked: true })])).toBe(
+      "Save and add to balancer: 1"
+    );
+    await refetch([player(5, "Eve", [saved, role("damage", { parsed_rank_value: 2000 })])]);
+    await type(field("Eve, Tank"), "");
+    expect(saveButton()?.textContent).toBe("Save and add to balancer: 1");
+  });
+
+  it("nobody whose rank is zero", async () => {
+    expect(await labelFor([role("tank", { parsed_rank_value: 0 })])).toBe("Save: 1");
+  });
+
+  it("a player with one rank, where the form lets everyone play every role", async () => {
+    const roles = [role("tank", { parsed_rank_value: 2500 }), role("damage")];
+    expect(await labelFor(roles, { pool_rule: "any_role" })).toBe("Save and add to balancer: 1");
+  });
+});
+
+describe("without the game's metadata", () => {
+  it("still tells a player's roles apart", async () => {
+    discipline = "down";
+    await render();
+    expect(field("Bob, Damage")).not.toBeNull();
+    expect(field("Bob, Support").closest("tr")!.textContent).toContain("Support");
   });
 });
 
