@@ -6,7 +6,7 @@ balancer/registration rank (e.g. the rank-delta highlight in the balancing pool)
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.enums import HERO_TYPE_CLASSES
 from shared.core.social import SocialProvider
+from shared.disciplines.rank_queries import held_since
 from shared.domain.player_sub_roles import canonical_to_registration_role
 from shared.models.identity.social import SocialAccount
 from shared.models.ranks.rank import RankAccountState, UserRankSnapshot
@@ -30,6 +31,7 @@ async def fetch_latest_ow_ranks_by_account(
     user_ids: list[int],
     *,
     discipline: str,
+    since: datetime | None = None,
 ) -> dict[int, dict[str, dict[str, int]]]:
     """Latest raw OW2 rank per (user, handle, role), keyed by registration role code.
 
@@ -47,6 +49,9 @@ async def fetch_latest_ow_ranks_by_account(
     grid normalisation stays in :func:`shared.division_grid.normalize_native_ranks_to_grid`.
 
     ``discipline`` is the caller's game (Overwatch's module passes its own code).
+
+    With ``since`` each value is instead the best rank the account held at any moment since then, whether or not it
+    is ranked now.
     """
     if not user_ids:
         return {}
@@ -83,6 +88,16 @@ async def fetch_latest_ow_ranks_by_account(
             latest.c.is_ranked.is_(True),
         )
     )
+    if since is not None:
+        owned = sa.select(SocialAccount.id).where(
+            SocialAccount.user_id.in_(user_ids), SocialAccount.provider == SocialProvider.BATTLENET
+        )
+        held = held_since(
+            since, UserRankSnapshot.discipline == discipline, UserRankSnapshot.social_account_id.in_(owned)
+        )
+        query = sa.select(SocialAccount.user_id, held.c.handle, held.c.role, held.c.rank_value).join(
+            held, held.c.social_account_id == SocialAccount.id
+        )
     result = await session.execute(query)
 
     out: dict[int, dict[str, dict[str, int]]] = {}

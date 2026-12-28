@@ -11,7 +11,7 @@ tournament's division grid. The stage resolution and orchestration live in
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,7 +22,7 @@ from sqlalchemy.orm import aliased, selectinload
 
 from shared import models
 from shared.core import enums
-from shared.core.chrono import tournament_chrono_key
+from shared.core.chrono import chrono_sort_key, tournament_chrono_key
 from shared.core.social import SocialProvider
 from shared.disciplines import discipline
 from shared.division_grid import DivisionGrid, normalize_native_ranks_to_grid
@@ -33,12 +33,17 @@ from shared.repository import (
 )
 from shared.schemas.role import RoleRef
 from shared.services import rank_snapshots
-from shared.services.division_grid.access import build_workspace_division_grid_normalizer
+from shared.services.division_grid.access import (
+    build_workspace_division_grid_normalizer,
+    load_division_grids,
+    tournament_effective_version_id_expr,
+)
 from shared.services.division_grid.normalization import (
     DivisionGridNormalizationError,
     DivisionGridNormalizer,
 )
 from shared.services.roster import registration_load_options
+from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.domain.registration.ow_rank_selection import select_main_account_ow_ranks
 
 __all__ = ("native_ranks_by_registration", "primary_identity_key", "rank_sources_service")
@@ -50,12 +55,15 @@ async def native_ranks_by_registration(
     *,
     discipline_code: str,
     grid: DivisionGrid,
+    since: datetime | None = None,
 ) -> dict[int, dict[str, int]]:
     """Each registration's native ranks placed on ``grid``: OverFast main accounts for a Battle.net game, the module's
     ``native_ranks`` otherwise.
 
     A discipline whose module declares no native layer gets nothing, and a game whose identity provider is not
     Battle.net never reads the OverFast tables, so a LoL registrant's linked BattleTag never reads as a LoL rank.
+
+    ``since`` asks for the best rank held at any moment since then instead of the one held now.
     """
     spec = discipline(discipline_code)
     if spec.native_ranks is None:
@@ -63,12 +71,15 @@ async def native_ranks_by_registration(
     members = [registration for registration in registrations if registration.workspace_member is not None]
     if spec.identity_provider != SocialProvider.BATTLENET:
         # A module's own native layer (not the OverFast tables): the best rank across the player's accounts.
-        by_user = await spec.native_ranks(session, [r.workspace_member.player_id for r in members])
+        by_user = await spec.native_ranks(session, [r.workspace_member.player_id for r in members], since=since)
         return normalize_native_ranks_to_grid(
             {r.id: by_user.get(r.workspace_member.player_id, {}) for r in members}, grid
         )
     accounts_by_user = await rank_snapshots.fetch_latest_ow_ranks_by_account(
-        session, [registration.workspace_member.player_id for registration in members], discipline=discipline_code
+        session,
+        [registration.workspace_member.player_id for registration in members],
+        discipline=discipline_code,
+        since=since,
     )
     return normalize_native_ranks_to_grid(
         {
@@ -159,6 +170,9 @@ class _NativeSnapshot:
 
 # Window for the OW rank source: the rank a player held over one week.
 OW_RANK_WEEK_WINDOW = timedelta(days=7)
+
+# How far back the "best rank" suggestion looks.
+BEST_NATIVE_RANK_WINDOW = timedelta(days=120)
 
 
 def _normalize_history_rank(
@@ -416,6 +430,170 @@ class RankSourcesService:
         except DivisionGridNormalizationError:
             return None
 
+    async def load_rank_suggestions(
+        self,
+        session: AsyncSession,
+        tournament: models.Tournament,
+        registrations: Sequence[models.Registration],
+        player_ids: Mapping[int, int],
+        normalizer: DivisionGridNormalizer | None,
+        grid: DivisionGrid,
+        now: datetime,
+    ) -> dict[int, dict[str, dict[str, Any]]]:
+        """What the ranks table offers beside the field, per registration id and role code: the native rank now, the best
+        one of ``BEST_NATIVE_RANK_WINDOW`` and the previous tournament's, all on ``grid``.
+
+        Independent of the source chain, so a stage switched off there takes no suggestion away. ``player_ids`` maps a
+        registration to its player; one without a player has no suggestions.
+        """
+        code = tournament.discipline
+        native = await native_ranks_by_registration(session, registrations, discipline_code=code, grid=grid)
+        best = await native_ranks_by_registration(
+            session, registrations, discipline_code=code, grid=grid, since=now - BEST_NATIVE_RANK_WINDOW
+        )
+        previous = await self._load_previous_tournament_ranks(
+            session, sorted(set(player_ids.values())), tournament, normalizer, grid
+        )
+        suggestions: dict[int, dict[str, dict[str, Any]]] = {}
+        for registration in registrations:
+            past = previous.get(player_ids.get(registration.id, -1), {})
+            for role in {entry.role for entry in registration.roles}:
+                previous_rank, previous_name = past.get(role, (None, None))
+                suggestions.setdefault(registration.id, {})[role] = {
+                    "native_rank_value": native.get(registration.id, {}).get(role),
+                    "best_rank_value": best.get(registration.id, {}).get(role),
+                    "previous_rank_value": previous_rank,
+                    "previous_tournament_name": previous_name,
+                }
+        return suggestions
+
+    async def _load_previous_tournament_ranks(
+        self,
+        session: AsyncSession,
+        user_ids: list[int],
+        tournament: models.Tournament,
+        normalizer: DivisionGridNormalizer | None,
+        grid: DivisionGrid,
+    ) -> dict[int, dict[str, tuple[int, str]]]:
+        """``{user_id: {role code: (rank on ``grid``, tournament name)}}`` from the last tournament before this one.
+
+        This community's own tournaments first: the registration's rank there, else the roster's. A role with none
+        there takes the last finished public tournament of the game elsewhere, from its rosters only: a roster is
+        public, another community's registrations are not.
+        """
+        if not user_ids:
+            return {}
+        before = sa.tuple_(*tournament_chrono_key()) < sa.tuple_(*chrono_sort_key(tournament))
+        here = models.Tournament.workspace_id == tournament.workspace_id
+        version_id = tournament_effective_version_id_expr(models.Tournament.id).label("version_id")
+        registered = self._balancer_history_query(user_ids, tournament.id, version_id).where(here, before)
+        played = self._tournament_history_query(user_ids, tournament.id, version_id)
+        elsewhere = (sa.not_(here), models.Tournament.is_finished.is_(True), visible_tournaments_predicate(None))
+
+        own = [row for stmt in (registered, played.where(here, before)) for row in await session.execute(stmt)]
+        # Stable: in one tournament the registration's rank stays ahead of the roster's.
+        own.sort(key=chrono_sort_key, reverse=True)
+        latest: dict[tuple[int, str], Any] = {}
+        for row in [*own, *await session.execute(played.where(before, *elsewhere))]:
+            latest.setdefault((row.user_id, row.role), row)
+
+        if normalizer is None:
+            # No pinned version, so no mappings to it: ranks map by division number.
+            normalizer = DivisionGridNormalizer(grid.version_id or 0, grid, {}, {})
+        # The workspace's normalizer knows its own versions only; another community's grid is read from its tiers.
+        grids = await load_division_grids(session, {row.version_id for row in latest.values() if row.version_id})
+        normalizer = replace(normalizer, source_grids_by_version_id={**grids, **normalizer.source_grids_by_version_id})
+        ranks: dict[int, dict[str, tuple[int, str]]] = {}
+        for (user_id, role), row in latest.items():
+            rank = _normalize_history_rank(normalizer, row.version_id, row.rank, grid)
+            if rank is not None:
+                ranks.setdefault(user_id, {})[role] = (rank, row.name)
+        return ranks
+
+    @staticmethod
+    def _same_game(current_tournament_id: int) -> sa.ColumnElement[bool]:
+        """Every other tournament of the current one's game."""
+        return sa.and_(
+            models.Tournament.id != current_tournament_id,
+            models.Tournament.discipline
+            == sa.select(models.Tournament.discipline)
+            .where(models.Tournament.id == current_tournament_id)
+            .correlate(None)
+            .scalar_subquery(),
+        )
+
+    def _balancer_history_query(
+        self, user_ids: list[int], current_tournament_id: int, version_id: sa.ColumnElement[int]
+    ) -> sa.Select:
+        """Ranks of past registrations, per player and role newest tournament first.
+
+        Registrations are anchored on workspace_member; the domain player id is the member's player_id. Inner join:
+        member-less registrations have no player identity and never match.
+        """
+        return (
+            sa.select(
+                models.WorkspaceMember.player_id.label("user_id"),
+                models.RegistrationRole.role,
+                models.RegistrationRole.rank_value.label("rank"),
+                version_id,
+                models.Tournament.id,
+                models.Tournament.name,
+                models.Tournament.start_date,
+                models.Tournament.end_date,
+                models.Tournament.created_at,
+            )
+            .select_from(models.Registration)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Registration.workspace_member_id)
+            .join(models.RegistrationRole, models.RegistrationRole.registration_id == models.Registration.id)
+            .join(models.Tournament, models.Tournament.id == models.Registration.tournament_id)
+            .where(
+                models.WorkspaceMember.player_id.in_(user_ids),
+                self._same_game(current_tournament_id),
+                models.Registration.deleted_at.is_(None),
+                models.RegistrationRole.is_active.is_(True),
+                models.RegistrationRole.rank_value.is_not(None),
+            )
+            .order_by(
+                models.WorkspaceMember.player_id,
+                models.RegistrationRole.role,
+                *(c.desc() for c in tournament_chrono_key()),
+            )
+        )
+
+    def _tournament_history_query(
+        self, user_ids: list[int], current_tournament_id: int, version_id: sa.ColumnElement[int]
+    ) -> sa.Select:
+        """Ranks actually played (``tournament.player``, substitutions left out), ordered like
+        ``_balancer_history_query``. ``Player.role`` is already the top-level code."""
+        return (
+            sa.select(
+                models.WorkspaceMember.player_id.label("user_id"),
+                models.Player.role,
+                models.Player.rank,
+                version_id,
+                models.Tournament.id,
+                models.Tournament.name,
+                models.Tournament.start_date,
+                models.Tournament.end_date,
+                models.Tournament.created_at,
+            )
+            .select_from(models.Player)
+            .join(models.Tournament, models.Tournament.id == models.Player.tournament_id)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
+            .where(
+                models.WorkspaceMember.player_id.in_(user_ids),
+                self._same_game(current_tournament_id),
+                models.Player.role.is_not(None),
+                models.Player.is_substitution.is_(False),
+                models.Player.rank > 0,
+            )
+            .order_by(
+                models.WorkspaceMember.player_id,
+                models.Player.role,
+                *(c.desc() for c in tournament_chrono_key()),
+            )
+        )
+
     async def _load_latest_ranks_from_balancer_history(
         self,
         session: AsyncSession,
@@ -437,48 +615,9 @@ class RankSourcesService:
         if not user_ids:
             return {}
 
-        # Registrations are anchored on workspace_member; the domain player id is
-        # the member's player_id. Inner join: member-less registrations have no
-        # player identity and never match.
-        stmt = (
-            sa.select(
-                models.WorkspaceMember.player_id.label("user_id"),
-                models.RegistrationRole.role,
-                models.RegistrationRole.rank_value,
-                models.Tournament.division_grid_version_id,
-            )
-            .select_from(models.Registration)
-            .join(
-                models.WorkspaceMember,
-                models.WorkspaceMember.id == models.Registration.workspace_member_id,
-            )
-            .join(
-                models.RegistrationRole,
-                models.RegistrationRole.registration_id == models.Registration.id,
-            )
-            .join(
-                models.Tournament,
-                models.Tournament.id == models.Registration.tournament_id,
-            )
-            .where(
-                models.WorkspaceMember.player_id.in_(user_ids),
-                models.Tournament.workspace_id == workspace_id,
-                models.Tournament.discipline
-                == sa.select(models.Tournament.discipline)
-                .where(models.Tournament.id == current_tournament_id)
-                .correlate(None)
-                .scalar_subquery(),
-                models.Registration.tournament_id != current_tournament_id,
-                models.Registration.deleted_at.is_(None),
-                models.RegistrationRole.is_active.is_(True),
-                models.RegistrationRole.rank_value.is_not(None),
-            )
-            .order_by(
-                models.WorkspaceMember.player_id,
-                models.RegistrationRole.role,
-                *(c.desc() for c in tournament_chrono_key()),
-            )
-        )
+        stmt = self._balancer_history_query(
+            user_ids, current_tournament_id, models.Tournament.division_grid_version_id.label("version_id")
+        ).where(models.Tournament.workspace_id == workspace_id)
         if allowed_tournament_ids is not None:
             stmt = stmt.where(models.Registration.tournament_id.in_(allowed_tournament_ids))
 
@@ -488,9 +627,7 @@ class RankSourcesService:
         for row in rows:
             user_map = latest.setdefault(row.user_id, {})
             if row.role not in user_map:
-                normalized = _normalize_history_rank(
-                    normalizer, row.division_grid_version_id, row.rank_value, target_grid
-                )
+                normalized = _normalize_history_rank(normalizer, row.version_id, row.rank, target_grid)
                 if normalized is not None:
                     user_map[row.role] = normalized
         return latest
@@ -517,41 +654,9 @@ class RankSourcesService:
         if not user_ids:
             return {}
 
-        stmt = (
-            sa.select(
-                models.WorkspaceMember.player_id.label("user_id"),
-                models.Player.role,
-                models.Player.rank,
-                models.Tournament.division_grid_version_id,
-            )
-            .select_from(models.Player)
-            .join(
-                models.Tournament,
-                models.Tournament.id == models.Player.tournament_id,
-            )
-            .join(
-                models.WorkspaceMember,
-                models.WorkspaceMember.id == models.Player.workspace_member_id,
-            )
-            .where(
-                models.WorkspaceMember.player_id.in_(user_ids),
-                models.Tournament.workspace_id == workspace_id,
-                models.Tournament.discipline
-                == sa.select(models.Tournament.discipline)
-                .where(models.Tournament.id == current_tournament_id)
-                .correlate(None)
-                .scalar_subquery(),
-                models.Player.tournament_id != current_tournament_id,
-                models.Player.role.is_not(None),
-                models.Player.is_substitution.is_(False),
-                models.Player.rank > 0,
-            )
-            .order_by(
-                models.WorkspaceMember.player_id,
-                models.Player.role,
-                *(c.desc() for c in tournament_chrono_key()),
-            )
-        )
+        stmt = self._tournament_history_query(
+            user_ids, current_tournament_id, models.Tournament.division_grid_version_id.label("version_id")
+        ).where(models.Tournament.workspace_id == workspace_id)
         if allowed_tournament_ids is not None:
             stmt = stmt.where(models.Player.tournament_id.in_(allowed_tournament_ids))
 
@@ -564,7 +669,7 @@ class RankSourcesService:
                 continue
             user_map = latest.setdefault(row.user_id, {})
             if role_code not in user_map:
-                normalized = _normalize_history_rank(normalizer, row.division_grid_version_id, row.rank, target_grid)
+                normalized = _normalize_history_rank(normalizer, row.version_id, row.rank, target_grid)
                 if normalized is not None:
                     user_map[role_code] = normalized
         return latest

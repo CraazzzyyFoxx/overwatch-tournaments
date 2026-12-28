@@ -172,6 +172,31 @@ def test_autofill_skips_unlinked_primary_identity() -> None:
     assert updates == []
     assert row["status"] == "skipped"
     assert row["reason"] == "Primary game identity is not linked to a player account."
+    # The player's roles are still listed, so the organizer can type a rank for them.
+    assert [(role_row["action"], role_row["parsed_rank_value"]) for role_row in row["roles"]] == [
+        ("missing_rank", None)
+    ]
+
+
+def test_a_typed_rank_needs_no_identity_and_activates_its_role() -> None:
+    damage = _role("damage", 2500)
+    registration = _registration(damage, battle_tag=None)
+    roster = _roster_for(registration)
+    damage.is_active = False
+
+    row, updates = rank_autofill.build_registration_rank_autofill_plan(
+        registration,
+        {"damage": rank_sources._RankData(rank_value=2500)},
+        roster=roster,
+        provider="battlenet",
+        identity_linked=False,
+        overwrite_existing=True,
+        allow_partial=True,
+        typed=True,
+    )
+
+    assert row["status"] == "will_update"
+    assert [entry for entry, _rank in updates] == [damage]
 
 
 def test_autofill_can_add_player_to_balancer_after_rank_update() -> None:

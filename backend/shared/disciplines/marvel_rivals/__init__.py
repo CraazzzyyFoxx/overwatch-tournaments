@@ -17,6 +17,8 @@ from shared.disciplines.spec import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import BaseModel
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,10 +45,12 @@ def _pick_ban_presets() -> tuple[Preset, ...]:
     return PRESETS
 
 
-async def _native_ranks(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, dict[str, int]]:
+async def _native_ranks(
+    session: AsyncSession, user_ids: Sequence[int], since: datetime | None = None
+) -> dict[int, dict[str, int]]:
     from shared.disciplines.marvel_rivals.ranks import native_ranks
 
-    return await native_ranks(session, user_ids)
+    return await native_ranks(session, user_ids, since)
 
 
 def _native_rank_rows(members: Any, game: str) -> Any:

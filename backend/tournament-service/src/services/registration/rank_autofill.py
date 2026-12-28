@@ -3,12 +3,14 @@
 Resolves the configured chain of rank sources (OW weekly composite, balancer
 division history, tournament analytics history — see ``rank_sources``), builds
 the per-registration preview plan and, on ``apply``, writes the chosen ranks
-back and optionally adds ready registrations to the balancer.
+back and optionally adds ready registrations to the balancer. The preview also
+carries the ranks table's suggestions; what the organizer typed there comes back
+as ``ranks`` and is written as is, past the chain.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -17,9 +19,13 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core import http_status as status
 from shared.core.chrono import chrono_sort_key, tournament_chrono_key
+from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.social import SocialProvider
 from shared.disciplines import discipline
+from shared.division_grid import DivisionGrid
 from shared.domain.roster import PlayerRoster
 from shared.registration_statuses import is_balancer_status_excluded
 from shared.schemas.identity import PlayerIdentityRead
@@ -100,6 +106,67 @@ def _rank_snapshot_payload(snapshot: models.UserRankSnapshot | _RankData | Any |
     }
 
 
+def _declared_role_rows(registration: models.Registration | Any, roster: PlayerRoster | None) -> list[Any]:
+    """The registration's role rows autofill may write, in priority order.
+
+    The plan WRITES ``registration_role.rank_value``, so a declared role with no
+    row of its own has nothing to write to and is skipped.
+    """
+    rows_by_role = {getattr(entry, "role", None): entry for entry in getattr(registration, "roles", [])}
+    return [
+        rows_by_role[entry.role] for entry in (roster.roles if roster is not None else ()) if entry.role in rows_by_role
+    ]
+
+
+def _typed_ranks(
+    ranks: Sequence[Any],
+    registrations: Sequence[models.Registration | Any],
+    rosters: Mapping[int, PlayerRoster],
+    grid: DivisionGrid,
+) -> dict[int, dict[str, _RankData]]:
+    """The organizer's own numbers as ``{registration_id: {role code: rank}}``; refuses the whole request for one bad line.
+
+    ``ranks`` items are duck-typed (``registration_id``, ``role`` as a ``RoleRef``, ``rank_value``). A grid has a floor
+    and no ceiling: a rank above its top tier keeps its number. A rank already stored below the floor may be resent.
+    """
+    by_id = {registration.id: registration for registration in registrations}
+    floor = min(tier.rank_min for tier in grid.tiers)
+    typed: dict[int, dict[str, _RankData]] = {}
+    for item in ranks:
+        registration = by_id.get(item.registration_id)
+        if registration is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=Refusal(
+                    "registration_entry_not_found", f"Registration entry not found: registration {item.registration_id}"
+                ),
+            )
+        role_entry = next(
+            (
+                entry
+                for entry in _declared_role_rows(registration, rosters.get(registration.id))
+                if (entry.role_ref.dimension, entry.role_ref.role) == (item.role.dimension, item.role.role)
+            ),
+            None,
+        )
+        if role_entry is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal(
+                    "illegal_role", f"Registration {registration.id} does not declare the role {item.role.role!r}"
+                ),
+            )
+        if item.rank_value < floor and item.rank_value != role_entry.rank_value:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal(
+                    "rank_below_grid", f"Rank {item.rank_value} is below the division grid's lowest {floor}", min=floor
+                ),
+            )
+        typed.setdefault(registration.id, {})[role_entry.role] = _RankData(rank_value=item.rank_value)
+    return typed
+
+
 def build_registration_rank_autofill_plan(
     registration: models.Registration | Any,
     rank_snapshots_by_role: dict[str, models.UserRankSnapshot | Any],
@@ -110,6 +177,8 @@ def build_registration_rank_autofill_plan(
     overwrite_existing: bool,
     allow_partial: bool = False,
     applied: bool = False,
+    typed: bool = False,
+    suggestions_by_role: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[tuple[Any, Any]]]:
     """Build the rank autofill preview row and pending role updates.
 
@@ -125,6 +194,11 @@ def build_registration_rank_autofill_plan(
     unfilled roles are left untouched -- an existing rank is never cleared. A role
     that has a current rank no enabled source could corroborate is reported as
     ``unverified`` (informational only).
+
+    ``typed`` says the ranks are the organizer's own: they need no identity to be
+    looked up by, and one equal to the stored rank still activates its role.
+    ``suggestions_by_role`` is copied onto the preview's role rows, a skipped
+    player's too, so a rank can be typed for someone autofill cannot serve.
     """
 
     display_name = getattr(registration, "display_name", None)
@@ -140,22 +214,28 @@ def build_registration_rank_autofill_plan(
         "roles": [],
     }
 
-    if identity is None:
+    declared_roles = _declared_role_rows(registration, roster)
+
+    def role_row_of(role_entry: Any, snapshot: Any | None, **outcome: Any) -> dict[str, Any]:
+        return {
+            "role": role_entry.role_ref.model_dump(),
+            "current_rank_value": getattr(role_entry, "rank_value", None),
+            **_rank_snapshot_payload(snapshot),
+            **(suggestions_by_role or {}).get(role_entry.role, {}),
+            **outcome,
+        }
+
+    if not typed and identity is None:
         row["reason"] = "Registration has no primary game identity."
-        return row, []
-
-    # The plan WRITES ``registration_role.rank_value``, so a declared role with no
-    # row of its own has nothing to write to and is skipped.
-    rows_by_role = {getattr(entry, "role", None): entry for entry in getattr(registration, "roles", [])}
-    declared_roles = [
-        rows_by_role[entry.role] for entry in (roster.roles if roster is not None else ()) if entry.role in rows_by_role
-    ]
-    if not declared_roles:
+    elif not declared_roles:
         row["reason"] = "Registration has no active roles."
-        return row, []
-
-    if not identity_linked:
+    elif not typed and not identity_linked:
         row["reason"] = "Primary game identity is not linked to a player account."
+    if row["reason"] is not None:
+        row["roles"] = [
+            role_row_of(entry, None, action="missing_rank" if entry.rank_value is None else "keep_existing")
+            for entry in declared_roles
+        ]
         return row, []
 
     updates: list[tuple[Any, Any]] = []
@@ -165,16 +245,14 @@ def build_registration_rank_autofill_plan(
     for role_entry in declared_roles:
         role_code = getattr(role_entry, "role", None)
         snapshot = rank_snapshots_by_role.get(role_code)
-        current_rank = getattr(role_entry, "rank_value", None)
-        snapshot_payload = _rank_snapshot_payload(snapshot)
-        parsed_rank = snapshot_payload["parsed_rank_value"]
-        role_row = {
-            "role": role_entry.role_ref.model_dump(),
-            "current_rank_value": current_rank,
-            **snapshot_payload,
-            "action": "missing_rank",
-            "reason": "No parsed rank for this registered role on the main account.",
-        }
+        role_row = role_row_of(
+            role_entry,
+            snapshot,
+            action="missing_rank",
+            reason="No parsed rank for this registered role on the main account.",
+        )
+        current_rank = role_row["current_rank_value"]
+        parsed_rank = role_row["parsed_rank_value"]
 
         if current_rank is not None and not overwrite_existing:
             kept_existing = True
@@ -186,7 +264,7 @@ def build_registration_rank_autofill_plan(
                 role_row["reason"] = "Existing registration rank is kept. Enable overwrite to replace it."
         elif parsed_rank is None:
             missing_roles.append(role_entry.catalog_role.name)
-        elif current_rank == parsed_rank:
+        elif current_rank == parsed_rank and (not typed or role_entry.is_active):
             kept_existing = True
             role_row["action"] = "keep_existing"
             role_row["reason"] = "Parsed rank already matches the registration rank."
@@ -242,6 +320,21 @@ def _roles_ranked_after_updates(
         return False
     updated_roles = {getattr(role_entry, "role", None) for role_entry, _snapshot in updates}
     return all(entry.is_playable or entry.role in updated_roles for entry in roster.roles)
+
+
+def _player_id_of(
+    registration: models.Registration | Any, accounts_by_key: Mapping[str, Any], provider: str | None
+) -> int | None:
+    """The player a registration's suggestions are read for: its member, else its primary account's owner."""
+    if registration.workspace_member is not None:
+        return registration.workspace_member.player_id
+    account = accounts_by_key.get(primary_identity_key(registration, provider=provider) or "")
+    return account.user_id if account is not None else None
+
+
+def _can_join_balancer(entry: models.RegistrationEntry | Any) -> bool:
+    """Approved and outside the pool: ranks are all it may still lack."""
+    return entry.status == "approved" and is_balancer_status_excluded(entry.balancer_status)
 
 
 def _rank_autofill_balancer_addition(
@@ -347,12 +440,22 @@ class RankAutofillService:
         allow_partial: bool = False,
         mode: str = "ow_first",
         stages: Sequence[Any] | None = None,
+        ranks: Sequence[Any] | None = None,
         apply: bool = False,
     ) -> dict[str, Any]:
+        """Preview the chain's picks, or with ``apply`` write them and commit.
+
+        ``ranks`` are the organizer's own numbers (see ``_typed_ranks``): exactly those are written, over any stored
+        rank, and the chain fills nothing. The caller commits then: its audit row carries the ``rank_changes`` this
+        returns -- ``(registration, role code, old rank, new rank)`` -- and belongs in the same transaction.
+        """
+        resolved_stages = resolve_autofill_stages(mode, stages)
+        if ranks is not None:
+            registration_ids = [item.registration_id for item in ranks]
+            overwrite_existing = allow_partial = True
+            resolved_stages = []
         if registration_ids is not None:
             registration_ids = list(dict.fromkeys(int(registration_id) for registration_id in registration_ids))
-
-        resolved_stages = resolve_autofill_stages(mode, stages)
         order = tuple(stage.source for stage in resolved_stages)
         enabled_sources = set(order)
         ow_stage = next((s for s in resolved_stages if s.source == "ow"), None)
@@ -400,6 +503,7 @@ class RankAutofillService:
             grid=grid,
             entries=entries,
         )
+        typed_ranks = _typed_ranks(ranks, registrations, rosters, grid) if ranks is not None else {}
 
         # Only load a source when its stage is enabled (skips its DB query otherwise). A disabled
         # source contributes no candidate, so it can never win the priority chain.
@@ -423,7 +527,8 @@ class RankAutofillService:
         # both candidates in the priority chain, keyed by user_id then registration role code.
         balancer_history_by_user_id: dict[int, dict[str, int]] = {}
         analytics_history_by_user_id: dict[int, dict[str, int]] = {}
-        if tournament is not None and ({"division_history", "analytics"} & enabled_sources):
+        normalizer = None
+        if tournament is not None and (not apply or {"division_history", "analytics"} & enabled_sources):
             # Normalize historical ranks from each source tournament's grid version into this
             # tournament's grid. Best-effort: skip when the target version is unknown or the
             # normalizer cannot be built (loaders then fall back to raw ranks).
@@ -449,7 +554,24 @@ class RankAutofillService:
                     await self._autofill_lookback_tournament_ids(session, tournament, analytics_lookback),
                 )
 
+        suggestions: dict[int, dict[str, dict[str, Any]]] = {}
+        if tournament is not None and not apply:
+            suggestions = await self.rank_sources.load_rank_suggestions(
+                session,
+                tournament,
+                registrations,
+                {
+                    registration.id: player_id
+                    for registration in registrations
+                    if (player_id := _player_id_of(registration, accounts_by_key, provider)) is not None
+                },
+                normalizer,
+                grid,
+                now,
+            )
+
         players: list[dict[str, Any]] = []
+        rank_changes: list[tuple[models.Registration, str, int | None, int]] = []
         applied_registrations = 0
         role_updates = 0
         balancer_additions = 0
@@ -485,6 +607,8 @@ class RankAutofillService:
                 )
                 if resolved is not None:
                     rank_data_by_role[rank_role] = resolved
+            if ranks is not None:
+                rank_data_by_role = typed_ranks.get(registration.id, {})
 
             roster = rosters.get(registration.id)
             row, updates = build_registration_rank_autofill_plan(
@@ -496,6 +620,8 @@ class RankAutofillService:
                 overwrite_existing=overwrite_existing,
                 allow_partial=allow_partial,
                 applied=apply,
+                typed=ranks is not None,
+                suggestions_by_role=suggestions.get(registration.id),
             )
             will_add_to_balancer, balancer_reason = _rank_autofill_balancer_addition(
                 entries[registration.id],
@@ -505,6 +631,7 @@ class RankAutofillService:
             )
             row["will_add_to_balancer"] = will_add_to_balancer
             row["balancer_reason"] = balancer_reason
+            row["can_join_balancer"] = _can_join_balancer(entries[registration.id])
 
             changed = False
             if apply and updates:
@@ -516,6 +643,7 @@ class RankAutofillService:
                     if value is None:
                         continue
                     if overwrite_existing or getattr(role_entry, "rank_value", None) is None:
+                        rank_changes.append((registration, role_entry.role, role_entry.rank_value, value))
                         role_entry.rank_value = value
                         # A number nobody can see is not a fill: an inactive row
                         # keeps the role out of every roster, so the write that
@@ -552,7 +680,7 @@ class RankAutofillService:
                 else:
                     sync_included_balancer_status(entry, resolved.get(registration_id))
 
-        if apply and (applied_registrations > 0 or balancer_additions > 0):
+        if apply and ranks is None and (applied_registrations > 0 or balancer_additions > 0):
             await session.commit()
 
         updatable_registrations = sum(1 for row in players if row["status"] in {"will_update", "applied"})
@@ -575,6 +703,7 @@ class RankAutofillService:
             "balancer_additions": balancer_additions,
             "players": players,
             "ow_value": ow_value,
+            "rank_changes": rank_changes,
         }
 
 

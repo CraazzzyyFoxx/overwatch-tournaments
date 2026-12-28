@@ -11803,7 +11803,7 @@
       "summary": "Withdraw my registration"
     },
     "rpc.tournament.reg_rank_autofill_apply": {
-      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change.",
+      "description": "Permission: workspace `registration.update` and `registration.roles` on the tournament's workspace. Autofills registration ranks from parsed OW data, persisting changes and broadcasting a realtime change. With `ranks` it writes exactly those values instead, over any stored rank, and refuses the whole request when one names a registration outside the node, a role it does not declare or a rank below the division grid.",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRankAutofillRequest"
@@ -11815,7 +11815,7 @@
       "summary": "Apply rank autofill"
     },
     "rpc.tournament.reg_rank_autofill_preview": {
-      "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing.",
+      "description": "Permission: workspace `registration.read` on the tournament's workspace. Previews autofilling registration ranks from parsed OW data without writing. Each role also carries the suggestions of the ranks table: the native rank now, the best one of the last 120 days and the rank of the player's previous tournament.",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRankAutofillRequest"
@@ -49679,6 +49679,11 @@
           "default": null,
           "title": "Balancer Reason"
         },
+        "can_join_balancer": {
+          "default": false,
+          "title": "Can Join Balancer",
+          "type": "boolean"
+        },
         "display_name": {
           "anyOf": [
             {
@@ -49778,6 +49783,22 @@
           "default": false,
           "title": "Overwrite Existing",
           "type": "boolean"
+        },
+        "ranks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/tournament.BalancerRegistrationTypedRank"
+              },
+              "maxItems": 2500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ranks"
         },
         "registration_ids": {
           "anyOf": [
@@ -49922,6 +49943,18 @@
           "default": null,
           "title": "Analytics Rank Value"
         },
+        "best_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Best Rank Value"
+        },
         "captured_at": {
           "anyOf": [
             {
@@ -49970,6 +50003,18 @@
           ],
           "default": null,
           "title": "Division History Rank Value"
+        },
+        "native_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Rank Value"
         },
         "ow_current_rank_value": {
           "anyOf": [
@@ -50030,6 +50075,30 @@
           ],
           "default": null,
           "title": "Platform"
+        },
+        "previous_rank_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Rank Value"
+        },
+        "previous_tournament_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Tournament Name"
         },
         "reason": {
           "anyOf": [
@@ -50860,6 +50929,31 @@
         }
       },
       "title": "BalancerRegistrationStatusUpdate",
+      "type": "object"
+    },
+    "tournament.BalancerRegistrationTypedRank": {
+      "description": "One rank the organizer put on one declared role.",
+      "properties": {
+        "rank_value": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Rank Value",
+          "type": "integer"
+        },
+        "registration_id": {
+          "title": "Registration Id",
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/components/schemas/tournament.RoleRef"
+        }
+      },
+      "required": [
+        "registration_id",
+        "role",
+        "rank_value"
+      ],
+      "title": "BalancerRegistrationTypedRank",
       "type": "object"
     },
     "tournament.BalancerRegistrationUpdateRequest": {

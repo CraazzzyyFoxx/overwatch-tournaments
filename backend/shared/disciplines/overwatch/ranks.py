@@ -4,6 +4,7 @@ per role. ``rank.*`` (``discipline='overwatch'``) and the collector that fills i
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,8 +28,12 @@ def best_rank_per_role(accounts: Mapping[int, Mapping[str, Mapping[str, int]]]) 
     return out
 
 
-async def native_ranks(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, dict[str, int]]:
+async def native_ranks(
+    session: AsyncSession, user_ids: Sequence[int], since: datetime | None = None
+) -> dict[int, dict[str, int]]:
     # Looked up on the module at call time, so a test patches ``rank_snapshots`` itself.
     return best_rank_per_role(
-        await rank_snapshots.fetch_latest_ow_ranks_by_account(session, list(user_ids), discipline="overwatch")
+        await rank_snapshots.fetch_latest_ow_ranks_by_account(
+            session, list(user_ids), discipline="overwatch", since=since
+        )
     )
