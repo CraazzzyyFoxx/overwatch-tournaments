@@ -222,10 +222,33 @@ afterEach(async () => {
 });
 
 describe("Settings › Discord", () => {
-  it("says the channel is not configured, and offers to add one", async () => {
+  it("warns what a tournament without a log channel loses, until it has one or is over", async () => {
+    const warning = "players have nowhere to send their files";
     await render();
+    expect(container.querySelector("#match-logs")!.textContent).toContain(warning);
+    expect(buttonByText("Add channel")).toBeTruthy();
+    await act(async () => root.unmount());
 
+    getDiscordChannel.mockResolvedValue({ id: 1, tournament_id: 64, channel_id: "9", channel_name: "logs", is_active: true });
+    await render();
+    expect(container.textContent).not.toContain(warning);
+    await act(async () => root.unmount());
+
+    getDiscordChannel.mockResolvedValue(null);
+    getTournament.mockResolvedValue({ ...TOURNAMENT, status: "completed" });
+    await render();
     expect(container.textContent).toContain("No channel yet");
+    expect(container.textContent).not.toContain(warning);
+  });
+
+  it.each([
+    [["ffa_league"], false],
+    [["ffa_league", "single_elimination"], true]
+  ])("with the stages %j the warning about a missing log channel shows: %s", async (types, shown) => {
+    const stages = types.map((stage_type, id) => ({ id, stage_type }));
+    getTournament.mockResolvedValue({ ...TOURNAMENT, stages });
+    await render();
+    expect(container.textContent?.includes("players have nowhere to send their files")).toBe(shown);
   });
 
   it("saves the channel without saving the tournament with it", async () => {

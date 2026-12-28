@@ -381,6 +381,8 @@ export interface TournamentReadiness {
   duel_encounters_total: number | null;
   duel_encounters_with_logs: number | null;
   logs_used: boolean | null;
+  /** The bot has a Discord channel to read logs from; null where there are none to read, and on the dashboard's cards. */
+  log_channel_set: boolean | null;
   standings_recalc_pending: boolean | null;
   /** Pre-game rules are saved, and do not wait for a bracket. This and the next two are null on the dashboard's cards. */
   pregame_configured: boolean | null;

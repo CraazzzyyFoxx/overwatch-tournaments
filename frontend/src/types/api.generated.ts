@@ -3831,7 +3831,7 @@ export interface paths {
         };
         /**
          * List tournaments
-         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.
+         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500. The `player_stats` entity fills `has_player_stats`: whether anybody in the tournament has an MVP placement.
          *
          *     RPC subject: `rpc.tournament.list_tournaments`
          */
@@ -4073,7 +4073,7 @@ export interface paths {
         };
         /**
          * Tournament player stats
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` — the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats.
+         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` — the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats. `team`, `placement`, `division` and `character_ids` are the leaderboard row's.
          *
          *     RPC subject: `rpc.stats.statistics.tournament_player_stats`
          */
@@ -5017,7 +5017,7 @@ export interface paths {
         };
         /**
          * User tournaments
-         * @description Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`).
+         * @description Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.
          *
          *     RPC subject: `rpc.stats.users.tournaments`
          */
@@ -5083,7 +5083,7 @@ export interface paths {
         };
         /**
          * Tournament stat leaderboard
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat — the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats.
+         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat — the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats. Each row also names the player's `team` (the one they played most of their ranked maps for, a stand-in's included; null without one), its final `placement` (null until the tournament is finished), their `division` on the tournament's grid and up to three `character_ids`, longest played first.
          *
          *     RPC subject: `rpc.stats.users.tournament_leaderboard`
          */
@@ -18633,11 +18633,18 @@ export interface components {
          * @description One player's ranked value for a single stat inside a tournament lobby.
          */
         "stats.LobbyLeaderboardEntry": {
+            /** Character Ids */
+            character_ids: number[];
             display: components["schemas"]["stats.PersonDisplayRead"];
+            /** Division */
+            division: number | null;
+            /** Placement */
+            placement: number | null;
             /** Player Id */
             player_id: number;
             /** Rank */
             rank: number;
+            team: components["schemas"]["stats.StatRef"] | null;
             /** Value */
             value: number;
         };
@@ -19737,15 +19744,22 @@ export interface components {
         };
         /** TournamentPlayerStatsRow */
         "stats.TournamentPlayerStatsRow": {
+            /** Character Ids */
+            character_ids: number[];
             display: components["schemas"]["stats.PersonDisplayRead"];
+            /** Division */
+            division: number | null;
             /** Maps */
             maps: number;
+            /** Placement */
+            placement: number | null;
             /** Player Id */
             player_id: number;
             /** Stats */
             stats: {
                 [key: string]: components["schemas"]["stats.TournamentPlayerStat"];
             };
+            team: components["schemas"]["stats.StatRef"] | null;
         };
         /**
          * TournamentStatus
@@ -20526,8 +20540,12 @@ export interface components {
             division_grid_version_id: number | null;
             /** Draw */
             draw: number;
+            /** Has Player Stats */
+            has_player_stats: boolean;
             /** Id */
             id: number;
+            /** Is Finished */
+            is_finished: boolean;
             /** Lost */
             lost: number;
             /** Maps Lost */
@@ -25869,6 +25887,11 @@ export interface components {
              * @default []
              */
             flow_nodes: components["schemas"]["tournament.TournamentFlowNodeRead"][];
+            /**
+             * Has Player Stats
+             * @default null
+             */
+            has_player_stats: boolean | null;
             /** Id */
             id: number;
             /**
@@ -37034,6 +37057,8 @@ export interface components {
             formation_modes: string[];
             /** Grid Selected */
             grid_selected: boolean | null;
+            /** Log Channel Set */
+            log_channel_set: boolean | null;
             /** Logs Used */
             logs_used: boolean | null;
             /** Pool Need Fix */

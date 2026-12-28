@@ -71,6 +71,7 @@ __all__ = (
     "Audience",
     "CheckInClosingPayload",
     "EncounterDisputeReviewPayload",
+    "EncounterLogsMissingPayload",
     "EncounterOnAirPayload",
     "EncounterReportDisputedPayload",
     "EncounterScheduledPayload",
@@ -296,6 +297,22 @@ class EncounterSoonPayload(EncounterScheduledPayload):
     delayed: bool = False
 
 
+class EncounterLogsMissingPayload(_Payload):
+    """``encounter.logs_missing``: both captains are asked for the logs of a match that is over."""
+
+    encounter_id: int
+    tournament_id: int
+    tournament_name: str
+    #: Both teams' names in slot order.
+    team_names: list[str]
+    #: How many played maps have no statistics.
+    missing: int = Field(ge=1)
+    #: Names of those that are known: fewer than ``missing`` when the series score was entered as a whole.
+    maps: list[str]
+    #: The tournament's log channel, when it has one. A string: a JSON number does not hold a snowflake.
+    log_channel_id: str | None = Field(default=None, pattern=r"^\d+$")
+
+
 #: How many players a favourites message names; ``count`` says how many there are.
 FAVORITE_PLAYERS_SHOWN = 10
 
@@ -466,6 +483,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "tournament.tomorrow": TournamentTomorrowPayload,
     "check_in.closing": CheckInClosingPayload,
     "encounter.soon": EncounterSoonPayload,
+    "encounter.logs_missing": EncounterLogsMissingPayload,
     "favorite.registered": FavoritePlayersPayload,
     "favorite.playing": FavoritePlayersPayload,
     "favorite.live": FavoritePlayersPayload,
@@ -512,6 +530,7 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "tournament.reserve": "tournament",
     "encounter.scheduled": "matches",
     "encounter.soon": "matches",
+    "encounter.logs_missing": "matches",
     "encounter.on_air": "matches",
     "encounter.report_disputed": "matches",
     "mix.ban_room_opened": "matches",

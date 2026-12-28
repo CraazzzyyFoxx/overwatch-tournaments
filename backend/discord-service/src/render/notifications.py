@@ -80,6 +80,7 @@ _COLORS: dict[str, int] = {
     "tournament.tomorrow": TEAL,
     "check_in.closing": AMBER,
     "encounter.soon": AMBER,
+    "encounter.logs_missing": AMBER,
     "favorite.registered": BLUE,
     "favorite.playing": BLUE,
     "favorite.live": TEAL,
@@ -144,6 +145,7 @@ _TEAM_SEPARATORS: dict[str, dict[str, str]] = {
     "encounter.dispute_review": {"ru": " и ", "en": " and "},
     "encounter.scheduled": {"ru": " — ", "en": " vs "},
     "encounter.soon": {"ru": " — ", "en": " vs "},
+    "encounter.logs_missing": {"ru": " — ", "en": " vs "},
     "encounter.on_air": {"ru": " — ", "en": " vs "},
 }
 
@@ -173,6 +175,18 @@ _PLACES: dict[str, dict[int, str]] = {
     "en": {1: "1st place", 2: "2nd place", 3: "3rd place"},
 }
 _AND_MORE = {"ru": " и ещё {count}", "en": " and {count} more"}
+
+#: ``encounter.logs_missing``: which maps, by name or by number, and where their logs go.
+_MISSING_NAMED = {"ru": "Нет логов карт: {maps}.", "en": "No logs for: {maps}."}
+_MISSING_COUNT = {"ru": "Карт без лога: **{count}**.", "en": "Maps without a log: **{count}**."}
+_SEND_LOGS = {
+    "ru": "Отправьте файлы в канал {channel} или загрузите в комнате матча. Хватит одного файла на карту.",
+    "en": "Send the files to {channel} or upload them in the match room. One file per map is enough.",
+}
+_UPLOAD_LOGS = {
+    "ru": "Загрузите файлы в комнате матча. Хватит одного файла на карту.",
+    "en": "Upload the files in the match room. One file per map is enough.",
+}
 
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
 #: kind's label from the workspace admin screen, or for a favourites kind who
@@ -264,6 +278,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Матч через 15 минут",
             "{teams} на **{tournament_name}**.",
             ("**Начало:** {scheduled_at}",),
+        ),
+        "encounter.logs_missing": (
+            "Не хватает логов матча",
+            "{teams} на **{tournament_name}**. {missing_logs}",
+            ("{where_to_send}", "Лог лежит на компьютере того, кто создал лобби. Без него статистики карты не будет."),
         ),
         "favorite.registered": ("{favorites} в {tournament_name}", "{players}", ()),
         "favorite.playing": ("{favorites} на {tournament_name}", "{players}", ()),
@@ -383,6 +402,14 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "{teams} in **{tournament_name}**.",
             ("**Starts:** {scheduled_at}",),
         ),
+        "encounter.logs_missing": (
+            "Match logs are missing",
+            "{teams} in **{tournament_name}**. {missing_logs}",
+            (
+                "{where_to_send}",
+                "The log is on the PC of whoever created the lobby. Without it a map has no statistics.",
+            ),
+        ),
         "favorite.registered": ("{favorites} in {tournament_name}", "{players}", ()),
         "favorite.playing": ("{favorites} at {tournament_name}", "{players}", ()),
         "favorite.live": ("{favorites} from {tournament_name}", "{players}", ()),
@@ -445,6 +472,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "tournament.tomorrow": "clock",
     "check_in.closing": "clock",
     "encounter.soon": "vs",
+    "encounter.logs_missing": "warn",
     "favorite.registered": "join",
     "favorite.playing": "vs",
     "favorite.live": "live",
@@ -547,6 +575,7 @@ _PREGAME_KINDS = frozenset(
         "encounter.dispute_review",
         "encounter.scheduled",
         "encounter.soon",
+        "encounter.logs_missing",
         "encounter.on_air",
     }
 )
@@ -647,6 +676,19 @@ def _favorites(kind: str, payload: Mapping[str, Any], locale: str) -> tuple[str,
     return who, ", ".join(listed) + rest
 
 
+def _missing_logs(payload: Mapping[str, Any], locale: str) -> tuple[str, str]:
+    """``(which maps have no log, where to send them)``."""
+    names, count = payload["maps"], payload["missing"]
+    if names:
+        maps = ", ".join(f"**{_escape(_clip(name, _PLAYER_LIMIT))}**" for name in names)
+        rest = _AND_MORE[locale].format(count=count - len(names)) if count > len(names) else ""
+        what = _MISSING_NAMED[locale].format(maps=maps + rest)
+    else:
+        what = _MISSING_COUNT[locale].format(count=count)
+    channel = payload.get("log_channel_id")
+    return what, _SEND_LOGS[locale].format(channel=f"<#{channel}>") if channel else _UPLOAD_LOGS[locale]
+
+
 def _slot(payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> str:
     """The roster slot of an invite in the game's own words; a one-role game names none, only that it is a
     substitute's. ``""`` drops the line."""
@@ -673,6 +715,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
         fields["teams"] = _team_list(kind, payload.get("team_names"), locale)
     if kind in _FAVORITE_KINDS:
         fields["favorites"], fields["players"] = _favorites(kind, payload, locale)
+    if kind == "encounter.logs_missing":
+        fields["missing_logs"], fields["where_to_send"] = _missing_logs(payload, locale)
     if kind == "team_invite.answered":
         answer = str(payload.get("answer", ""))
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
