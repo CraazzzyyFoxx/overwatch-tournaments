@@ -13,6 +13,7 @@ from shared.core import enums
 from shared.services.encounter.participants import active_teams, place_team, vacate_slot
 from shared.services.encounter.result import lock_encounter, reopen
 from src.services.encounter import room_control
+from src.services.encounter.captain import ReportResultIn, captain_service
 from tests._reminder_case import NOW, ReminderCase, minutes
 
 MAPS = ("Ilios", "Busan", "Oasis")
@@ -92,6 +93,7 @@ class MissingLogsTests(ReminderCase):
             status=enums.EncounterStatus.COMPLETED,
             result_status=confirmed,
             result_source=values.pop("source", enums.EncounterResultSource.ADMIN),
+            result_version=version,
             confirmed_at=at,
         )
         await self.change(
@@ -212,21 +214,59 @@ class MissingLogsTests(ReminderCase):
                 self.assertNotIn("log_channel_id", payload)
                 await self.start_over()
 
-    async def test_the_captains_count_of_maps_includes_the_draws(self) -> None:
-        for score, agreed, expected in (((1, 1), 3, 3), ((2, 0), 3, 3), ((2, 0), None, 2)):
+    async def report(self, encounter_id: int, slot: int, score: tuple[int, int], games_played: int) -> None:
+        """The captain of ``slot`` files the series through the real writer."""
+        async with self.Session() as s:
+            seats = await active_teams(s, encounter_id)
+            encounter = await s.get_one(models.Encounter, encounter_id)
+            await captain_service.submit_team_report(
+                s,
+                encounter_id,
+                encounter_team_id=seats[slot - 1].id,
+                reporter_user_id=self.players[slot - 1],
+                games_played=games_played,
+                results=[
+                    ReportResultIn(encounter_team_id=seat.id, score=wins, wins=wins)
+                    for seat, wins in zip(seats, score, strict=True)
+                ],
+                basis_version=encounter.result_version,
+                closeness=5,
+            )
+
+    async def allow_draws(self) -> None:
+        stage = models.Stage
+        await self.change(sa.update(stage).where(stage.id == self.stage_id).values(stage_type=enums.StageType.SWISS))
+
+    async def test_the_number_of_maps_is_the_one_the_captains_agreed_on(self) -> None:
+        """Draws included; a report filed once the result stands may name another number and changes nothing."""
+        await self.allow_draws()
+        for score, agreed, late in (((1, 1), 3, 2), ((2, 0), 2, 3)):
             with self.subTest(score=score, agreed=agreed):
-                encounter_id = await self.finished(score=score, source=enums.EncounterResultSource.SERIES_CLAIM)
-                async with self.Session() as s:
-                    s.add_all(
-                        models.EncounterTeamReport(
-                            encounter_id=encounter_id, encounter_team_id=seat.id, games_played=agreed, basis_version=0
-                        )
-                        for seat in await active_teams(s, encounter_id)
-                    )
-                    await s.commit()
-                await self.tick(NOW + minutes(10))
-                self.assertEqual([expected] * 2, [payload["missing"] for _who, payload in await self.sent(self.kind)])
+                encounter_id = await self.encounter(0, 1, best_of=3, created_at=datetime.now(UTC) - timedelta(days=1))
+                await self.report(encounter_id, 1, score, agreed)
+                await self.report(encounter_id, 2, score, agreed)
+                await self.report(encounter_id, 1, score, late)
+                await self.tick(datetime.now(UTC) + minutes(11))
+                self.assertEqual([agreed] * 2, [payload["missing"] for _who, payload in await self.sent(self.kind)])
                 await self.start_over()
+
+    async def test_an_adopted_report_says_how_many_maps_were_played(self) -> None:
+        await self.allow_draws()
+        encounter_id = await self.encounter(0, 1, best_of=3, created_at=datetime.now(UTC) - timedelta(days=1))
+        await self.report(encounter_id, 1, (1, 1), 3)
+        await self.report(encounter_id, 2, (0, 2), 2)
+        async with self.Session() as s:
+            seats = await active_teams(s, encounter_id)
+            await captain_service.set_encounter_result(
+                s,
+                encounter_id,
+                results=[],
+                reason="the replays say so",
+                actor_user_id=None,
+                adopt_report_team_id=seats[0].id,
+            )
+        await self.tick(datetime.now(UTC) + minutes(11))
+        self.assertEqual([3, 3], [payload["missing"] for _who, payload in await self.sent(self.kind)])
 
     async def test_statistics_on_a_cancelled_unnamed_position_cover_a_map(self) -> None:
         """A series reported whole keeps such a position for every map nobody entered, and logs bind to it."""

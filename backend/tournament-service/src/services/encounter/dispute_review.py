@@ -26,7 +26,6 @@ from shared.core.enums import EncounterGameState, EncounterResultStatus
 from shared.models.encounter.audit import EncounterResultAudit
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.game import EncounterGame
-from shared.models.encounter.report import EncounterTeamReport, EncounterTeamReportResult
 from shared.models.encounter.room_event import EncounterRoomEvent
 from shared.models.encounter.team import EncounterTeam, EncounterTeamMember
 from shared.models.identity.user import User
@@ -146,7 +145,7 @@ async def _due_disputes(session: AsyncSession, now: datetime) -> list[tuple[Enco
 
     Retiring a seat cancels its open games but leaves the series ``disputed``
     over the former line-up's reports, so a series is due only once every slot's
-    current occupant has reported, about the teams seated now, that long ago.
+    current occupant first reported on the teams seated now that long ago.
     """
     event, audit = EncounterRoomEvent, EncounterResultAudit
     game_since = (
@@ -170,19 +169,22 @@ async def _due_disputes(session: AsyncSession, now: datetime) -> list[tuple[Enco
         .scalar_subquery()
     )
     due = (now - _STALE_AFTER, now - ORGANIZER_DELAY)
-    report, line = EncounterTeamReport, EncounterTeamReportResult
-    reporter, named = aliased(EncounterTeam), aliased(EncounterTeam)
-    current_reports = (
-        sa.select(sa.func.count())
-        .select_from(report)
-        .join(reporter, reporter.id == report.encounter_team_id)
+    seat = aliased(EncounterTeam)
+    line_up_since = (
+        sa.select(sa.func.max(seat.created_at))
+        .where(seat.encounter_id == Encounter.id, seat.active.is_(True))
+        .correlate(Encounter)
+        .scalar_subquery()
+    )
+    # From the journal: a report row keeps its ``created_at`` when it is re-filed about another line-up.
+    reported_seats = (
+        sa.select(sa.func.count(sa.distinct(event.encounter_team_id)))
+        .join(EncounterTeam, EncounterTeam.id == event.encounter_team_id)
         .where(
-            report.encounter_id == Encounter.id,
-            report.created_at <= now - ORGANIZER_DELAY,
-            reporter.active.is_(True),
-            ~sa.exists()
-            .where(line.report_id == report.id, named.id == line.encounter_team_id, named.active.is_(False))
-            .correlate(report),
+            event.encounter_id == Encounter.id,
+            event.action == "series_reported",
+            event.created_at.between(line_up_since, now - ORGANIZER_DELAY),
+            EncounterTeam.active.is_(True),
         )
         .correlate(Encounter)
         .scalar_subquery()
@@ -205,7 +207,7 @@ async def _due_disputes(session: AsyncSession, now: datetime) -> list[tuple[Enco
         .where(
             Encounter.result_status == EncounterResultStatus.DISPUTED,
             series_since.between(*due),
-            current_reports == Encounter.slot_count,
+            reported_seats == Encounter.slot_count,
         )
         .order_by(Encounter.id)
     )

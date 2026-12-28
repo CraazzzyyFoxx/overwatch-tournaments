@@ -81,17 +81,30 @@ async def remind_missing_logs(session: AsyncSession, now: datetime) -> None:
             )
         )
     )
-    report = models.EncounterTeamReport
+    # From the journal: a report itself may still be edited once the result stands. Of several rows the last one is kept.
+    encounter_ = models.Encounter
     claimed: dict[int, int] = dict(
         (
             await session.execute(
-                sa.select(report.encounter_id, sa.func.max(report.games_played))
-                .where(
-                    report.encounter_id.in_(ids),
-                    report.encounter_team_id.not_in(retired),
-                    report.games_played.is_not(None),
+                sa.select(event.encounter_id, event.data["games_played"].as_integer())
+                .join(encounter_, encounter_.id == event.encounter_id)
+                .join(
+                    audit,
+                    sa.and_(audit.encounter_id == encounter_.id, audit.result_version == encounter_.result_version),
                 )
-                .group_by(report.encounter_id)
+                .where(
+                    event.encounter_id.in_(ids),
+                    event.action == "series_reported",
+                    event.created_at <= audit.created_at,
+                    sa.or_(
+                        event.encounter_team_id == audit.adopted_team_id,
+                        sa.and_(
+                            encounter_.result_source == EncounterResultSource.SERIES_CLAIM,
+                            event.encounter_team_id.not_in(retired),
+                        ),
+                    ),
+                )
+                .order_by(event.id)
             )
         )
         .tuples()
@@ -180,13 +193,13 @@ async def _just_ended(session: AsyncSession, now: datetime) -> list[tuple[models
 def _series_length(encounter: models.Encounter, seats: Sequence[models.EncounterTeam], claimed: int | None) -> int:
     """How many maps the score of a series entered as a whole stands for; 0 when it does not say.
 
-    ``claimed``: what the captains reported, draws included; it counts while their agreed claim is the result. A score
-    that does not end the series (1:0 in a Bo3) is how organizers write down a team that did not come.
+    ``claimed``: the number in the captains' reports this result was taken from, draws included. A score that does not
+    end the series (1:0 in a Bo3) is how organizers write down a team that did not come.
     """
+    if claimed is not None:
+        return claimed
     if encounter.result_source == EncounterResultSource.GAMES:
         return 0
-    if encounter.result_source == EncounterResultSource.SERIES_CLAIM and claimed is not None:
-        return claimed
     wins = [int(seat.score) for seat in seats]
     ended = sum(wins) >= encounter.best_of or max(wins) * 2 > encounter.best_of
     return sum(wins) if ended else 0

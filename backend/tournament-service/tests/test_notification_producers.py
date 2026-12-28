@@ -57,7 +57,6 @@ from shared.domain.roster_shape import RosterShape  # noqa: E402
 from shared.models.encounter.audit import EncounterResultAudit  # noqa: E402
 from shared.models.encounter.encounter import Encounter  # noqa: E402
 from shared.models.encounter.game import EncounterGame  # noqa: E402
-from shared.models.encounter.report import EncounterTeamReport  # noqa: E402
 from shared.models.encounter.room_event import EncounterRoomEvent  # noqa: E402
 from shared.models.encounter.team import EncounterTeam  # noqa: E402
 from shared.models.identity.rbac import (  # noqa: E402
@@ -95,8 +94,6 @@ TABLE_NAMES = (
     "encounter.scoring_rule",
     "encounter.room_event",
     "encounter.result_audit",
-    "encounter.team_report",
-    "encounter.team_report_result",
     "stats.match",
     "workspace",
     "players.user",
@@ -687,7 +684,12 @@ class DisputedReportTests(_ProducerTestCase):
         self.fx.session.flush()
         self.seats = [
             EncounterTeam(
-                encounter_id=self.encounter.id, tournament_id=TOURNAMENT_ID, slot=slot, team_id=team.id, name=team.name
+                encounter_id=self.encounter.id,
+                tournament_id=TOURNAMENT_ID,
+                slot=slot,
+                team_id=team.id,
+                name=team.name,
+                created_at=DISPUTED_AT,
             )
             for slot, team in enumerate((home, away), 1)
         ]
@@ -820,8 +822,13 @@ class DisputedReportTests(_ProducerTestCase):
             )
         )
         self.fx.session.add_all(
-            EncounterTeamReport(
-                encounter_id=self.encounter.id, encounter_team_id=seat.id, basis_version=0, created_at=DISPUTED_AT
+            EncounterRoomEvent(
+                encounter_id=self.encounter.id,
+                encounter_team_id=seat.id,
+                action="series_reported",
+                source="captain",
+                data={"games_played": 3},
+                created_at=DISPUTED_AT,
             )
             for seat in self.seats
         )

@@ -23,6 +23,7 @@ from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.models.encounter import Encounter, EncounterGame, EncounterTeam, ScoringRule
 from shared.models.encounter.audit import EncounterResultAudit
+from shared.models.encounter.report import EncounterTeamReport
 from shared.models.encounter.room_event import EncounterRoomEvent
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.rbac import Permission, Role, role_permissions, user_roles
@@ -1076,6 +1077,33 @@ class DisputeNotificationTests(ResultFlowCase):
 
         await self.report_series(1, winner=1)
         await self.tick(began + timedelta(minutes=10))
+        await self.assert_paged(1)
+
+    async def test_captains_of_a_new_line_up_get_their_own_two_minutes(self) -> None:
+        await self.dispute_series()
+        await self.reseat_first_slot()
+        await self.report_series(0, winner=0)
+        # All of that was five minutes ago; only now does the other captain re-file, about the new team.
+        async with self.Session() as s:
+            for model in (EncounterTeam, EncounterTeamReport, EncounterRoomEvent, EncounterResultAudit):
+                await s.execute(
+                    sa.update(model)
+                    .where(model.encounter_id == self.ids["e"])
+                    .values(created_at=model.created_at - timedelta(minutes=5))
+                )
+            await s.commit()
+        await self.report_series(1, winner=1)
+        async with self.Session() as s:
+            began = await s.scalar(
+                sa.select(sa.func.max(EncounterRoomEvent.created_at)).where(
+                    EncounterRoomEvent.encounter_id == self.ids["e"], EncounterRoomEvent.action == "series_reported"
+                )
+            )
+        assert began is not None
+
+        await self.tick(began + timedelta(seconds=119))
+        await self.assert_paged(0)
+        await self.tick(began + timedelta(minutes=2))
         await self.assert_paged(1)
 
 
