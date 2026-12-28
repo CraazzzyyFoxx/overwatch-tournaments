@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from shared.domain.objectiveless_maps import AcceptedGame, LoggedMap, Series, resolve_scores
 
 #: Two participations.
@@ -84,6 +86,17 @@ def test_a_log_no_game_names_takes_the_win_the_accepted_games_leave() -> None:
     assert resolve_scores(series(1, 1), [logged(1, ESCORT, (3, 3)), logged(9, CLASH, flipped=True)], games) == {
         9: (0, 1)
     }
+
+
+def test_an_annulled_play_takes_no_win_of_the_series() -> None:
+    # Played, confirmed and annulled by a reset; the replay was reported whole as 0:2 after one accepted game.
+    push, control = (
+        replace(logged(number, mode, score), annulled=True)
+        for number, mode, score in ((8, PUSH, (0, 0)), (7, CONTROL, (0, 2)))
+    )
+    games = [game(1, 0, 1)]
+    assert resolve_scores(series(0, 2), [push], games) == {8: (0, 0)}
+    assert resolve_scores(series(0, 2), [push, control, logged(9, CLASH)], games) == {8: (0, 0), 9: (0, 1)}
 
 
 def test_open_series_is_never_decided_by_exclusion() -> None:

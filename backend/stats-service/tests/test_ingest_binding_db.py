@@ -971,6 +971,42 @@ def test_a_handle_two_players_carry_is_the_one_who_signed_in_with_it(ingest_data
     run(ingest_database, scenario)
 
 
+def test_signing_in_with_another_tag_of_the_same_name_proves_nothing(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "namesake")
+        bare = case.handles[0][0].split("#")[0]
+        async with db(env) as session:
+            namesake = models.User(name="namesake-verified")
+            session.add(namesake)
+            await session.flush()
+            session.add(
+                models.SocialAccount(
+                    user_id=namesake.id,
+                    provider=case.provider,
+                    username=f"{bare}#9999",
+                    username_normalized=f"{bare}#9999".lower(),
+                    is_verified=True,
+                )
+            )
+            await session.commit()
+            namesake_id = namesake.id
+        from shared.schemas.match_doc import MatchDoc
+        from src.services.ingest.identity import IdentityConflict, lookup_identities
+
+        document = build_document(case, external_id="namesake-1")
+        document["participants"][0]["identity"]["id"] = bare
+        doc = MatchDoc.model_validate(document)
+        async with db(env) as session:
+            found = await lookup_identities(session, workspace_id=case.workspace_id, doc=doc, producer="decoded")
+            assert found["p11"] == case.player_ids[0][0], "the workspace's own player, not the verified stranger"
+            session.add(models.WorkspaceMember(workspace_id=case.workspace_id, player_id=namesake_id))
+            await session.commit()
+            with pytest.raises(IdentityConflict):
+                await lookup_identities(session, workspace_id=case.workspace_id, doc=doc, producer="decoded")
+
+    run(ingest_database, scenario)
+
+
 def test_a_decoded_bare_name_matching_several_players_narrows_to_the_workspaces_own(ingest_database):
     async def scenario(env):
         case = await new_case(env, "bare")

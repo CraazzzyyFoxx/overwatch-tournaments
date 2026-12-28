@@ -179,6 +179,70 @@ def test_a_series_reported_whole_takes_as_many_logs_as_its_result_counts(ingest_
     run(ingest_database, scenario)
 
 
+def test_a_second_recording_of_a_map_takes_no_second_position(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "copies")
+        await maps(env, case, "copies-b", "copies-c")
+        await retire(env, case)
+        await positions(env, case, None)
+        await decide(env, case, (2, 0))
+        one = await play(env, case, "copies-one", map="copies-b")
+        assert await process_job(env, one) == Status.DONE
+        taken = await bound_game(env, one)
+        copy = await play(env, case, "copies-two", map="copies-b", started=DAY + timedelta(hours=1), duration_s=605)
+        assert await process_job(env, copy) == Status.DONE
+        assert await bound_game(env, copy) == taken
+        second = await play(env, case, "copies-c", map="copies-c", started=DAY + timedelta(minutes=20))
+        assert await process_job(env, second) == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_an_attached_log_still_has_to_agree_with_the_series_result(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "agrees")
+        await retire(env, case)
+        await decide(env, case, (1, 0))
+
+        async def attach(name, score):
+            log = await play(env, case, name, score=score)
+            async with db(env) as session:
+                await session.execute(
+                    sa.update(models.IngestJob)
+                    .where(models.IngestJob.id == log)
+                    .values(hint_encounter_id=case.encounter_id)
+                )
+                await session.commit()
+            return await process_job(env, log)
+
+        assert await attach("agrees-lost", (0, 2)) == Status.AWAITING_LINK
+        assert await attach("agrees-won", (2, 0)) == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_an_annulled_game_is_no_place_for_a_log(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "annulled")
+        await confirm(env, case.game_id, DAY + LASTS)
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.EncounterGame)
+                .where(models.EncounterGame.id == case.game_id)
+                .values(state=enums.EncounterGameState.CANCELLED)
+            )
+            await session.commit()
+        await decide(env, case, (2, 0))
+        log = await play(env, case, "annulled-1")
+        assert await process_job(env, log) == Status.AWAITING_LINK
+        (free,) = await positions(env, case, None)
+        again = await play(env, case, "annulled-2")
+        assert await process_job(env, again) == Status.DONE
+        assert await bound_game(env, again) == free
+
+    run(ingest_database, scenario)
+
+
 def test_two_logs_of_one_series_processed_at_once_take_two_positions(ingest_database):
     async def scenario(env):
         case = await new_case(env, "parallel")
@@ -297,6 +361,25 @@ def test_a_map_the_captains_named_wrong_is_the_logs(ingest_database):
     run(ingest_database, scenario)
 
 
+def test_a_position_that_names_the_logs_map_comes_before_renaming_another(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "picked")
+        first, second = case.team_ids
+        (played,) = await maps(env, case, "picked-played")
+        # An hour after its result another map ends: under some time zone that result followed it.
+        await confirm(env, case.game_id, DAY + LASTS + timedelta(minutes=3) - timedelta(hours=1), map_id=played)
+        await scored(env, case.game_id, {first: 2, second: 1})
+        await decide(env, case, (2, 0))
+        early = await play(env, case, "picked-early")
+        assert await process_job(env, early) == Status.AWAITING_LINK, "it may as well be the map nobody entered"
+        (picked,) = await positions(env, case, case.map_id)
+        log = await play(env, case, "picked-1")
+        assert await process_job(env, log) == Status.DONE
+        assert await bound_game(env, log) == picked
+
+    run(ingest_database, scenario)
+
+
 def test_a_log_without_a_winner_renames_no_map_while_the_result_counts_an_unnamed_one(ingest_database):
     async def scenario(env):
         case = await new_case(env, "scoreless")
@@ -306,11 +389,11 @@ def test_a_log_without_a_winner_renames_no_map_while_the_result_counts_an_unname
         await scored(env, case.game_id, {first: 2, second: 1})
         (free,) = await positions(env, case, None)
         await decide(env, case, (2, 0))
-        scoreless = await play(env, case, "scoreless-1", score=(0, 0))
+        scoreless = await play(env, case, "scoreless-1", score=(0, 0), started=DAY + timedelta(minutes=20))
         assert await process_job(env, scoreless) == Status.DONE
         assert await bound_game(env, scoreless) == free
         # Now every map but the misnamed one has its log.
-        rest = await play(env, case, "scoreless-2", score=(0, 0), duration_s=590)
+        rest = await play(env, case, "scoreless-2", score=(0, 0))
         assert await process_job(env, rest) == Status.DONE
         assert await bound_game(env, rest) == case.game_id
 
@@ -347,6 +430,10 @@ def test_a_log_filed_under_another_tournament_goes_where_everyone_in_it_played(i
         plain = await play(env, case, "filed-plain", tournament_id=wrong_id)
         assert await process_job(env, plain) == Status.DONE
         assert await bound_game(env, plain) == case.game_id
+        playing = await rematch(env, case)
+        live = await play(env, case, "filed-live", map="filed-b", tournament_id=wrong_id)
+        assert await process_job(env, live) == Status.AWAITING_LINK, "these teams are playing again right now"
+        await retire(env, playing)
         unnamed = await play(env, case, "filed-unnamed", map="filed-b", tournament_id=wrong_id)
         assert await process_job(env, unnamed) == Status.DONE
 
@@ -391,6 +478,25 @@ def test_a_log_attached_to_a_match_its_teams_never_played_goes_to_theirs(ingest_
             await session.commit()
         assert await process_job(env, log) == Status.DONE
         assert await bound_game(env, log) == case.game_id
+
+        # Once the hint is dropped, one player a side on the only game with this map is not a match either.
+        async with db(env) as session:
+            await session.execute(
+                sa.delete(models.EncounterTeamMember).where(
+                    models.EncounterTeamMember.encounter_id == case.encounter_id,
+                    models.EncounterTeamMember.workspace_member_id.not_in([side[0] for side in case.member_ids]),
+                )
+            )
+            await session.commit()
+        stray = await play(env, case, "attached-2")
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.IngestJob)
+                .where(models.IngestJob.id == stray)
+                .values(hint_encounter_id=other.encounter_id)
+            )
+            await session.commit()
+        assert await process_job(env, stray) == Status.AWAITING_LINK
 
     run(ingest_database, scenario)
 

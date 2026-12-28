@@ -21,7 +21,8 @@ of a tie as the unique one. So does a game another play of the map is already ob
 When no game on the document's map fits, a series with an official result still may (:func:`_find_off_map`):
 
 * the captains named another map: the one confirmed game without statistics whose result came right after the log's end
-  and agrees with its winner. The bind gives that game the document's map;
+  and agrees with its winner, unless a position without a result names the document's map. The bind gives that game the
+  document's map;
 * the series was reported whole, so its result counts maps no game names: the series whose unaccounted wins admit the
   log's winner takes the log on a cancelled position without a map. Several such series are told apart by a position that
   names the map, then by the uploader's bound log played right before or after this one.
@@ -46,7 +47,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -172,6 +173,14 @@ class GameSeats:
 
 #: A game (or a cancelled position) whose rosters prove the document's teams, with the team -> seat map.
 type Match = tuple[GameSeats, Mapping[str, int]]
+
+
+class _Play(NamedTuple):
+    """The play a game's statistics come from: its start on the uploader's clock, its duration and map."""
+
+    started: datetime | None
+    duration_s: float | None
+    map_id: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,7 +351,8 @@ async def load_game_seats(
     game an observation already sits on) is loaded whatever its state. ``doc`` keeps only games its map and mode fit
     (:func:`fits`); ``hinted`` also admits a game that names no map yet. ``players`` keeps only games where at least one
     of those global players is rostered on a participating seat, so the search starts from evidence and never walks a
-    workspace's whole history. ``confirmed_within`` keeps only series whose result was accepted between the two moments.
+    workspace's whole history. ``confirmed_within`` keeps only series without a result yet and those whose result was
+    accepted between the two moments.
     """
     game, encounter, side, member, anchor = (
         models.EncounterGame,
@@ -380,7 +390,7 @@ async def load_game_seats(
     if tournament_id is not None:
         query = query.where(encounter.tournament_id == tournament_id)
     if confirmed_within is not None:
-        query = query.where(encounter.confirmed_at.between(*confirmed_within))
+        query = query.where(sa.or_(encounter.confirmed_at.is_(None), encounter.confirmed_at.between(*confirmed_within)))
     if players is not None:
         if not players:
             return []
@@ -478,17 +488,14 @@ def _winner[K](scores: Mapping[K, float]) -> K | None:
     return best[0] if len(best) == 1 else None
 
 
-async def _observed_plays(
-    session: AsyncSession, games: Iterable[GameSeats]
-) -> dict[int, tuple[datetime | None, float | None]]:
-    """Game id -> the start on its uploader's clock and the duration of the play its statistics come from."""
+async def _observed_plays(session: AsyncSession, games: Iterable[GameSeats]) -> dict[int, _Play]:
     match, job = models.StatsMatch, models.IngestJob
     rows = await session.execute(
-        sa.select(match.encounter_game_id, job.filename, match.duration_s)
+        sa.select(match.encounter_game_id, job.filename, match.duration_s, match.map_entity_id)
         .outerjoin(job, job.id == match.ingest_job_id)
         .where(match.encounter_game_id.in_([game.game_id for game in games]))
     )
-    return {game_id: (log_clock(filename), duration_s) for game_id, filename, duration_s in rows}
+    return {game_id: _Play(log_clock(filename), lasted, map_id) for game_id, filename, lasted, map_id in rows}
 
 
 async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, discipline: str) -> dict[int, _Series]:
@@ -534,7 +541,11 @@ async def _load_series(session: AsyncSession, encounter_ids: Iterable[int], *, d
         sa.select(match.encounter_id, match.id, scores.c.encounter_team_id, scores.c.value)
         .join(game, game.id == match.encounter_game_id)
         .outerjoin(scores, scores.c.match_id == match.id)
-        .where(match.encounter_id.in_(decided), game.state == enums.EncounterGameState.CANCELLED)
+        .where(
+            match.encounter_id.in_(decided),
+            game.state == enums.EncounterGameState.CANCELLED,
+            game.confirmed_at.is_(None),  # an annulled result is no map of the series
+        )
     ):
         accounted.setdefault((encounter_id, -match_id), {})[seat_id or 0] = value or 0
     out: dict[int, _Series] = {}
@@ -575,8 +586,8 @@ def _misnamed(
     """The one confirmed game of a decided series the captains named another map for, or ``None``.
 
     Free of statistics, confirmed right after the log's end (under a known offset of the uploader's PC when there is
-    one) and won by the log's winner. An exact score settles it. Without one the log may as well be a map the result
-    counts and no game names, so no series the teams played may have such a map.
+    one) and won by the log's winner. While a series the teams played counts a map no game names, the log may as well be
+    that one: only an exact score under a known offset outweighs it.
     """
     scores = _log_scores(doc.doc)
     found: list[Match] = []
@@ -599,13 +610,11 @@ def _misnamed(
             if all(result.get(teams[key]) == value for key, value in scores.items()):
                 exact.append((game, teams))
         found.append((game, teams))
-    if len(exact) == 1:
-        return exact[0]
-    if len(found) != 1 or any(
-        left.unrecorded > 0 and not refuted_by_time(ended, left.confirmed_at) for left in series.values()
-    ):
-        return None
-    return found[0]
+    if any(left.unrecorded > 0 and not refuted_by_time(ended, left.confirmed_at) for left in series.values()):
+        found = exact if offsets else []
+    elif len(exact) == 1:
+        found = exact
+    return found[0] if len(found) == 1 else None
 
 
 def _unnamed(
@@ -624,6 +633,7 @@ def _unnamed(
         left = series.get(game.encounter_id)
         if (
             game.state == enums.EncounterGameState.CANCELLED
+            and game.confirmed_at is None  # not a played game whose result was annulled
             and game.game_id not in observed
             and fits(game, doc)
             and left is not None
@@ -671,7 +681,7 @@ async def _find_off_map(
     uploader_user_id: int | None,
 ) -> tuple[Match | None, bool]:
     """The document's place in a decided series none of whose games fits it, and whether its teams met at all here."""
-    ended = log_end(filename, doc.doc.duration_s)
+    started, ended = log_clock(filename), log_end(filename, doc.doc.duration_s)
     window = None
     if hint is None:
         if ended is None:
@@ -699,9 +709,19 @@ async def _find_off_map(
     series = await _load_series(session, {game.encounter_id for game, _ in matched}, discipline=doc.discipline)
     if any(game.encounter_id not in series and game.state != enums.EncounterGameState.CANCELLED for game, _ in matched):
         return None, True  # the teams are playing again: the log may be of that series, whose result retries it
-    observed = await _observed_plays(session, [game for game, _ in matched])
+    plays = await _observed_plays(session, [game for game, _ in matched])
+    for game, teams in matched:
+        play = plays.get(game.game_id)
+        if (
+            play is not None
+            and game.state == enums.EncounterGameState.CANCELLED
+            and play.map_id == doc.map_id
+            and same_play(started, doc.doc.duration_s, play.started, play.duration_s)
+        ):
+            return (game, teams), True  # another recording of a map that already has its position
+    places = _unnamed(matched, doc, ended=ended, observed=plays.keys(), series=series)
     found = None
-    if hint is not None:
+    if hint is not None and all(game.map_id is None for game, _ in places):
         found = _misnamed(
             matched,
             doc,
@@ -709,18 +729,17 @@ async def _find_off_map(
             offsets=await _uploader_offsets(
                 session, workspace_id=workspace_id, uploader_user_id=uploader_user_id, ended=ended
             ),
-            observed=observed.keys(),
+            observed=plays.keys(),
             official=await _official_scores(session, [game.game_id for game, _ in matched]),
             series=series,
         )
     if found is None:
-        places = _unnamed(matched, doc, ended=ended, observed=observed.keys(), series=series)
         if len(places) > 1:
             near = await _played_around(
                 session,
                 [game.encounter_id for game, _ in places],
                 uploader_user_id=uploader_user_id,
-                started=log_clock(filename),
+                started=started,
                 duration_s=doc.doc.duration_s,
             )
             places = [pair for pair in places if pair[0].encounter_id in near]
@@ -738,13 +757,15 @@ async def find_binding(
     linked_game_id: int | None = None,
     filename: str | None = None,
     uploader_user_id: int | None = None,
+    widened: bool = False,
 ) -> BoundMatch | None:
     """The one game ``doc`` provably belongs to, or ``None`` (unlinked or ambiguous -> awaiting an administrator).
 
     ``hint`` is the job's current candidate constraint (the stored document's hint may predate an operator edit);
     ``linked_game_id`` pins a document whose observation already exists to that game. ``filename`` and
     ``uploader_user_id`` are the job's: the time evidence that may tell several fitting games apart. The game may name
-    another map than the document's: its confirmed result is this log's, and the bind replaces the map.
+    another map than the document's: its confirmed result is this log's, and the bind replaces the map. ``widened``: the
+    hint is what a wrong, narrower one was dropped for, so one known player a side is not enough here.
     """
     if not known_players:
         return None
@@ -796,11 +817,9 @@ async def find_binding(
         )
     ):
         # The operator named an encounter that has no live game at all: a series entered whole keeps only the
-        # positions its room cancelled, and the log can be observed nowhere else.
-        found, _ = await off_map()
-        if found is not None:
-            return found
-        candidates = await search(include_cancelled=True)
+        # positions its room cancelled, and the log can be observed nowhere else. A result says which ones (off_map).
+        if not await _load_series(session, [hint.encounter_id], discipline=doc.discipline):
+            candidates = await search(include_cancelled=True)
     if hint is not None and hint.encounter_game_id is not None and not candidates:
         # The hint names a game of this workspace (validated) that the document's map/mode does not fit.
         raise MapMismatch("the attached game is played on another map or mode than the log's")
@@ -814,7 +833,8 @@ async def find_binding(
         fitting = [
             pair
             for pair in fitting
-            if pair[0].game_id not in plays or same_play(started, doc.doc.duration_s, *plays[pair[0].game_id])
+            if (play := plays.get(pair[0].game_id)) is None
+            or same_play(started, doc.doc.duration_s, play.started, play.duration_s)
         ]
         refuted = {game.game_id for game, _ in fitting if refuted_by_time(ended, game.confirmed_at)}
     if len(refuted) == len(fitting):
@@ -832,6 +852,7 @@ async def find_binding(
                 hint=wider,
                 filename=filename,
                 uploader_user_id=uploader_user_id,
+                widened=True,
             )
             if elsewhere is not None:
                 return elsewhere
@@ -868,6 +889,8 @@ async def find_binding(
         return None
     game, teams = fitting[0]
     if hint is None and linked_game_id is None and not _holds_everyone(doc.doc, known_players, game, teams):
+        return None
+    if widened and not _holds_most(doc.doc, known_players, game, teams):
         return None
     return bound_match(workspace_id, doc.discipline, game, teams)
 

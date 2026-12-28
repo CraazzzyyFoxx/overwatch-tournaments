@@ -57,6 +57,8 @@ class LoggedMap:
     home_score: int
     away_score: int
     objectiveless: bool
+    #: Its game was played and then annulled: no win of the series is its.
+    annulled: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,7 @@ def resolve_scores(
             continue
         if m.game_id in accepted:
             resolved[m.match_id] = orient(m, accepted[m.game_id])
-        else:
+        elif not m.annulled:
             unknown.append(m)
 
     # The accepted games take their wins first, logged or not; the logs no game names (a series reported whole) share
@@ -109,7 +111,7 @@ def resolve_scores(
             *(
                 orient(m, (m.home_score, m.away_score))
                 for m in maps
-                if m.game_id not in accepted and not m.objectiveless
+                if m.game_id not in accepted and not m.objectiveless and not m.annulled
             ),
         ]
         winners = _by_exclusion(

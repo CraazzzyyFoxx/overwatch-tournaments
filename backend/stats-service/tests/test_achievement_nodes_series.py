@@ -315,6 +315,24 @@ class EncounterComebackTests(_SeriesCase):
         )
         self.assertEqual({(REAL_HOME_USER, REAL_TOURNAMENT_ID, encounter)}, result)
 
+    async def test_a_log_on_an_unnamed_position_leaves_the_map_order_unknown(self) -> None:
+        self.db.tournament(REAL_TOURNAMENT_ID, name="T1", is_hidden=False, start=datetime(2026, 1, 1, tzinfo=UTC))
+        home, away = self.two_teams(REAL_TOURNAMENT_ID)
+        encounter = self._reverse_sweep(home, away)
+        game = models.EncounterGame
+        for map_id, expected in ((game.map_id, set()), (None, {encounter})):
+            # A cancelled position that names its map keeps the place it was picked for.
+            self.db.session.execute(
+                sa.update(game)
+                .where(game.encounter_id == encounter, game.position == 5)
+                .values(state="cancelled", map_id=map_id)
+            )
+            self.db.session.commit()
+            context = await self.context(REAL_TOURNAMENT_ID)
+            result = await evaluator.evaluate(self.db.shim, {"type": "encounter_comeback", "params": {}}, context)
+            self.assertEqual(expected, context.deferred_encounter_ids)
+            self.assertEqual(set() if expected else {(REAL_HOME_USER, REAL_TOURNAMENT_ID, encounter)}, result)
+
     async def test_unknown_map_order_defers_the_whole_series_through_not_and_composites(self) -> None:
         self.db.tournament(REAL_TOURNAMENT_ID, name="T1", is_hidden=False, start=datetime(2026, 1, 1, tzinfo=UTC))
         home, away = self.two_teams(REAL_TOURNAMENT_ID)

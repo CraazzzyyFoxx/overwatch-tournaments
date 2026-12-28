@@ -348,7 +348,12 @@ class EncounterGameService:
             return
         games = await self.list_games(session, encounter.id, include_cancelled=True)
         confirmed = [game for game in games if game.state == EncounterGameState.CONFIRMED]
-        unnamed = [game for game in games if game.state == EncounterGameState.CANCELLED and game.map_id is None]
+        unnamed = [
+            game
+            for game in games
+            # A confirmation left on a cancelled game is an annulled play, not a map waiting for its log.
+            if game.state == EncounterGameState.CANCELLED and game.map_id is None and game.confirmed_at is None
+        ]
         seats = await active_teams(session, encounter.id)
         played = min(int(sum(seat.score or 0 for seat in seats)), encounter.best_of)
         last = max((game.position for game in confirmed), default=0)

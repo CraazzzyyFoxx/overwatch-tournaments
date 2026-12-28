@@ -59,17 +59,17 @@ async def lookup_identities(
 ) -> dict[str, int]:
     """Participant key -> global player id for every identity that already exists; unknown ones are absent.
 
-    An identity several global players carry is the one's who proved it by signing in with it. Otherwise a canonical one
-    is an :class:`IdentityConflict`, and a decoded bare Workshop name (the ``#`` prefix rule) is narrowed to the
-    workspace's own (anchored) players; if that still leaves more than one it is also a conflict. Nobody is merged and
-    no row is picked.
+    A full handle several global players carry is the one's who proved it by signing in with it. Otherwise a canonical
+    identity is an :class:`IdentityConflict`, and a decoded bare Workshop name (the ``#`` prefix rule) is narrowed to
+    the workspace's own (anchored) players; if that still leaves more than one it is also a conflict. Signing in proves
+    nothing about the other handles behind one bare name. Nobody is merged and no row is picked.
     """
     wanted = _wanted(doc)
     if not wanted:
         return {}
     account = models.SocialAccount
-    found: dict[tuple[str, str], dict[str, set[int]]] = {}
-    verified: dict[tuple[str, str], dict[str, set[int]]] = {}
+    #: (provider, full handle) -> player -> whether they signed in with it
+    carriers: dict[tuple[str, str], dict[int, bool]] = {}
     for provider in {provider for provider, _ in wanted}:
         names = sorted({name for p, name in wanted if p == provider})
         exact = account.username_normalized.in_(names)
@@ -80,23 +80,23 @@ async def lookup_identities(
             )
         )
         for user_id, username, normalized, is_verified in rows:
-            handle = normalized or normalize_social_handle(provider, username)
-            for requested in (handle, handle.split("#", 1)[0]) if producer == "decoded" else (handle,):
-                if (provider, requested) in wanted:
-                    kind = "exact" if requested == handle else "prefix"
-                    found.setdefault((provider, requested), {}).setdefault(kind, set()).add(user_id)
-                    if is_verified:
-                        verified.setdefault((provider, requested), {}).setdefault(kind, set()).add(user_id)
+            players = carriers.setdefault((provider, normalized or normalize_social_handle(provider, username)), {})
+            players[user_id] = players.get(user_id, False) or is_verified
+    found: dict[tuple[str, str], dict[str, set[int]]] = {}
+    for (provider, handle), players in carriers.items():
+        proved = {user_id for user_id, is_verified in players.items() if is_verified}
+        for requested in (handle, handle.split("#", 1)[0]) if producer == "decoded" else (handle,):
+            if (provider, requested) in wanted:
+                kind = "exact" if requested == handle else "prefix"
+                found.setdefault((provider, requested), {}).setdefault(kind, set()).update(
+                    proved if len(proved) == 1 else players
+                )
 
     resolved: dict[str, int] = {}
     ambiguous: dict[tuple[str, str], set[int]] = {}
     for identity, by_kind in found.items():
         # A full handle beats a bare-name match; the prefix only speaks for names no exact handle claims.
-        kind = "exact" if "exact" in by_kind else "prefix"
-        users = by_kind[kind]
-        owners = verified.get(identity, {}).get(kind, set())
-        if len(owners) == 1:
-            users = owners
+        users = by_kind.get("exact") or by_kind["prefix"]
         if len(users) == 1:
             resolved_user = next(iter(users))
             for key in wanted[identity]:
