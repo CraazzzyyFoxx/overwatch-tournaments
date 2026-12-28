@@ -447,7 +447,7 @@ from a table (a notification's payload; `None` for a mix card, which balancer an
 `deleting` when they want it gone; **this service updates** it, because it is the only process that
 renders the card and hears Discord answer. It writes `status`, `discord_channel_id`, `message_id`,
 `error` and `card_json` (its last render, `DiscordCard.model_dump(mode="json")`, which the next
-render is compared against), and nothing else on the row — never `subject`, never `payload_json`,
+render is compared against; on an unsent invitation, `{"refusals": n}`), and nothing else on the row — never `subject`, never `payload_json`,
 never `dedupe_key`, never a new row. The transitions it performs are exactly `pending → posted` (with
 the ids, the DM channel for a DM; conditional on the row still being `pending`), `pending → failed`
 (with the reason a refusal gives), `pending → pending` (Discord put the message off: `error` says why and

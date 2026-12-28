@@ -127,12 +127,16 @@ class FakeMessages:
             return None
         return min(invitations, key=lambda r: r.id, default=None)
 
-    async def postpone(self, session: Any, row_id: int, *, since: Any, until: Any, reason: str) -> bool:
+    async def postpone(
+        self, session: Any, row_id: int, *, since: Any, until: Any, reason: str, refusals: int | None = None
+    ) -> bool:
         stored = self.rows[row_id]
         if stored.status != "pending" or stored.updated_at != since:
             return False
         stored.updated_at = until
         stored.error = reason
+        if refusals is not None:
+            stored.card_json = {"refusals": refusals}
         return True
 
     async def mark_failed(self, session: Any, row_id: int, *, error: str, hold_until: Any = None) -> bool:

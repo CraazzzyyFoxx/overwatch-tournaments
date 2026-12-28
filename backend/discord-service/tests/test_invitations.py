@@ -262,6 +262,23 @@ class InvitationTests(SendingTests):
         self.assertGreaterEqual(retried_at - refused_at, 600)
         self.assertEqual(self.discord.receivers(), [1, 2])
 
+    async def test_restarts_do_not_give_an_invitation_more_attempts(self) -> None:
+        self.discord.refusals[1] = [TOO_FAST]
+        rows = FakeMessages(_invitation(1), _invitation(2))
+        for refused in range(1, MAX_SEND_ATTEMPTS):
+            bot = self.start(rows)
+            async with asyncio.timeout(60 * 60):
+                while len(self.discord.attempts) < refused:
+                    await asyncio.sleep(1)
+            bot.run.cancel()
+
+        self.start(rows)
+        await asyncio.sleep(2 * 60 * 60)
+
+        self.assertEqual([user_id for _, user_id in self.discord.attempts], [1] * MAX_SEND_ATTEMPTS + [2])
+        self.assertEqual((rows.rows[1].status, rows.rows[2].status), ("failed", "posted"))
+        self.assertIn("text", rows.rows[2].card_json)
+
     async def test_the_wait_named_to_a_message_given_up_still_holds_the_next(self) -> None:
         self.discord.refusals[1] = [http_error(discord.HTTPException, 429, retry_after="600")]
         rows = FakeMessages(_invitation(1), _invitation(2))

@@ -187,8 +187,6 @@ class DiscordRabbitGateway:
         self._dms_limited_until = 0.0
         #: DMs still being opened after their message stopped waiting; held here or they would be garbage-collected.
         self._opening: set[asyncio.Task[discord.User]] = set()
-        #: The invitation Discord put off last, and how many times.
-        self._refused_invitation = (0, 0)
 
     async def start(self) -> None:
         if not self._settings.broker_url:
@@ -645,13 +643,13 @@ class DiscordRabbitGateway:
             # An outage or a card that cannot be drawn holds the run like a refusal, but not forever: every other
             # invitation is behind this one.
             refused = exc if isinstance(exc, DiscordNotNow) else DiscordNotNow(repr(exc))
-            last_id, times = self._refused_invitation
-            attempt = times + 1 if last_id == row.id else 1
-            self._refused_invitation = (row.id, attempt)
+            attempt = (row.card_json or {}).get("refusals", 0) + 1
             until, reason = self._put_off(row, refused, attempt), str(refused)
             async with self._session_maker() as fresh:  # the failure may have broken this session's transaction
                 if attempt < MAX_SEND_ATTEMPTS:
-                    await self._messages.postpone(fresh, row.id, since=row.updated_at, until=until, reason=reason)
+                    await self._messages.postpone(
+                        fresh, row.id, since=row.updated_at, until=until, reason=reason, refusals=attempt
+                    )
                     await fresh.commit()
                 else:
                     await self._fail(fresh, row, f"Discord kept putting the message off: {reason}", hold_until=until)
