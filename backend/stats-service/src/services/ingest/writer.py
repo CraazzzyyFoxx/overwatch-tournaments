@@ -312,7 +312,9 @@ async def write_observations(
     )
 
     if DISCIPLINES[binding.discipline].derive_match is not None:  # Workshop-log repair: raw-log disciplines only
-        await resolve_encounter_maps(session, encounter.id, producers=producers)
+        await resolve_encounter_maps(
+            session, encounter.id, producers=producers, replaces=None if replaces is None else {match.id: replaces}
+        )
     if encounter.tournament_id is not None:
         await _enqueue_match_log_tournament_events(session, encounter)
         await enqueue_outbox_event(
