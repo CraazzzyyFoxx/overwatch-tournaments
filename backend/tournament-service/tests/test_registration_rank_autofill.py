@@ -94,8 +94,9 @@ def _plan(registration: SimpleNamespace, snapshots: dict, **kwargs):
 
 
 def _balancer_addition(registration: SimpleNamespace, updates: list, **kwargs):
-    readiness = rank_autofill.pool_readiness(registration, _roster_for(registration), flex_mode="optional")
-    return rank_autofill._rank_autofill_balancer_addition(registration, ready=readiness.after(updates), **kwargs)
+    return rank_autofill._rank_autofill_balancer_addition(
+        registration, updates, roster=_roster_for(registration), **kwargs
+    )
 
 
 def test_autofill_keeps_existing_rank_without_overwrite() -> None:
@@ -217,6 +218,12 @@ def test_autofill_can_add_player_to_balancer_after_rank_update() -> None:
     assert row["status"] == "will_update"
     assert will_add is True
     assert reason is None
+
+
+def test_the_chain_still_counts_any_filled_role_as_ranked_a_zero_included() -> None:
+    damage = _role("damage")
+    registration = _registration(damage)
+    assert _balancer_addition(registration, [(damage, _snapshot(0))], add_to_balancer=True) == (True, None)
 
 
 def test_autofill_can_add_unchanged_ranked_player_to_balancer() -> None:

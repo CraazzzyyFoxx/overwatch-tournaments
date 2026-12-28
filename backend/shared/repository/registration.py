@@ -85,26 +85,38 @@ class RegistrationEntryRepository(BaseRepository[models.RegistrationEntry]):
         await session.refresh(entry, ["status", "status_reason", "checked_in"], with_for_update=True)
 
     async def lock_with_roles(
-        self, session: AsyncSession, registration_node_id: int, registration_ids: Collection[int]
+        self,
+        session: AsyncSession,
+        tournament_id: int,
+        registration_node_id: int,
+        registration_ids: Collection[int] | None,
     ) -> None:
         """Hold the profiles, their entries in the node and their roles, for a bulk write decided off what they hold.
 
-        Call it before reading them: what is read afterwards stays true until the transaction ends. Profile before entry
-        as in :meth:`_lock_profile`, each in id order, so two bulk writes wait for each other instead of deadlocking.
+        Only registrations of the tournament with a live entry in the node: a requested id is no right to hold anyone
+        else's row. ``None`` is all of them. Call it before reading them: what is read afterwards stays true until the
+        transaction ends. Profile before entry as in :meth:`_lock_profile`, then roles, each in id order, so two bulk
+        writes wait for each other instead of deadlocking.
         """
         registration, entry, role = models.Registration, models.RegistrationEntry, models.RegistrationRole
-        for statement in (
+        live = (entry.registration_node_id == registration_node_id, entry.deleted_at.is_(None))
+        profiles = (
             sa.select(registration.id)
-            .where(registration.id.in_(registration_ids))
+            .where(
+                registration.tournament_id == tournament_id,
+                registration.deleted_at.is_(None),
+                registration.entries.any(sa.and_(*live)),
+            )
             .order_by(registration.id)
-            .with_for_update(key_share=True),
-            sa.select(entry.id)
-            .where(entry.registration_node_id == registration_node_id, entry.registration_id.in_(registration_ids))
-            .order_by(entry.id)
-            .with_for_update(),
-            sa.select(role.id).where(role.registration_id.in_(registration_ids)).order_by(role.id).with_for_update(),
-        ):
-            await session.execute(statement)
+            .with_for_update(key_share=True)
+        )
+        if registration_ids is not None:
+            profiles = profiles.where(registration.id.in_(registration_ids))
+        held = (await session.scalars(profiles)).all()
+        entries = sa.select(entry.registration_id).where(*live, entry.registration_id.in_(held)).order_by(entry.id)
+        held = (await session.scalars(entries.with_for_update())).all()
+        roles = sa.select(role.id).where(role.registration_id.in_(held)).order_by(role.id)
+        await session.execute(roles.with_for_update())
 
     async def _lock_profile(self, session: AsyncSession, registration_id: int) -> None:
         """The profile before its entry: a flush writes them in this order, and the other way round could deadlock."""

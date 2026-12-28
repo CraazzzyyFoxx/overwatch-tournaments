@@ -308,7 +308,7 @@ class TestPoolReadinessPrediction(IsolatedAsyncioTestCase):
 
     async def test_the_prediction_is_the_engines_verdict_for_every_mix_of_ranks(self) -> None:
         layers = (None, 0, 2000)
-        inherited = (None, 2500)
+        inherited = (None, 0, 2500)
         for mode, tank, damage, canon, unlisted, written_tank, written_damage in product(
             ("optional", "all_roles"), layers, layers, inherited, inherited, layers, layers
         ):

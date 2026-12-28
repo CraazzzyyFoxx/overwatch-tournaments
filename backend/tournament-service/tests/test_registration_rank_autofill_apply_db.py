@@ -174,6 +174,44 @@ class AutofillApplyVerdictTests(IsolatedAsyncioTestCase):
         async with self.Session() as s:
             assert await s.scalar(sa.select(role.rank_value).where(role.registration_id == registration_id)) == 1700
 
+    async def test_the_chain_waits_for_a_save_in_flight_and_keeps_what_it_wrote(self) -> None:
+        async with self.Session() as s:
+            registration_id = await self._registration_with_solo_rank(s, "Chain")
+        role = models.RegistrationRole
+
+        async def fill() -> dict:
+            async with self.Session() as s:
+                return await rank_autofill_service.autofill_registration_ranks_from_parsed(
+                    s, self.tournament_id, self.node_id, apply=True
+                )
+
+        async with self.Session() as other:
+            await other.execute(sa.update(role).where(role.registration_id == registration_id).values(rank_value=1700))
+            filling = asyncio.create_task(fill())
+            done, _ = await asyncio.wait([filling], timeout=0.5)
+            assert not done
+            await other.commit()
+        assert (await filling)["role_updates"] == 0
+        async with self.Session() as s:
+            assert await s.scalar(sa.select(role.rank_value).where(role.registration_id == registration_id)) == 1700
+
+    async def test_a_registration_outside_the_node_is_refused_without_waiting_for_its_rows(self) -> None:
+        async with self.Session() as s:
+            registration_id = await self._registration_with_solo_rank(s, "Else")
+            elsewhere = await registration_node(s, self.tournament_id, name="Second")
+            await s.commit()
+        async with self.Session() as other:
+            await other.execute(
+                sa.select(models.Registration.id).where(models.Registration.id == registration_id).with_for_update()
+            )
+            async with self.Session() as s:
+                with self.assertRaises(BaseAPIException) as refused:
+                    async with asyncio.timeout(5):
+                        await rank_autofill_service.autofill_registration_ranks_from_parsed(
+                            s, self.tournament_id, elsewhere, registration_ids=[registration_id], ranks=[], apply=True
+                        )
+        assert refused.exception.status_code == 404
+
     async def test_both_verdict_branches_see_the_ranks_the_run_wrote(self) -> None:
         async with self.Session() as s:
             pooled = await self._registration_with_solo_rank(s, "Pool")

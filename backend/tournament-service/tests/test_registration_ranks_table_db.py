@@ -15,6 +15,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from shared import models
+from shared.domain.forms import FormField, FormSchema, FormSection
 from shared.services.ontology import project_disciplines
 from shared.testing import create_test_async_engine
 from shared.testing.factories import registration_node
@@ -297,6 +298,42 @@ class RanksTableTests(IsolatedAsyncioTestCase):
         assert (envelope["data"]["role_updates"], envelope["data"]["balancer_additions"]) == (0, 1)
         assert await self._balancer_status(cat) == "ready"
         assert await self._balancer_status(self.ana) == "not_in_balancer"
+
+    async def test_where_everyone_plays_every_role_one_typed_rank_is_enough_and_one_from_the_chain_is_not(self) -> None:
+        async with self.Session() as s:
+            schema = FormSchema(
+                sections=[
+                    FormSection(
+                        key="roles", fields=[FormField(key="roles", kind="builtin", params={"flex_mode": "all_roles"})]
+                    )
+                ]
+            )
+            form = models.RegistrationForm(tournament_id=self.tournament_id, workspace_id=self.home)
+            s.add(form)
+            await s.flush()
+            form.current_version = models.RegistrationFormVersion(
+                form_id=form.id, number=1, schema_json=schema.model_dump(mode="json")
+            )
+            past = await self._tournament(s, self.home, self.home_grid, "past", days_ago=30, is_finished=True)
+            for registration_id in (self.ana, self.bob):
+                await self._play(s, past, await self._player_id(s, registration_id), "support", 2100)
+            await s.execute(
+                sa.update(models.RegistrationRole)
+                .where(models.RegistrationRole.registration_id == self.ana)
+                .values(rank_value=None)
+            )
+            await s.commit()
+
+        chain = {"registration_ids": [self.bob], "allow_partial": True, "add_to_balancer": True}
+        envelope = await self._call("apply", chain)
+        assert (envelope["data"]["role_updates"], envelope["data"]["balancer_additions"]) == (1, 0)
+        assert await self._ranks(self.bob) == {"support": 2100}
+        assert await self._balancer_status(self.bob) == "not_in_balancer"
+
+        typed = {"add_to_balancer": True, "ranks": [_line(self.ana, "tank", 2100, None)]}
+        envelope = await self._call("apply", typed)
+        assert (envelope["data"]["role_updates"], envelope["data"]["balancer_additions"]) == (1, 1)
+        assert await self._balancer_status(self.ana) == "ready"
 
     async def test_typed_ranks_need_the_roles_grant(self) -> None:
         line = _line(self.bob, "support", 1300, None)

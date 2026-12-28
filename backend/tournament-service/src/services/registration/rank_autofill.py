@@ -323,6 +323,22 @@ def build_registration_rank_autofill_plan(
     return row, []
 
 
+def _roles_ranked_after_updates(
+    roster: PlayerRoster | None,
+    updates: list[tuple[Any, Any]],
+) -> bool:
+    """Would every declared role carry a rank once ``updates`` land?
+
+    ``is_playable`` already folds in the inherited layers, so a role whose number
+    only exists as the workspace canon counts as ranked here: such a registration
+    must not be reported as missing role ranks and kept out of the pool.
+    """
+    if roster is None or not roster.roles:
+        return False
+    updated_roles = {getattr(role_entry, "role", None) for role_entry, _snapshot in updates}
+    return all(entry.is_playable or entry.role in updated_roles for entry in roster.roles)
+
+
 #: What makes a player ready for the pool: a rank on every listed role, a rank on any of them (where the form lets
 #: everyone play every role, the others take the strongest), or nothing more.
 PoolRule = Literal["every_role", "any_role", "ready"]
@@ -348,19 +364,12 @@ class _PoolReadiness:
 def pool_readiness(
     registration: models.Registration | Any, roster: PlayerRoster | None, *, flex_mode: str
 ) -> _PoolReadiness:
-    own = {role_entry.role: role_entry.rank_value for role_entry in _declared_role_rows(registration, roster)}
-    ranked: dict[str, bool] = {}
-    for entry in roster.roles if roster is not None else ():
-        # A role no layer ranked wears the player's best rank in the roster ("none"), and so does a stored zero.
-        ranked[entry.role] = (
-            entry.is_playable
-            and entry.source != "none"
-            and (entry.source != "registration" or (own.get(entry.role) or 0) > 0)
-        )
-    listed = {role: ranked[role] for role in own}
+    # Without the rank a flex mode lends: it goes when the rank it was lent from does.
+    ranked = {entry.role: entry.is_playable and not entry.is_lent for entry in (roster.roles if roster else ())}
+    listed = {role_entry.role: ranked[role_entry.role] for role_entry in _declared_role_rows(registration, roster)}
     if flex_mode == "optional":
         return _PoolReadiness("every_role", listed)
-    unlisted = any(is_ranked for role, is_ranked in ranked.items() if role not in own)
+    unlisted = any(is_ranked for role, is_ranked in ranked.items() if role not in listed)
     return _PoolReadiness("ready" if unlisted else "any_role", listed)
 
 
@@ -381,17 +390,24 @@ def _can_join_balancer(entry: models.RegistrationEntry | Any) -> bool:
 
 def _rank_autofill_balancer_addition(
     entry: models.RegistrationEntry | Any,
+    updates: list[tuple[Any, Any]],
     *,
     add_to_balancer: bool,
-    ready: bool,
+    roster: PlayerRoster | None = None,
+    readiness: _PoolReadiness | None = None,
 ) -> tuple[bool, str | None]:
+    """Whether the run puts the entry into the pool, and why not.
+
+    ``readiness`` is for the ranks an organizer typed: he was promised the pool's own verdict. The chain keeps the
+    count its callers know, where any filled role is a ranked one.
+    """
     if not add_to_balancer:
         return False, None
     if getattr(entry, "status", None) != "approved":
         return False, "Registration must be approved before it can be added to balancer."
     if not is_balancer_status_excluded(getattr(entry, "balancer_status", None)):
         return False, "Registration is already in balancer."
-    if not ready:
+    if not (readiness.after(updates) if readiness is not None else _roles_ranked_after_updates(roster, updates)):
         return False, "Registration will still be missing active role ranks."
     return True, None
 
@@ -520,8 +536,8 @@ class RankAutofillService:
         # inherited rank layer below is read through its workspace.
         workspace_id = getattr(tournament, "workspace_id", None)
 
-        if ranks is not None and registration_ids:
-            await self.entries.lock_with_roles(session, registration_node_id, registration_ids)
+        if apply:
+            await self.entries.lock_with_roles(session, tournament_id, registration_node_id, registration_ids)
         registrations = await self.rank_sources._load_rank_autofill_registrations(
             session, tournament_id, registration_node_id, registration_ids
         )
@@ -686,8 +702,10 @@ class RankAutofillService:
             readiness = pool_readiness(registration, roster, flex_mode=flex_mode)
             will_add_to_balancer, balancer_reason = _rank_autofill_balancer_addition(
                 entries[registration.id],
+                updates,
                 add_to_balancer=add_to_balancer,
-                ready=readiness.after(updates),
+                roster=roster,
+                readiness=readiness if ranks is not None else None,
             )
             row["will_add_to_balancer"] = will_add_to_balancer
             row["balancer_reason"] = balancer_reason

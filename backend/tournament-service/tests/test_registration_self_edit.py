@@ -428,7 +428,7 @@ class PoolSweepTests(TestCase):
         """The answer says "you can ring me", not "leave me out": holding these
         rows back from the pool was the whole misreading. Same inputs, same
         verdict, whichever way the switch was set."""
-        on_call = _rank_autofill_balancer_addition(_registration(is_reserve=True)[1], add_to_balancer=True, ready=True)
-        plain = _rank_autofill_balancer_addition(_registration(is_reserve=False)[1], add_to_balancer=True, ready=True)
+        on_call = _rank_autofill_balancer_addition(_registration(is_reserve=True)[1], [], add_to_balancer=True)
+        plain = _rank_autofill_balancer_addition(_registration(is_reserve=False)[1], [], add_to_balancer=True)
 
         assert on_call == plain
