@@ -14,10 +14,9 @@ engine is what :data:`AlgorithmConfig.role_settings` says here.
 from __future__ import annotations
 
 import importlib
+import json
 from collections.abc import Callable, Mapping
 from typing import Any
-
-import orjson
 
 from shared.domain.roster_shape import FLEX_SLOT_CODE
 from src.domain.balancer.config.defaults import NEUTRAL_ROLE_SETTINGS, RoleSettings
@@ -87,7 +86,7 @@ def build_request(
         "roles": roles,
         "config": config,
     }
-    return orjson.dumps(payload).decode("utf-8")
+    return json.dumps(payload)
 
 
 def call_engine(function: str, request_json: str, progress_callback: ProgressCallback | None) -> dict[str, Any]:
@@ -101,7 +100,7 @@ def call_engine(function: str, request_json: str, progress_callback: ProgressCal
         raw_response = raw_response.decode("utf-8")
     if not isinstance(raw_response, str):
         raise ValueError(f"{function} returned unsupported response type")
-    payload = orjson.loads(raw_response)
+    payload = json.loads(raw_response)
     if not isinstance(payload, dict) or not isinstance(payload.get("variants"), list):
         raise ValueError(f"{function} returned invalid payload: missing variants")
     return payload
@@ -109,7 +108,7 @@ def call_engine(function: str, request_json: str, progress_callback: ProgressCal
 
 def evaluate_mix_rules(request: Mapping[str, Any]) -> dict[str, Any]:
     """The mix engine's rules on a fixed seating: ``{request, teams}`` -> ``{rules}``."""
-    return orjson.loads(load_native_module().evaluate_mix_rules(orjson.dumps(request).decode("utf-8")))
+    return json.loads(load_native_module().evaluate_mix_rules(json.dumps(request)))
 
 
 def deserialize_variants(

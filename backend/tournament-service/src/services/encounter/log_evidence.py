@@ -25,7 +25,8 @@ Outcomes (``apply_match_evidence`` returns exactly one; the first seven are jour
 ``logs_disabled``         the tournament does not accept logs as official; a later toggle never replays history
 ``owner_policy_refused``  mix, scrim, an unpublished (preview) bracket, or an extra participant whose rank/role
                           the roster rules cannot establish or that contradicts the roster
-``result_locked``         the game is cancelled/confirmed, or the encounter already has a decided result
+``result_locked``         the game is cancelled/confirmed, the encounter already has a decided result, or the event
+                          replaces the game's map
 ``stale_basis``           the game changed since the document was bound (result version, team set, or a map or mode
                           that now contradicts the observed one: ``game_map_changed``)
 ``result_incomplete``     placements/mandatory organizer inputs do not decide the game, or settlement refuses the
@@ -35,6 +36,11 @@ Outcomes (``apply_match_evidence`` returns exactly one; the first seven are jour
 ``duplicate``             this revision of this evidence was already delivered (nothing written)
 ``stale_revision``        a higher revision of this evidence was already delivered (nothing written)
 ``ignored``               the encounter or game is gone (nothing written, nothing resurrected)
+
+A map replacement (``replaced_map_id``/``replaced_mode_id``, set only by an operator's bind) is not a result and none
+of the refusals above concern it: the game takes the observed map and mode while it still names the replaced ones
+(:func:`_replace_map`); its scores, result source and version stay. Such an event never decides a game either, even one
+that was reopened since the bind (``result_locked`` with reason ``map_replacement``).
 
 An event naming another workspace/discipline than its encounter raises :class:`ForeignEvidenceError` (malformed:
 dead-letter queue, no receipt, no watermark).
@@ -49,6 +55,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.enums import (
@@ -56,6 +63,7 @@ from shared.core.enums import (
     EncounterGameState,
     EncounterResultSource,
     EncounterResultStatus,
+    EncounterStatus,
     PickBanKind,
 )
 from shared.core.errors import BaseAPIException
@@ -76,9 +84,10 @@ from shared.repository import (
 )
 from shared.schemas.events import MatchIngestedEvent, MatchIngestExtraParticipant
 from shared.services.division_grid.access import get_effective_division_grid
+from shared.services.encounter.events import enqueue_encounter_completed
 from shared.services.encounter.participants import MemberSnapshot, active_teams, add_substitute
 from shared.services.member_rank import TOURNAMENT_ORDER, member_rank_service
-from shared.services.realtime import Resource, Scope, emit
+from shared.services.realtime import Resource, Scope, emit, enqueue_invalidation_outbox
 from shared.services.scrim_scope import is_scrim_container
 from src.services.bracket.usability import is_encounter_live
 from src.services.encounter.games import (
@@ -177,6 +186,7 @@ async def apply_match_evidence(
     if delivered.revisions and event.revision < max(delivered.revisions):
         return STALE_REVISION
 
+    replaced = await _replace_map(session, games, encounter, game, event)
     outcome, reason = await _decide(session, games, encounter, game, event)
     await record_room_event(
         session,
@@ -192,10 +202,50 @@ async def apply_match_evidence(
             "basis_game_result_version": event.basis_game_result_version,
             "accepted_game_result_version": game.result_version or 0,
             "outcome": outcome,
+            **replaced,
         },
     )
     await session.flush()
     return outcome
+
+
+async def _replace_map(
+    session: AsyncSession,
+    games: EncounterGameService,
+    encounter: Encounter,
+    game: EncounterGame,
+    event: MatchIngestedEvent,
+) -> dict[str, int | None]:
+    """Give the game the observed map an operator chose over the reported one; the receipt's extra fields, if it did.
+
+    A compare-and-swap under the game lock: a game that was given another map since the bind keeps it.
+    """
+    replaced = (event.replaced_map_id, event.replaced_mode_id)
+    if event.replaced_map_id is None or event.map_id is None:
+        return {}
+    if (game.map_id, game.mode_id) != replaced:
+        logger.warning(
+            f"match.ingested {event.event_id}: game {game.id} no longer names map {replaced[0]}, not replaced by "
+            f"{event.map_id}"
+        )
+        return {}
+    await games.name_map(session, game, event.map_id)
+    if event.mode_id is not None:
+        game.mode_id = event.mode_id
+    await session.flush()
+    await emit_pick_ban_update(session, encounter.id)
+    if encounter.tournament_id is not None:
+        # The statistics readers leave out an observation on another map than its game's: it became visible only now,
+        # after the caches and the completion work stats-service announced with the bind itself.
+        scope, stale = (
+            Scope.tournament(encounter.tournament_id),
+            [Resource.TOURNAMENT_ENCOUNTERS, Resource.TOURNAMENT_STANDINGS],
+        )
+        await emit(session, scope=scope, invalidates=stale, entity_ids={"encounter_ids": [encounter.id]})
+        await enqueue_invalidation_outbox(session, scope=scope, resources=stale)
+        if encounter.status == EncounterStatus.COMPLETED:
+            await enqueue_encounter_completed(session, encounter, source_service="tournament-service")
+    return {"replaced_map_id": replaced[0], "map_id": game.map_id}
 
 
 async def _decide(
@@ -335,7 +385,11 @@ async def _result_refusal(
     tournament = await _tournaments.get(session, encounter.tournament_id)
     if not tournament.logs_official:
         return _Refusal(LOGS_DISABLED, "logs_official_off")
-    return _game_refusal(encounter, game, event)
+    refusal = _game_refusal(encounter, game, event)
+    if refusal is None and event.replaced_map_id is not None:
+        # The operator agreed to another map, not to another result.
+        return _Refusal(RESULT_LOCKED, "map_replacement")
+    return refusal
 
 
 def _game_refusal(encounter: Encounter, game: EncounterGame, event: MatchIngestedEvent) -> _Refusal | None:
@@ -421,14 +475,16 @@ async def _snapshot(
 ) -> MemberSnapshot | _Refusal:
     """The substitute as the roster rules would remember them, or why that cannot be established.
 
-    The tournament's own roster row (``tournament.player``) is authoritative for rank and rated role; a member
-    rostered on another team of this tournament is a contradiction. Without one, the rank is the existing
+    The tournament's own roster row (``tournament.player``) of THIS team, a registered substitute's included, is
+    authoritative for rank and rated role, whatever other team the member is also on; a member rostered on other teams
+    of this tournament only is a contradiction. Without any row, the rank is the existing
     member-rank resolution (workspace canon, then the native ladder) on the role the observation names, which
     must be the discipline's rated dimension and resolve in this workspace.
     """
     rated = discipline_spec(encounter.discipline).rated_dimension.code
-    rostered = await _players.rated_roster_rows(session, encounter.tournament_id, member.id)
-    if any(team_id != participation.team_id for team_id, _, _ in rostered):
+    everywhere = await _players.rated_roster_rows(session, encounter.tournament_id, member.id)
+    rostered = [row for row in everywhere if row[0] == participation.team_id]
+    if everywhere and not rostered:
         return _Refusal(OWNER_POLICY_REFUSED, "extra_member_other_team")
     own_rank, own_role = (rostered[0][1], rostered[0][2]) if rostered else (None, None)
 

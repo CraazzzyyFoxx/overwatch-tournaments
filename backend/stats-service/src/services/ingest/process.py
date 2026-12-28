@@ -40,13 +40,16 @@ from shared.schemas.match_doc import IngestIssue, MatchDoc, MatchHint, MatchSour
 from shared.services.audit import record_admin_audit
 from src import schemas
 from src.core.config import settings
-from src.schemas.ingest import BindIngestRequest, GameObservationRead, IngestJobRead
+from src.schemas.ingest import BindIngestRequest, BindSuggestionRead, GameObservationRead, IngestJobRead
 from src.services.ingest.binding import (
+    REPLACEABLE,
     BindingMismatch,
     GameSeats,
     MapMismatch,
     MapNotInPool,
     ModeNotInPool,
+    ParticipantOtherTeam,
+    ReplacementRefused,
     bound_match,
     bound_participants,
     check_forced_teams,
@@ -56,6 +59,7 @@ from src.services.ingest.binding import (
     fits,
     load_game_seats,
     match_teams,
+    suggest,
 )
 from src.services.ingest.decode_context import load_decode_context
 from src.services.ingest.identity import IdentityConflict, lookup_identities, resolve_identities
@@ -84,6 +88,7 @@ from src.services.match_logs.objectiveless import load_producers
 
 __all__ = (
     "bind_ingest_job",
+    "bind_suggestion",
     "game_observation",
     "process_ingest_job",
     "reparse_authorized_job",
@@ -125,6 +130,8 @@ class Failure:
     message: str
     issues: tuple[IngestIssue, ...] = ()
     misses: Mapping[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
+    #: The names a translated text of the refusal needs.
+    values: Mapping[str, str] = dataclasses.field(default_factory=dict)
 
 
 def _api_code(exc: BaseAPIException) -> tuple[str, str]:
@@ -156,6 +163,8 @@ def classify(exc: BaseException) -> Failure:
         return Failure(exc.code, str(exc), exc.issues)
     if isinstance(exc, DecodeError):
         return Failure(exc.code, str(exc), (), exc.misses())
+    if isinstance(exc, ParticipantOtherTeam):
+        return Failure(exc.code, str(exc), values=exc.values)
     if isinstance(exc, (IdentityConflict, BindingMismatch, StaleTarget, MapNotInPool, ModeNotInPool)):
         return Failure(exc.code, str(exc))
     if isinstance(exc, BaseAPIException):
@@ -170,6 +179,8 @@ _ADMIN_STATUS = {
     "invalid_team_map": 422,
     "binding_mismatch": 409,
     "binding_map_mismatch": 409,
+    "replace_map_unconfirmed": 409,
+    "participant_other_team": 409,
     "identity_conflict": 409,
     "binding_stale": 409,
     "map_not_in_pool": 400,
@@ -189,7 +200,7 @@ def _reject(exc: BaseException) -> IngestRejected:
         return IngestRejected(409, "ingest_busy", "The ingest job is being processed by another worker")
     failure = classify(exc)
     status = _ADMIN_STATUS.get(failure.code, exc.status_code if isinstance(exc, BaseAPIException) else 422)
-    return IngestRejected(status, failure.code, failure.message, issues=failure.issues)
+    return IngestRejected(status, failure.code, failure.message, issues=failure.issues, values=failure.values)
 
 
 # -- document --------------------------------------------------------------------------------------------------
@@ -273,11 +284,16 @@ async def _store_envelope(session: AsyncSession, workspace_id: int, prepared: Pr
 
 @dataclass(frozen=True, slots=True)
 class _Admin:
-    """An administrator's operation: its kind, the operator's revision precondition and complete team map."""
+    """An administrator's operation: its kind, the operator's revision precondition and complete team map.
+
+    ``replaces`` is the ``(map_id, mode_id)`` of the target that a bind with ``replaced_map_id`` gives up for the
+    document's; ``None`` = the target has to fit the document.
+    """
 
     kind: str  # "bind" | "reparse"
     expected_revision: int | None
     teams: Mapping[str, int]
+    replaces: tuple[int | None, int | None] | None = None
 
 
 def _check_revision(expected: int | None, match: models.StatsMatch | None) -> None:
@@ -340,7 +356,16 @@ async def _publish(
     games = await load_game_seats(
         session, workspace_id=job.workspace_id, discipline=job.discipline, game_ids=[binding.encounter_game_id]
     )
-    if not games or games[0].encounter_id != binding.encounter_id or not fits(games[0], validated):
+    replaces = None if admin is None else admin.replaces
+    if (
+        not games
+        or games[0].encounter_id != binding.encounter_id
+        # Another map is accepted only while the game still names the one being replaced and its result stands.
+        or (
+            ((games[0].map_id, games[0].mode_id) != replaces or games[0].state != REPLACEABLE)
+            and not fits(games[0], validated)
+        )
+    ):
         raise StaleTarget("the target game changed before it was locked")
     game: GameSeats = games[0]
     await check_pool(session, encounter_id=binding.encounter_id, map_id=validated.map_id, mode_id=validated.mode_id)
@@ -371,6 +396,7 @@ async def _publish(
         binding=binding,
         document_ref=document_ref,
         producers={**producers, job.id: producer},
+        replaces=replaces,
     )
 
 
@@ -406,6 +432,8 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
         known_players=known,
         hint=hint,
         linked_game_id=None if linked is None else linked.encounter_game_id,
+        filename=job.filename,
+        uploader_user_id=job.uploader_user_id,
     )
     if binding is None:
         raise _NeedsLink(_AWAITING_MESSAGE, prepared)
@@ -502,18 +530,18 @@ async def process_ingest_job(
 # -- admin paths -----------------------------------------------------------------------------------------------
 
 
-def _authorize(user: AuthUser, job: models.IngestJob) -> None:
-    if not user.has_workspace_permission(job.workspace_id, "log", "update"):
+def _authorize(user: AuthUser, job: models.IngestJob, action: str) -> None:
+    if not user.has_workspace_permission(job.workspace_id, "log", action):
         raise IngestRejected(
-            403, "forbidden", f"Permission denied for workspace {job.workspace_id}: log.update required"
+            403, "forbidden", f"Permission denied for workspace {job.workspace_id}: log.{action} required"
         )
 
 
-async def _load_job(session: AsyncSession, job_id: int, user: AuthUser) -> models.IngestJob:
+async def _load_job(session: AsyncSession, job_id: int, user: AuthUser, *, action: str = "update") -> models.IngestJob:
     job = await _jobs.get(session, job_id, populate_existing=True)
     if job is None:
         raise IngestRejected(404, "ingest_job_not_found", "Ingest job not found")
-    _authorize(user, job)
+    _authorize(user, job, action)
     return job
 
 
@@ -546,7 +574,7 @@ async def _run_admin(
             session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
         )
         # A position that names no map yet (e.g. one a whole-series report cancelled) accepts the log's map.
-        if not fits(game, validated):
+        if admin.replaces is None and not fits(game, validated):
             raise MapMismatch("the target game is played on another map or mode than the document's")
         check_forced_teams(validated.doc, known, game, admin.teams)
         await check_roster_owners(
@@ -589,20 +617,11 @@ async def bind_ingest_job(
 ) -> IngestJobRead:
     """Bind an ``awaiting_link``/``failed`` job to the operator's game and team map and publish it, atomically.
 
-    ``data`` is the operator's request: when given, the bind is audited in the same transaction.
+    ``data`` is the operator's request: when given, the bind is audited in the same transaction. With
+    ``request.replaced_map_id`` a confirmed target that still names that map gets the document's: the observation is
+    written here, the game's map is changed by the match layer, its owner, from the ``match.ingested`` event.
     """
     job = await _load_job(session, job_id, user)
-    if data is not None:
-        await record_admin_audit(
-            session,
-            action="match_log.bind",
-            actor=user,
-            data=data,
-            workspace_id=job.workspace_id,
-            entity_type="match_log",
-            entity_id=job_id,
-            after={"encounter_game_id": request.encounter_game_id, "expected_revision": request.expected_revision},
-        )
     if job.status != Status.AWAITING_LINK and job.status != Status.FAILED:
         _check_admin(_Admin("bind", None, {}), job, None)
     try:
@@ -625,14 +644,77 @@ async def bind_ingest_job(
             session, encounter_game_id=game.game_id, workspace_id=job.workspace_id, discipline=job.discipline
         ),
     )
+    replaces = None
+    if request.replaced_map_id is not None and game.map_id == request.replaced_map_id and not fits(game, validated):
+        if game.state != REPLACEABLE:
+            raise _reject(ReplacementRefused("the map is replaced only in a game with a confirmed result"))
+        replaces = (game.map_id, game.mode_id)
+    if data is not None:
+        after = {"encounter_game_id": request.encounter_game_id, "expected_revision": request.expected_revision}
+        if replaces is not None:
+            after |= {"map_id": validated.map_id, "mode_id": validated.mode_id}
+        await record_admin_audit(
+            session,
+            action="match_log.bind",
+            actor=user,
+            data=data,
+            workspace_id=job.workspace_id,
+            entity_type="match_log",
+            entity_id=job_id,
+            before=None if replaces is None else {"map_id": game.map_id, "mode_id": game.mode_id},
+            after=after,
+        )
     return await _run_admin(
         session,
         job=job,
         prepared=prepared,
         validated=validated,
         game=game,
-        admin=_Admin("bind", request.expected_revision, dict(request.teams)),
+        admin=_Admin("bind", request.expected_revision, dict(request.teams), replaces),
         s3=s3,
+    )
+
+
+async def bind_suggestion(session: AsyncSession, *, job_id: int, user: AuthUser, s3: S3Client) -> BindSuggestionRead:
+    """Where an ``awaiting_link``/``failed`` job probably belongs (workspace ``log.read``). Writes nothing."""
+    job = await _load_job(session, job_id, user, action="read")
+    _check_admin(_Admin("bind", None, {}), job, None)
+    if job.document_ref is None:
+        raise IngestRejected(409, "stored_document_invalid", "The log has no stored document to compare")
+    prepared, validated = await _prepare_admin(session, job, s3, redecode=False)
+    try:
+        known = await lookup_identities(
+            session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
+        )
+    except IdentityConflict as exc:
+        raise _reject(exc) from exc
+    found = await suggest(
+        session,
+        workspace_id=job.workspace_id,
+        doc=validated,
+        known_players=known,
+        hint=_job_hint(job),
+        filename=job.filename,
+        uploader_user_id=job.uploader_user_id,
+    )
+    names = dict(
+        (
+            await session.execute(
+                sa.select(models.CatalogEntity.id, models.CatalogEntity.name).where(
+                    models.CatalogEntity.id.in_([validated.map_id, validated.mode_id])
+                )
+            )
+        ).all()
+    )
+    return BindSuggestionRead(
+        encounter_id=found.encounter_id,
+        encounter_game_id=None if found.game is None else found.game.game_id,
+        teams=dict(found.teams),
+        map_id=validated.map_id,
+        map_name=names.get(validated.map_id),
+        mode_id=validated.mode_id,
+        mode_name=names.get(validated.mode_id),
+        replaces_map=found.game is not None and not fits(found.game, validated),
     )
 
 

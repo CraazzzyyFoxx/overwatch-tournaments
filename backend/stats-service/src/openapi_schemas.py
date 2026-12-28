@@ -39,6 +39,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.stats.ingest.submit": Op(request=MatchDoc, response=schemas.IngestJobRead),
     "rpc.stats.ingest.get": Op(response=schemas.IngestJobRead),
     "rpc.stats.ingest.game_observation": Op(response=schemas.GameObservationRead),
+    "rpc.stats.ingest.suggestion": Op(response=schemas.BindSuggestionRead),
     "rpc.stats.ingest.bind": Op(request=schemas.BindIngestRequest, response=schemas.IngestJobRead),
     "rpc.stats.ingest.mix_fetch": Op(request=MatchImportInput, response=MatchImportRead),
     "rpc.stats.ingest.mix_fetch_list": Op(response=MatchImportRead, response_array=True),

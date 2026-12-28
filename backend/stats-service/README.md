@@ -224,7 +224,7 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 | `process_tournament_logs` | `ProcessTournamentLogsEvent` | Re-pend the tournament's actual native jobs, each committed with its ingest request in the outbox, including imported raw references |
 | `achievement_evaluate` | `AchievementEvaluateEvent` | Run the achievement engine for a workspace |
 | `achievement_evaluate.deferred` | `AchievementEvaluateEvent` | Resumes a `queued` run an unverified workspace's manual/`rule_version_bump` recompute was parked as; own channel, prefetch 1 |
-| `tournament_encounter_completed` | `EncounterCompletedEvent` | Bound to the `tournament.events` exchange; fills in the encounter's Push/Clash map scores (`match_logs/objectiveless.py`), then enqueues an achievement evaluation |
+| `tournament_encounter_completed` | `EncounterCompletedEvent` | Bound to the `tournament.events` exchange; fills in the encounter's Push/Clash map scores (`match_logs/objectiveless.py`), re-queues the tournament's fresh `awaiting_link` logs, then enqueues an achievement evaluation |
 | `rank_player_refresh` | `PlayerRefreshRequestedEvent` | Bound to the `player.events` exchange (routing key `player.refresh_requested`: tournament registration approved or re-checked, mix signup); prioritises and enqueues a rank check for an Overwatch player, skips another game's |
 | `rank_fetch`, `rank_fetch_priority` | `FetchRankEvent` | One OverFast call per battle tag; shared channel with prefetch `RANK_FETCH_WORKER_PREFETCH` |
 | `lol_rank_fetch`, `lol_rank_fetch_priority` | LoL fetch request | One Riot API fetch per Riot account; shared channel with prefetch `LOL_RANK_FETCH_WORKER_PREFETCH` (3) |
@@ -288,7 +288,14 @@ lists the selected disciplines' ingest queues.
    historical seats count). A unique fitting game is the binding whether or not it already has an
    observation; several fitting games, or none, persist `awaiting_link` with the document, a
    structured explanation and **zero** writes (no virtual identity, anchor, observation or success
-   event). Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   event). Several fitting games are told apart by time only (`domain/log_timing.py`): when each has a
+   confirmed result, the one confirmed −2 to +15 minutes after the log's end wins, the log's local clock
+   (its file name) read under the whole-hour UTC offsets of the same uploader's bound logs of games
+   confirmed within 30 days of it, either way; no offset, not exactly one such game, or a document team of
+   which at most half of the participants are on that seat's line-up or its tournament team's roster waits.
+   Unless an operator hinted the encounter or the game, time also refutes a fitting game, the only one
+   included: under every UTC offset (−12..+14) the log ends more than 15 minutes after the game's
+   confirmation or over 48 hours before it. A tie is never decided by such a refusal alone. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
@@ -326,11 +333,13 @@ lists the selected disciplines' ingest queues.
    `n` that revision; required when the target is occupied). It never carries the document: the
    job's stored document is validated, bound and published by the same writer in **one**
    transaction that also claims the job, so no broker delivery competes and a refusal
-   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
+   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `participant_other_team`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
    leaves the parked job exactly as it was. The operator's map is checked against the line-ups
    (`check_forced_teams`) and, for the participants no line-up places, against the encounter's
-   tournament rosters (`check_roster_owners`): one rostered on another team of the tournament (a
-   reversed map over seats without a line-up, a third team's member) is `binding_mismatch` — the
+   tournament rosters (`check_roster_owners`): one rostered on other teams of the tournament only (a
+   reversed map over seats without a line-up, a third team's member, an unregistered stand-in) is
+   `participant_other_team`, which names the participant and both teams; a registered substitute of the
+   mapped team passes, whatever other team they play for — the
    match layer's `extra_member_other_team` rule applied before anything is written (mix encounters
    skip it). Retry of a `done` log is refused
    (`reparse_required`); `retry` with `reparse=true` and the `expected_revision` the operator saw
@@ -342,7 +351,16 @@ lists the selected disciplines' ingest queues.
    pending/failed/awaiting jobs use the queue. `GET /api/v1/admin/logs/games/{encounter_game_id}/observation`
    (`rpc.stats.ingest.game_observation`, workspace `log.read`) answers the target game's current observation
    (`match_id`, `revision`, `ingest_job_id`, `is_historical`) or `null`: the authoritative `expected_revision`
-   for a bind.
+   for a bind. `GET /api/v1/admin/logs/{id}/suggestion` (`rpc.stats.ingest.suggestion`, `log.read`)
+   proposes the encounter, game and seats for an unbound job from rosters and time, ignoring the map
+   (`binding.suggest`); it writes nothing.
+   `replaced_map_id` on a bind (the map the operator was shown) accepts a game that names another map or mode,
+   while it still names that one (`binding_map_mismatch`) and only if its result is confirmed
+   (`replace_map_unconfirmed`): the event of such a bind never decides a game. The observation is written
+   here and `match.ingested` carries `replaced_map_id`/`replaced_mode_id`; the match layer, the only writer
+   of `encounter.game`, then gives the game the document's map if it still names the replaced one. Until it
+   does, the observation is left out of the per-game statistics reads and of the Push/Clash score repair, which
+   runs on the completion event the match layer sends with the replacement. The audit row keeps both maps.
 
 **Result routing.** A Discord upload's `channel_id`/`message_id` (and `correlation_id`) ride the
 job's `ProcessIngestJobEvent` and come back on its `MatchLogProcessedEvent`, published to the
@@ -359,8 +377,9 @@ is UNIQUE). Every transition to `pending` stages its ingest request. These durab
 their creation evidence share the writing transaction; both stats processes drain the outbox every
 second. The reaper
 claims stalled `pending`/`processing` jobs with `FOR UPDATE SKIP LOCKED`; only entering processing
-costs an attempt. Exhausted claims become `failed`. Neither `failed` nor `awaiting_link` is
-automatically retried. Explicit admin retry resets the budget after ownership/hint validation.
+costs an attempt. Exhausted claims become `failed`. `failed` is never retried automatically;
+`awaiting_link` is whenever the tournament side completes a series that has a confirmed game without
+an observation, the tournament's awaiting logs of the last 24 hours are queued again. Explicit admin retry resets the budget after ownership/hint validation.
 
 **Maintenance cutover.** Drain the retired `process_match_log` queue (and its `.dlq`) before deploying
 the per-discipline queues: no consumer reads it afterwards and there is no compatibility adapter.

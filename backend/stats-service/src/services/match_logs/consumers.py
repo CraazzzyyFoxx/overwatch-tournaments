@@ -134,7 +134,8 @@ async def process_tournament_log(data: dict, msg: RabbitMessage, *, broker: Any,
 
 
 async def process_tournament_encounter_completed(data: dict, msg: RabbitMessage, *, logger: Any) -> None:
-    """Resolve the encounter's undecided maps, then ask for the achievement run its completion makes due."""
+    """Resolve the encounter's undecided maps, give the tournament's unbound logs another try, then ask for the
+    achievement run its completion makes due."""
     async with observe_message_processing(
         queue=TOURNAMENT_ENCOUNTER_COMPLETED_QUEUE,
         handler="process_tournament_encounter_completed",
@@ -151,6 +152,18 @@ async def process_tournament_encounter_completed(data: dict, msg: RabbitMessage,
             producers = await load_producers(session, s3_client, event.encounter_id)
             if await resolve_encounter_maps(session, event.encounter_id, producers=producers):
                 await logs_flows.enqueue_match_scores_changed(session, event.tournament_id, event.encounter_id)
+            # stats-service repeats the event after every bound log; only a result the tournament decided is news to
+            # the logs that found no game, or each bind would re-run all of them.
+            if event.source_service != "stats-service":
+                try:
+                    async with session.begin_nested():
+                        requeued = await log_records_service.requeue_awaiting(
+                            session, tournament_id=event.tournament_id, encounter_id=event.encounter_id
+                        )
+                    if requeued:
+                        logger.info("Encounter {}: {} unbound logs queued again", event.encounter_id, len(requeued))
+                except Exception:
+                    logger.exception("Failed to requeue unbound logs encounter_id={}", event.encounter_id)
             await enqueue_outbox_event(
                 session,
                 AchievementEvaluateEvent(
