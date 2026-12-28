@@ -338,6 +338,28 @@ class EncounterGameService:
         )
         return game
 
+    async def keep_unrecorded_maps(self, session: AsyncSession, encounter: Encounter) -> None:
+        """Leave an unnamed cancelled position for every map the result counts and nobody entered.
+
+        A series reported whole says how many maps each side won, not which: the position is the only place the log of
+        such a map can be observed (stats-service binds to it), and it decides nothing.
+        """
+        if (await self.rules(session, encounter)).preset != "wins":
+            return
+        games = await self.list_games(session, encounter.id, include_cancelled=True)
+        confirmed = [game for game in games if game.state == EncounterGameState.CONFIRMED]
+        unnamed = [
+            game
+            for game in games
+            # A confirmation left on a cancelled game is an annulled play, not a map waiting for its log.
+            if game.state == EncounterGameState.CANCELLED and game.map_id is None and game.confirmed_at is None
+        ]
+        seats = await active_teams(session, encounter.id)
+        played = min(int(sum(seat.score or 0 for seat in seats)), encounter.best_of)
+        last = max((game.position for game in confirmed), default=0)
+        for extra in range(1, played - len(confirmed) - len(unnamed) + 1):
+            await self.open_game(session, encounter, position=last + extra, state=EncounterGameState.CANCELLED)
+
     @staticmethod
     async def name_map(session: AsyncSession, game: EncounterGame, map_id: int) -> None:
         """Point ``game`` at ``map_id`` and keep its mode in step.

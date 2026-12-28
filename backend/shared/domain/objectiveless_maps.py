@@ -57,6 +57,8 @@ class LoggedMap:
     home_score: int
     away_score: int
     objectiveless: bool
+    #: Its game was played and then annulled: no win of the series is its.
+    annulled: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,19 +98,21 @@ def resolve_scores(
             continue
         if m.game_id in accepted:
             resolved[m.match_id] = orient(m, accepted[m.game_id])
-        else:
+        elif not m.annulled:
             unknown.append(m)
 
-    # When the series tracked games, its result is theirs alone: the log of a cancelled one, or a game without a log,
-    # would put a win on the wrong map.
-    played = {game.game_id for game in games}
-    if unknown and series.completed and (not played or played == {m.game_id for m in maps}):
-        unknown_ids = {m.match_id for m in unknown}
+    # The accepted games take their wins first, logged or not; the logs no game names (a series reported whole) share
+    # what is left. A game accepted without a winner and without a log may hold any of it.
+    undecided = {game.game_id for game in games} - {key for key, (ours, theirs) in accepted.items() if ours != theirs}
+    if unknown and series.completed and undecided <= {m.game_id for m in maps}:
         # Encounter-oriented scores of every map whose result is known.
         known = [
-            orient(m, resolved.get(m.match_id, (m.home_score, m.away_score)))
-            for m in maps
-            if m.match_id not in unknown_ids
+            *accepted.values(),
+            *(
+                orient(m, (m.home_score, m.away_score))
+                for m in maps
+                if m.game_id not in accepted and not m.objectiveless and not m.annulled
+            ),
         ]
         winners = _by_exclusion(
             (series.scores[first], series.scores[second]),

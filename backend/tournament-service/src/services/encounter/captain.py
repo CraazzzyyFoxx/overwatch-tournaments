@@ -708,6 +708,7 @@ class CaptainService:
             await self.games.cancel_games(
                 session, encounter, unplayed, actor_user_id=actor_user_id, reason="series_reported"
             )
+        await self.games.keep_unrecorded_maps(session, encounter)
 
     async def _mark_disputed(
         self,
