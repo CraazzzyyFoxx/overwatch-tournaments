@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from inspect import unwrap
 from typing import Any
 
+import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from shared import models
 from shared.core import enums
 from shared.division_grid import DEFAULT_GRID
+from shared.repository.stats_queries import ranked_tournament_ids
 from shared.services.division_grid.resolution import resolve_tournament_division
 from shared.testing import configure_test_cache
 from src.schemas.user import TournamentPlayerContext
@@ -69,6 +71,20 @@ async def _own_maps(session: AsyncSession, ids: dict[str, int], member: str) -> 
             )
             .order_by(line.match_id)
         )
+    )
+
+
+async def _unrank(session: AsyncSession, ids: dict[str, int], maps: list[int]) -> None:
+    """Takes ``member``'s MVP placement out of ``maps``."""
+    slot = await session.scalar(
+        sa.select(models.StatDef.slot).where(models.StatDef.discipline == "overwatch", models.StatDef.code == IMPACT)
+    )
+    await session.execute(
+        sa.text(
+            "UPDATE stats.match_line SET values[:slot] = NULL "
+            "WHERE workspace_member_id = :member AND entity_id IS NULL AND match_id = ANY(:maps)"
+        ),
+        {"slot": slot, "member": ids["member"], "maps": maps},
     )
 
 
@@ -141,6 +157,119 @@ def test_equal_maps_for_two_teams_go_to_the_one_played_for_last_not_uploaded_las
     assert contexts[ids["player"]].team.id == ids["team_away"]
 
 
+@pytest.mark.parametrize(
+    ("later_team_map", "earlier_team_map", "days_apart"),
+    [(0, 1, 1), (1, 0, 0)],
+    ids=["played later", "played at once, later in the upload"],
+)
+def test_an_unranked_map_does_not_break_the_tie_of_ranked_ones(
+    stats_parity_database, later_team_map: int, earlier_team_map: int, days_apart: int
+) -> None:
+    async def one_ranked_map_each(session: AsyncSession, ids: dict[str, int]) -> None:
+        """One ranked map per team; the home team's was played first, and it has an unranked one, uploaded last."""
+        line, match = models.StatsMatchLine, models.StatsMatch
+        maps = await _own_maps(session, ids, "member")
+        later, earlier, unranked = maps[later_team_map], maps[earlier_team_map], maps[2]
+        mine = line.workspace_member_id == ids["member"]
+        await session.execute(
+            sa.delete(line).where(mine, line.match_id.in_(maps[3:])).execution_options(synchronize_session=False)
+        )
+        await session.execute(
+            sa.update(line)
+            .where(mine, line.match_id == later)
+            .values(encounter_team_id=ids["encounter_team_away"])
+            .execution_options(synchronize_session=False)
+        )
+        await _unrank(session, ids, [unranked])
+        for match_id, day in ((earlier, 10), (later, 10 + days_apart), (unranked, 20)):
+            await session.execute(
+                sa.update(match)
+                .where(match.id == match_id)
+                .values(played_at=datetime(2026, 1, day, tzinfo=UTC))
+                .execution_options(synchronize_session=False)
+            )
+
+    contexts, placed, ids = _contexts(stats_parity_database, one_ranked_map_each)
+
+    assert placed[ids["player"]] == 2
+    assert contexts[ids["player"]].team.id == ids["team_away"]
+
+
+def test_the_swiss_start_rank_is_only_for_someone_on_no_roster(stats_parity_database) -> None:
+    async def swiss_before_the_playoff(session: AsyncSession, ids: dict[str, int]) -> None:
+        """Both started an individual Swiss at 1500; one is on the playoff roster without a rank, one on none."""
+        rule_id = await session.scalar(
+            sa.select(models.Encounter.scoring_rule_id).where(models.Encounter.id == ids["encounter"])
+        )
+        stage = models.Stage(
+            tournament_id=ids["tournament"],
+            name="Swiss",
+            stage_type=enums.StageType.INDIVIDUAL_SWISS,
+            order=1,
+            scoring_rule_id=rule_id,
+        )
+        session.add(stage)
+        await session.flush()
+        session.add_all(
+            models.PlayerStanding(
+                tournament_id=ids["tournament"],
+                stage_id=stage.id,
+                workspace_member_id=ids[member],
+                display_name=member,
+                role="damage",
+                start_rank=1500,
+                rank=1500,
+            )
+            for member in ("member", "member_away")
+        )
+        (await session.get_one(models.Player, ids["roster_tournament_member"])).rank = None
+        await session.execute(sa.delete(models.Player).where(models.Player.id == ids["roster_tournament_member_away"]))
+
+    contexts, _, ids = _contexts(stats_parity_database, swiss_before_the_playoff)
+
+    assert contexts[ids["player"]].division is None
+    assert contexts[ids["player_away"]].division == _division(1500)
+
+
+def test_a_match_bound_to_a_game_of_another_map_opens_no_list(stats_parity_database) -> None:
+    """The flag and the list count the same matches: a bound game with no map yet counts, one of another map not."""
+    url, ids = stats_parity_database
+    tournaments = {key: ids[key] for key in ("tournament_career_1", "tournament_career_2", "tournament_career_3")}
+
+    async def run() -> tuple[set[int], set[int]]:
+        engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                game, match = models.EncounterGame, models.StatsMatch
+                for career, map_id in ((1, ids["map_other"]), (2, None)):
+                    game_id = ids[f"game_career_{career}"]
+                    bound = await session.scalars(
+                        sa.select(match.encounter_game_id).where(
+                            match.encounter_id == ids[f"encounter_career_{career}"]
+                        )
+                    )
+                    assert bound.all() == [game_id]
+                    await session.execute(
+                        sa.update(game)
+                        .where(game.id == game_id)
+                        .values(map_id=map_id)
+                        .execution_options(synchronize_session=False)
+                    )
+                flagged = set(await session.scalars(ranked_tournament_ids(list(tournaments.values()))))
+                listed = {
+                    tournament_id
+                    for tournament_id in tournaments.values()
+                    if (await users.get_tournament_leaderboard(session, tournament_id, IMPACT)).entries
+                }
+                return flagged, listed
+        finally:
+            await engine.dispose()
+
+    configure_test_cache()
+    flagged, listed = asyncio.run(run())
+    assert flagged == listed == {tournaments["tournament_career_2"], tournaments["tournament_career_3"]}
+
+
 def test_a_history_row_says_whether_its_tournament_ranks_anybody(stats_parity_database) -> None:
     url, ids = stats_parity_database
 
@@ -193,18 +322,7 @@ def test_a_player_who_changed_team_is_listed_with_the_one_of_their_ranked_maps(s
             .values(encounter_team_id=ids["encounter_team_away"])
             .execution_options(synchronize_session=False)
         )
-        slot = await session.scalar(
-            sa.select(models.StatDef.slot).where(
-                models.StatDef.discipline == "overwatch", models.StatDef.code == IMPACT
-            )
-        )
-        await session.execute(
-            sa.text(
-                "UPDATE stats.match_line SET values[:slot] = NULL "
-                "WHERE workspace_member_id = :member AND entity_id IS NULL AND match_id = ANY(:maps)"
-            ),
-            {"slot": slot, "member": ids["member"], "maps": maps[3:]},
-        )
+        await _unrank(session, ids, maps[3:])
 
     contexts, placed, ids = _contexts(stats_parity_database, traded)
 

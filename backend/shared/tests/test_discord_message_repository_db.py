@@ -213,7 +213,8 @@ class DiscordMessageRepositoryTests(IsolatedAsyncioTestCase):
             self.assertIsNone(await following(at=later - timedelta(seconds=1)))
             self.assertEqual(await following(), second)
             # Put off itself: it holds the run until its own moment and is the first after it.
-            self.assertTrue(await self.repo.postpone(s, second, since=None, until=later, reason="too fast"))
+            self.assertTrue(await self.repo.postpone(s, second, since=None, until=later, reason="too fast", refusals=2))
+            self.assertEqual((await self._row(s, second)).card_json, {"refusals": 2})
             self.assertIsNone(await following(at=later - timedelta(seconds=1)))
             self.assertEqual(await following(), second)
             posted_at = (await self._row(s, sent)).updated_at

@@ -161,11 +161,15 @@ def ranked_tournament_ids(tournament_ids: typing.Collection[int]) -> sa.Select[t
     ``OFFSET 0`` and the ``LIMIT 1`` subplan keep it a probe per tournament that stops at the first such line: left to
     flatten the joins, PostgreSQL reads every line of the site for a long list (a second instead of milliseconds).
     """
-    line, stat, match, encounter = models.StatsMatchLine, models.StatDef, models.StatsMatch, models.Encounter
+    line, stat, member = models.StatsMatchLine, models.StatDef, models.WorkspaceMember
+    # The list's own rule for which matches count: not one bound to a game of another map.
+    context = match_context()
     matches = (
-        sa.select(match.id)
-        .join(encounter, encounter.id == match.encounter_id)
-        .where(encounter.tournament_id == models.Tournament.id)
+        sa.select(context.c.id, context.c.workspace_id)
+        .where(
+            context.c.tournament_id == models.Tournament.id,
+            context.c.discipline == models.Tournament.discipline,
+        )
         .correlate(models.Tournament)
         .offset(sa.literal_column("0"))
         .subquery("tournament_matches")
@@ -174,6 +178,9 @@ def ranked_tournament_ids(tournament_ids: typing.Collection[int]) -> sa.Select[t
         sa.select(sa.literal_column("1"))
         .where(
             line.match_id == matches.c.id,
+            # A subplan too: joined, it starts from every member of the workspace.
+            sa.select(member.workspace_id).where(member.id == line.workspace_member_id).scalar_subquery()
+            == matches.c.workspace_id,
             line.entity_id.is_(None),
             line.values[stat.slot].is_not(None),
         )

@@ -49,7 +49,8 @@ class DiscordMessage(db.Base):
     payload here, a personal notification and a mix carry nothing (the
     ``notification`` and ``custom_game`` rows are the fact). ``card_json`` is
     the bot's own last render of a live message, kept so the next render can
-    tell a no-op from a change; the publisher never writes it.
+    tell a no-op from a change; the publisher never writes it. On an invitation
+    not sent yet it is ``{"refusals": n}``: how many times Discord put it off.
     ``ponytail:`` no retention; add it to the purge tick when the table gets big.
     """
 

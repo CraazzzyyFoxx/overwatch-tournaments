@@ -253,12 +253,22 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
         )
 
     async def postpone(
-        self, session: AsyncSession, row_id: int, *, since: datetime | None, until: datetime, reason: str
+        self,
+        session: AsyncSession,
+        row_id: int,
+        *,
+        since: datetime | None,
+        until: datetime,
+        reason: str,
+        refusals: int | None = None,
     ) -> bool:
         """Discord asked to wait: the message stays ``pending`` and is due at ``until``, kept in ``updated_at``.
 
         ``since`` is the ``updated_at`` this attempt read: of two attempts at once only the first one postpones.
+        ``refusals`` counts them for a message no command carries the count of; ``card_json`` holds it until there is a
+        card.
         """
+        counted = {} if refusals is None else {"card_json": {"refusals": refusals}}
         return await self._move(
             session,
             row_id,
@@ -266,6 +276,7 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
             from_statuses=("pending",),
             error=reason[:500],
             updated_at=until,
+            **counted,
         )
 
     async def mark_failed(

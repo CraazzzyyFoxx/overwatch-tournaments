@@ -2,7 +2,7 @@ import typing
 from decimal import Decimal
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -1051,11 +1051,11 @@ class StatisticsQueries(DisciplineQueries):
         """``(user_id, placed_maps, team_id, team_name, placement, rank)`` of everyone in the tournament's match lines.
 
         ``placed_maps``: the maps their MVP placement averages over. The team is the one they played most of those for
-        (of equals, the one of the latest played), never the one a stand-in is rostered on elsewhere; a map without a tournament team (an
-        individual Swiss lobby) counts only for someone who has none. ``placement``: that team's final place
-        (tournament-service's ``resolve_team_placement``), once the tournament is finished. ``rank``: their roster
-        row's on that team, unranked or not; without such a row, that of another team, else the one they started the
-        individual Swiss with.
+        (of equals, the one of the latest played), never the one a stand-in is rostered on elsewhere; a map without a
+        tournament team (an individual Swiss lobby) counts only for someone who has none. ``placement``: that team's
+        final place (tournament-service's ``resolve_team_placement``), once the tournament is finished. ``rank``: their
+        roster row's on that team, unranked or not; without such a row, that of another team; only someone on no roster
+        has the one they started the individual Swiss with.
         """
         matches = self._tournament_match_ids_cte(tournament_id, cte_name="player_context_matches")
         lines, standing, roster, swiss = self._lines, models.Standing, models.Player, models.PlayerStanding
@@ -1067,7 +1067,15 @@ class StatisticsQueries(DisciplineQueries):
                 lines.c.tournament_team_id,
                 sa.func.count(impact).label("placed"),
                 sa.func.count().label("maps"),
-                sa.func.max(matches.c.played_at).filter(impact.is_not(None)).label("last_played_at"),
+                sa.func.max(matches.c.played_at).filter(impact.is_not(None)).label("last_placed_at"),
+                sa.func.array_agg(
+                    aggregate_order_by(
+                        lines.c.match_id, matches.c.played_at.desc().nulls_last(), lines.c.match_id.desc()
+                    ),
+                    type_=ARRAY(sa.BigInteger()),
+                )
+                .filter(impact.is_not(None))
+                .label("placed_match_ids"),
                 sa.func.max(lines.c.match_id).label("last_match_id"),
             )
             .select_from(lines)
@@ -1088,8 +1096,10 @@ class StatisticsQueries(DisciplineQueries):
                 sides.c.player_id,
                 sides.c.tournament_team_id.is_(None),
                 sides.c.placed.desc(),
+                sides.c.last_placed_at.desc().nulls_last(),
+                sides.c.placed_match_ids[1].desc().nulls_last(),
+                # Only someone without a single placed map gets this far.
                 sides.c.maps.desc(),
-                sides.c.last_played_at.desc().nulls_last(),
                 sides.c.last_match_id.desc(),
             )
             .cte("player_context_main")
@@ -1104,12 +1114,13 @@ class StatisticsQueries(DisciplineQueries):
             )
             .scalar_subquery()
         )
+        rostered = (
+            roster.tournament_id == tournament_id,
+            roster.workspace_member_id == main.c.workspace_member_id,
+        )
         roster_rank = (
             sa.select(roster.rank)
-            .where(
-                roster.tournament_id == tournament_id,
-                roster.workspace_member_id == main.c.workspace_member_id,
-            )
+            .where(*rostered)
             .order_by(
                 (roster.team_id == main.c.tournament_team_id).desc().nulls_last(),
                 roster.rank.is_(None),
@@ -1136,7 +1147,7 @@ class StatisticsQueries(DisciplineQueries):
                 models.Team.id.label("team_id"),
                 models.Team.name.label("team_name"),
                 placement.label("placement"),
-                sa.func.coalesce(roster_rank, start_rank).label("rank"),
+                sa.case((sa.exists().where(*rostered), roster_rank), else_=start_rank).label("rank"),
             )
             .select_from(main)
             .outerjoin(models.Team, models.Team.id == main.c.tournament_team_id)
