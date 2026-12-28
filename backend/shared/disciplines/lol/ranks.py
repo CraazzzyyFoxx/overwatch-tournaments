@@ -8,7 +8,7 @@ rank. LoL ranks are per player, not per position, so the value stands for every 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,10 +42,12 @@ def best_per_user(rows: Iterable[tuple[int, int]]) -> dict[int, dict[str, int]]:
 _queries = RankQueries(DISCIPLINE, SocialProvider.RIOT, MAX_AGE, queue="solo")
 
 
-async def native_ranks(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, dict[str, int]]:
+async def native_ranks(
+    session: AsyncSession, user_ids: Sequence[int], since: datetime | None = None
+) -> dict[int, dict[str, int]]:
     if not user_ids:
         return {}
-    rows = await session.execute(_queries.native(list(user_ids)))
+    rows = await session.execute(_queries.native(list(user_ids), since))
     return best_per_user((row[0], row[1]) for row in rows.all())
 
 

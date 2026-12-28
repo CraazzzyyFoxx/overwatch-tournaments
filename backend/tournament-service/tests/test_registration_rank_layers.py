@@ -11,6 +11,7 @@ unplayable.
 from __future__ import annotations
 
 import sys
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -25,6 +26,7 @@ from shared.domain.forms import FormField, FormSchema, FormSection  # noqa: E402
 from shared.domain.member_rank import ResolvedRank  # noqa: E402
 from shared.services.member_rank import TOURNAMENT_ORDER  # noqa: E402
 from shared.services.roster import roster_engine  # noqa: E402
+from src.services.registration.rank_autofill import pool_readiness  # noqa: E402
 
 _GRID = load_runtime_grid(None)
 
@@ -299,3 +301,40 @@ class TestFlexModesAtTheEngineLevel(IsolatedAsyncioTestCase):
             )
         self.assertEqual([entry.role for entry in roster.roles], ["tank"])
         self.assertEqual(roster.role_ranks, {"tank": 2500})
+
+
+class TestPoolReadinessPrediction(IsolatedAsyncioTestCase):
+    """What the ranks table is told about joining the pool is what the engine says after the write."""
+
+    async def test_the_prediction_is_the_engines_verdict_for_every_mix_of_ranks(self) -> None:
+        layers = (None, 0, 2000)
+        inherited = (None, 0, 2500)
+        for mode, tank, damage, canon, unlisted, written_tank, written_damage in product(
+            ("optional", "all_roles"), layers, layers, inherited, inherited, layers, layers
+        ):
+            canon_ranks = {"damage": canon, "support": unlisted}
+
+            async def resolve(_session: Any, *, registration_ranks: Any, roles: Any, **_kwargs: Any) -> Any:
+                return {
+                    (9, role): ResolvedRank(own, "registration")
+                    if (own := registration_ranks.get((9, role))) is not None  # noqa: B023
+                    else ResolvedRank(value, "workspace" if value is not None else "none")
+                    for role in roles
+                    for value in [canon_ranks.get(role)]  # noqa: B023
+                }
+
+            registration = _registration(1, {"tank": tank, "damage": damage}, member_id=9)
+            written = {"tank": written_tank, "damage": written_damage}
+            with mock.patch.object(roster_engine.ranks, "resolve", resolve):
+                form = _flex_form(mode)
+                before = await _resolve(_Session([(9, 77)]), registration, workspace_id=1, form=form)
+                updates = [
+                    (row, SimpleNamespace(rank_value=written[row.role]))
+                    for row in registration.roles
+                    if written[row.role] is not None
+                ]
+                predicted = pool_readiness(registration, before, flex_mode=mode).after(updates)
+                for row, rank in updates:
+                    row.rank_value = rank.rank_value
+                after = await _resolve(_Session([(9, 77)]), registration, workspace_id=1, form=form)
+            self.assertEqual(predicted, after.is_ranked_complete, (mode, tank, damage, canon, unlisted, written))

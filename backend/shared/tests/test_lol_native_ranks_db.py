@@ -92,6 +92,28 @@ class LolNativeRanksDbTests(IsolatedAsyncioTestCase):
             # The stale account (last poll 31 days ago) and the Flex queue never count.
             self.assertEqual(await native_ranks(s, [self.user_id]), {self.user_id: dict.fromkeys(positions(), 1610)})
 
+    async def test_the_best_rank_since_a_moment_counts_the_one_held_then_and_never_flex(self) -> None:
+        async with self.Session() as s:
+            await s.execute(
+                sa.delete(models.UserRankSnapshot).where(
+                    models.UserRankSnapshot.user_id == self.user_id,
+                    models.UserRankSnapshot.social_account_id != self.main_id,
+                )
+            )
+            await s.execute(
+                sa.update(models.UserRankSnapshot)
+                .where(models.UserRankSnapshot.rank_value == 1610, models.UserRankSnapshot.user_id == self.user_id)
+                .values(rank_value=1210)
+            )
+            await s.commit()
+            now = datetime.now(UTC)
+            # 1450 was reached two days ago and held until yesterday's drop to 1210.
+            for hours, best in ((36, 1450), (12, 1210)):
+                self.assertEqual(
+                    await native_ranks(s, [self.user_id], now - timedelta(hours=hours)),
+                    {self.user_id: dict.fromkeys(positions(), best)},
+                )
+
     async def test_a_player_with_only_flex_has_no_native_rank(self) -> None:
         async with self.Session() as s:
             await s.execute(
