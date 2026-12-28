@@ -48,6 +48,7 @@ from src.services.ingest.binding import (
     MapMismatch,
     MapNotInPool,
     ModeNotInPool,
+    ParticipantOtherTeam,
     ReplacementRefused,
     bound_match,
     bound_participants,
@@ -129,6 +130,8 @@ class Failure:
     message: str
     issues: tuple[IngestIssue, ...] = ()
     misses: Mapping[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
+    #: The names a translated text of the refusal needs.
+    values: Mapping[str, str] = dataclasses.field(default_factory=dict)
 
 
 def _api_code(exc: BaseAPIException) -> tuple[str, str]:
@@ -160,6 +163,8 @@ def classify(exc: BaseException) -> Failure:
         return Failure(exc.code, str(exc), exc.issues)
     if isinstance(exc, DecodeError):
         return Failure(exc.code, str(exc), (), exc.misses())
+    if isinstance(exc, ParticipantOtherTeam):
+        return Failure(exc.code, str(exc), values=exc.values)
     if isinstance(exc, (IdentityConflict, BindingMismatch, StaleTarget, MapNotInPool, ModeNotInPool)):
         return Failure(exc.code, str(exc))
     if isinstance(exc, BaseAPIException):
@@ -175,6 +180,7 @@ _ADMIN_STATUS = {
     "binding_mismatch": 409,
     "binding_map_mismatch": 409,
     "replace_map_unconfirmed": 409,
+    "participant_other_team": 409,
     "identity_conflict": 409,
     "binding_stale": 409,
     "map_not_in_pool": 400,
@@ -194,7 +200,7 @@ def _reject(exc: BaseException) -> IngestRejected:
         return IngestRejected(409, "ingest_busy", "The ingest job is being processed by another worker")
     failure = classify(exc)
     status = _ADMIN_STATUS.get(failure.code, exc.status_code if isinstance(exc, BaseAPIException) else 422)
-    return IngestRejected(status, failure.code, failure.message, issues=failure.issues)
+    return IngestRejected(status, failure.code, failure.message, issues=failure.issues, values=failure.values)
 
 
 # -- document --------------------------------------------------------------------------------------------------

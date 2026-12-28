@@ -9021,6 +9021,7 @@
     "template_name_taken": "This workspace already has a template with this name. Enter another name.",
     "binding_map_mismatch": "This log is from another map or mode than the game you chose. Choose the right game or fix its map.",
     "replace_map_unconfirmed": "A map can be replaced only in a game with a confirmed result. Confirm the result first or fix the game’s map.",
+    "participant_other_team": "In the log {participant} plays for {played_for}, but the tournament rosters have them only in {rostered_on}. Check that the teams are not swapped. If they are right, add the player to {played_for} as a substitute and bind the log again.",
     "permission_any_required": "This needs at least one of these permissions: {permission}. They are granted in Access → Roles.",
     "team_format_unknown_dimension": "The format has a group of roles that this game does not have. Reload the page and set it up again.",
     "team_format_duplicate_dimension": "The format has the same group of roles twice. Keep one of them.",

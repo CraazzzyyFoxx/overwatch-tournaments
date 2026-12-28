@@ -291,8 +291,11 @@ lists the selected disciplines' ingest queues.
    event). Several fitting games are told apart by time only (`domain/log_timing.py`): when each has a
    confirmed result, the one confirmed −2 to +15 minutes after the log's end wins, the log's local clock
    (its file name) read under the whole-hour UTC offsets of the same uploader's bound logs of games
-   confirmed within 30 days of it, either way; no offset, not exactly one such game, or a participant the
-   tournament rosters put on another team (`check_roster_owners`) waits. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   confirmed within 30 days of it, either way; no offset, not exactly one such game, or a document team of
+   which at most half of the participants are on that seat's line-up or its tournament team's roster waits.
+   Unless an operator hinted the encounter or the game, time also refutes a fitting game, the only one
+   included: under every UTC offset (−12..+14) the log ends more than 15 minutes after the game's
+   confirmation or over 48 hours before it. A tie is never decided by such a refusal alone. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
@@ -330,11 +333,13 @@ lists the selected disciplines' ingest queues.
    `n` that revision; required when the target is occupied). It never carries the document: the
    job's stored document is validated, bound and published by the same writer in **one**
    transaction that also claims the job, so no broker delivery competes and a refusal
-   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
+   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `participant_other_team`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
    leaves the parked job exactly as it was. The operator's map is checked against the line-ups
    (`check_forced_teams`) and, for the participants no line-up places, against the encounter's
-   tournament rosters (`check_roster_owners`): one rostered on another team of the tournament (a
-   reversed map over seats without a line-up, a third team's member) is `binding_mismatch` — the
+   tournament rosters (`check_roster_owners`): one rostered on other teams of the tournament only (a
+   reversed map over seats without a line-up, a third team's member, an unregistered stand-in) is
+   `participant_other_team`, which names the participant and both teams; a registered substitute of the
+   mapped team passes, whatever other team they play for — the
    match layer's `extra_member_other_team` rule applied before anything is written (mix encounters
    skip it). Retry of a `done` log is refused
    (`reparse_required`); `retry` with `reparse=true` and the `expected_revision` the operator saw

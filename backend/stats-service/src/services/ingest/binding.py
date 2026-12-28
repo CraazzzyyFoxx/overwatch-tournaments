@@ -12,9 +12,11 @@ participants:
 
 A unique fitting game is the binding, occupied or not. Several fitting games (the same teams met twice on one map) are
 told apart by time evidence only: every one of them has a confirmed result, exactly one was confirmed right after the
-log's end under a UTC offset known from the same uploader's bound logs (:mod:`src.domain.log_timing`), and the
-tournament rosters do not contradict it (:func:`check_roster_owners`). Otherwise the choice is an administrator's;
-occupancy alone never decides. Without a hint nothing narrows the search, so the one fitting game must also hold every
+log's end under a UTC offset known from the same uploader's bound logs (:mod:`src.domain.log_timing`), and most of
+each document team is that game's own (:func:`_mostly_own_players`). Otherwise the choice is an administrator's;
+occupancy alone never decides. Unless an operator hinted the encounter or the game, time also refutes a fitting game,
+the only one included: one whose result no UTC offset can put soon after the log's end. It never leaves the other game
+of a tie as the unique one. Without a hint nothing narrows the search, so the one fitting game must also hold every
 participant on the line-up of the seat their team maps to; a participant outside it (unknown, rostered after the
 line-up was taken, another team's member) leaves the document to an administrator. A hint (already validated by
 ``validate_document``) only narrows candidates: a locally valid hint the evidence contradicts is
@@ -43,7 +45,7 @@ from shared.domain.pick_ban_config import pool_items
 from shared.repository.pick_ban import CONFIG_POOL_LOAD, PickBanConfigRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.schemas.match_doc import MatchDoc, MatchHint
-from src.domain.log_timing import confirmed_in_time, log_end, pick_by_time, uploader_offset
+from src.domain.log_timing import confirmed_in_time, log_end, pick_by_time, refuted_by_time, uploader_offset
 from src.services.ingest.validation import ValidatedDocument
 
 __all__ = (
@@ -52,6 +54,7 @@ __all__ = (
     "MapMismatch",
     "MapNotInPool",
     "ModeNotInPool",
+    "ParticipantOtherTeam",
     "REPLACEABLE",
     "ReplacementRefused",
     "Suggestion",
@@ -86,6 +89,18 @@ class MapMismatch(BindingMismatch):
     """The named game is played on another map or mode than the document's."""
 
     code = "binding_map_mismatch"
+
+
+class ParticipantOtherTeam(BindingMismatch):
+    """A participant is rostered in the tournament, but not on the team they are mapped to."""
+
+    code = "participant_other_team"
+
+    def __init__(self, participant: str, *, played_for: str, rostered_on: str) -> None:
+        super().__init__(
+            f"{participant} played for {played_for} in the log, but the tournament rosters have them on {rostered_on}"
+        )
+        self.values = {"participant": participant, "played_for": played_for, "rostered_on": rostered_on}
 
 
 class ReplacementRefused(BindingMismatch):
@@ -185,6 +200,29 @@ def check_forced_teams(doc: MatchDoc, known: Mapping[str, int], game: GameSeats,
             raise BindingMismatch(f"team {key!r} has a participant rostered on another team of this game")
 
 
+async def _tournament_rosters(
+    session: AsyncSession, *, workspace_id: int, game: GameSeats, players: Set[int]
+) -> tuple[dict[int, int | None], dict[int, set[int]]]:
+    """``(seat -> its tournament team, player -> every team of the tournament they are rostered on)``, registered
+    substitutes included. A mix encounter has no tournament roster: nobody is on a team."""
+    seat, roster, anchor = models.EncounterTeam, models.Player, models.WorkspaceMember
+    seats = (
+        await session.execute(sa.select(seat.id, seat.team_id, seat.tournament_id).where(seat.id.in_(game.seats)))
+    ).all()
+    rostered: dict[int, set[int]] = {}
+    for player, team_id in await session.execute(
+        sa.select(anchor.player_id, roster.team_id)
+        .join(anchor, anchor.id == roster.workspace_member_id)
+        .where(
+            roster.tournament_id == seats[0].tournament_id,
+            anchor.workspace_id == workspace_id,
+            anchor.player_id.in_(players),
+        )
+    ):
+        rostered.setdefault(player, set()).add(team_id)
+    return {row.id: row.team_id for row in seats}, rostered
+
+
 async def check_roster_owners(
     session: AsyncSession,
     *,
@@ -196,8 +234,9 @@ async def check_roster_owners(
 ) -> None:
     """An operator's map against the tournament rosters, for the participants off their mapped seat's line-up.
 
-    Those reach the match layer as extras, and its owner policy refuses an extra rostered on another team of the
-    tournament (``extra_member_other_team``): a reversed map over seats without a line-up, or a third team's member.
+    Those reach the match layer as extras, and its owner policy refuses an extra rostered on other teams of the
+    tournament only (``extra_member_other_team``): a reversed map over seats without a line-up, a third team's member,
+    an unregistered stand-in. Whoever is on the mapped team too, a registered substitute included, is its player.
     The map is refused here, before anything is written, instead of a binding that stands while its evidence is refused.
     """
     loose = {
@@ -207,28 +246,41 @@ async def check_roster_owners(
     }
     if not loose:
         return
-    seat, roster, anchor = models.EncounterTeam, models.Player, models.WorkspaceMember
-    seats = (
-        await session.execute(sa.select(seat.id, seat.team_id, seat.tournament_id).where(seat.id.in_(game.seats)))
-    ).all()
-    tournament_id = seats[0].tournament_id
-    if tournament_id is None:
-        return  # a mix encounter: no tournament roster owns anyone
-    team_of = {row.id: row.team_id for row in seats}
-    owners: dict[int, set[int]] = {}
-    for player, team_id in await session.execute(
-        sa.select(anchor.player_id, roster.team_id)
-        .join(anchor, anchor.id == roster.workspace_member_id)
-        .where(
-            roster.tournament_id == tournament_id,
-            anchor.workspace_id == workspace_id,
-            anchor.player_id.in_(set(loose.values())),
-        )
-    ):
-        owners.setdefault(player, set()).add(team_id)
+    team_of, rostered = await _tournament_rosters(
+        session, workspace_id=workspace_id, game=game, players=set(loose.values())
+    )
     for person in doc.participants:
-        if person.key in loose and owners.get(loose[person.key], set()) - {team_of[teams[person.team]]}:
-            raise BindingMismatch(f"team {person.team!r} has a participant rostered on another team of this tournament")
+        others = rostered.get(loose.get(person.key, 0), set())
+        if others and team_of[teams[person.team]] not in others:
+            played_for = await session.scalar(
+                sa.select(models.EncounterTeam.name).where(models.EncounterTeam.id == teams[person.team])
+            )
+            names = await session.scalars(
+                sa.select(models.Team.name).where(models.Team.id.in_(others)).order_by(models.Team.name)
+            )
+            raise ParticipantOtherTeam(person.identity.id, played_for=played_for, rostered_on=", ".join(names))
+
+
+async def _mostly_own_players(
+    session: AsyncSession,
+    *,
+    workspace_id: int,
+    doc: MatchDoc,
+    known: Mapping[str, int],
+    game: GameSeats,
+    teams: Mapping[str, int],
+) -> bool:
+    """In every document team more than half of all participants are on the mapped seat's line-up or on its tournament
+    team's roster: one stand-in does not refute a game, a reversed map or a third team does."""
+    team_of, rostered = await _tournament_rosters(
+        session, workspace_id=workspace_id, game=game, players=set(known.values())
+    )
+    balance = dict.fromkeys(teams, 0)
+    for person in doc.participants:
+        seat, player = teams[person.team], known.get(person.key)
+        own = player is not None and (player in game.players.get(seat, ()) or team_of[seat] in rostered.get(player, ()))
+        balance[person.team] += 1 if own else -1
+    return all(value > 0 for value in balance.values())
 
 
 async def load_game_seats(
@@ -434,6 +486,12 @@ async def find_binding(
         if verdicts and all(verdict == "contradicted" for _, verdict, _ in verdicts):
             raise BindingMismatch("the attached game or encounter does not agree with the log's map and players")
         return None
+    ended = log_end(filename, doc.doc.duration_s)
+    refuted: set[int] = set()
+    if linked_game_id is None and (hint is None or (hint.encounter_id is None and hint.encounter_game_id is None)):
+        refuted = {game.game_id for game, _ in fitting if refuted_by_time(ended, game.confirmed_at)}
+        if len(refuted) == len(fitting):
+            return None
     if fitting:
         refusals = [
             await pool_refusal(session, encounter_id=game.encounter_id, map_id=doc.map_id, mode_id=doc.mode_id)
@@ -446,7 +504,6 @@ async def find_binding(
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
     if len(fitting) > 1:
-        ended = log_end(filename, doc.doc.duration_s)
         picked = pick_by_time(
             ended,
             {game.game_id: game.confirmed_at for game, _ in fitting},
@@ -454,12 +511,11 @@ async def find_binding(
         )
         fitting = [pair for pair in fitting if pair[0].game_id == picked]
         for game, teams in fitting:
-            try:
-                await check_roster_owners(
-                    session, workspace_id=workspace_id, doc=doc.doc, known=known_players, game=game, teams=teams
-                )
-            except BindingMismatch:
+            if not await _mostly_own_players(
+                session, workspace_id=workspace_id, doc=doc.doc, known=known_players, game=game, teams=teams
+            ):
                 return None
+    fitting = [pair for pair in fitting if pair[0].game_id not in refuted]
     if len(fitting) != 1:
         return None
     game, teams = fitting[0]

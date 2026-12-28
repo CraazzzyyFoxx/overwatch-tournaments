@@ -871,6 +871,24 @@ class RosterTests(EvidenceCase):
         (receipt,) = await self.receipts()
         self.assertEqual("extra_member_other_team", receipt.reason)
 
+    async def test_a_registered_substitute_plays_whatever_other_team_they_are_on(self) -> None:
+        async with self.Session() as s:
+            for team, rank, substitute in (("team2", 1234, False), ("team0", 2100, True)):
+                s.add(
+                    Player(
+                        tournament_id=self.ids["t"],
+                        team_id=self.ids[team],
+                        workspace_member_id=self.ids["m2"],
+                        name="m2",
+                        rank=rank,
+                        is_substitution=substitute,
+                    )
+                )
+            await s.commit()
+        self.assertEqual("accepted", await self.deliver(self.event(extras=(self.extra("m2"),))))
+        (member,) = [row for row in await self.roster() if row.workspace_member_id == self.ids["m2"]]
+        self.assertEqual((self.teams[0], 2100, True), (member.encounter_team_id, member.rank, member.is_substitute))
+
 
 class MixOwnerTests(EvidenceCase):
     async def test_a_mix_adds_nobody_and_decides_nothing(self) -> None:

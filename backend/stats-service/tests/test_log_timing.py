@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from src.domain.log_timing import log_end, pick_by_time, uploader_offset
+from src.domain.log_timing import log_end, pick_by_time, refuted_by_time, uploader_offset
 
 #: tournament -> (log, {game's encounter: confirmed_at minus the log's local end, hours}, the encounter it belongs to)
 T132 = [
@@ -59,3 +59,30 @@ def test_doubt_leaves_the_tie():
 def test_the_lag_window_is_closed_at_minus_two_and_fifteen_minutes(lag, offset):
     ended = datetime(2026, 12, 27, 15, tzinfo=UTC)
     assert uploader_offset(ended, ended + timedelta(hours=-3, minutes=lag)) == offset
+
+
+@pytest.mark.parametrize(
+    ("gap", "refuted"),
+    [
+        # confirmed_at minus the log's local end; a PC at UTC+14 ends 14 hours earlier than its clock says
+        (timedelta(hours=-14, minutes=-15), False),
+        (timedelta(hours=-14, minutes=-16), True),
+        (timedelta(hours=-3, minutes=5), False),
+        # and one at UTC-12 twelve hours later, plus two days for a slow report
+        (timedelta(hours=60), False),
+        (timedelta(hours=60, minutes=1), True),
+        (timedelta(days=42), True),
+    ],
+)
+def test_time_refutes_only_what_no_offset_explains(gap, refuted):
+    ended = datetime(2026, 11, 7, 20, tzinfo=UTC)
+    assert refuted_by_time(ended, ended + gap) is refuted
+    assert refuted_by_time(None, ended + gap) is False
+    assert refuted_by_time(ended, None) is False
+
+
+def test_time_does_not_refute_the_production_bindings():
+    ended = datetime(2026, 12, 27, 15, tzinfo=UTC)
+    for _, gaps, expected in (*T132, *T133):
+        if expected is not None:
+            assert not refuted_by_time(ended, ended + timedelta(hours=gaps[expected]))

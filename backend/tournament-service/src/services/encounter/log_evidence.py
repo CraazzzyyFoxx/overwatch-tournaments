@@ -475,14 +475,16 @@ async def _snapshot(
 ) -> MemberSnapshot | _Refusal:
     """The substitute as the roster rules would remember them, or why that cannot be established.
 
-    The tournament's own roster row (``tournament.player``) is authoritative for rank and rated role; a member
-    rostered on another team of this tournament is a contradiction. Without one, the rank is the existing
+    The tournament's own roster row (``tournament.player``) of THIS team, a registered substitute's included, is
+    authoritative for rank and rated role, whatever other team the member is also on; a member rostered on other teams
+    of this tournament only is a contradiction. Without any row, the rank is the existing
     member-rank resolution (workspace canon, then the native ladder) on the role the observation names, which
     must be the discipline's rated dimension and resolve in this workspace.
     """
     rated = discipline_spec(encounter.discipline).rated_dimension.code
-    rostered = await _players.rated_roster_rows(session, encounter.tournament_id, member.id)
-    if any(team_id != participation.team_id for team_id, _, _ in rostered):
+    everywhere = await _players.rated_roster_rows(session, encounter.tournament_id, member.id)
+    rostered = [row for row in everywhere if row[0] == participation.team_id]
+    if everywhere and not rostered:
         return _Refusal(OWNER_POLICY_REFUSED, "extra_member_other_team")
     own_rank, own_role = (rostered[0][1], rostered[0][2]) if rostered else (None, None)
 

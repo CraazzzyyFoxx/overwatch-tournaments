@@ -12,10 +12,12 @@ from datetime import datetime, timedelta
 
 from shared.domain.log_clock import UTC_OFFSET_HOURS, log_clock
 
-__all__ = ("confirmed_in_time", "log_end", "pick_by_time", "uploader_offset")
+__all__ = ("confirmed_in_time", "log_end", "pick_by_time", "refuted_by_time", "uploader_offset")
 
 #: How long after the map's end its result is confirmed; below zero when the PC's clock runs ahead.
 _LAG_FROM, _LAG_TO = timedelta(minutes=-2), timedelta(minutes=15)
+#: With the PC's offset unknown: how far its clock may be wrong, and how late a result may still be confirmed.
+_CLOCK_SLACK, _LATEST_CONFIRMATION = timedelta(minutes=15), timedelta(hours=48)
 
 
 def log_end(filename: str | None, duration_s: float | None) -> datetime | None:
@@ -33,6 +35,16 @@ def uploader_offset(ended: datetime, confirmed_at: datetime) -> int | None:
 def confirmed_in_time(ended: datetime | None, confirmed_at: datetime | None, offsets: Set[int]) -> bool:
     """Whether the result was confirmed right after the map ended, under one of the uploader's known offsets."""
     return ended is not None and confirmed_at is not None and uploader_offset(ended, confirmed_at) in offsets
+
+
+def refuted_by_time(ended: datetime | None, confirmed_at: datetime | None) -> bool:
+    """Whether the log cannot be of a game confirmed then, whatever UTC offset its PC has: the map would end after its
+    own result, or days before it. A log without a clock, or a game without a confirmation, is never refuted."""
+    if ended is None or confirmed_at is None:
+        return False
+    earliest = ended - timedelta(hours=UTC_OFFSET_HOURS[-1])
+    latest = ended - timedelta(hours=UTC_OFFSET_HOURS[0])
+    return confirmed_at < earliest - _CLOCK_SLACK or confirmed_at > latest + _LATEST_CONFIRMATION
 
 
 def pick_by_time(ended: datetime | None, confirmed: Mapping[int, datetime | None], offsets: Set[int]) -> int | None:

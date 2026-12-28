@@ -910,6 +910,50 @@ describe("TournamentLogsTab", () => {
     expect(getLogHistory.mock.calls.length).toBeGreaterThan(reads);
   });
 
+  it("names the stand-in and both teams when the rosters refuse a bind", async () => {
+    getEncounter.mockResolvedValue(SEATED);
+    getLogBindSuggestion.mockResolvedValue({
+      encounter_id: 6662,
+      encounter_game_id: 801,
+      teams: { alpha: 11, beta: 22 },
+      map_id: 21,
+      map_name: "Ilios",
+      mode_id: null,
+      mode_name: null,
+      replaces_map: false
+    });
+    getLogHistory.mockResolvedValue({
+      items: [
+        record(17, {
+          status: "awaiting_link",
+          teams: [
+            { key: "alpha", source_position: 1, participants: [] },
+            { key: "beta", source_position: 2, participants: [] }
+          ]
+        })
+      ],
+      total: 1
+    });
+    bindLogRecord.mockRejectedValue(
+      new ApiError(409, [
+        {
+          msg: "refused",
+          code: "participant_other_team",
+          values: { participant: "Kay#1", played_for: "Home", rostered_on: "Third" }
+        }
+      ], undefined, { method: "POST" })
+    );
+    const scope = await mount(78, [PLAYOFF]);
+    await click(scope.querySelector('button[aria-label="Actions for round_17.txt"]'));
+    await click(menuItem("Attach to game…"));
+    await settle();
+    await click(button(document, "Bind and publish"));
+
+    const alert = document.querySelector('[role="dialog"] [role="alert"]')?.textContent;
+    expect(alert).toContain("In the log Kay#1 plays for Home, but the tournament rosters have them only in Third.");
+    expect(alert).toContain("add the player to Home as a substitute");
+  });
+
   it("never reads inherited properties as picked seats: keys `constructor` and `__proto__` need explicit, distinct seats", async () => {
     getEncounter.mockResolvedValue(SEATED);
     getLogHistory.mockResolvedValue({

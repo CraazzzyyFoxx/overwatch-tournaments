@@ -152,49 +152,24 @@ def test_a_tie_is_broken_by_the_uploaders_known_offset_and_waits_without_it(inge
     run(ingest_database, scenario)
 
 
-def test_a_timed_game_the_tournament_rosters_contradict_waits(ingest_database):
+def test_a_timed_game_needs_most_of_each_team_to_be_its_own(ingest_database):
     async def scenario(env):
-        case = await new_case(env, "owners")
+        case = await new_case(env, "majority", players_per_team=5)
         uploader = case.player_ids[0][0]
         day = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
         async with db(env) as session:
-            teach_game = await add_game(session, case, map_id=await _other_map(session, case, "owners-other"))
+            teach_game = await add_game(session, case, map_id=await _other_map(session, case, "majority-other"))
             rematch = await add_game(session, case)
             teams = [
-                models.Team(tournament_id=case.tournament_id, name=f"Owner {i}", balancer_name=f"Owner {i}")
-                for i in (1, 2)
+                models.Team(tournament_id=case.tournament_id, name=f"Majority {i}", balancer_name=f"majority-{i}")
+                for i in range(3)
             ]
             session.add_all(teams)
             await session.flush()
-            for seat, team in zip(case.team_ids, teams, strict=True):
+            for seat, team in zip(case.team_ids, teams, strict=False):
                 await session.execute(
                     sa.update(models.EncounterTeam).where(models.EncounterTeam.id == seat).values(team_id=team.id)
                 )
-            # On no line-up of the series, but the second team's player in this tournament.
-            outsider = models.User(name="owners-outsider")
-            session.add(outsider)
-            await session.flush()
-            session.add(
-                models.SocialAccount(
-                    user_id=outsider.id,
-                    provider=case.provider,
-                    username="Outsider#9300",
-                    username_normalized="outsider#9300",
-                    is_primary=True,
-                )
-            )
-            member = models.WorkspaceMember(workspace_id=case.workspace_id, player_id=outsider.id)
-            session.add(member)
-            await session.flush()
-            session.add(
-                models.Player(
-                    tournament_id=case.tournament_id,
-                    team_id=teams[1].id,
-                    workspace_member_id=member.id,
-                    name="outsider",
-                    rank=800,
-                )
-            )
             await session.commit()
         await confirm(env, case.game_id, day - timedelta(hours=20, minutes=-30))
         await confirm(env, rematch, day + LASTS + timedelta(minutes=3))
@@ -203,10 +178,6 @@ def test_a_timed_game_the_tournament_rosters_contradict_waits(ingest_database):
         async def play(external_id, started, **changes):
             document = build_document(case, external_id=external_id, **changes)
             document["hint"] = {"tournament_id": case.tournament_id}
-            if external_id == "owners-contradicted":
-                document["participants"].append(
-                    {"key": "out", "team": "t1", "identity": {"provider": case.provider, "id": "Outsider#9300"}}
-                )
             job_id = await submit(env, case, document)
             async with db(env) as session:
                 await session.execute(
@@ -215,11 +186,74 @@ def test_a_timed_game_the_tournament_rosters_contradict_waits(ingest_database):
                     .values(uploader_user_id=uploader, filename=log_name(started))
                 )
                 await session.commit()
-            return await process_job(env, job_id)
+            return job_id, await process_job(env, job_id)
 
-        assert await play("owners-teach", day - timedelta(hours=1), map="owners-other") == Status.DONE
-        assert await play("owners-contradicted", day) == Status.AWAITING_LINK
-        assert await play("owners-agreed", day) == Status.DONE
+        assert (await play("majority-teach", day - timedelta(hours=1), map="majority-other"))[1] == Status.DONE
+
+        async def third_team_plays(members):
+            """These members of the first seat are off its line-up, on a third team of the tournament instead."""
+            async with db(env) as session:
+                await session.execute(
+                    sa.delete(models.EncounterTeamMember).where(
+                        models.EncounterTeamMember.encounter_id == case.encounter_id,
+                        models.EncounterTeamMember.workspace_member_id.in_(members),
+                    )
+                )
+                session.add_all(
+                    models.Player(
+                        tournament_id=case.tournament_id,
+                        team_id=teams[2].id,
+                        workspace_member_id=member,
+                        name=f"m{member}",
+                        rank=800,
+                    )
+                    for member in members
+                )
+                await session.commit()
+
+        await third_team_plays(case.member_ids[0][:1])
+        stand_in, status = await play("majority-4-of-5", day)
+        assert status == Status.DONE and await bound_game(env, stand_in) == rematch
+
+        await third_team_plays(case.member_ids[0][1:3])
+        assert (await play("majority-2-of-5", day))[1] == Status.AWAITING_LINK
+
+        # Registered as a substitute of the team, a member of the third one is its player: 3 of 5.
+        async with db(env) as session:
+            session.add(
+                models.Player(
+                    tournament_id=case.tournament_id,
+                    team_id=teams[0].id,
+                    workspace_member_id=case.member_ids[0][1],
+                    name="substitute",
+                    rank=800,
+                    is_substitution=True,
+                )
+            )
+            await session.commit()
+        assert (await play("majority-3-of-5", day))[1] == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_time_refutes_the_only_fitting_game_unless_an_operator_named_it(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "november")
+        december = datetime(2026, 12, 27, 15, tzinfo=UTC)
+        november = datetime(2026, 11, 7, 18, tzinfo=UTC)
+        await confirm(env, case.game_id, december + LASTS + timedelta(minutes=3))
+
+        normal = await upload(env, case, "november-normal", started=december)
+        assert await process_job(env, normal) == Status.DONE, "a unique fit needs no known offset"
+
+        stray = await upload(env, case, "november-stray", started=november)
+        assert await process_job(env, stray) == Status.AWAITING_LINK
+        assert (await snapshot(env, case))["ingest_job_id"] == normal
+
+        unclocked = await upload(env, case, "november-unclocked")
+        assert await process_job(env, unclocked) == Status.DONE
+        named = await upload(env, case, "november-named", started=november, hint={"encounter_id": case.encounter_id})
+        assert await process_job(env, named) == Status.DONE
 
     run(ingest_database, scenario)
 
