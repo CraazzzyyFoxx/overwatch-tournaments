@@ -358,6 +358,9 @@ async def _publish(
         session, workspace_id=job.workspace_id, discipline=job.discipline, game_ids=[binding.encounter_game_id]
     )
     replaces = None if admin is None else admin.replaces
+    if admin is None and games and not fits(games[0], validated):
+        # The search found the game under another map the captains named; it is repeated below, under the locks.
+        replaces = (games[0].map_id, games[0].mode_id)
     if (
         not games
         or games[0].encounter_id != binding.encounter_id
@@ -405,6 +408,7 @@ async def _publish(
         producers={**producers, job.id: producer},
         replaces=replaces,
     )
+    await log_records_service.requeue_next_to(session, locked_job)
 
 
 # -- queue path ------------------------------------------------------------------------------------------------
@@ -428,40 +432,48 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
     prepared = await _prepare(session, job, s3)
     hint = _job_hint(job)
     validated = await _validate(session, job, prepared, hint)
-    await _store_envelope(session, job.workspace_id, prepared, s3)
-    known = await lookup_identities(
-        session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
-    )
-    search = partial(
-        find_binding,
-        session,
-        workspace_id=job.workspace_id,
-        doc=validated,
-        hint=hint,
-        linked_game_id=None if linked is None else linked.encounter_game_id,
-        filename=job.filename,
-        uploader_user_id=job.uploader_user_id,
-    )
-    binding = await search(known_players=known)
-    if binding is None:
-        raise _NeedsLink(_AWAITING_MESSAGE, prepared)
-    producers = await load_producers(session, s3, binding.encounter_id)
-    try:
-        await _publish(
-            session,
-            job=job,
-            claim=claim,
-            validated=validated,
-            producer=prepared.producer,
-            binding=binding,
-            document_ref=prepared.document_ref,
-            producers=producers,
-            search=search,
+    linked_game_id = None if linked is None else linked.encounter_game_id
+    for last in (False, True):
+        await _store_envelope(session, job.workspace_id, prepared, s3)
+        known = await lookup_identities(
+            session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
         )
-    except StaleTarget as exc:
-        # The roster or the game moved between the search and the locks: the evidence no longer proves a binding.
-        raise _NeedsLink(str(exc), prepared) from exc
-    await session.commit()
+        search = partial(
+            find_binding,
+            session,
+            workspace_id=job.workspace_id,
+            doc=validated,
+            hint=hint,
+            linked_game_id=linked_game_id,
+            filename=job.filename,
+            uploader_user_id=job.uploader_user_id,
+        )
+        binding = await search(known_players=known)
+        if binding is None:
+            raise _NeedsLink(_AWAITING_MESSAGE, prepared)
+        producers = await load_producers(session, s3, binding.encounter_id)
+        try:
+            await _publish(
+                session,
+                job=job,
+                claim=claim,
+                validated=validated,
+                producer=prepared.producer,
+                binding=binding,
+                document_ref=prepared.document_ref,
+                producers=producers,
+                search=search,
+            )
+        except StaleTarget as exc:
+            # The roster or the game moved between the search and the locks: the evidence no longer proves this binding.
+            if last:
+                raise _NeedsLink(str(exc), prepared) from exc
+            # Another log of the series may just have taken the same unnamed position: this one has the next.
+            await session.rollback()
+            job = await _fresh_job(session, claim.job_id)
+            continue
+        await session.commit()
+        return
 
 
 async def _fail(session: AsyncSession, claim: Claim, failure: Failure) -> bool:

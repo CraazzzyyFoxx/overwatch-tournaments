@@ -90,7 +90,13 @@ async def resolve_encounter_maps(
     match, game = models.StatsMatch, models.EncounterGame
     rows = (
         await session.execute(
-            sa.select(match, mode.slug, game.map_id, game.mode_id)
+            sa.select(
+                match,
+                mode.slug,
+                game.map_id,
+                game.mode_id,
+                sa.and_(game.state == enums.EncounterGameState.CANCELLED, game.confirmed_at.is_not(None)),
+            )
             .join(
                 game,
                 game.id == match.encounter_game_id,
@@ -120,7 +126,7 @@ async def resolve_encounter_maps(
     replaces = replaces or {}
     elsewhere = {
         row.id
-        for row, _, map_id, mode_id in rows
+        for row, _, map_id, mode_id, _ in rows
         if (map_id, mode_id) != replaces.get(row.id)
         and (
             map_id not in (None, row.map_entity_id)
@@ -173,7 +179,7 @@ async def resolve_encounter_maps(
 
     # Use each bound game's historical participants, not today's active seats.
     groups = {}
-    for row, slug, *_ in rows:
+    for row, slug, *_, annulled in rows:
         sides = by_match.get(row.id, [])
         if len(sides) != 2 or {side.slot for side in sides} != {1, 2}:
             continue  # The OW duel resolver cannot infer an incomplete/N-team observation.
@@ -188,6 +194,7 @@ async def resolve_encounter_maps(
                 # A canonical Push/Clash map is an observed score like any other map: it constrains the series but is
                 # never deduced or rewritten.
                 objectiveless=slug in OBJECTIVELESS_GAMEMODES and row.id in writable,
+                annulled=annulled,
             )
         )
     resolved = {}
