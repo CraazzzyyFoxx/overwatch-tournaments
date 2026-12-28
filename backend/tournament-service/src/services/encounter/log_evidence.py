@@ -84,7 +84,7 @@ from shared.repository import (
 )
 from shared.schemas.events import MatchIngestedEvent, MatchIngestExtraParticipant
 from shared.services.division_grid.access import get_effective_division_grid
-from shared.services.encounter.events import enqueue_encounter_completed
+from shared.services.encounter.events import enqueue_encounter_completed, enqueue_encounter_games_changed
 from shared.services.encounter.participants import MemberSnapshot, active_teams, add_substitute
 from shared.services.member_rank import TOURNAMENT_ORDER, member_rank_service
 from shared.services.realtime import Resource, Scope, emit, enqueue_invalidation_outbox
@@ -243,6 +243,8 @@ async def _replace_map(
         )
         await emit(session, scope=scope, invalidates=stale, entity_ids={"encounter_ids": [encounter.id]})
         await enqueue_invalidation_outbox(session, scope=scope, resources=stale)
+        # A result corrected since the bind reaches the observation's score only now that the maps agree.
+        await enqueue_encounter_games_changed(session, encounter)
         if encounter.status == EncounterStatus.COMPLETED:
             await enqueue_encounter_completed(session, encounter, source_service="tournament-service")
     return {"replaced_map_id": replaced[0], "map_id": game.map_id}

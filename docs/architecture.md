@@ -133,6 +133,7 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
   that tell two teams their match is next on air) go out with any other's. The event map
   (`backend/shared/messaging/config.py`,
   `backend/shared/schemas/events.py`): `tournament.events` carries `encounter.completed`,
+  `encounter.games_changed` (a game's result or map moved → stats rescores its Push/Clash logs),
   `state.changed` (consumed by
   analytics-worker to create the completed tournament's compute job, and by the discord bot to
   refresh its watched channels), `standings.invalidated`, `encounter.challonge_push_requested`

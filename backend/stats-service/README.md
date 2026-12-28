@@ -21,7 +21,7 @@ reads never share a channel with it, and exactly one process family owns the sch
 | Compose service | `stats-svc` | `stats-worker` |
 | Entry point | `serve_rpc.py` | `serve_worker.py` |
 | Run command | `faststream run serve_rpc:app` | `faststream run serve_worker:app` |
-| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch and registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock, RivalsTracker for Marvel Rivals) |
+| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `tournament_encounter_games_changed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch and registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock, RivalsTracker for Marvel Rivals) |
 | Schedules | outbox drain | rank collection, stall reaper (selected disciplines), failed-log retention, match fetch (selected disciplines), subscription collection, outbox drain; the debounced `stats.mv_entity_global_stats` refresh |
 | Health | `GET :9100/health` | `GET :9100/health` |
 
@@ -225,6 +225,7 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 | `achievement_evaluate` | `AchievementEvaluateEvent` | Run the achievement engine for a workspace |
 | `achievement_evaluate.deferred` | `AchievementEvaluateEvent` | Resumes a `queued` run an unverified workspace's manual/`rule_version_bump` recompute was parked as; own channel, prefetch 1 |
 | `tournament_encounter_completed` | `EncounterCompletedEvent` | Bound to the `tournament.events` exchange; fills in the encounter's Push/Clash map scores (`match_logs/objectiveless.py`), re-queues the tournament's fresh `awaiting_link` logs, then enqueues an achievement evaluation |
+| `tournament_encounter_games_changed` | `EncounterGamesChangedEvent` | Bound to the `tournament.events` exchange; a game was confirmed, corrected, cancelled or given another map: brings the Push/Clash map scores in line with the games while the series goes on |
 | `rank_player_refresh` | `PlayerRefreshRequestedEvent` | Bound to the `player.events` exchange (routing key `player.refresh_requested`: tournament registration approved or re-checked, mix signup); prioritises and enqueues a rank check for an Overwatch player, skips another game's |
 | `rank_fetch`, `rank_fetch_priority` | `FetchRankEvent` | One OverFast call per battle tag; shared channel with prefetch `RANK_FETCH_WORKER_PREFETCH` |
 | `lol_rank_fetch`, `lol_rank_fetch_priority` | LoL fetch request | One Riot API fetch per Riot account; shared channel with prefetch `LOL_RANK_FETCH_WORKER_PREFETCH` (3) |
@@ -707,7 +708,8 @@ deployment slice: its schedules are Redis leader-locked, so extra replicas are s
   every other consumer shares.
 - **DLQs.** The worker declares `upload_match_log.dlq`, `stats.ingest.<discipline>.dlq` and
   `stats.ingest.<discipline>.replay.dlq` (selected disciplines), `process_tournament_logs.dlq`, `achievement_evaluate.dlq`,
-  `achievement_evaluate.deferred.dlq`, `tournament_encounter_completed.dlq`, `discord_member_changed.dlq` and
+  `achievement_evaluate.deferred.dlq`, `tournament_encounter_completed.dlq`,
+  `tournament_encounter_games_changed.dlq`, `discord_member_changed.dlq` and
   `cache_invalidation_stats_service.dlq`; the Overwatch module
   declares its own (`rank_fetch.dlq`, `rank_fetch_priority.dlq`, `rank_player_refresh.dlq`) from its `start_jobs`
   hook, and so do the LoL, Deadlock and Marvel Rivals modules (`lol_rank_fetch.dlq`, `lol_rank_fetch_priority.dlq`,

@@ -79,7 +79,7 @@ def test_the_worker_registers_consumers_and_no_rpc_handler() -> None:
         ACHIEVEMENT_EVALUATE_QUEUE.name,
         ACHIEVEMENT_EVALUATE_DEFERRED_QUEUE.name,
     } <= subjects
-    assert "tournament_encounter_completed" in subjects
+    assert {"tournament_encounter_completed", "tournament_encounter_games_changed"} <= subjects
     # The OverFast module's own consumers: normal/priority fetch and the player refresh.
     assert {"rank_fetch", "rank_fetch_priority", RANK_PLAYER_REFRESH_QUEUE.name} <= subjects
     assert "process_match_log" not in subjects
