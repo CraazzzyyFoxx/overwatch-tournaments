@@ -13,10 +13,11 @@ from loguru import logger
 
 from shared import models
 from shared.core import enums
+from shared.schemas.match_doc import MatchDoc
 from src.schemas.ingest import BindIngestRequest
 from src.services.ingest import process
 from src.services.ingest.binding import GameSeats, rank_suggestion
-from src.services.ingest.jobs import IngestRejected
+from src.services.ingest.jobs import IngestRejected, store_document
 from src.services.match_logs import consumers
 from tests.ingest_seed import add_game, build_document
 from tests.test_ingest_binding_db import (
@@ -32,6 +33,7 @@ from tests.test_ingest_binding_db import (
     submit,
     team_map,
 )
+from tests.test_ingest_replacement_db import _make_push, _team_scores
 
 Status = models.IngestJobStatus
 #: The PC of the uploader in these cases is at UTC+3; every seeded document lasts ten minutes.
@@ -130,6 +132,95 @@ def test_a_tie_is_broken_by_the_uploaders_known_offset_and_waits_without_it(inge
         assert await process_job(env, known) == Status.DONE
         assert await bound_game(env, known) == rematch
 
+        # A log of the same evening played half a year ago is read under the offset of that time, not of today's.
+        long_ago = day - timedelta(days=180)
+        await confirm(env, case.game_id, long_ago - timedelta(hours=20, minutes=-30))
+        await confirm(env, rematch, long_ago + LASTS + timedelta(minutes=3))
+        past = await upload(env, case, "tie-past", uploader=uploader, started=long_ago)
+        assert await process_job(env, past) == Status.AWAITING_LINK
+        await confirm(env, other_map, long_ago + timedelta(days=20) + LASTS)
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.IngestJob)
+                .where(models.IngestJob.id == teach)
+                .values(filename=log_name(long_ago + timedelta(days=20)))
+            )
+            await session.commit()
+        again = await upload(env, case, "tie-past-known", uploader=uploader, started=long_ago)
+        assert await process_job(env, again) == Status.DONE
+
+    run(ingest_database, scenario)
+
+
+def test_a_timed_game_the_tournament_rosters_contradict_waits(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "owners")
+        uploader = case.player_ids[0][0]
+        day = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
+        async with db(env) as session:
+            teach_game = await add_game(session, case, map_id=await _other_map(session, case, "owners-other"))
+            rematch = await add_game(session, case)
+            teams = [
+                models.Team(tournament_id=case.tournament_id, name=f"Owner {i}", balancer_name=f"Owner {i}")
+                for i in (1, 2)
+            ]
+            session.add_all(teams)
+            await session.flush()
+            for seat, team in zip(case.team_ids, teams, strict=True):
+                await session.execute(
+                    sa.update(models.EncounterTeam).where(models.EncounterTeam.id == seat).values(team_id=team.id)
+                )
+            # On no line-up of the series, but the second team's player in this tournament.
+            outsider = models.User(name="owners-outsider")
+            session.add(outsider)
+            await session.flush()
+            session.add(
+                models.SocialAccount(
+                    user_id=outsider.id,
+                    provider=case.provider,
+                    username="Outsider#9300",
+                    username_normalized="outsider#9300",
+                    is_primary=True,
+                )
+            )
+            member = models.WorkspaceMember(workspace_id=case.workspace_id, player_id=outsider.id)
+            session.add(member)
+            await session.flush()
+            session.add(
+                models.Player(
+                    tournament_id=case.tournament_id,
+                    team_id=teams[1].id,
+                    workspace_member_id=member.id,
+                    name="outsider",
+                    rank=800,
+                )
+            )
+            await session.commit()
+        await confirm(env, case.game_id, day - timedelta(hours=20, minutes=-30))
+        await confirm(env, rematch, day + LASTS + timedelta(minutes=3))
+        await confirm(env, teach_game, day - timedelta(hours=1) + LASTS)
+
+        async def play(external_id, started, **changes):
+            document = build_document(case, external_id=external_id, **changes)
+            document["hint"] = {"tournament_id": case.tournament_id}
+            if external_id == "owners-contradicted":
+                document["participants"].append(
+                    {"key": "out", "team": "t1", "identity": {"provider": case.provider, "id": "Outsider#9300"}}
+                )
+            job_id = await submit(env, case, document)
+            async with db(env) as session:
+                await session.execute(
+                    sa.update(models.IngestJob)
+                    .where(models.IngestJob.id == job_id)
+                    .values(uploader_user_id=uploader, filename=log_name(started))
+                )
+                await session.commit()
+            return await process_job(env, job_id)
+
+        assert await play("owners-teach", day - timedelta(hours=1), map="owners-other") == Status.DONE
+        assert await play("owners-contradicted", day) == Status.AWAITING_LINK
+        assert await play("owners-agreed", day) == Status.DONE
+
     run(ingest_database, scenario)
 
 
@@ -214,6 +305,9 @@ def test_the_suggestion_ignores_the_reported_map_and_never_offers_an_occupied_ga
             await session.commit()
         job_id = await upload(env, case, "suggest-1")
         assert await process_job(env, job_id) == Status.AWAITING_LINK
+        early = await suggestion(env, job_id)
+        assert (early.encounter_id, early.encounter_game_id, early.teams) == (case.encounter_id, None, team_map(case))
+        await confirm(env, case.game_id, datetime.now(UTC))
         before = await job_row(env, job_id)
 
         found = await suggestion(env, job_id)
@@ -223,6 +317,8 @@ def test_the_suggestion_ignores_the_reported_map_and_never_offers_an_occupied_ga
             "teams": team_map(case),
             "map_id": case.map_id,
             "map_name": found.map_name,
+            "mode_id": None,
+            "mode_name": None,
             "replaces_map": True,
         }
         assert found.map_name
@@ -251,8 +347,10 @@ def test_the_suggestion_ignores_the_reported_map_and_never_offers_an_occupied_ga
 def test_suggestions_are_ranked_by_time_then_map_then_the_only_free_game():
     doc = SimpleNamespace(map_id=1, mode_id=None)
 
-    def game(game_id, *, map_id=2, encounter=10, cancelled=False):
-        seats = GameSeats(game_id, encounter, map_id, None, 0, (1, 2), {}, {}, cancelled=cancelled)
+    State = enums.EncounterGameState
+
+    def game(game_id, *, map_id=2, encounter=10, state=State.CONFIRMED):
+        seats = GameSeats(game_id, encounter, map_id, None, 0, (1, 2), {}, {}, state=state)
         return seats, {"t1": 1, "t2": 2}
 
     def offer(*games, in_time=(), occupied=()):
@@ -265,8 +363,10 @@ def test_suggestions_are_ranked_by_time_then_map_then_the_only_free_game():
     assert offer(on_map, off_map) == (10, 1)
     assert offer(on_map, off_map, in_time=[1, 2]) == (10, 1), "two games in time say nothing"
     assert offer(on_map, off_map, occupied=[1]) == (10, 2), "the only free game of the series"
-    assert offer(on_map, game(2, cancelled=True), occupied=[1]) == (10, None), "a cancelled game is not live"
+    assert offer(on_map, game(2, state=State.CANCELLED), occupied=[1]) == (10, None), "a cancelled game is not live"
     assert offer(off_map, game(4)) == (10, None)
+    assert offer(game(2, state=State.AWAITING_RESULT)) == (10, None), "its map cannot be replaced yet"
+    assert offer(game(1, map_id=1, state=State.AWAITING_RESULT)) == (10, 1)
     assert offer(on_map, rematch) == (None, None), "two series, one map"
     assert offer(on_map, rematch, occupied=[1]) == (11, 3)
     assert offer(game(5, map_id=None), off_map) == (10, None), "an unnamed map is not the log's"
@@ -277,8 +377,10 @@ def test_a_bind_replaces_the_reported_map_only_on_request(ingest_database):
         case = await new_case(env, "swap")
         async with db(env) as session:
             reported = await _other_map(session, case, "swap-reported")
+            await session.execute(
+                sa.update(models.EncounterGame).where(models.EncounterGame.id == case.game_id).values(map_id=reported)
+            )
             await session.commit()
-        await confirm(env, case.game_id, datetime.now(UTC), map_id=reported)
         job_id = await upload(env, case, "swap-1")
         assert await process_job(env, job_id) == Status.AWAITING_LINK
 
@@ -295,9 +397,16 @@ def test_a_bind_replaces_the_reported_map_only_on_request(ingest_database):
                     data={},
                 )
 
-        with pytest.raises(IngestRejected) as refused:
-            await bind()
-        assert (refused.value.status_code, refused.value.code) == (409, "binding_map_mismatch")
+        with pytest.raises(IngestRejected) as undecided:
+            await bind(replaced_map_id=reported)
+        assert (undecided.value.status_code, undecided.value.code) == (409, "replace_map_unconfirmed")
+        await confirm(env, case.game_id, datetime.now(UTC))
+
+        # Without the map the operator saw, or with one the game no longer names, nothing is replaced.
+        for request in ({}, {"replaced_map_id": case.map_id}):
+            with pytest.raises(IngestRejected) as refused:
+                await bind(**request)
+            assert (refused.value.status_code, refused.value.code) == (409, "binding_map_mismatch")
         assert await snapshot(env, case) == {}
 
         # The captains correct the map between the operator's read and the lock: only the map read is replaced.
@@ -312,11 +421,11 @@ def test_a_bind_replaces_the_reported_map_only_on_request(ingest_database):
             return {}
 
         with patch.object(process, "load_producers", corrected_meanwhile), pytest.raises(IngestRejected) as moved:
-            await bind(replace_map=True)
+            await bind(replaced_map_id=reported)
         assert (moved.value.status_code, moved.value.code) == (409, "binding_stale")
         assert (await job_row(env, job_id)).status == Status.AWAITING_LINK
 
-        read = await bind(replace_map=True)
+        read = await bind(replaced_map_id=reported)
         assert read.status == Status.DONE
         async with db(env) as session:
             game = await session.get_one(models.EncounterGame, case.game_id)
@@ -365,6 +474,7 @@ def test_a_replacing_bind_still_refuses_a_map_outside_the_pool(ingest_database):
                 sa.update(models.EncounterGame).where(models.EncounterGame.id == case.game_id).values(map_id=allowed)
             )
             await session.commit()
+        await confirm(env, case.game_id, datetime.now(UTC))
         job_id = await upload(env, case, "swap-pool-1")
         assert await process_job(env, job_id) == Status.AWAITING_LINK
         async with db(env) as session:
@@ -373,12 +483,112 @@ def test_a_replacing_bind_still_refuses_a_map_outside_the_pool(ingest_database):
                     session,
                     job_id=job_id,
                     request=BindIngestRequest(
-                        encounter_game_id=case.game_id, teams=team_map(case), expected_revision=0, replace_map=True
+                        encounter_game_id=case.game_id,
+                        teams=team_map(case),
+                        expected_revision=0,
+                        replaced_map_id=allowed,
                     ),
                     user=admin(),
                     s3=env.s3,
                 )
         assert refused.value.code == "map_not_in_pool"
         assert await snapshot(env, case) == {}
+
+    run(ingest_database, scenario)
+
+
+def test_a_decoded_push_log_replaces_the_map_and_gets_its_score_after_the_swap(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "swap-push")
+        await _make_push(env, case)
+        first, second = case.team_ids
+        async with db(env) as session:
+            reported = await _other_map(session, case, "swap-push-reported")
+            teams = [
+                models.Team(tournament_id=case.tournament_id, name=f"Push {i}", balancer_name=f"Push {i}")
+                for i in (1, 2)
+            ]
+            session.add_all(teams)
+            await session.flush()
+            for seat, team, score in zip(case.team_ids, teams, (1, 0), strict=True):
+                await session.execute(
+                    sa.update(models.EncounterTeam)
+                    .where(models.EncounterTeam.id == seat)
+                    .values(team_id=team.id, score=score)
+                )
+                await session.execute(
+                    sa.update(models.EncounterGameTeam)
+                    .where(
+                        models.EncounterGameTeam.game_id == case.game_id,
+                        models.EncounterGameTeam.encounter_team_id == seat,
+                    )
+                    .values(score=score)
+                )
+            await session.execute(
+                sa.update(models.Encounter)
+                .where(models.Encounter.id == case.encounter_id)
+                .values(
+                    status=enums.EncounterStatus.COMPLETED,
+                    result_status=enums.EncounterResultStatus.CONFIRMED,
+                    result_source=enums.EncounterResultSource.GAMES.value,
+                )
+            )
+            await session.commit()
+        await confirm(env, case.game_id, datetime.now(UTC), map_id=reported)
+
+        # The decoder writes a Push map as 0:0 whoever won.
+        document = build_document(case, external_id="swap-push-1", events=[])
+        document["hint"] = {"tournament_id": case.tournament_id}
+        for fact in document["facts"]:
+            if fact["stat"] == "score":
+                fact["value"] = 0
+        job_id = await submit(env, case, document)
+        doc = MatchDoc.model_validate(document)
+        ref = await store_document(env.s3, workspace_id=case.workspace_id, doc=doc, producer="decoded")
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.IngestJob).where(models.IngestJob.id == job_id).values(document_ref=ref)
+            )
+            await session.commit()
+        assert await process_job(env, job_id) == Status.AWAITING_LINK
+
+        async def completed():
+            with (
+                patch.object(consumers.db, "async_session_maker", env.sf),
+                patch.object(consumers, "s3_client", env.s3),
+            ):
+                await consumers.process_tournament_encounter_completed(
+                    {"tournament_id": case.tournament_id, "encounter_id": case.encounter_id},
+                    SimpleNamespace(headers={}, message_id=None, raw_message=None),
+                    logger=logger,
+                )
+
+        async with db(env) as session:
+            read = await process.bind_ingest_job(
+                session,
+                job_id=job_id,
+                request=BindIngestRequest(
+                    encounter_game_id=case.game_id,
+                    teams={"t1": first, "t2": second},
+                    expected_revision=0,
+                    replaced_map_id=reported,
+                ),
+                user=admin(),
+                s3=env.s3,
+            )
+        assert read.status == Status.DONE
+        # The bind's own completion event may come before the match layer replaced the map.
+        await completed()
+        assert await _team_scores(env, case) == [0.0, 0.0]
+
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.EncounterGame)
+                .where(models.EncounterGame.id == case.game_id)
+                .values(map_id=case.map_id)
+            )
+            await session.commit()
+        await completed()
+        assert await _team_scores(env, case) == [0.0, 1.0]
 
     run(ingest_database, scenario)

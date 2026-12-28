@@ -157,15 +157,24 @@ export function AttachLogDialog({
     (bindMode && selectedGame != null ? observationQuery.error : null) ??
     (pickTournament ? (tournamentsQuery.error ?? encountersQuery.error) : null);
   const loading = gamesQuery.isFetching || (bindMode && selectedGame != null && observationQuery.isFetching);
-  // The captains named another map than the log's: the bind gives the game the log's map.
-  const replacesMap =
-    bindMode && suggestion != null && selectedGame?.map_id != null && selectedGame.map_id !== suggestion.map_id;
+  // The game names another map or mode than the log (the server's rule: an unnamed one fits). The bind then gives a
+  // confirmed game the log's map; the log may not decide the result of any other.
+  const otherMode =
+    suggestion?.mode_id != null && selectedGame?.mode != null && selectedGame.mode.id !== suggestion.mode_id;
+  const otherMap =
+    bindMode &&
+    suggestion != null &&
+    selectedGame?.map_id != null &&
+    (selectedGame.map_id !== suggestion.map_id || otherMode);
+  const replacesMap = otherMap && selectedGame.state === "confirmed";
+  const mapLabel = (map: string | null | undefined, mode: string | null | undefined) =>
+    [map ?? t("unknownMap"), otherMode ? mode : null].filter(Boolean).join(" · ");
   const canSubmit =
     selectedGame != null &&
     !loading &&
     loadError == null &&
     !isPending &&
-    (!bindMode || (mapComplete && revision != null && !observation?.is_historical));
+    (!bindMode || ((!otherMap || replacesMap) && mapComplete && revision != null && !observation?.is_historical));
 
   const submitLabel = replacesMap ? tx("replaceMapAndBind") : bindMode ? tx("bind") : t("attach");
 
@@ -189,7 +198,7 @@ export function AttachLogDialog({
           encounter_game_id: selectedGame.id,
           teams: Object.fromEntries(record.teams.map((team) => [team.key, Number(teamMap.get(team.key))])),
           expected_revision: revision ?? 0,
-          ...(replacesMap && { replace_map: true })
+          ...(replacesMap && { replaced_map_id: selectedGame.map_id! })
         });
       }}
       submitLabel={submitLabel}
@@ -314,11 +323,11 @@ export function AttachLogDialog({
               {tx("willReplace", { revision })}
             </p>
           ) : null}
-          {replacesMap ? (
+          {otherMap ? (
             <p role="status" className="text-sm text-warning">
-              {tx("willReplaceMap", {
-                reported: selectedGame.map?.name ?? t("unknownMap"),
-                logged: suggestion.map_name ?? t("unknownMap")
+              {tx(replacesMap ? "willReplaceMap" : "cannotReplaceMap", {
+                reported: mapLabel(selectedGame.map?.name, selectedGame.mode?.name),
+                logged: mapLabel(suggestion.map_name, suggestion.mode_name)
               })}
             </p>
           ) : null}

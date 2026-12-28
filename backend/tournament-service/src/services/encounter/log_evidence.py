@@ -25,7 +25,8 @@ Outcomes (``apply_match_evidence`` returns exactly one; the first seven are jour
 ``logs_disabled``         the tournament does not accept logs as official; a later toggle never replays history
 ``owner_policy_refused``  mix, scrim, an unpublished (preview) bracket, or an extra participant whose rank/role
                           the roster rules cannot establish or that contradicts the roster
-``result_locked``         the game is cancelled/confirmed, or the encounter already has a decided result
+``result_locked``         the game is cancelled/confirmed, the encounter already has a decided result, or the event
+                          replaces the game's map
 ``stale_basis``           the game changed since the document was bound (result version, team set, or a map or mode
                           that now contradicts the observed one: ``game_map_changed``)
 ``result_incomplete``     placements/mandatory organizer inputs do not decide the game, or settlement refuses the
@@ -38,7 +39,8 @@ Outcomes (``apply_match_evidence`` returns exactly one; the first seven are jour
 
 A map replacement (``replaced_map_id``/``replaced_mode_id``, set only by an operator's bind) is not a result and none
 of the refusals above concern it: the game takes the observed map and mode while it still names the replaced ones
-(:func:`_replace_map`); its scores, result source and version stay.
+(:func:`_replace_map`); its scores, result source and version stay. Such an event never decides a game either, even one
+that was reopened since the bind (``result_locked`` with reason ``map_replacement``).
 
 An event naming another workspace/discipline than its encounter raises :class:`ForeignEvidenceError` (malformed:
 dead-letter queue, no receipt, no watermark).
@@ -219,7 +221,7 @@ async def _replace_map(
     A compare-and-swap under the game lock: a game that was given another map since the bind keeps it.
     """
     replaced = (event.replaced_map_id, event.replaced_mode_id)
-    if replaced == (None, None) or event.map_id is None:
+    if event.replaced_map_id is None or event.map_id is None:
         return {}
     if (game.map_id, game.mode_id) != replaced:
         logger.warning(
@@ -383,7 +385,11 @@ async def _result_refusal(
     tournament = await _tournaments.get(session, encounter.tournament_id)
     if not tournament.logs_official:
         return _Refusal(LOGS_DISABLED, "logs_official_off")
-    return _game_refusal(encounter, game, event)
+    refusal = _game_refusal(encounter, game, event)
+    if refusal is None and event.replaced_map_id is not None:
+        # The operator agreed to another map, not to another result.
+        return _Refusal(RESULT_LOCKED, "map_replacement")
+    return refusal
 
 
 def _game_refusal(encounter: Encounter, game: EncounterGame, event: MatchIngestedEvent) -> _Refusal | None:

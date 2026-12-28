@@ -42,11 +42,13 @@ from src import schemas
 from src.core.config import settings
 from src.schemas.ingest import BindIngestRequest, BindSuggestionRead, GameObservationRead, IngestJobRead
 from src.services.ingest.binding import (
+    REPLACEABLE,
     BindingMismatch,
     GameSeats,
     MapMismatch,
     MapNotInPool,
     ModeNotInPool,
+    ReplacementRefused,
     bound_match,
     bound_participants,
     check_forced_teams,
@@ -172,6 +174,7 @@ _ADMIN_STATUS = {
     "invalid_team_map": 422,
     "binding_mismatch": 409,
     "binding_map_mismatch": 409,
+    "replace_map_unconfirmed": 409,
     "identity_conflict": 409,
     "binding_stale": 409,
     "map_not_in_pool": 400,
@@ -277,7 +280,7 @@ async def _store_envelope(session: AsyncSession, workspace_id: int, prepared: Pr
 class _Admin:
     """An administrator's operation: its kind, the operator's revision precondition and complete team map.
 
-    ``replaces`` is the ``(map_id, mode_id)`` of the target that a bind with ``replace_map`` gives up for the
+    ``replaces`` is the ``(map_id, mode_id)`` of the target that a bind with ``replaced_map_id`` gives up for the
     document's; ``None`` = the target has to fit the document.
     """
 
@@ -351,8 +354,11 @@ async def _publish(
     if (
         not games
         or games[0].encounter_id != binding.encounter_id
-        # Another map is accepted only while the game still names the one being replaced.
-        or ((games[0].map_id, games[0].mode_id) != replaces and not fits(games[0], validated))
+        # Another map is accepted only while the game still names the one being replaced and its result stands.
+        or (
+            ((games[0].map_id, games[0].mode_id) != replaces or games[0].state != REPLACEABLE)
+            and not fits(games[0], validated)
+        )
     ):
         raise StaleTarget("the target game changed before it was locked")
     game: GameSeats = games[0]
@@ -606,8 +612,8 @@ async def bind_ingest_job(
     """Bind an ``awaiting_link``/``failed`` job to the operator's game and team map and publish it, atomically.
 
     ``data`` is the operator's request: when given, the bind is audited in the same transaction. With
-    ``request.replace_map`` a target on another map gets the document's: the observation is written here, the game's
-    map is changed by the match layer, its owner, from the ``match.ingested`` event (``replaced_map_id``).
+    ``request.replaced_map_id`` a confirmed target that still names that map gets the document's: the observation is
+    written here, the game's map is changed by the match layer, its owner, from the ``match.ingested`` event.
     """
     job = await _load_job(session, job_id, user)
     if job.status != Status.AWAITING_LINK and job.status != Status.FAILED:
@@ -632,7 +638,11 @@ async def bind_ingest_job(
             session, encounter_game_id=game.game_id, workspace_id=job.workspace_id, discipline=job.discipline
         ),
     )
-    replaces = (game.map_id, game.mode_id) if request.replace_map and not fits(game, validated) else None
+    replaces = None
+    if request.replaced_map_id is not None and game.map_id == request.replaced_map_id and not fits(game, validated):
+        if game.state != REPLACEABLE:
+            raise _reject(ReplacementRefused("the map is replaced only in a game with a confirmed result"))
+        replaces = (game.map_id, game.mode_id)
     if data is not None:
         after = {"encounter_game_id": request.encounter_game_id, "expected_revision": request.expected_revision}
         if replaces is not None:
@@ -681,14 +691,23 @@ async def bind_suggestion(session: AsyncSession, *, job_id: int, user: AuthUser,
         filename=job.filename,
         uploader_user_id=job.uploader_user_id,
     )
+    names = dict(
+        (
+            await session.execute(
+                sa.select(models.CatalogEntity.id, models.CatalogEntity.name).where(
+                    models.CatalogEntity.id.in_([validated.map_id, validated.mode_id])
+                )
+            )
+        ).all()
+    )
     return BindSuggestionRead(
         encounter_id=found.encounter_id,
         encounter_game_id=None if found.game is None else found.game.game_id,
         teams=dict(found.teams),
         map_id=validated.map_id,
-        map_name=await session.scalar(
-            sa.select(models.CatalogEntity.name).where(models.CatalogEntity.id == validated.map_id)
-        ),
+        map_name=names.get(validated.map_id),
+        mode_id=validated.mode_id,
+        mode_name=names.get(validated.mode_id),
         replaces_map=found.game is not None and not fits(found.game, validated),
     )
 

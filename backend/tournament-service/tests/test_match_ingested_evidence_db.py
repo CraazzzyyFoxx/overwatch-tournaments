@@ -415,8 +415,8 @@ class PrecedenceTests(EvidenceCase):
             await s.commit()
 
 
-class MapReplacementTests(EvidenceCase):
-    """An operator's bind that gives the reported game the log's map (``replaced_map_id``)."""
+class ReplacementCase(EvidenceCase):
+    """A game reported on Busan and an operator's bind that gives it the log's Toronto (``replaced_map_id``)."""
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -442,9 +442,43 @@ class MapReplacementTests(EvidenceCase):
             self.control, self.push = (mode.id for mode in modes)
             self.busan, self.toronto, self.nepal = (row.id for row in maps)
             self.addAsyncCleanup(self._drop_catalog, [row.id for row in maps], [mode.id for mode in modes])
+            await encounter_game_service.name_map(s, await s.get_one(EncounterGame, self.game_id), self.busan)
+            await s.commit()
+
+    async def _drop_catalog(self, *groups: list[int]) -> None:
+        engine = create_test_async_engine()
+        async with engine.begin() as connection:
+            for ids in groups:
+                await connection.execute(sa.delete(CatalogEntity).where(CatalogEntity.id.in_(ids)))
+        await engine.dispose()
+
+    def replacing(self, revision: int = 1, *, basis: int = 1, **overrides) -> MatchIngestedEvent:
+        fields = {"map_id": self.toronto, "mode_id": self.push}
+        fields |= {"replaced_map_id": self.busan, "replaced_mode_id": self.control}
+        return self.event(revision, basis=basis, placements=(2, 1), **{**fields, **overrides})
+
+
+class OpenReplacementTests(ReplacementCase):
+    async def test_a_replacement_never_decides_an_open_game(self) -> None:
+        """The bind takes a confirmed game only; one reopened before the delivery is still not the log's to decide."""
+        self.assertEqual("result_locked", await self.deliver(self.replacing(basis=0)))
+
+        await self.assert_untouched()
+        game = await self.game()
+        self.assertEqual((self.toronto, self.push), (game.map_id, game.mode_id))
+        (receipt,) = await self.receipts()
+        self.assertEqual("map_replacement", receipt.reason)
+        async with self.Session() as s:
+            encounter = await s.get_one(Encounter, self.ids["e"], populate_existing=True)
+        self.assertEqual(enums.EncounterResultStatus.NONE, encounter.result_status)
+
+
+class MapReplacementTests(ReplacementCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as s:
             encounter = await self.encounter(s)
             game = await s.get_one(EncounterGame, self.game_id)
-            await encounter_game_service.name_map(s, game, self.busan)
             await encounter_game_service.record_result(
                 s,
                 encounter,
@@ -457,18 +491,6 @@ class MapReplacementTests(EvidenceCase):
                 actor_user_id=None,
             )
             await s.commit()
-
-    async def _drop_catalog(self, *groups: list[int]) -> None:
-        engine = create_test_async_engine()
-        async with engine.begin() as connection:
-            for ids in groups:
-                await connection.execute(sa.delete(CatalogEntity).where(CatalogEntity.id.in_(ids)))
-        await engine.dispose()
-
-    def replacing(self, revision: int = 1, **overrides) -> MatchIngestedEvent:
-        fields = {"map_id": self.toronto, "mode_id": self.push}
-        fields |= {"replaced_map_id": self.busan, "replaced_mode_id": self.control}
-        return self.event(revision, basis=1, placements=(2, 1), **{**fields, **overrides})
 
     async def _name(self, map_id: int) -> None:
         async with self.Session() as s:

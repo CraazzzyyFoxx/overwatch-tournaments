@@ -952,6 +952,7 @@ describe("TournamentLogsTab", () => {
 
   describe("with a suggestion", () => {
     const BUSAN = { id: 30, name: "Busan" } as Encounter["games"][number]["map"];
+    const BRAWL = { id: 41, name: "Street Brawl" } as Encounter["games"][number]["mode"];
     const seats = [{ encounter_team_id: 11 }, { encounter_team_id: 22 }];
 
     async function openBind(suggestion: Partial<LogBindSuggestion>) {
@@ -959,7 +960,9 @@ describe("TournamentLogsTab", () => {
         ...SEATED,
         games: [
           { ...game(801, 1), teams: seats },
-          { ...game(802, 2), map_id: 30, map: BUSAN, teams: seats }
+          { ...game(802, 2, "confirmed"), map_id: 30, map: BUSAN, teams: seats },
+          { ...game(803, 3), map_id: 30, map: BUSAN, teams: seats },
+          { ...game(804, 4, "confirmed"), mode: BRAWL, teams: seats }
         ]
       });
       getLogBindSuggestion.mockResolvedValue({
@@ -968,6 +971,8 @@ describe("TournamentLogsTab", () => {
         teams: {},
         map_id: 21,
         map_name: "Ilios",
+        mode_id: 40,
+        mode_name: "Control",
         replaces_map: false,
         ...suggestion
       });
@@ -1012,8 +1017,32 @@ describe("TournamentLogsTab", () => {
         encounter_game_id: 802,
         teams: { alpha: 11, beta: 22 },
         expected_revision: 0,
-        replace_map: true
+        replaced_map_id: 30
       });
+    });
+
+    it("applies the same rule to a game picked by hand, a conflict of modes alone included", async () => {
+      await openBind({});
+      await click(document.querySelector('button[aria-label="Pick a game"]'));
+      await click(commandItem("Game 4"));
+      await click(document.querySelector('button[aria-label="Game team for log team alpha"]'));
+      await click(commandItem("Home"));
+      await click(document.querySelector('button[aria-label="Game team for log team beta"]'));
+      await click(commandItem("Away"));
+      expect(document.body.textContent).toContain(
+        "The captains reported Ilios · Street Brawl, but the log says Ilios · Control."
+      );
+      await click(button(document, "Replace the map and bind"));
+      expect(bindLogRecord).toHaveBeenCalledWith(17, expect.objectContaining({
+        encounter_game_id: 804,
+        replaced_map_id: 21
+      }));
+    });
+
+    it("does not offer to replace the map of a game without a confirmed result", async () => {
+      await openBind({ encounter_game_id: 803, teams: { alpha: 11, beta: 22 }, replaces_map: true });
+      expect(document.body.textContent).toContain("This game is set to Busan, but the log says Ilios.");
+      expect(button(document, "Bind and publish")?.disabled).toBe(true);
     });
 
     it("lets the operator change the game, which empties the seats", async () => {

@@ -290,8 +290,9 @@ lists the selected disciplines' ingest queues.
    structured explanation and **zero** writes (no virtual identity, anchor, observation or success
    event). Several fitting games are told apart by time only (`domain/log_timing.py`): when each has a
    confirmed result, the one confirmed −2 to +15 minutes after the log's end wins, the log's local clock
-   (its file name) read under the whole-hour UTC offsets of the same uploader's logs bound in the last
-   30 days; no offset, or not exactly one such game, waits. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   (its file name) read under the whole-hour UTC offsets of the same uploader's bound logs of games
+   confirmed within 30 days of it, either way; no offset, not exactly one such game, or a participant the
+   tournament rosters put on another team (`check_roster_owners`) waits. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
@@ -348,10 +349,13 @@ lists the selected disciplines' ingest queues.
    for a bind. `GET /api/v1/admin/logs/{id}/suggestion` (`rpc.stats.ingest.suggestion`, `log.read`)
    proposes the encounter, game and seats for an unbound job from rosters and time, ignoring the map
    (`binding.suggest`); it writes nothing.
-   `replace_map: true` on a bind accepts a game that names another map or mode. The observation is written
+   `replaced_map_id` on a bind (the map the operator was shown) accepts a game that names another map or mode,
+   while it still names that one (`binding_map_mismatch`) and only if its result is confirmed
+   (`replace_map_unconfirmed`): the event of such a bind never decides a game. The observation is written
    here and `match.ingested` carries `replaced_map_id`/`replaced_mode_id`; the match layer, the only writer
    of `encounter.game`, then gives the game the document's map if it still names the replaced one. Until it
-   does, the observation is left out of the statistics reads. The audit row keeps both maps.
+   does, the observation is left out of the per-game statistics reads and of the Push/Clash score repair, which
+   runs on the completion event the match layer sends with the replacement. The audit row keeps both maps.
 
 **Result routing.** A Discord upload's `channel_id`/`message_id` (and `correlation_id`) ride the
 job's `ProcessIngestJobEvent` and come back on its `MatchLogProcessedEvent`, published to the

@@ -11,9 +11,10 @@ participants:
 * and the teams map one-to-one onto the game's seats. Team names and document order are never identity.
 
 A unique fitting game is the binding, occupied or not. Several fitting games (the same teams met twice on one map) are
-told apart by time evidence only: every one of them has a confirmed result, and exactly one was confirmed right after
-the log's end under a UTC offset known from the same uploader's bound logs (:mod:`src.domain.log_timing`). Otherwise the
-choice is an administrator's; occupancy alone never decides. Without a hint nothing narrows the search, so the one fitting game must also hold every
+told apart by time evidence only: every one of them has a confirmed result, exactly one was confirmed right after the
+log's end under a UTC offset known from the same uploader's bound logs (:mod:`src.domain.log_timing`), and the
+tournament rosters do not contradict it (:func:`check_roster_owners`). Otherwise the choice is an administrator's;
+occupancy alone never decides. Without a hint nothing narrows the search, so the one fitting game must also hold every
 participant on the line-up of the seat their team maps to; a participant outside it (unknown, rostered after the
 line-up was taken, another team's member) leaves the document to an administrator. A hint (already validated by
 ``validate_document``) only narrows candidates: a locally valid hint the evidence contradicts is
@@ -28,7 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 import sqlalchemy as sa
@@ -51,6 +52,8 @@ __all__ = (
     "MapMismatch",
     "MapNotInPool",
     "ModeNotInPool",
+    "REPLACEABLE",
+    "ReplacementRefused",
     "Suggestion",
     "check_pool",
     "GameSeats",
@@ -67,8 +70,10 @@ __all__ = (
 )
 
 Verdict = Literal["bound", "unevidenced", "contradicted"]
-#: How far back an uploader's bound logs tell the UTC offset of their PC (daylight saving moves it).
-_OFFSET_EVIDENCE_AGE = timedelta(days=30)
+#: The one state in which a bind may replace a game's map: the result is accepted, so a log cannot decide it.
+REPLACEABLE = enums.EncounterGameState.CONFIRMED
+#: How far from the log, either way, an uploader's games tell the UTC offset of their PC (daylight saving moves it).
+_OFFSET_EVIDENCE_SPAN = timedelta(days=30)
 
 
 class BindingMismatch(ValueError):
@@ -81,6 +86,12 @@ class MapMismatch(BindingMismatch):
     """The named game is played on another map or mode than the document's."""
 
     code = "binding_map_mismatch"
+
+
+class ReplacementRefused(BindingMismatch):
+    """The game's map may not be replaced: its result is not accepted yet."""
+
+    code = "replace_map_unconfirmed"
 
 
 class MapNotInPool(ValueError):
@@ -116,7 +127,7 @@ class GameSeats:
     #: seat -> workspace member ids of its roster
     members: Mapping[int, frozenset[int]]
     confirmed_at: datetime | None = None
-    cancelled: bool = False
+    state: enums.EncounterGameState = enums.EncounterGameState.PLANNED
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,7 +324,7 @@ async def load_game_seats(
             players={seat: frozenset(roster_players[seat]) for seat in seats[row.id]},
             members={seat: frozenset(roster_members[seat]) for seat in seats[row.id]},
             confirmed_at=row.confirmed_at,
-            cancelled=row.state == enums.EncounterGameState.CANCELLED,
+            state=row.state,
         )
         for row in games
     ]
@@ -332,9 +343,11 @@ def bound_match(workspace_id: int, discipline: str, game: GameSeats, teams: Mapp
     )
 
 
-async def _uploader_offsets(session: AsyncSession, *, workspace_id: int, uploader_user_id: int | None) -> set[int]:
-    """The UTC offsets of the PCs this person uploads from, read off their recent logs that are already bound."""
-    if uploader_user_id is None:
+async def _uploader_offsets(
+    session: AsyncSession, *, workspace_id: int, uploader_user_id: int | None, ended: datetime | None
+) -> set[int]:
+    """The UTC offsets of the PCs this person uploads from, read off their bound logs of games played around ``ended``."""
+    if uploader_user_id is None or ended is None:
         return set()
     job, match, game = models.IngestJob, models.StatsMatch, models.EncounterGame
     offsets: set[int] = set()
@@ -345,12 +358,11 @@ async def _uploader_offsets(session: AsyncSession, *, workspace_id: int, uploade
         .where(
             job.workspace_id == workspace_id,
             job.uploader_user_id == uploader_user_id,
-            job.created_at >= datetime.now(UTC) - _OFFSET_EVIDENCE_AGE,
-            game.confirmed_at.is_not(None),
+            game.confirmed_at.between(ended - _OFFSET_EVIDENCE_SPAN, ended + _OFFSET_EVIDENCE_SPAN),
         )
     ):
-        ended = log_end(filename, duration_s)
-        offset = None if ended is None else uploader_offset(ended, confirmed_at)
+        bound_end = log_end(filename, duration_s)
+        offset = None if bound_end is None else uploader_offset(bound_end, confirmed_at)
         if offset is not None:
             offsets.add(offset)
     return offsets
@@ -434,12 +446,20 @@ async def find_binding(
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
     if len(fitting) > 1:
+        ended = log_end(filename, doc.doc.duration_s)
         picked = pick_by_time(
-            log_end(filename, doc.doc.duration_s),
+            ended,
             {game.game_id: game.confirmed_at for game, _ in fitting},
-            await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id),
+            await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id, ended=ended),
         )
         fitting = [pair for pair in fitting if pair[0].game_id == picked]
+        for game, teams in fitting:
+            try:
+                await check_roster_owners(
+                    session, workspace_id=workspace_id, doc=doc.doc, known=known_players, game=game, teams=teams
+                )
+            except BindingMismatch:
+                return None
     if len(fitting) != 1:
         return None
     game, teams = fitting[0]
@@ -463,11 +483,19 @@ def rank_suggestion(
     """The best offer among the games whose rosters prove the document's teams.
 
     In order: the one game time evidence names; the one free live game on the document's map; the one free live game
-    when all belong to one series; that series alone. A game that has an observation is never offered: when time
-    evidence names one, only its series is.
+    when all belong to one series; that series alone. A game that cannot be bound is never offered: one that has an
+    observation, or one on another map without a confirmed result (:data:`REPLACEABLE`). When time evidence names such a
+    game, only its series is.
     """
+    bindable = {
+        game.game_id
+        for game, _ in matched
+        if game.game_id not in occupied and (fits(game, doc) or game.state == REPLACEABLE)
+    }
     timed = [pair for pair in matched if pair[0].game_id in in_time]
-    free = [pair for pair in matched if not pair[0].cancelled and pair[0].game_id not in occupied]
+    free = [
+        pair for pair in matched if pair[0].game_id in bindable and pair[0].state != enums.EncounterGameState.CANCELLED
+    ]
     on_map = [pair for pair in free if pair[0].map_id is not None and fits(pair[0], doc)]
     one_series = len({game.encounter_id for game, _ in matched}) == 1
     if len(timed) == 1:
@@ -482,7 +510,7 @@ def rank_suggestion(
         return Suggestion(game.encounter_id, None, teams if proven else {})
     else:
         return Suggestion()
-    return Suggestion(game.encounter_id, None if game.game_id in occupied else game, teams)
+    return Suggestion(game.encounter_id, game if game.game_id in bindable else None, teams)
 
 
 async def suggest(
@@ -518,7 +546,9 @@ async def suggest(
     if not matched:
         return Suggestion()
     ended = log_end(filename, doc.doc.duration_s)
-    offsets = await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id)
+    offsets = await _uploader_offsets(
+        session, workspace_id=workspace_id, uploader_user_id=uploader_user_id, ended=ended
+    )
     in_time = {game.game_id for game, _ in matched if confirmed_in_time(ended, game.confirmed_at, offsets)}
     occupied = set(
         await session.scalars(
