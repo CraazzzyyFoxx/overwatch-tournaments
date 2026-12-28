@@ -45,10 +45,12 @@ def best_per_user(rows: Iterable[tuple[int, int]]) -> dict[int, dict[str, int]]:
 _queries = RankQueries(DISCIPLINE, SocialProvider.STEAM, MAX_AGE)
 
 
-async def native_ranks(session: AsyncSession, user_ids: Sequence[int]) -> dict[int, dict[str, int]]:
+async def native_ranks(
+    session: AsyncSession, user_ids: Sequence[int], since: datetime | None = None
+) -> dict[int, dict[str, int]]:
     if not user_ids:
         return {}
-    rows = await session.execute(_queries.native(list(user_ids)))
+    rows = await session.execute(_queries.native(list(user_ids), since))
     return best_per_user((row[0], row[1]) for row in rows.all())
 
 

@@ -96,6 +96,8 @@ class RosterRole:
     priority: int
     subrole: str | None
     top_characters: tuple[CharacterRef, ...] = ()
+    #: ``rank`` is the player's strongest one, lent by the flex mode: the role's own layers gave none, or a zero.
+    is_lent: bool = False
 
     @property
     def is_playable(self) -> bool:

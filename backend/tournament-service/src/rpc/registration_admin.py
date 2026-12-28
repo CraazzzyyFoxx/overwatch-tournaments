@@ -31,7 +31,8 @@ soft_delete / set_balancer_status / bulk_add_to_balancer / check_in /
 uncheck_in) and so do all status_catalog
 mutations (create/update/delete custom, upsert/reset builtin override) and
 ``form_service.upsert``. The rank-autofill service commits internally on
-``apply=True`` when something changed (preview never writes). The one commit a
+``apply=True`` when something changed (preview never writes), except for ``ranks``
+the organizer typed: those the handler commits, with their audit row. The one other commit a
 handler adds is ``_registration_response``'s, which releases the staged
 realtime event.
 """
@@ -330,7 +331,15 @@ async def _stage_transition(
     return current
 
 
-async def _stage_bulk(session: Any, data: dict[str, Any], ctx: _Ctx, *, action: str, after: dict[str, Any]) -> None:
+async def _stage_bulk(
+    session: Any,
+    data: dict[str, Any],
+    ctx: _Ctx,
+    *,
+    action: str,
+    after: dict[str, Any],
+    before: dict[str, Any] | None = None,
+) -> None:
     """Stage the audit row for a request that touches many registrations at once.
 
     Filed on the TOURNAMENT (``ctx.id``), never fanned out per registration: it is
@@ -347,6 +356,7 @@ async def _stage_bulk(session: Any, data: dict[str, Any], ctx: _Ctx, *, action: 
         data=data,
         entity_id=ctx.id,
         entity_type="tournament",
+        before=before,
         after=after,
     )
 
@@ -1279,6 +1289,7 @@ def register(broker: Any, logger: Any) -> None:
                 mode=body.mode,
                 stages=body.stages,
                 apply=False,
+                viewer=ctx.user,
             )
             return _dump(schemas.BalancerRegistrationRankAutofillResponse(**result))
 
@@ -1297,20 +1308,21 @@ def register(broker: Any, logger: Any) -> None:
             # many registrations as the request names, so the parameters it ran
             # with are the audit. `registration_ids: None` means every
             # registration in the tournament (the service's own default).
-            await _stage_bulk(
-                session,
-                data,
-                ctx,
-                action="registration.rank_autofill",
-                after={
-                    "registration_node_id": node_id,
-                    "registration_ids": body.registration_ids,
-                    "overwrite_existing": body.overwrite_existing,
-                    "add_to_balancer": body.add_to_balancer,
-                    "mode": body.mode,
-                    "stages": [stage.model_dump() for stage in body.stages] if body.stages else None,
-                },
-            )
+            if body.ranks is None:
+                await _stage_bulk(
+                    session,
+                    data,
+                    ctx,
+                    action="registration.rank_autofill",
+                    after={
+                        "registration_node_id": node_id,
+                        "registration_ids": body.registration_ids,
+                        "overwrite_existing": body.overwrite_existing,
+                        "add_to_balancer": body.add_to_balancer,
+                        "mode": body.mode,
+                        "stages": [stage.model_dump() for stage in body.stages] if body.stages else None,
+                    },
+                )
             result = await rank_autofill.rank_autofill_service.autofill_registration_ranks_from_parsed(
                 session,
                 ctx.id,
@@ -1321,8 +1333,29 @@ def register(broker: Any, logger: Any) -> None:
                 allow_partial=body.allow_partial,
                 mode=body.mode,
                 stages=body.stages,
+                ranks=body.ranks,
                 apply=True,
             )
+            if body.ranks is not None:
+                # Typed ranks are audited value by value. The service knows the old ones and leaves the commit to us.
+                changes = result["rank_changes"]
+                discipline = await reg_common._common_service.get_tournament_discipline(session, ctx.id)
+                before, after = reg_audit.rank_changes(changes, provider=identity_provider(discipline))
+                await _stage_bulk(
+                    session,
+                    data,
+                    ctx,
+                    action="registration.rank_autofill",
+                    before={"ranks": before},
+                    after={
+                        "registration_node_id": node_id,
+                        "registration_ids": body.registration_ids,
+                        "add_to_balancer": body.add_to_balancer,
+                        "balancer_additions": result["balancer_additions"],
+                        "ranks_written": len(changes),
+                        "ranks": after,
+                    },
+                )
             await emit_balancer_registrations_changed(session, ctx.id, actor_user_id=ctx.user.id)
             await session.commit()
             return _dump(schemas.BalancerRegistrationRankAutofillResponse(**result))

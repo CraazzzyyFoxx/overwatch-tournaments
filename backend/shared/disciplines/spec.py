@@ -33,7 +33,8 @@ CatalogSync = Callable[["AsyncSession", "CatalogImageMirror", "CatalogSyncProgre
 
 #: A game's native rank layer: ``players.user`` ids -> ``{user_id: {role code: rank}}``, the best rank a player
 #: holds per role of the rated dimension on the game's own ladder; the core places it on a division grid. Reads only.
-NativeRanks = Callable[["AsyncSession", Sequence[int]], Awaitable[dict[int, dict[str, int]]]]
+#: The optional keyword ``since`` (a datetime) asks for the best rank held at any moment since then instead.
+NativeRanks = Callable[..., Awaitable[dict[int, dict[str, int]]]]
 
 #: The admin rank overview's SQL twin of ``native_ranks``: ``(members CTE with player_id, CTE name suffix)`` -> a CTE of
 #: the newest ranked snapshot per account and role with the columns ``user_id, handle (the account label), platform,

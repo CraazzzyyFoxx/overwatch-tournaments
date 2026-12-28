@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef, Row } from "@tanstack/react-table";
 import { useTranslations } from "next-intl";
-import { Clock, UserPlus } from "lucide-react";
+import { Clock, ListOrdered, UserPlus } from "lucide-react";
 
 import { buildBalancerRegistrationColumns } from "@/components/balancer/registrations/_components/balancerRegistrationColumns";
 import { careerSignalsColumn } from "@/components/balancer/registrations/_components/careerSignalsColumn";
@@ -58,6 +58,7 @@ import adminService from "@/services/admin.service";
 import registrationNoteService from "@/services/registration-note.service";
 import { notesCountColumn } from "@/components/registration/notesCountColumn";
 import TournamentHistoryCell from "@/components/registration/TournamentHistoryCell";
+import { FLOW_NODE_PARAM } from "@/hooks/useFlowNodeParam";
 
 import { adminRoleForm } from "./registrationsTable.model";
 
@@ -358,6 +359,16 @@ export default function RegistrationsTable({
     : null;
 
   const commands: TableCommand[] = [
+    {
+      id: "ranks",
+      label: t("adminTournament.registration.tabs.rankAutofill"),
+      icon: ListOrdered,
+      href: `/admin/tournaments/${tournamentId}/registration/rank-autofill${
+        registrationNodeId === null ? "" : `?${FLOW_NODE_PARAM}=${registrationNodeId}`
+      }`,
+      // The tab's own grant.
+      hidden: !canAccessPermission("team.read", workspaceId)
+    },
     {
       id: "create",
       label: t("registrationsAdmin.table.create"),

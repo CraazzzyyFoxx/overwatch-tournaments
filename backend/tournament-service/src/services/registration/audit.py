@@ -20,6 +20,7 @@ a real change.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +34,7 @@ from shared.services.audit import AuditSource, record_audit
 from src.services.registration._common import status_reason_after
 from src.services.registration.answers import custom_answers, merge_custom_answers
 
-__all__ = ("ENTITY", "audit_service", "label", "profile_changes", "role_snapshot")
+__all__ = ("ENTITY", "audit_service", "label", "profile_changes", "rank_changes", "role_snapshot")
 
 ENTITY = "registration"
 
@@ -76,6 +77,22 @@ def label(registration: models.Registration, *, provider: str) -> str | None:
     """
     identity = registration.primary_game_identity(provider=provider)
     return registration.display_name or (identity.handle if identity is not None else None)
+
+
+def rank_changes(
+    changes: Iterable[tuple[models.Registration, str, int | None, int]], *, provider: str
+) -> tuple[dict[str, dict[str, int | None]], dict[str, dict[str, int]]]:
+    """A bulk rank write as before/after images: ``{"#55 Ferz": {"tank": 3000}}``.
+
+    The row is filed on the tournament, so each registration is named here the way a single edit names its own.
+    """
+    before: dict[str, dict[str, int | None]] = {}
+    after: dict[str, dict[str, int]] = {}
+    for registration, role, old, new in changes:
+        key = f"#{registration.id} {label(registration, provider=provider) or ''}".rstrip()
+        before.setdefault(key, {})[role] = old
+        after.setdefault(key, {})[role] = new
+    return before, after
 
 
 def _role_key(value: Any) -> dict[str, str]:

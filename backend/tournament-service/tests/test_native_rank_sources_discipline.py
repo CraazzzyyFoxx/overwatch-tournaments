@@ -28,7 +28,7 @@ GRID = DivisionGrid(
 
 
 def _spec(by_user: dict[int, dict[str, int]]) -> SimpleNamespace:
-    async def native(session, user_ids):
+    async def native(session, user_ids, since=None):
         return {user: by_user[user] for user in user_ids if user in by_user}
 
     return SimpleNamespace(native_ranks=native, identity_provider=SocialProvider.RIOT)
