@@ -1,9 +1,14 @@
 name: E2E
 
 # The Playwright suite (frontend/e2e) against the isolated stack from
-# docker-compose.e2e.yml. It takes too long to gate a pull request, so it runs
-# every night against develop: a red night is a regression from that day.
+# docker-compose.e2e.yml. It takes too long to gate every pull request, so it
+# runs where the finished branches come together before a release (a push to
+# integration/**) and every night against develop: a red night is a regression
+# from that day.
 on:
+  push:
+    branches:
+      - "integration/**"
   # A schedule fires only from the default branch, so the checkout below names
   # develop itself.
   schedule:
@@ -21,7 +26,8 @@ on:
 
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: false
+  # Only the newest state of a release candidate is worth testing.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -49,7 +55,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || 'develop' }}
+          # A push tests exactly the commit that was pushed, the release candidate.
+          ref: ${{ github.event_name == 'push' && github.sha || inputs.ref || 'develop' }}
           persist-credentials: false
 
       # Nine images plus BuildKit's copy of their layers do not fit the ~14 GB
