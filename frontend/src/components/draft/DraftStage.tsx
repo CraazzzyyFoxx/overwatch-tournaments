@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { HandleLabel } from "@/components/HandleLabel";
 import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import { RankCrest } from "@/components/RankCrest";
 import { ConnectionIndicator } from "@/components/realtime/ConnectionIndicator";
 import { StatBand } from "@/components/site/StatBand";
 import { Badge } from "@/components/ui/badge";
 import Image from "@/components/ui/image";
+import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
+import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { tint } from "@/lib/colors";
+import { resolveDivisionFromRank } from "@/lib/divisions/grid";
 import type { DraftGating } from "@/lib/draft/logic";
 import {
   captainsOnline,
@@ -22,12 +26,14 @@ import {
   roundNumbers,
   roundPicks,
   seatOf,
-  turnsUntil,
   viewerCount,
   type TeamView
 } from "@/lib/draft/room-model";
+import { slotRankForPlayer } from "@/lib/draft/workspace-model";
+import { splitHandle } from "@/lib/player";
 import { showsRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { roleOf } from "@/lib/roster/role-ref";
+import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 import { cn } from "@/lib/utils";
 import type {
   DraftAutopickPreview,
@@ -36,11 +42,12 @@ import type {
   DraftPresenceState
 } from "@/types/draft.types";
 import type { RealtimeConnectionState } from "@/types/realtime.types";
+import type { DivisionGrid } from "@/types/workspace.types";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 
 import { ClockAnnouncements, useClockFace } from "./DraftClockRing";
 import type { DraftOwner } from "./DraftBoard";
-import { TeamSockets } from "./TeamSockets";
+import { slotColor } from "./slot-color";
 
 interface DraftStageProps {
   owner: DraftOwner;
@@ -53,8 +60,11 @@ interface DraftStageProps {
   onlineCaptainIds: ReadonlySet<number>;
   /** My team's autopick preview (queue response); null when I am not on the clock. */
   autopickPreview: DraftAutopickPreview | null;
+  divisionGrid: DivisionGrid;
   /** The session owner's role dictionary: role glyphs and names. */
   ontology: RoleOntology | null;
+  /** The organizer's controls, at the title's far end. */
+  actions: ReactNode;
 }
 
 type RoomStatus = "live" | "paused" | "completed" | "notStarted" | "cancelled" | "blocked";
@@ -85,10 +95,7 @@ export function DraftStage(props: Readonly<DraftStageProps>) {
       {status === "completed" ? (
         <DraftResults board={board} teamViews={props.teamViews} />
       ) : status === "cancelled" ? null : (
-        <>
-          <PickTrain {...props} />
-          <RoundTrack board={board} myTeamId={props.gating.myTeamId} followed={props.followed} />
-        </>
+        <TurnBand {...props} />
       )}
       <Announcer board={board} myTeamId={props.gating.myTeamId} />
     </div>
@@ -101,208 +108,244 @@ function StageTitle({
   gating,
   presence,
   connectionState,
-  onlineCaptainIds
+  onlineCaptainIds,
+  actions
 }: Readonly<DraftStageProps>) {
   const t = useTranslations("draftRedesign");
   const status = roomStatus(board);
   const over = status === "completed" || status === "cancelled";
   const seat = seatOf(gating);
   const myTeam = board.teams.find((team) => team.id === gating.myTeamId);
-  const myIn = gating.myTeamId == null || over ? null : turnsUntil(board, gating.myTeamId);
   const captains = captainsOnline(board, onlineCaptainIds);
 
+  const facts: { key: string; text: string }[] = [
+    { key: "draft", text: t("shell.title") },
+    ...(over
+      ? []
+      : [
+          {
+            key: "seat",
+            text:
+              seat === "captain" || seat === "captain_admin"
+                ? t(`shell.seat.${seat}`, { team: splitHandle(myTeam?.name ?? "").name })
+                : t(`shell.seat.${seat}`)
+          },
+          { key: "pickTime", text: t("shell.pickTime", { seconds: board.session.pick_time_seconds }) },
+          ...(gating.isAdmin || status === "notStarted"
+            ? [
+                {
+                  key: "captains",
+                  text: t("shell.admin.captainsOnline", { online: captains.online, total: captains.total })
+                }
+              ]
+            : []),
+          { key: "viewers", text: t("shell.viewers", { count: viewerCount(presence) }) }
+        ])
+  ];
+
   return (
-    <div data-over-art="" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="flex min-w-0 items-center gap-3">
+    <div data-over-art="" className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3.5 max-xl:basis-full max-sm:items-start">
         {owner.logoUrl ? (
           <Image
             src={owner.logoUrl}
             alt=""
-            width={44}
-            height={44}
-            className="size-11 shrink-0 rounded-lg object-cover max-md:size-9"
+            width={52}
+            height={52}
+            className="size-13 shrink-0 rounded-xl object-cover max-sm:size-11"
           />
+        ) : owner.community ? (
+          <WorkspaceAvatar workspace={owner.community} size={52} className="max-sm:!size-11" />
         ) : null}
-        <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 font-display text-title font-bold leading-tight md:text-headline">
-          {/* The space is for whoever reads the heading as text: the top bar, a screen reader. */}
-          {`${t("shell.title")} `}
-          <Link
-            href={owner.href}
-            title={t("room.back")}
-            className="min-w-0 truncate rounded-sm font-semibold text-[color:color-mix(in_srgb,var(--aqt-fg)_72%,transparent)] outline-hidden transition-colors hover:text-[color:var(--aqt-fg)] focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {owner.name}
-          </Link>
-        </h1>
-        <Badge hue={STATUS_COLOR[status]} voice="label" shape="pill" className="shrink-0">
-          <StatusDot pulse={status === "live"} />
-          {t(`shell.status.${status}`)}
-        </Badge>
-      </div>
-
-      {/* No live region on the counters: they tick on their own. Only the
-          connection state announces itself. */}
-      {over ? null : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-caption tabular-nums text-[color:var(--aqt-fg-muted)] md:ms-auto">
-          {myIn != null && myIn > 0 ? (
-            <span className="font-semibold text-[color:var(--aqt-teal)]">
-              {t("shell.strip.myTurnIn", { count: myIn })}
-            </span>
-          ) : null}
-          <span className="min-w-0 truncate">
-            {seat === "captain" || seat === "captain_admin"
-              ? t(`shell.seat.${seat}`, { team: myTeam?.name ?? "" })
-              : t(`shell.seat.${seat}`)}
-          </span>
-          {status === "notStarted" ? (
-            <span>
-              {t("shell.admin.captainsOnline", { online: captains.online, total: captains.total })}
-            </span>
-          ) : (
-            <span>{t("shell.pickTime", { seconds: board.session.pick_time_seconds })}</span>
-          )}
-          <span>{t("shell.viewers", { count: viewerCount(presence) })}</span>
-          <ConnectionIndicator connectionState={connectionState} />
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 font-display text-title font-bold leading-tight max-sm:line-clamp-2 sm:truncate md:text-headline">
+              {/* The word is for whoever reads the heading as text: the top bar, a screen reader. */}
+              <span className="sr-only">{`${t("shell.title")} `}</span>
+              <Link
+                href={owner.href}
+                title={t("room.back")}
+                className="rounded-sm outline-hidden transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {owner.name}
+              </Link>
+            </h1>
+            <Badge hue={STATUS_COLOR[status]} voice="label" className="shrink-0">
+              <StatusDot pulse={status === "live"} />
+              {t(`shell.status.${status}`)}
+            </Badge>
+          </div>
+          {/* No live region on the counters: they tick on their own. Only the
+              connection state announces itself. */}
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-y-0.5 text-body tabular-nums text-[color:color-mix(in_srgb,var(--aqt-fg)_74%,transparent)] max-sm:text-caption">
+            {facts.map((fact, index) => (
+              <span key={fact.key} className="inline-flex min-w-0 items-center">
+                <span className="truncate">{fact.text}</span>
+                {index < facts.length - 1 ? (
+                  <span aria-hidden className="mx-2 text-[color:var(--aqt-fg-dim)]">
+                    ·
+                  </span>
+                ) : null}
+              </span>
+            ))}
+            {over ? null : <ConnectionIndicator connectionState={connectionState} className="ms-2.5" />}
+          </div>
         </div>
-      )}
+      </div>
+      {actions}
     </div>
   );
 }
 
-/** Picks shown on each side of the one on the clock, while there are as many. */
-const SIDE = 4;
-/** By closeness to the clock: what a narrower stage keeps. */
-const SEEN = [
-  "",
-  "",
-  "@max-4xl:hidden",
-  "@max-4xl:hidden",
-  "@max-6xl:hidden",
-  "@max-6xl:hidden",
-  "@max-7xl:hidden",
-  "@max-7xl:hidden"
-];
-const CARD_CLASS =
-  "flex min-w-0 flex-1 flex-col justify-between gap-1.5 rounded-xl border bg-[color:color-mix(in_srgb,var(--aqt-card)_84%,transparent)] px-2.5 py-2.5 backdrop-blur-sm";
+/** Picks named on each side of the one on the clock. A narrow band drops the farthest first. */
+const SIDE = 3;
+const FAR = ["", "@max-xl:hidden", "@max-xl:hidden"];
+const FAR_NEXT = ["", "", "@max-xl:hidden"];
 
-/** What was, what is, what comes: the pick on the clock between the last picks and the next teams. */
-function PickTrain({
+/** The pick on the clock in full, the picks just made and the next teams beside it, the whole draft as a line under them. */
+function TurnBand({
   board,
   gating,
   teamViews,
+  followed,
   autopickPreview,
+  divisionGrid,
   ontology
 }: Readonly<DraftStageProps>) {
   const t = useTranslations("draftRedesign");
   const history = useMemo(() => pickHistory(board), [board]);
   const remaining = useMemo(() => remainingPicks(board), [board]);
-  const playerById = useMemo(
-    () => new Map(board.players.map((player) => [player.id, player])),
-    [board.players]
-  );
-  // Before the start nobody is on the clock yet; the stage still names who opens.
-  const head = remaining[0] ?? null;
-  const ahead = remaining.slice(1);
-  const pastCount = Math.min(history.length, Math.max(SIDE, SIDE * 2 - ahead.length));
-  const past = history.slice(0, pastCount);
-  const next = ahead.slice(0, SIDE * 2 - past.length);
-  const closeness = new Map(
-    [
-      ...past.map((pick, index) => ({ id: pick.id, rank: index * 2 + 1 })),
-      ...next.map((pick, index) => ({ id: pick.id, rank: index * 2 }))
-    ]
-      .sort((a, b) => a.rank - b.rank)
-      .map(({ id }, index) => [id, SEEN[index]])
-  );
-  const teamName = (pick: DraftPick) =>
-    teamViews.get(pick.draft_team_id)?.team.name ?? t("unknownTeam");
-  const mineClass = (pick: DraftPick) =>
-    pick.draft_team_id === gating.myTeamId
-      ? "border-[color:color-mix(in_srgb,var(--aqt-teal)_55%,transparent)]"
-      : "border-[color:var(--aqt-border)]";
+  const playerById = useMemo(() => new Map(board.players.map((player) => [player.id, player])), [board.players]);
+  // Before the start nobody is on the clock yet; the band still names who opens.
+  const head = remaining.at(0);
+  if (!head) return null;
+  const made = history.slice(0, SIDE);
+  const ahead = remaining.slice(1, 1 + SIDE);
+  const teamName = (pick: DraftPick) => teamViews.get(pick.draft_team_id)?.team.name ?? t("unknownTeam");
+  // From the pick on the clock to mine after it: while it is my turn, how long until I pick again.
+  const mineIn = remaining.findIndex((pick, index) => index > 0 && pick.draft_team_id === gating.myTeamId);
 
   return (
-    <div className="@container">
-      <ol className="grid grid-cols-2 gap-2 @2xl:flex">
-        {[...past].reverse().map((pick) => {
-          const player =
-            pick.picked_player_id == null ? undefined : playerById.get(pick.picked_player_id);
-          return (
-            <li key={pick.id} className={cn(CARD_CLASS, mineClass(pick), closeness.get(pick.id))}>
-              <span className="flex h-5 items-center justify-between gap-2 whitespace-nowrap text-label tabular-nums text-[color:var(--aqt-fg-dim)]">
-                {t("stage.pick", { n: pick.overall_no })}
-                {pick.target_role && showsRoles(ontology) ? (
-                  <PlayerRoleIcon role={roleOf(pick.target_role)} ontology={ontology} size={18} />
-                ) : null}
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="flex min-w-0 text-body font-semibold">
+    <Turn
+      board={board}
+      pick={head}
+      view={teamViews.get(head.draft_team_id) ?? null}
+      mine={head.draft_team_id === gating.myTeamId}
+      autopickPreview={autopickPreview}
+      divisionGrid={divisionGrid}
+      ontology={ontology}
+      track={<RoundTrack board={board} myTeamId={gating.myTeamId} followed={followed} />}
+    >
+      <TurnList title={t("stage.made")} empty={made.length === 0 ? t("stage.madeEmpty") : null}>
+        {made
+          .map((pick, index) => {
+            const player = pick.picked_player_id == null ? undefined : playerById.get(pick.picked_player_id);
+            return (
+              <li key={pick.id} className={cn("min-w-0", FAR[index])}>
+                <span className="block text-label tabular-nums text-[color:var(--aqt-fg-dim)]">{pick.overall_no}</span>
+                <span className="flex text-body font-semibold">
                   {player ? <PersonLabel display={player.display} tag="hidden" /> : "\u2014"}
                 </span>
-                <HandleLabel
-                  handle={teamName(pick)}
-                  className="text-caption text-[color:var(--aqt-fg-dim)]"
-                  tagClassName="hidden"
-                />
-              </span>
-            </li>
-          );
-        })}
-        {head ? (
-          <NowCard
-            key={head.id}
-            board={board}
-            pick={head}
-            view={teamViews.get(head.draft_team_id) ?? null}
-            mine={head.draft_team_id === gating.myTeamId}
-            autopickPreview={autopickPreview}
-            ontology={ontology}
-          />
-        ) : null}
-        {next.map((pick) => {
+                <span className="flex min-w-0 items-center gap-1 text-caption text-[color:var(--aqt-fg-muted)]">
+                  {pick.target_role && showsRoles(ontology) ? (
+                    <PlayerRoleIcon role={roleOf(pick.target_role)} ontology={ontology} size={14} />
+                  ) : null}
+                  <HandleLabel handle={teamName(pick)} tagClassName="hidden" />
+                </span>
+              </li>
+            );
+          })
+          .reverse()}
+      </TurnList>
+      <TurnList
+        title={t("stage.next")}
+        note={mineIn > 0 ? t("shell.strip.myTurnIn", { count: mineIn }) : null}
+        empty={ahead.length === 0 ? t("stage.nextEmpty") : null}
+      >
+        {ahead.map((pick, index) => {
           const view = teamViews.get(pick.draft_team_id);
           const mine = pick.draft_team_id === gating.myTeamId;
           return (
-            <li key={pick.id} className={cn(CARD_CLASS, mineClass(pick), closeness.get(pick.id))}>
-              <span className="flex h-5 items-center justify-between gap-2 whitespace-nowrap text-label tabular-nums text-[color:var(--aqt-fg-dim)]">
-                {t("stage.pick", { n: pick.overall_no })}
-                {mine ? (
-                  <span className="font-semibold text-[color:var(--aqt-teal)]">
-                    {t("stage.you")}
-                  </span>
-                ) : null}
+            <li key={pick.id} className={cn("min-w-0", FAR_NEXT[index], mine && "text-[color:var(--aqt-teal)]")}>
+              <span className={cn("block text-label tabular-nums", !mine && "text-[color:var(--aqt-fg-dim)]")}>
+                {pick.overall_no}
+                {mine ? ` ${t("stage.you")}` : null}
               </span>
-              <HandleLabel
-                handle={teamName(pick)}
-                className={cn("text-body font-semibold", mine && "text-[color:var(--aqt-teal)]")}
-                tagClassName="hidden"
-              />
-              {view ? <TeamSockets view={view} ontology={ontology} size={17} /> : null}
+              <HandleLabel handle={teamName(pick)} className="block text-body font-semibold" tagClassName="hidden" />
+              <span className="flex h-[1.4em] items-center gap-1 text-caption">
+                {view && showsRoles(ontology) ? <OpenSeats view={view} ontology={ontology} /> : null}
+              </span>
             </li>
           );
         })}
-      </ol>
+      </TurnList>
+    </Turn>
+  );
+}
+
+function TurnList({
+  title,
+  note = null,
+  empty,
+  children
+}: Readonly<{ title: string; note?: string | null; empty: string | null; children: ReactNode }>) {
+  return (
+    <div className="min-w-0 border-[color:var(--aqt-border)] @4xl:border-s @4xl:ps-4">
+      <h2 className="mb-2 flex items-baseline justify-between gap-3 text-caption font-medium text-[color:var(--aqt-fg-dim)]">
+        {title}
+        {note ? <span className="truncate text-[color:var(--aqt-teal)]">{note}</span> : null}
+      </h2>
+      {empty ? (
+        <p className="text-caption text-[color:var(--aqt-fg-muted)]">{empty}</p>
+      ) : (
+        <ol className="grid auto-cols-fr grid-flow-col gap-3">{children}</ol>
+      )}
     </div>
   );
 }
 
-/** The pick on the clock: the time, the team, the seats it has left. As tall without its note as with it: the board below must not move under a hand about to pick. */
-function NowCard({
+/** What a team still needs, a glyph per open seat. */
+function OpenSeats({ view, ontology }: Readonly<{ view: TeamView; ontology: RoleOntology | null }>) {
+  const slotLabel = useSlotLabel(ontology);
+  return view.cells.map((cell, index) =>
+    cell.player ? null : (
+      <PlayerRoleIcon
+        key={index}
+        role={cell.code === OPEN_SLOT_CODE ? null : cell.code}
+        ontology={ontology}
+        size={15}
+        color={slotColor(ontology, cell.code)}
+        label={slotLabel(cell.code)}
+      />
+    )
+  );
+}
+
+/** The band's frame and its first half: the clock, the team, its seats. Apart from what is passed in, it ticks. */
+function Turn({
   board,
   pick,
   view,
   mine,
   autopickPreview,
-  ontology
+  divisionGrid,
+  ontology,
+  track,
+  children
 }: Readonly<{
   board: DraftBoard;
   pick: DraftPick;
   view: TeamView | null;
   mine: boolean;
   autopickPreview: DraftAutopickPreview | null;
+  divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
+  track: ReactNode;
+  children: ReactNode;
 }>) {
   const t = useTranslations("draftRedesign");
+  const slotLabel = useSlotLabel(ontology);
+  const named = showsRoles(ontology);
   const { session, current_pick: current } = board;
   const paused = session.status === "paused";
   const face = useClockFace({
@@ -312,71 +355,131 @@ function NowCard({
     overtimeSeconds: session.overtime_seconds,
     announce: mine
   });
-  const label = !current
-    ? t("shell.strip.firstPick")
-    : mine
-      ? t("shell.strip.myTurn")
-      : t("shell.strip.picking");
   const autopickName =
     mine && autopickPreview
       ? board.players.find((player) => player.id === autopickPreview.player_id)?.display.name
       : undefined;
-  let note: string | null = null;
-  if (!current) note = t("stage.notStarted", { seconds: session.pick_time_seconds });
-  else if (!paused && face.overtime)
-    note = autopickName
-      ? t("stage.overtimeAutopick", { player: autopickName })
-      : t("stage.overtime");
-  else if (!paused && mine)
-    note = autopickName ? t("stage.mineAutopick", { player: autopickName }) : t("stage.mine");
+  // One line, always there: the board below must not move under a hand about to pick.
+  let last = { label: t("stage.fact.perPick"), value: t("stage.fact.seconds", { seconds: session.pick_time_seconds }) };
+  if (paused) last = { label: t("stage.fact.clock"), value: t("stage.fact.stopped") };
+  else if (autopickName) last = { label: t("stage.fact.autopick"), value: autopickName };
+  else if (current && face.overtime) last = { label: t("stage.fact.mainTime"), value: t("stage.fact.over") };
+  const facts = [
+    { label: t("stage.fact.pick"), value: t("stage.fact.pickOf", { pick: pick.overall_no, total: board.picks.length }) },
+    { label: t("stage.fact.average"), value: view?.avgRank == null ? "\u2014" : String(Math.round(view.avgRank)) },
+    last
+  ];
 
   return (
-    <li
-      aria-current="step"
-      className="relative isolate order-first col-span-2 flex min-h-[9.125rem] min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-xl border bg-[color:var(--aqt-card)] px-4 pb-4 pt-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 @2xl:order-none @2xl:w-[25rem] @2xl:shrink-0"
-      style={{
-        borderColor: tint(face.tone, 55),
-        backgroundImage: `linear-gradient(100deg, ${tint(face.tone, 18)}, transparent 72%)`
-      }}
-    >
-      <div className="flex items-baseline justify-between gap-3 text-caption">
-        <span className="font-semibold" style={{ color: face.tone }}>
-          {label}
-        </span>
-        <span className="whitespace-nowrap tabular-nums text-[color:var(--aqt-fg-muted)]">
-          {t("shell.strip.pick", { pick: pick.overall_no, total: board.picks.length })}
-        </span>
-      </div>
-      <div className="flex min-w-0 items-center gap-4">
-        <span
-          role="timer"
-          aria-label={face.label}
-          className={cn(
-            "shrink-0 font-display text-display font-bold leading-none tabular-nums tracking-tight",
-            face.urgent && !paused && "animate-pulse motion-reduce:animate-none"
-          )}
-          style={{ color: current ? face.tone : "var(--aqt-fg-muted)" }}
-        >
-          {face.text}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <HandleLabel
-            handle={view?.team.name ?? t("unknownTeam")}
-            title={view?.team.name}
-            className="font-display text-title font-bold leading-tight"
-          />
-          {view ? <TeamSockets view={view} ontology={ontology} /> : null}
-        </span>
-      </div>
-      {note ? <p className="text-caption text-[color:var(--aqt-fg-muted)]">{note}</p> : null}
-      <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-[color:var(--aqt-overlay-3)]">
-        <span
-          className="block h-full transition-[width] duration-200 ease-linear motion-reduce:transition-none"
-          style={{ width: `${face.frac * 100}%`, background: face.tone }}
-        />
-      </span>
-      <ClockAnnouncements announcement={face.announcement} phase={face.phase} />
-    </li>
+    <div className="@container">
+      <section
+        aria-label={t("shell.strip.pick", { pick: pick.overall_no, total: board.picks.length })}
+        className="overflow-hidden rounded-xl border bg-[color:var(--aqt-card)]"
+        style={{
+          borderColor: tint(face.tone, 42),
+          backgroundImage: `linear-gradient(100deg, ${tint(face.tone, 16)}, transparent 45%)`
+        }}
+      >
+        <div className="grid gap-x-4 gap-y-3.5 px-4 pb-3 pt-3.5 @4xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3.5 @xl:grid-cols-[auto_minmax(0,1fr)_auto] @7xl:gap-x-6">
+            <div className="grid gap-2.5">
+              <span
+                role="timer"
+                aria-label={face.label}
+                className={cn(
+                  "font-display text-display font-bold leading-none tabular-nums tracking-tight max-sm:text-5xl",
+                  face.urgent && !paused && "animate-pulse motion-reduce:animate-none"
+                )}
+                style={{ color: current ? face.tone : "var(--aqt-fg-muted)" }}
+              >
+                {face.text}
+              </span>
+              <span aria-hidden className="h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-4)]">
+                <span
+                  className="block h-full rounded-full transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+                  style={{ width: `${face.frac * 100}%`, background: current ? face.tone : "var(--aqt-fg-muted)" }}
+                />
+              </span>
+            </div>
+            <div className="min-w-0">
+              <p className="text-body font-semibold" style={{ color: face.tone }}>
+                {!current
+                  ? t("shell.strip.firstPick")
+                  : mine
+                    ? t(paused ? "stage.pausedMine" : "shell.strip.myTurn")
+                    : paused
+                      ? t("stage.pausedPicking")
+                      : t("shell.strip.picking")}
+              </p>
+              <HandleLabel
+                handle={view?.team.name ?? t("unknownTeam")}
+                title={view?.team.name}
+                className="block font-display text-title font-bold"
+              />
+              {view ? (
+                <ul className="mt-2 flex gap-1">
+                  {view.cells.map((cell, index) => {
+                    const color = slotColor(ontology, cell.code);
+                    const title = cell.player
+                      ? cell.player.display.name
+                      : named
+                        ? t("teams.cell.open", { role: slotLabel(cell.code) })
+                        : t("teams.cell.openSeat");
+                    const division = cell.player
+                      ? resolveDivisionFromRank(
+                          divisionGrid,
+                          slotRankForPlayer(cell.player, cell.role, session.roster_shape)
+                        )
+                      : null;
+                    return (
+                      <li
+                        key={cell.player?.id ?? `open-${index}`}
+                        title={title}
+                        className="grid h-7.5 w-8.5 min-w-0 place-items-center rounded-md"
+                        style={
+                          cell.player
+                            ? { background: "var(--aqt-overlay-4)" }
+                            : { background: tint(color, 12), boxShadow: `inset 0 0 0 1px ${tint(color, 70)}` }
+                        }
+                      >
+                        {division != null ? (
+                          <RankCrest division={division} grid={divisionGrid} size={20} tooltip={false} />
+                        ) : named ? (
+                          <PlayerRoleIcon
+                            role={cell.code === OPEN_SLOT_CODE ? null : cell.code}
+                            ontology={ontology}
+                            size={16}
+                            color={color}
+                            decorative
+                          />
+                        ) : null}
+                        <span className="sr-only">{title}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+            <dl className="col-span-full flex justify-between gap-3 text-body @xl:col-span-1 @xl:grid @xl:min-w-42 @xl:gap-1.5">
+              {facts.map((fact) => (
+                <div key={fact.label} className="min-w-0 @xl:flex @xl:justify-between @xl:gap-4">
+                  <dt className="whitespace-nowrap text-[color:var(--aqt-fg-muted)] max-sm:text-caption">{fact.label}</dt>
+                  <dd className="max-w-40 truncate font-semibold tabular-nums">{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {current ? null : (
+              <p className="col-span-full text-caption text-[color:var(--aqt-fg-muted)]">{t("stage.notStarted")}</p>
+            )}
+          </div>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3.5 border-[color:var(--aqt-border)] @max-4xl:border-t @max-4xl:pt-3 @xl:grid-cols-2">
+            {children}
+          </div>
+        </div>
+        {track}
+        <ClockAnnouncements announcement={face.announcement} phase={face.phase} />
+      </section>
+    </div>
   );
 }
 
@@ -426,28 +529,27 @@ function RoundTrack({
     <div
       role="img"
       aria-label={t("stage.track", { done, total: board.picks.length })}
-      className="flex gap-2.5 md:gap-4 [@media(max-height:760px)]:hidden"
+      className="flex gap-2.5 px-4 pb-3 md:gap-3.5 [@media(max-height:680px)]:hidden"
     >
       {rounds.map((round) => {
         const picks = roundPicks(board, round);
         return (
-          <div key={round} className="min-w-0" style={{ flex: `${picks.length} 1 0%` }}>
+          <div key={round} className="flex min-w-0 items-center gap-2" style={{ flex: `${picks.length} 1 0%` }}>
             <span
               className={cn(
-                "block truncate text-label",
-                round === live
-                  ? "font-semibold text-[color:var(--aqt-fg)]"
-                  : "text-[color:var(--aqt-fg-dim)]"
+                "whitespace-nowrap text-label",
+                round === live ? "font-semibold text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-dim)]"
               )}
             >
-              {t("stage.round", { n: round })}
+              <span className="max-md:hidden">{t("stage.round", { n: round })}</span>
+              <span className="md:hidden">{round}</span>
             </span>
-            <span className="mt-1.5 flex gap-px md:gap-0.5">
+            <span className="flex min-w-0 flex-1 gap-px md:gap-0.5">
               {picks.map((pick) => (
                 <span
                   key={pick.id}
                   title={title(pick)}
-                  className="h-2 min-w-0 flex-1 rounded-[2px]"
+                  className="h-1.5 min-w-0 flex-1 rounded-[2px]"
                   style={{ background: fill(pick) }}
                 />
               ))}

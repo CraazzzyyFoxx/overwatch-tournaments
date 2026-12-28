@@ -174,7 +174,6 @@ function renderRosters(
         teamViews={teamViews}
         teams={filterSortTeams(board, teamViews, { filter, sort: "order", followed, myTeamId })}
         filter={filter}
-        onFilterChange={noop}
         sort="order"
         onSortChange={noop}
         followed={followed}
@@ -203,24 +202,20 @@ describe("roster cells", () => {
     expect(cell).not.toContain("/high.png");
   });
 
-  test("an all-flex roster names the flex slot, uses the best rank and offers no role chips", () => {
-    // Nobody holds a role under this shape: a role label would state an
-    // assignment that was never made, and a role chip a need that does not exist.
+  test("an all-flex roster names the flex slot and uses the best rank", () => {
+    // Nobody holds a role under this shape: a role label would state an assignment that was never made.
     const html = renderRosters(makeBoard(FLEX_SHAPE));
 
     expect(html).toContain('aria-label="Ana · flex · 4000 SR');
     expect(html).not.toContain("2800 SR");
-    expect(html).not.toContain("teams.chips.needAria");
   });
 
-  test("a mixed shape spans one flex icon over its flex columns and chips only its role slots", () => {
+  test("a seat for every slot of the shape, open flex ones included", () => {
     const html = renderRosters(makeBoard(MIXED_SHAPE, { players: [], picks: [] }));
 
-    expect(html).toContain('title="flex" class="flex justify-center" style="grid-column:span 2"');
-    expect(html).toContain("repeat(5, minmax(0,1fr))");
-    expect(html).toContain("teams.chips.needAria:{&quot;role&quot;:&quot;tank&quot;,&quot;label&quot;:&quot;Tank&quot;");
-    expect(html).toContain("teams.chips.needAria:{&quot;role&quot;:&quot;damage&quot;,&quot;label&quot;:&quot;Damage&quot;");
-    expect(html).not.toContain("&quot;role&quot;:&quot;support&quot;");
+    expect(html.match(/ title="teams\.cell\.open:\{&quot;role&quot;:&quot;flex&quot;\}/g)).toHaveLength(2);
+    expect(html.match(/ title="teams\.cell\.open:/g)).toHaveLength(5);
+    expect(html).toContain("--seats:5");
   });
 
   test("a player left without a playable role gets no stand-in rank", () => {
@@ -239,7 +234,7 @@ describe("roster cells", () => {
     const shape: RosterShape = { ...ROLE_SHAPE, slots: { tank: 1 }, team_size: 1, draft_rounds: 1 };
     const html = renderRosters(makeBoard(shape, { players: [], picks: [] }));
 
-    expect(html).toContain("repeat(1, minmax(0,1fr))");
+    expect(html).toContain("--seats:1");
   });
 });
 
@@ -285,11 +280,17 @@ describe("team rows", () => {
     expect(html).toContain('aria-pressed="false" aria-label="teams.follow:{&quot;team&quot;:&quot;Team 1&quot;}"');
   });
 
-  test("captain presence is announced per row", () => {
+  test("a missing captain is named once somebody is in the room", () => {
+    // Only team 1's captain is online.
     const html = renderRosters(board);
 
-    expect(html).toContain('aria-label="teams.captainOnline"');
-    expect(html).toContain('aria-label="teams.captainOffline"');
+    expect(html.match(/>teams\.offline</g)).toHaveLength(1);
+  });
+
+  test("before any captain has come nobody is marked missing", () => {
+    const html = renderRosters(makeBoard(ROLE_SHAPE, { teams: [makeTeam(2)], players: [], picks }));
+
+    expect(html).not.toContain("teams.offline");
   });
 
   test("an empty follow filter explains how to fill it", () => {

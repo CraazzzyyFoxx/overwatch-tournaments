@@ -35,11 +35,11 @@ function placeColor(place: number | null): string {
 }
 
 const EYEBROW = eyebrowClass("muted");
-/** Five figures: a row of five, or two pairs and one across in a narrow card. */
+/** The figures there are, side by side; in a narrow card two to a row, an odd last one across. */
 const STATS_GRID =
-  "grid grid-cols-2 gap-px bg-[color:var(--aqt-border)] *:last:col-span-2 @lg/card:grid-cols-5 @lg/card:*:last:col-span-1";
+  "grid grid-cols-2 gap-px bg-[color:var(--aqt-border)] *:last:odd:col-span-2 @lg/card:auto-cols-fr @lg/card:grid-flow-col @lg/card:grid-cols-none @lg/card:*:last:odd:col-span-1";
 const STAT_CELL = "flex min-w-0 flex-col gap-0.5 bg-[color:var(--stat-ground,var(--aqt-card-2))] px-4 py-3";
-const STAT_VALUE = "whitespace-nowrap font-onest text-heading font-semibold leading-tight tabular-nums";
+const STAT_VALUE = "whitespace-nowrap font-display text-heading font-bold leading-tight tabular-nums";
 
 interface Stat {
   key: string;
@@ -48,7 +48,6 @@ interface Stat {
   sub: string;
   color: string;
   title: string;
-  low?: boolean;
 }
 
 /**
@@ -63,7 +62,7 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
     return (
       <div className={STATS_GRID} aria-busy>
         <span className="sr-only">{t("profile.stats.loading")}</span>
-        {[0, 1, 2, 3, 4].map((cell) => (
+        {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className={STAT_CELL}>
             <div className={EYEBROW}>
               <Skeleton variant="text" aria-hidden className="w-16" />
@@ -116,42 +115,48 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
       key: "maps",
       label: t("island.stats.maps"),
       value: String(card.maps),
-      sub: card.mvp_maps == null ? "—" : t("island.stats.mvp", { n: card.mvp_maps }),
+      sub: card.mvp_maps == null ? "" : t("island.stats.mvp", { n: card.mvp_maps }),
       color: "var(--aqt-fg)",
       title: t("island.stats.mapsTitle")
     },
-    {
-      key: "winrate",
-      label: t("island.stats.winrate"),
-      value: lowMaps ? "—" : formatPercent(format, share),
-      sub: lowMaps ? t("island.stats.winrateLow") : `${card.maps_won}–${card.maps_lost}`,
-      color: winrateColor(share, card.maps),
-      title: lowMaps ? t("island.stats.winrateHidden") : t("island.stats.winrateTitle"),
-      low: lowMaps
-    },
-    {
-      key: "place",
-      label: t("island.stats.best"),
-      value: card.best_placement == null ? "—" : `#${card.best_placement}`,
-      sub: card.avg_placement == null ? "—" : t("island.stats.avg", { place: Math.round(card.avg_placement) }),
-      color: card.best_placement == null ? "var(--aqt-fg-muted)" : placeColor(card.best_placement),
-      title: t("island.stats.bestTitle")
-    },
-    {
-      key: "trend",
-      label: t("island.stats.trend"),
-      value: trend == null ? "—" : `${trend > 0 ? "+" : trend < 0 ? "−" : ""}${Math.abs(trend)}`,
-      sub: ranks.length > 1 ? t("island.stats.trendOver", { n: ranks.length }) : t("island.stats.trendSingle"),
-      color:
-        trend == null
-          ? "var(--aqt-fg-muted)"
-          : trend > 0
-            ? "var(--aqt-positive)"
-            : trend < 0
-              ? "var(--aqt-rose-text)"
-              : "var(--aqt-fg)",
-      title: t("island.stats.trendTitle")
-    }
+    // A figure nobody can tell yet is left out, not shown as a dash.
+    ...(lowMaps
+      ? []
+      : [
+          {
+            key: "winrate",
+            label: t("island.stats.winrate"),
+            value: formatPercent(format, share),
+            sub: `${card.maps_won}–${card.maps_lost}`,
+            color: winrateColor(share, card.maps),
+            title: t("island.stats.winrateTitle")
+          }
+        ]),
+    ...(card.best_placement == null
+      ? []
+      : [
+          {
+            key: "place",
+            label: t("island.stats.best"),
+            value: `#${card.best_placement}`,
+            sub: card.avg_placement == null ? "" : t("island.stats.avg", { place: Math.round(card.avg_placement) }),
+            color: placeColor(card.best_placement),
+            title: t("island.stats.bestTitle")
+          }
+        ]),
+    ...(trend == null
+      ? []
+      : [
+          {
+            key: "trend",
+            label: t("island.stats.trend"),
+            value: `${trend > 0 ? "+" : trend < 0 ? "−" : ""}${Math.abs(trend)}`,
+            sub: t("island.stats.trendOver", { n: ranks.length }),
+            color:
+              trend > 0 ? "var(--aqt-positive)" : trend < 0 ? "var(--aqt-rose-text)" : "var(--aqt-fg)",
+            title: t("island.stats.trendTitle")
+          }
+        ])
   ];
 
   return (
@@ -159,15 +164,8 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
       {stats.map((stat) => (
         <div key={stat.key} title={stat.title} className={STAT_CELL}>
           <dt className={`truncate ${EYEBROW}`}>{stat.label}</dt>
-          <dd className="flex min-w-0 items-center gap-1.5">
-            <span className={STAT_VALUE} style={{ color: stat.color }}>
-              {stat.value}
-            </span>
-            {stat.low && (
-              <span className="whitespace-nowrap rounded border border-[color:var(--aqt-border-2)] px-1.5 text-label font-medium text-[color:var(--aqt-fg-muted)]">
-                {t("island.stats.lowSample")}
-              </span>
-            )}
+          <dd className={STAT_VALUE} style={{ color: stat.color }}>
+            {stat.value}
           </dd>
           <dd className="truncate text-xs tabular-nums text-[color:var(--aqt-fg-muted)]">{stat.sub}</dd>
         </div>
@@ -176,12 +174,12 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
   );
 }
 
-const HERO_GRID = "grid grid-cols-[28px_minmax(0,1fr)_48px_92px] items-center gap-2.5 px-4";
-const HISTORY_GRID = "grid grid-cols-[minmax(0,1fr)_18px_84px_56px] items-center gap-2.5 px-4";
-const TABLES_GRID = "grid grid-cols-[repeat(auto-fit,minmax(290px,1fr))] border-t border-[color:var(--aqt-border)]";
-const TABLE_SECTION = "min-w-0 pb-2 pt-2.5";
-const HISTORY_SECTION = `${TABLE_SECTION} border-[color:var(--aqt-border)] [&:not(:first-child)]:border-l`;
-const HISTORY_ROW = `${HISTORY_GRID} min-h-[30px] py-1`;
+const HERO_GRID = "grid grid-cols-[28px_minmax(0,1fr)_auto_92px_24px] items-center gap-2.5 px-4";
+const HISTORY_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4";
+const TABLES_GRID = "grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] border-t border-[color:var(--aqt-border)]";
+const TABLE_SECTION = "min-w-0 pb-2 pt-3";
+const HISTORY_SECTION = TABLE_SECTION;
+const HISTORY_ROW = `${HISTORY_GRID} min-h-10 py-1`;
 /** Both lists are cut at five, and five is what a returning player has. */
 const SKELETON_ROWS = [0, 1, 2, 3, 4];
 
@@ -226,7 +224,7 @@ export function CareerTables({
           {SKELETON_ROWS.map((row) => (
             <div key={row} className={HISTORY_ROW}>
               <span className="min-w-0">
-                <span className="block text-caption">
+                <span className="block text-body">
                   <Skeleton variant="text" className="w-32" />
                 </span>
                 <span className="block text-xs">
@@ -243,22 +241,20 @@ export function CareerTables({
   if (!card || card.tournaments === 0) return null;
   const characters = card.characters ?? [];
   if (characters.length === 0 && card.recent_tournaments.length === 0) return null;
+  // Played most first: every bar is measured against the first.
+  const most = Math.max(1, ...characters.map((entry) => entry.maps));
 
   return (
     <div className={TABLES_GRID}>
       {characters.length > 0 && (
         <section className={TABLE_SECTION} aria-label={t("island.heroes.heading")}>
           <div className={`${HERO_GRID} pb-1.5 ${EYEBROW}`} aria-hidden>
-            <span />
-            <span>{t("island.heroes.heading")}</span>
-            <span className="text-right">{t("island.heroes.maps")}</span>
-            <span className="text-right">{t("island.heroes.winrate")}</span>
+            <span className="col-span-3">{t("island.heroes.heading")}</span>
+            <span className="col-span-2 text-right font-normal">{t("island.heroes.maps")}</span>
           </div>
           <ul>
             {characters.slice(0, 5).map((entry) => {
               const share = entry.maps > 0 ? entry.maps_won / entry.maps : 0;
-              const low = entry.maps < MIN_WINRATE_MAPS;
-              const color = winrateColor(share, entry.maps);
               return (
                 <li key={entry.character.id} className={`${HERO_GRID} py-1`}>
                   <CatalogEntityImage
@@ -269,26 +265,21 @@ export function CareerTables({
                     size={28}
                     decorative
                   />
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-caption font-medium">{entry.character.name}</span>
-                  </span>
-                  <span className="text-right text-caption tabular-nums text-[color:var(--aqt-fg-muted)]">
-                    {entry.maps}
-                  </span>
+                  <span className="truncate text-body font-medium">{entry.character.name}</span>
                   <span
-                    className="flex flex-col items-end gap-0.5"
-                    title={low ? t("island.stats.winrateHidden") : t("island.heroes.winrateTitle")}
+                    className="text-caption font-semibold tabular-nums"
+                    style={{ color: winrateColor(share, entry.maps) }}
+                    title={t("island.heroes.winrateTitle")}
                   >
-                    <span className="text-caption font-semibold tabular-nums" style={{ color }}>
-                      {low ? "—" : formatPercent(format, share)}
-                    </span>
-                    <span className="h-[3px] w-full overflow-hidden rounded-sm bg-[color:var(--aqt-overlay-3)]" aria-hidden>
-                      <span
-                        className="block h-full"
-                        style={{ width: low ? "0%" : `${Math.round(share * 100)}%`, background: color }}
-                      />
-                    </span>
+                    {entry.maps < MIN_WINRATE_MAPS ? null : formatPercent(format, share)}
                   </span>
+                  <span className="h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]" aria-hidden>
+                    <span
+                      className="block h-full rounded-full bg-[color:var(--aqt-fg-muted)]"
+                      style={{ width: `${(entry.maps / most) * 100}%` }}
+                    />
+                  </span>
+                  <span className="text-right text-body font-semibold tabular-nums">{entry.maps}</span>
                 </li>
               );
             })}
@@ -300,36 +291,28 @@ export function CareerTables({
         <section className={HISTORY_SECTION} aria-label={t("island.recent.heading")}>
           <div className={`${HISTORY_GRID} pb-1.5 ${EYEBROW}`} aria-hidden>
             <span>{t("island.recent.heading")}</span>
-            <span />
-            <span className="text-right">{t("island.recent.rank")}</span>
-            <span className="text-right">{t("island.recent.place")}</span>
+            <span className="text-right font-normal">{t("island.recent.place")}</span>
           </div>
           <ul>
             {card.recent_tournaments.map((entry) => (
                 <li key={entry.id} className={HISTORY_ROW}>
                   <span className="min-w-0">
-                    <span className="block truncate text-caption font-medium" title={entry.name}>
+                    <span className="block truncate text-body font-medium" title={entry.name}>
                       {entry.name}
                     </span>
-                    {entry.date && (
-                      <span className="block whitespace-nowrap text-xs text-[color:var(--aqt-fg-faint)]">
-                        {/* A tournament's start day, stored as a UTC midnight. */}
-                        {format.dateTime(new Date(entry.date), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
-                      </span>
-                    )}
+                    <span className="flex items-center gap-1.5 whitespace-nowrap text-caption text-[color:var(--aqt-fg-dim)]">
+                      {/* A tournament's start day, stored as a UTC midnight. */}
+                      {entry.date
+                        ? format.dateTime(new Date(entry.date), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+                        : null}
+                      {entry.role && <PlayerRoleIcon role={roleOf(entry.role)} ontology={ontology} size={14} />}
+                      {entry.rank == null ? null : (
+                        <RankCrest rank={entry.rank} grid={divisionGrid} size={16} showValue className="gap-1" />
+                      )}
+                    </span>
                   </span>
-                  <span className="flex justify-center">
-                    {entry.role && <PlayerRoleIcon role={roleOf(entry.role)} ontology={ontology} size={16} />}
-                  </span>
-                  <RankCrest
-                    rank={entry.rank}
-                    grid={divisionGrid}
-                    size={20}
-                    showValue
-                    className="justify-end text-caption text-[color:var(--aqt-fg-muted)]"
-                  />
                   <span
-                    className="whitespace-nowrap text-right text-caption font-semibold tabular-nums"
+                    className="whitespace-nowrap text-right text-body font-semibold tabular-nums"
                     style={{ color: placeColor(entry.placement) }}
                   >
                     {entry.placement == null ? "—" : `#${entry.placement}`}

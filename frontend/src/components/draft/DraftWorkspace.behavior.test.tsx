@@ -208,13 +208,13 @@ function render(seat: DraftGating, snapshot: DraftBoard = board()) {
 let title = "";
 
 describe("DraftWorkspace seats", () => {
-  test("a spectator reads the clock, and gets no organizer strip", () => {
+  test("a spectator reads the clock, and gets no organizer controls", () => {
     const html = render(spectator);
 
     expect(html).toContain('role="timer"');
     expect(html).toContain("shell.seat.spectator");
     expect(html).toContain("shell.strip.picking");
-    expect(html).not.toContain("shell.admin.label");
+    expect(html).not.toContain("admin.dock");
     expect(html).not.toContain("admin.pause");
   });
 
@@ -223,7 +223,7 @@ describe("DraftWorkspace seats", () => {
 
     expect(html).toContain('shell.seat.captain:{"team":"Team 10"}');
     expect(html).toContain("shell.strip.myTurn");
-    expect(html).not.toContain("shell.admin.label");
+    expect(html).not.toContain("admin.dock");
   });
 
   test("the tab's title names the turn only while it is the captain's own", () => {
@@ -243,13 +243,14 @@ describe("DraftWorkspace seats", () => {
     expect(html).not.toContain("shell.strip.myTurn<");
   });
 
-  test("an admin gets the organizer strip, a captain does not", () => {
+  test("an admin gets the organizer controls, a captain does not", () => {
     const adminHtml = render(admin);
     const captainHtml = render(gating({ isCaptain: true, myTeamId: 10 }));
 
     expect(adminHtml).toContain("shell.seat.admin");
     expect(adminHtml).toContain("admin.pause");
-    expect(adminHtml).toContain("shell.admin.autopickNow");
+    // The journal and the autopick are behind the menu.
+    expect(adminHtml).toContain("admin.more");
     expect(adminHtml).toContain('shell.admin.captainsOnline:{"online":0,"total":2}');
     expect(captainHtml).not.toContain("admin.pause");
   });
@@ -305,11 +306,11 @@ describe("DraftWorkspace banner", () => {
     expect(html).not.toContain("/admin/tournaments/");
   });
 
-  test("overtime is told on the card of the team it belongs to, not on a line that would move the board", () => {
+  test("overtime is told beside the team it belongs to, not on a line that would move the board", () => {
     const pick = { ...onClockPick, overtime_started_at: "2026-06-05T00:00:45Z" };
     const html = render(spectator, board({ current_pick: pick, picks: [pick] }));
 
-    expect(html).toContain("stage.overtime");
+    expect(html).toContain("stage.fact.over");
     expect(html).toContain("Team 10");
     expect(html).not.toContain("shell.banner.");
   });

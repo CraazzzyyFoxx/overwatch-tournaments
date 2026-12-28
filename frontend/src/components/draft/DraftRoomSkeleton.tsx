@@ -9,40 +9,15 @@ import { cn } from "@/lib/utils";
  * live bottom edge arrives as `--draft-header-h`, 34px is the gap above the
  * panels and the page's own foot.
  */
-export const DRAFT_PANEL_HEIGHT_CLASS = "xl:h-[max(440px,calc(100svh_-_var(--draft-header-h,302px)_-_34px))]";
+export const DRAFT_PANEL_HEIGHT_CLASS = "xl:h-[max(440px,calc(100svh_-_var(--draft-header-h,280px)_-_34px))]";
 
-const CARDS = 8;
-const TICKS = 4;
+const TILES = 4;
 const POOL_ROWS = 9;
-const TEAM_ROWS = 11;
+const TEAM_ROWS = 8;
 /** The loaded roster row carries five seats. */
 const TEAM_CELLS = 5;
 
-function SkeletonRows({ kind, rows, cells }: Readonly<{ kind: "pool-row" | "team-row"; rows: number; cells: number }>) {
-  return (
-    <div className="grid divide-y divide-[color:var(--aqt-border)]">
-      {Array.from({ length: rows }, (_, index) => (
-        <div
-          className={cn("flex items-center gap-3 px-4", kind === "pool-row" ? "h-13" : "h-11")}
-          data-draft-skeleton={kind}
-          key={index}
-        >
-          <Skeleton className="h-3.5 w-32 flex-none" />
-          {kind === "pool-row" ? (
-            <>
-              <Skeleton className="ms-auto h-9 w-24 flex-none" />
-              <Skeleton className="h-4 w-11 flex-none" />
-            </>
-          ) : (
-            Array.from({ length: cells }, (_, cell) => <Skeleton className="h-8 min-w-0 flex-1" key={cell} />)
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The room before its board: the stage (title, picks around the clock, rounds), then the pool beside the teams. */
+/** The room before its board: the stage (title, the turn on the clock), then the pool beside the teams. */
 export function DraftRoomSkeleton() {
   const t = useTranslations("draftRedesign");
   return (
@@ -50,36 +25,18 @@ export function DraftRoomSkeleton() {
       <span className="sr-only">{t("loadingTitle")}</span>
       <div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
         <div className="@container grid grid-cols-[minmax(0,1fr)] gap-3.5" data-draft-skeleton="stage">
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-11 rounded-lg max-md:size-9" />
-            <Skeleton className="h-8 w-72 max-w-[60%]" />
-            <Skeleton className="h-6 w-20 rounded-full" data-draft-skeleton="status-pill" />
-          </div>
-          <div className="grid grid-cols-2 gap-2 @2xl:flex" data-draft-skeleton="train">
-            <Skeleton
-              className="order-first col-span-2 h-31 rounded-xl @2xl:order-none @2xl:w-[25rem] @2xl:shrink-0"
-              data-draft-skeleton="timer"
-            />
-            {Array.from({ length: CARDS }, (_, index) => (
-              <Skeleton
-                className={cn(
-                  "h-24 rounded-xl @2xl:h-31 @2xl:flex-1",
-                  index > 1 && "@max-4xl:hidden",
-                  index > 3 && "@max-6xl:hidden",
-                  index > 5 && "@max-7xl:hidden"
-                )}
-                key={index}
-              />
-            ))}
-          </div>
-          <div className="flex gap-4" data-draft-skeleton="rounds">
-            {Array.from({ length: TICKS }, (_, index) => (
-              <div className="grid flex-1 gap-1.5" key={index}>
-                <Skeleton className="h-3 w-14" />
-                <Skeleton className="h-2" />
+          <div className="flex min-h-15.75 items-center gap-3.5">
+            <Skeleton className="size-13 shrink-0 rounded-xl max-sm:size-11" />
+            <div className="grid min-w-0 flex-1 gap-2.5">
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-7 w-96 max-w-[60%]" />
+                <Skeleton className="h-6 w-20 rounded-full" data-draft-skeleton="status-pill" />
               </div>
-            ))}
+              <Skeleton className="h-4 w-80 max-w-full" />
+            </div>
           </div>
+          {/* The turn stacks its two halves in a narrower room, and its figures on a phone. */}
+          <Skeleton className="h-75 rounded-xl @xl:h-61.5 @4xl:h-34.5" data-draft-skeleton="turn" />
         </div>
 
         {/* Below `xl` the loaded room switches panels with a full-width tab bar over one panel at natural height. */}
@@ -88,38 +45,57 @@ export function DraftRoomSkeleton() {
           <Skeleton className="h-11 flex-1 rounded-lg" />
         </div>
         <div className="flex min-w-0 items-start gap-3.5 pb-5">
-          <Card asChild className={cn("min-w-0 grow basis-0 overflow-hidden", DRAFT_PANEL_HEIGHT_CLASS)}>
+          <Card asChild className={cn("min-w-0 grow-[1.1] basis-0 overflow-hidden", DRAFT_PANEL_HEIGHT_CLASS)}>
             <section data-draft-skeleton="pool">
-              <div className="flex h-13 items-center gap-4 border-b border-[color:var(--aqt-border)] px-4">
+              <div className="flex h-12 items-center gap-4 border-b border-[color:var(--aqt-border)] px-4">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 w-20" />
-                <Skeleton className="ms-auto h-8 w-52 max-sm:hidden" />
+                <Skeleton className="ms-auto h-8 w-64 max-sm:hidden" />
               </div>
               <div className="flex gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
-                {Array.from({ length: TICKS }, (_, index) => (
-                  <Skeleton className="h-15 flex-1 rounded-lg" key={index} />
+                {Array.from({ length: TILES }, (_, index) => (
+                  <Skeleton className="h-10 flex-1 rounded-lg" key={index} />
                 ))}
               </div>
-              <SkeletonRows kind="pool-row" rows={POOL_ROWS} cells={1} />
+              <div className="h-14 border-b border-[color:var(--aqt-border)]" />
+              <div className="grid divide-y divide-[color:var(--aqt-border)]">
+                {Array.from({ length: POOL_ROWS }, (_, index) => (
+                  <div className="flex h-13 items-center gap-3 px-4" data-draft-skeleton="pool-row" key={index}>
+                    <Skeleton className="h-3.5 w-32 flex-none" />
+                    <Skeleton className="ms-auto h-6 w-24 flex-none" />
+                    <Skeleton className="h-4 w-11 flex-none" />
+                  </div>
+                ))}
+              </div>
             </section>
           </Card>
           <Card
             asChild
-            className={cn("hidden min-w-0 grow-[1.6] basis-0 overflow-hidden xl:block", DRAFT_PANEL_HEIGHT_CLASS)}
+            className={cn("hidden min-w-0 grow basis-0 overflow-hidden xl:block", DRAFT_PANEL_HEIGHT_CLASS)}
           >
             <section data-draft-skeleton="teams">
-              <div className="flex h-13 items-center gap-4 border-b border-[color:var(--aqt-border)] px-4">
+              <div className="flex h-12 items-center gap-4 border-b border-[color:var(--aqt-border)] px-4">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-16" />
+                <Skeleton className="ms-auto h-4 w-40" />
               </div>
-              <div className="flex gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
-                <Skeleton className="h-8 w-20 rounded-lg" />
-                <Skeleton className="h-8 w-20 rounded-lg" />
-                <Skeleton className="h-8 w-16 rounded-lg" />
-                <Skeleton className="ms-auto h-8 w-56 rounded-lg" />
+              <div className="h-10 border-b border-[color:var(--aqt-border)]" />
+              <div className="grid divide-y divide-[color:var(--aqt-border)]">
+                {Array.from({ length: TEAM_ROWS }, (_, index) => (
+                  <div className="grid gap-2 px-4 pb-2 pt-3" data-draft-skeleton="team-row" key={index}>
+                    <div className="flex justify-between">
+                      <Skeleton className="h-3.5 w-32" />
+                      <Skeleton className="h-3.5 w-24" />
+                    </div>
+                    <div className="flex gap-1">
+                      {Array.from({ length: TEAM_CELLS }, (_, cell) => (
+                        <Skeleton className="h-8 min-w-0 flex-1" key={cell} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
-              <SkeletonRows kind="team-row" rows={TEAM_ROWS} cells={TEAM_CELLS} />
             </section>
           </Card>
         </div>

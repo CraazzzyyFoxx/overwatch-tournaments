@@ -7964,17 +7964,13 @@
     },
     "admin": {
       "dock": "Organizer controls",
-      "clockGroup": "Clock",
-      "pickGroup": "Pick",
       "pause": "Pause",
       "resume": "Resume",
       "addSeconds": "+{seconds}s",
-      "rollback": "Roll back",
       "autopickTitle": "Autopick this turn?",
       "autopickDescription": "The server picks the best remaining fit for the team on the clock and the draft moves on.",
       "rollbackTitle": "Roll the last pick back?",
       "rollbackDescription": "The last completed pick returns to the pool and that team goes back on the clock.",
-      "feasible": "Feasible",
       "infeasible": "Not feasible. Fix roles.",
       "done": {
         "pause": "The draft is paused.",
@@ -7982,7 +7978,8 @@
         "rollback": "The last pick was rolled back.",
         "extend": "Added {seconds} seconds to the clock.",
         "autopick": "The pick was made automatically."
-      }
+      },
+      "more": "More actions"
     },
     "shell": {
       "title": "Draft",
@@ -7996,10 +7993,10 @@
       },
       "viewers": "{count, plural, one {# viewer} other {# viewers}}",
       "seat": {
-        "captain": "Captain: {team}",
-        "captain_admin": "Captain: {team}, organizer",
-        "admin": "Organizer",
-        "spectator": "Spectator"
+        "captain": "captain {team}",
+        "captain_admin": "captain {team}, organizer",
+        "admin": "organizer",
+        "spectator": "spectator"
       },
       "strip": {
         "myTurn": "Your turn",
@@ -8008,19 +8005,16 @@
         "pick": "Pick {pick} of {total}",
         "tick": "P{pick} · {team}",
         "tickPlayer": "P{pick} · {team} · {player}",
-        "myTurnIn": "Your turn in {count, plural, one {# pick} other {# picks}}",
+        "myTurnIn": "you in {count, plural, one {# pick} other {# picks}}",
         "announce": "Pick {pick}: {team} is picking.",
         "announceMine": "Pick {pick}: your turn.",
         "announceLast": "{team} took {player}."
       },
       "admin": {
-        "label": "Organizer",
         "autopickNow": "Autopick now",
-        "rollbackPick": "Roll back P{pick}",
-        "captainsOnline": "Captains in the room: {online} of {total}",
-        "journal": "Journal",
-        "journalCount": "Journal · {count}",
-        "journalHide": "Hide journal"
+        "rollbackPick": "Roll back pick {pick}",
+        "captainsOnline": "{online} of {total} captains here",
+        "journal": "Journal"
       },
       "journal": {
         "label": "Draft journal",
@@ -8028,27 +8022,31 @@
         "empty": "Nothing has happened yet.",
         "error": "Couldn't load the journal.",
         "system": "system",
-        "unknownTeam": "a team",
-        "unknownPlayer": "a player",
-        "action": {
-          "pick_made": "P{pick} · {team} · {player}, {role}",
-          "pick_autopicked": "P{pick} · {team} · {player}, {role} · autopick",
-          "pick_overridden": "P{pick} · {team} · {player}, {role} · override: “{reason}”",
-          "pick_extended": "+{seconds}s for {team} (P{pick})",
-          "paused": "Paused",
-          "resumed": "Draft resumed",
-          "rollback": "Rolled back P{pick}: {player} returned to the pool",
-          "started": "Draft started",
-          "completed": "Draft finished",
-          "cancelled": "Draft cancelled",
-          "player_role_added": "{player}: role {role} added",
-          "unknown": "{action}"
+        "unknownPlayer": "Unknown player",
+        "count": "{count, plural, one {# event} other {# events}}, newest first",
+        "search": "Player, team or organizer",
+        "filterLabel": "What to show",
+        "filter": {
+          "all": "All",
+          "picks": "Picks",
+          "organizer": "Organizer"
         },
-        "actionNoRole": {
-          "pick_made": "P{pick} · {team} · {player}",
-          "pick_autopicked": "P{pick} · {team} · {player} · autopick",
-          "pick_overridden": "P{pick} · {team} · {player} · override: “{reason}”",
-          "player_role_added": "{player}: role added"
+        "noMatch": "Nothing found.",
+        "beforeStart": "Before the first pick",
+        "took": "in {time}",
+        "timeUp": "time ran out",
+        "instead": "instead of {player}",
+        "roleAdded": "role “{role}” added",
+        "roleAddedPlain": "role added",
+        "rollback": "Pick {pick} rolled back",
+        "returned": "{player} is back in the pool",
+        "extended": "+{seconds} s to the turn",
+        "event": {
+          "started": "Draft started",
+          "resumed": "Draft resumed",
+          "paused": "Draft paused",
+          "completed": "Draft finished",
+          "cancelled": "Draft cancelled"
         }
       },
       "banner": {
@@ -8078,10 +8076,10 @@
         "shortlist": "My list",
         "all": "All"
       },
-      "search": "Search by tag",
+      "search": "Find a name",
       "roleFilter": "Filter by role",
       "chip": {
-        "need": "{team} needs",
+        "need": "fit {team}",
         "aria": "{label}: {count}"
       },
       "heroEmpty": "No heroes found.",
@@ -8092,9 +8090,7 @@
         "supplyWithSecondary": "{primary} main + {secondary} secondary",
         "title": "Open “{role}” slots across all teams: {open}. In the pool: {primary} with it as their main role and {secondary} more as a secondary one.",
         "deficit": "Fewer players than slots — someone will play off-role.",
-        "tight": "Fewer main-role players than slots — secondary roles will fill the rest.",
-        "deficitLabel": "short",
-        "tightLabel": "tight"
+        "tight": "Fewer main-role players than slots — secondary roles will fill the rest."
       },
       "summary": {
         "title": "Draft results",
@@ -8105,8 +8101,10 @@
         "overrides": "Overrides"
       },
       "col": {
-        "player": "Player",
-        "fit": "Fit"
+        "player": "Name",
+        "fit": "Fit",
+        "rankTitle": "Player rating",
+        "rankOn": "Rating as {role}"
       },
       "row": {
         "select": "Select on the best open role",
@@ -8141,8 +8139,9 @@
         "noneText": "Every player is already on a roster."
       },
       "tile": {
-        "fits": "Your roles",
-        "slots": "for {count, plural, one {# seat} other {# seats}}"
+        "fits": "fit",
+        "slots": "for {count, plural, one {# seat} other {# seats}}",
+        "slotsShort": "for {count}"
       }
     },
     "teams": {
@@ -8156,26 +8155,27 @@
       },
       "chips": {
         "label": "Filter teams",
-        "all": "All",
-        "allAria": "All teams: {count}",
         "follow": "Following",
         "followAria": "Teams I follow: {count}",
-        "need": "Needs",
+        "need": "Looking for",
         "needAria": "Needs {role, select, tank {a tank} damage {damage} support {a support} other {{label}}}: {count}"
       },
       "sort": {
         "label": "Sort teams",
-        "order": "Order",
-        "next": "Picks soon",
-        "avg": "Rating"
+        "order": "No., in seat order",
+        "next": "Turn, soonest first",
+        "avg": "Average rating"
       },
       "col": {
         "team": "Team",
-        "avgTitle": "Average rating of filled slots"
+        "avgTitle": "Average rating of filled slots",
+        "seat": "No.",
+        "avg": "Average",
+        "turn": "Turn"
       },
       "listLabel": "Team rosters",
       "sub": {
-        "picking": "picking now",
+        "picking": "picking",
         "first": "picks first",
         "in": "in {n, plural, one {# pick} other {# picks}}"
       },
@@ -8183,7 +8183,6 @@
       "unfollow": "Unfollow {team}",
       "followTitle": "Follow this team",
       "followedMark": "You follow this team",
-      "captainOnline": "Captain is in the room",
       "captainOffline": "Captain is not in the room",
       "avgEmpty": "No slots filled",
       "empty": {
@@ -8229,7 +8228,8 @@
         "in": "in {n}",
         "pendingCell": "by average",
         "cellTitle": "Round {round}, pick {n}"
-      }
+      },
+      "offline": "offline"
     },
     "island": {
       "close": "Close",
@@ -8258,24 +8258,20 @@
         "mvp": "MVP on {n, plural, one {# map} other {# maps}}",
         "winrate": "Map winrate",
         "winrateTitle": "Maps won and lost",
-        "winrateLow": "fewer than 10 maps",
         "winrateHidden": "Winrate hidden: fewer than 10 maps",
-        "lowSample": "Few games",
         "best": "Best place",
         "avg": "avg #{place}",
         "bestTitle": "Best and average final placement",
         "trend": "Trend",
         "trendOver": "over {n, plural, one {# tournament} other {# tournaments}}",
-        "trendSingle": "one tournament",
         "trendTitle": "Rank change between the oldest and the newest tournament shown"
       },
       "rolesGroup": "Player roles",
       "priority": {
-        "primary": "Primary",
-        "second": "Second",
-        "third": "Third"
+        "primary": "primary",
+        "second": "second",
+        "third": "third"
       },
-      "priorityTitle": "Priority {n} of {total}",
       "tile": {
         "select": "Select {player} as {role}",
         "selectPlayer": "Select {player}",
@@ -8288,12 +8284,10 @@
       "heroes": {
         "heading": "Heroes",
         "maps": "Maps",
-        "winrate": "Winrate",
         "winrateTitle": "Winrate on the hero"
       },
       "recent": {
         "heading": "Recent tournaments",
-        "rank": "Rank",
         "place": "Place"
       },
       "hint": {
@@ -8321,15 +8315,15 @@
       "pill": {
         "turn": "{team} is picking",
         "turnMineIn": "{team} is picking · yours in {n}",
-        "override": "Picking for the captain: {team}"
-      }
+        "override": "Picking for the captain: {team}",
+        "autopick": "or the autopick takes {player}"
+      },
+      "fit": "fit {score}"
     },
     "stage": {
       "pick": "Pick {n}",
       "round": "Round {n}",
       "track": "{done} of {total, plural, one {# pick} other {# picks}} made",
-      "mine": "Choose a player from the list.",
-      "mineAutopick": "Choose a player, or the autopick takes {player}.",
       "results": {
         "picks": "Picks",
         "teamSize": "{count, plural, one {# player} other {# players}} each",
@@ -8338,9 +8332,25 @@
         "spread": "between average ratings"
       },
       "you": "you",
-      "notStarted": "{seconds} s for every pick. The organizer starts the draft when everyone is ready.",
-      "overtime": "Main time is up, the autopick is next.",
-      "overtimeAutopick": "Main time is up, the autopick takes {player}."
+      "notStarted": "The organizer starts the draft when everyone is ready.",
+      "made": "Taken",
+      "madeEmpty": "Nobody yet",
+      "next": "Next up",
+      "nextEmpty": "This is the last pick",
+      "pausedPicking": "Paused, picking",
+      "fact": {
+        "pick": "Pick",
+        "pickOf": "{pick} of {total}",
+        "average": "Average rating",
+        "perPick": "Per pick",
+        "seconds": "{seconds} s",
+        "clock": "Clock",
+        "stopped": "stopped",
+        "autopick": "Autopick takes",
+        "mainTime": "Main time",
+        "over": "is up"
+      },
+      "pausedMine": "Paused, your turn"
     },
     "failed": {
       "pick": "Could not make the pick",
