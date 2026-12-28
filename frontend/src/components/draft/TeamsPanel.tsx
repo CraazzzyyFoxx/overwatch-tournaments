@@ -98,11 +98,11 @@ export function TeamsPanel({
     [board, teamViews, filter, sort, followed, myTeamId]
   );
   const clockColor = clockAccent(board);
-  const over = board.session.status === "completed" || board.session.status === "cancelled";
+  const over = board.session.status === "cancelled";
   const shownTab = over && tab === "queue" ? "rosters" : tab;
   const tabs: { value: DraftTeamsTab; label: string; count?: number }[] = [
     { value: "rosters", label: t("teams.tabs.rosters"), count: teamViews.size },
-    // Nothing is queued once the draft is over: its picks are the panel beside this one.
+    // Nothing is queued once the draft is off.
     ...(over ? [] : [{ value: "queue" as const, label: t("teams.tabs.queue"), count: remaining.length }]),
     { value: "order", label: t("teams.tabs.order") }
   ];

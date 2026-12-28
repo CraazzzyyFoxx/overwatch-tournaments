@@ -43,7 +43,10 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
   const journal = useDraftJournalQuery(session.id, journalOpen);
   const paused = session.status === "paused";
   const clockRunning = session.status === "live" || paused;
-  const lastPick = session.status === "cancelled" ? null : lastResolvedPick(board);
+  const finished = session.status === "completed";
+  // The server never reopens a finished mix draft: it is its lobby's lineup.
+  const settled = session.status === "cancelled" || (finished && session.custom_game_id != null);
+  const lastPick = settled ? null : lastResolvedPick(board);
   const rollbackLabel = lastPick ? t("shell.admin.rollbackPick", { pick: lastPick.overall_no }) : "";
 
   const runLifecycle = (action: "pause" | "resume" | "rollback") => {
@@ -98,7 +101,7 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
           ))}
         </>
       ) : null}
-      {lastPick ? (
+      {lastPick && !finished ? (
         <Button
           type="button"
           variant="outline"
@@ -141,6 +144,26 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
           {t("shell.admin.journal")}
         </Button>
       )}
+      {/* It reopens a draft that is over: kept, but not in reach of a stray click. */}
+      {lastPick && finished ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" size="icon-sm" className="max-sm:size-11" aria-label={t("admin.more")}>
+              <MoreHorizontal aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={mutations.lifecycle.isPending}
+              onSelect={() => setConfirming("rollback")}
+            >
+              <Undo2 aria-hidden />
+              {rollbackLabel}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
 
       <DraftJournal
         open={journalOpen}
