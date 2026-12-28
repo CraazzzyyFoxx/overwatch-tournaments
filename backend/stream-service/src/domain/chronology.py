@@ -31,12 +31,12 @@ match on air: a map played while another match was on air is not on the recordin
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
+from shared.domain.log_clock import UTC_OFFSET_HOURS, log_clock
 from shared.repository.stream_session import ON_AIR_LIMIT
 from src.schemas.cast import KILL_PAUSE_SECONDS
 
@@ -52,10 +52,9 @@ __all__ = (
     "chapters",
 )
 
-_LOG_CLOCK = re.compile(r"Log-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})")
 #: UTC-12 .. UTC+14 in whole hours. ponytail: a :30/:45 zone (India, Nepal) lands its remainder off; try quarter
 #: hours only against a round's end, the one anchor tight enough to tell them apart.
-_UTC_OFFSETS = tuple(timedelta(hours=hours) for hours in range(-12, 15))
+_UTC_OFFSETS = tuple(timedelta(hours=hours) for hours in UTC_OFFSET_HOURS)
 #: How far a host PC's clock may run ahead of the server's and its map still count as ended before an anchor.
 _CLOCK_SKEW = timedelta(minutes=5)
 #: A Workshop log is named as the map starts loading and its clock starts when it has: 17 to 24 s on six maps
@@ -171,17 +170,6 @@ class _MapWindow:
     pause_s: int | None = None
 
 
-def _log_clock(filename: str | None) -> datetime | None:
-    """The host's wall clock at the log's start, carried as if it were UTC until an offset is chosen."""
-    found = _LOG_CLOCK.search(filename or "")
-    if found is None:
-        return None
-    try:
-        return datetime(*(int(part) for part in found.groups()), tzinfo=UTC)
-    except ValueError:
-        return None
-
-
 def _from_log_clock(
     clock: datetime, duration: timedelta, *, round_end: datetime | None, reported: datetime | None
 ) -> datetime | None:
@@ -222,7 +210,7 @@ def _map_windows(encounter: EncounterTiming) -> list[_MapWindow]:
         duration = timedelta(seconds=log.duration_s or 0)
         if log.played_at is not None and log.played_at != log.uploaded_at:
             start: datetime | None = log.played_at
-        elif (clock := _log_clock(log.filename)) is not None:
+        elif (clock := log_clock(log.filename)) is not None:
             game = games.get(log.position) if log.position is not None else None
             after = [game.confirmed_at if game else None, log.uploaded_at, encounter.confirmed_at]
             start = _from_log_clock(
