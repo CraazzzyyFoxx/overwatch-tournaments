@@ -210,6 +210,8 @@ def test_only_a_recording_of_the_same_play_joins_its_position(ingest_database):
 
         week_later = await play(env, case, "joins-week", map="joins-b", started=DAY + timedelta(days=7))
         assert await process_job(env, week_later) == Status.AWAITING_LINK, "the same hour of another day"
+        two_days = await play(env, case, "joins-days", map="joins-b", started=DAY - timedelta(days=2))
+        assert await process_job(env, two_days) == Status.AWAITING_LINK, "no two clocks are two days apart"
         lost = await play(env, case, "joins-lost", map="joins-b", score=(0, 2), started=DAY + timedelta(hours=1))
         assert await process_job(env, lost) == Status.AWAITING_LINK, "the other team won that one"
 
