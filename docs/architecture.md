@@ -191,6 +191,8 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
     from the row's `payload_json`, mix signup and lineup cards from balancer's
     `rpc.balancer.custom.discord_view`. Edits are never commands: the bot consumes
     `pickup_mix_changed` and re-renders the mix's live cards, coalescing bursts in process.
+    Tournament invitations (`registration.invite`) have no command either: the bot takes them from
+    the table one per three seconds, after every other DM.
   - *Gateway surface.* `rpc.discord.*` serves the workspace settings pickers (guild roles, text
     channels, server status) and the per-tournament match-log channel binding
     (`rpc.discord.channel.*`, the `stats.discord_channel` row the bot watches).

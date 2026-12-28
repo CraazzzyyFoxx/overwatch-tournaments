@@ -13,7 +13,10 @@ later delete is resolved from.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import discord
@@ -47,12 +50,16 @@ from shared.messaging.config import (
     TOURNAMENT_EVENTS_EXCHANGE,
     TOURNAMENT_STATE_CHANGED_ROUTING_KEY,
 )
+from shared.messaging.outbox import drain_outbox
 from shared.messaging.topology import declare_dead_letter_queue
-from shared.observability import make_rabbit_broker, observe_message_processing
+from shared.observability import make_rabbit_broker, observe_message_processing, observe_scheduled_job
 from shared.repository.discord_message import LIVE_STATUSES, DiscordMessageRepository
 from shared.schemas.events import DiscordCommandEvent, FlowNodeStateChangedEvent, MatchLogProcessedEvent
 from shared.schemas.rpc import rpc_error, rpc_ok
-from shared.services.discord_messages import DM_CLOSED_ERROR, emit_changed
+from shared.services import discord_messages
+from shared.services.discord_messages import DM_CLOSED_ERROR, emit_changed, is_paced
+from shared.services.notification_dms import waited_too_long
+from shared.services.scheduler import IntervalScheduler
 from src import rpc_api
 from src.core.broker import set_worker_broker
 from src.core.config import Settings
@@ -86,6 +93,50 @@ _OWNED_DLQS = (
     MATCH_LOG_RESULT_DLQ,
     PICKUP_MIX_CHANGED_DLQ,
 )
+
+
+#: Invitations leave one per this many seconds, all communities together: a bot that opens many DMs quickly gets
+#: blocked from opening any, urgent ones included.
+INVITATION_INTERVAL_SECONDS = 3.0
+
+#: How many times a message Discord keeps putting off is tried before it is given up.
+MAX_SEND_ATTEMPTS = 5
+
+#: The wait after a first "not now" that names none; it doubles with every further one.
+DEFAULT_WAIT_SECONDS = 60.0
+
+#: How long a DM may take to open. discord.py waits out Discord's limit inside the call, for minutes if it has to.
+OPEN_DM_TIMEOUT_SECONDS = 10.0
+
+#: "Not now" without HTTP 429: opening direct messages too fast, and the bot flagged by the anti-spam system.
+_NOT_NOW_CODES = frozenset({40003, 20026})
+
+
+class DiscordNotNow(Exception):
+    """Discord put this message off; ``retry_after`` is the wait it named, if it named one."""
+
+    def __init__(self, reason: str, retry_after: float | None = None) -> None:
+        super().__init__(reason)
+        self.retry_after = retry_after
+
+
+@contextmanager
+def _not_now() -> Iterator[None]:
+    """Raise :class:`DiscordNotNow` for the refusals that pass with time; every other one goes through as it is."""
+    try:
+        yield
+    except discord.HTTPException as exc:
+        if exc.status != 429 and exc.code not in _NOT_NOW_CODES:
+            raise
+        raise DiscordNotNow(_discord_error(exc), _seconds(exc.response.headers.get("Retry-After"))) from exc
+
+
+def _seconds(retry_after: str | None) -> float | None:
+    """The ``Retry-After`` header in seconds; ``None`` without one, or when it is a date."""
+    try:
+        return float(retry_after or 0) or None
+    except ValueError:
+        return None
 
 
 def _directory_reply(outcome: DirectoryOutcome) -> dict[str, Any]:
@@ -130,6 +181,14 @@ class DiscordRabbitGateway:
         self._messages = messages
         self._render = renderer
         self._broker: RabbitBroker | None = None
+        self._outbox = IntervalScheduler(job_id="event_outbox_drain", label="Outbox drain", logger=logger)
+        self._invitations: asyncio.Task[None] | None = None
+        #: The same clock: until when Discord said it opens no more DMs.
+        self._dms_limited_until = 0.0
+        #: DMs still being opened after their message stopped waiting; held here or they would be garbage-collected.
+        self._opening: set[asyncio.Task[discord.User]] = set()
+        #: The invitation Discord put off last, and how many times.
+        self._refused_invitation = (0, 0)
 
     async def start(self) -> None:
         if not self._settings.broker_url:
@@ -150,10 +209,15 @@ class DiscordRabbitGateway:
         # (MembershipEventsCog). A half-initialised global there means a publish
         # against a broker with no connection.
         set_worker_broker(broker)
+        self._outbox.start(drain_outbox, seconds=1, args=(self._session_maker, broker))
+        self._invitations = asyncio.create_task(self._send_invitations())
         logger.success(f"✅ RabbitMQ listener started (queue='{DISCORD_COMMANDS_QUEUE}')")
 
     async def close(self) -> None:
         self._projector.close()
+        if self._invitations is not None:
+            self._invitations.cancel()
+        self._outbox.shutdown()
         if self._broker is None:
             return
         try:
@@ -173,6 +237,7 @@ class DiscordRabbitGateway:
         that reads ``lost`` once the command's TTL passes, which is visible and
         fixable, unlike a card posted twice.
         """
+        row_id = row.id  # a rollback expires the row
         try:
             applied = await change
             await emit_changed(session, row)
@@ -180,12 +245,15 @@ class DiscordRabbitGateway:
             return applied
         except Exception as exc:
             await session.rollback()
-            logger.error(f"❌ Could not record the new state of discord_message {row.id}: {exc}")
+            logger.error(f"❌ Could not record the new state of discord_message {row_id}: {exc}")
             return None
 
-    async def _fail(self, session: AsyncSession, row: models.DiscordMessage, reason: str) -> None:
+    async def _fail(
+        self, session: AsyncSession, row: models.DiscordMessage, reason: str, *, hold_until: datetime | None = None
+    ) -> None:
         """This message will never be sent; whoever asked for it reads why."""
-        await self._settle(session, row, self._messages.mark_failed(session, row.id, error=reason))
+        change = self._messages.mark_failed(session, row.id, error=reason, hold_until=hold_until)
+        await self._settle(session, row, change)
 
     async def _row_to_send(
         self, session: AsyncSession, ref: int, msg: RabbitMessage, observation: Any
@@ -221,17 +289,14 @@ class DiscordRabbitGateway:
 
         return row
 
-    async def _rendered(
-        self, session: AsyncSession, row: models.DiscordMessage, msg: RabbitMessage, observation: Any
-    ) -> Rendered | None:
+    async def _rendered(self, session: AsyncSession, row: models.DiscordMessage) -> Rendered | None:
         """The card to send, or ``None`` with the row failed: there is nothing left to show."""
         rendered = await self._render(session, row, broker=self._broker)
         if isinstance(rendered, Rendered):
+            await session.commit()  # end the read: what follows may wait on Discord's rate limit
             return rendered
-        observation.set_status("nothing_to_render")
         logger.warning(f"⚠️ discord_message {row.id} ({row.kind} {row.subject}) has nothing to show; not sending it")
         await self._fail(session, row, "nothing to render")
-        await msg.ack()
         return None
 
     async def _workspace_guild_id(self, session: AsyncSession, workspace_id: int | None) -> str | None:
@@ -290,22 +355,89 @@ class DiscordRabbitGateway:
 
     # --- discord_commands ----------------------------------------------------
 
-    async def _send(self, ref: int, msg: RabbitMessage, observation: Any) -> None:
+    async def _send(self, event: DiscordCommandEvent, msg: RabbitMessage, observation: Any) -> None:
         """Render the row and send it where it says: a guild channel, or a user's DMs."""
         async with self._session_maker() as session:
-            row = await self._row_to_send(session, ref, msg, observation)
+            row = await self._row_to_send(session, event.message_ref, msg, observation)
             if row is None:
                 return
+            if is_paced(row):
+                # Queued by an app-service one release older; ``_send_invitations`` finds the row itself.
+                observation.set_status("paced")
+                await msg.ack()
+                return
+            if event.due != row.updated_at:
+                # Discord put the message off after this command was queued (the ack was lost): another one is waiting.
+                observation.set_status("stale")
+                logger.info(f"⏭️ discord_message {row.id} is due at {row.updated_at}; dropping an earlier command")
+                await msg.ack()
+                return
+            if event.due is not None and row.notification_id is not None:
+                skipped = await waited_too_long(session, row)
+                if skipped is not None:
+                    observation.set_status(skipped)
+                    await self._drop(session, row, skipped)
+                    await msg.ack()
+                    return
             logger.info(f"📩 send discord_message {row.id} ({row.kind}) to {row.channel} {row.target}")
-            if row.channel == "discord_dm":
-                await self._send_dm(session, row, msg, observation)
-            else:
-                await self._post(session, row, msg, observation)
+            try:
+                if row.channel == "discord_dm":
+                    refusal = await self._send_dm(session, row)
+                    if refusal is not None:
+                        observation.set_status(refusal)
+                    await (msg.reject() if refusal == "discord_error" else msg.ack())
+                else:
+                    await self._post(session, row, msg, observation)
+            except DiscordNotNow as refused:
+                until = self._put_off(row, refused, event.attempt)
+                if event.attempt >= MAX_SEND_ATTEMPTS:
+                    observation.set_status("discord_error")
+                    reason = f"Discord kept putting the message off: {refused}"
+                    await self._fail(session, row, reason, hold_until=until)
+                    await msg.reject()
+                    return
+                observation.set_status("postponed")
+                await self._postpone(session, row, event, until, reason=str(refused))
+                await msg.ack()
+
+    async def _drop(self, session: AsyncSession, row: models.DiscordMessage, skipped: str) -> None:
+        logger.info(f"⏭️ discord_message {row.id} ({row.kind}) is not sent: {skipped}")
+        await self._fail(session, row, f"not sent: {skipped}")
+
+    def _put_off(self, row: models.DiscordMessage, refused: DiscordNotNow, attempt: int) -> datetime:
+        """When this message may be tried again; written on its row, that holds every invitation too."""
+        delay = refused.retry_after or DEFAULT_WAIT_SECONDS * 2 ** (attempt - 1)
+        logger.warning(
+            f"⏳ Discord put off discord_message {row.id} ({row.kind}) for {delay:.0f}s, "
+            f"attempt {attempt} of {MAX_SEND_ATTEMPTS}: {refused}"
+        )
+        return datetime.now(UTC) + timedelta(seconds=delay)
+
+    async def _postpone(
+        self,
+        session: AsyncSession,
+        row: models.DiscordMessage,
+        event: DiscordCommandEvent,
+        until: datetime,
+        *,
+        reason: str,
+    ) -> None:
+        """The same command again at ``until``, through the outbox: it survives a restart and holds no consumer."""
+        if await self._messages.postpone(session, row.id, since=event.due, until=until, reason=reason):
+            command = DiscordCommandEvent(action="send", message_ref=row.id, attempt=event.attempt + 1, due=until)
+            await discord_messages.enqueue(session, [command], not_before=until)
+            await session.commit()
+            return
+        # Postponed by a second delivery of the same command already, or deleted meanwhile: that delete left the row to us.
+        current = await self._messages.get_for_update(session, row.id)
+        if current is not None and current.status == "deleting":
+            await self._settle(session, current, self._messages.mark_deleted(session, current.id))
 
     async def _post(
         self, session: AsyncSession, row: models.DiscordMessage, msg: RabbitMessage, observation: Any
     ) -> None:
-        channel = await self._processor.get_text_channel(int(row.target))
+        with _not_now():
+            channel = await self._processor.get_text_channel(int(row.target))
         if channel is None:
             observation.set_status("not_found")
             logger.error(f"❌ Channel {row.target} not found for discord_message {row.id}")
@@ -327,20 +459,23 @@ class DiscordRabbitGateway:
             await msg.reject()
             return
 
-        rendered = await self._rendered(session, row, msg, observation)
+        rendered = await self._rendered(session, row)
         if rendered is None:
+            observation.set_status("nothing_to_render")
+            await msg.ack()
             return
 
         try:
             # The row id as nonce: Discord answers a repeat within its window
             # with the message it already created, so a crash between this
             # send and ``mark_posted`` does not post the card twice.
-            sent = await channel.send(
-                view=card_view(rendered.card),
-                file=rendered.file,
-                allowed_mentions=rendered.allowed_mentions,
-                nonce=row.id,
-            )
+            with _not_now():
+                sent = await channel.send(
+                    view=card_view(rendered.card),
+                    file=rendered.file,
+                    allowed_mentions=rendered.allowed_mentions,
+                    nonce=row.id,
+                )
         except discord.Forbidden:
             observation.set_status("forbidden")
             logger.error(f"❌ No permission to post in channel {row.target}")
@@ -348,7 +483,7 @@ class DiscordRabbitGateway:
             await msg.reject()
             return
         except discord.HTTPException as exc:
-            # discord.py already retried 429s and 5xx; what is left (a 400 on
+            # discord.py already retried 5xx; what is left (a 400 on
             # the payload, an outage outlasting its retries) fails the same way
             # on every requeue.
             observation.set_status("discord_error")
@@ -360,45 +495,69 @@ class DiscordRabbitGateway:
         await self._record_posted(session, row, sent, rendered)
         await msg.ack()
 
-    async def _send_dm(
-        self, session: AsyncSession, row: models.DiscordMessage, msg: RabbitMessage, observation: Any
-    ) -> None:
-        rendered = await self._rendered(session, row, msg, observation)
+    def dms_limited(self, retry_after: str | None) -> None:
+        """Discord refused to open a DM for this long (the ``Retry-After`` header)."""
+        self._dms_limited_until = asyncio.get_running_loop().time() + (_seconds(retry_after) or 0)
+
+    async def _open_dm(self, user_id: int) -> discord.User:
+        """The user with their DM open, or :class:`DiscordNotNow` when Discord makes the bot wait for it.
+
+        Never cancelled: discord.py may be sleeping out a limit that is the whole bot's. Left to finish, it opens the DM
+        and the next attempt finds it open.
+        """
+
+        async def open_dm() -> discord.User:
+            user = self._bot.get_user(user_id) or await self._bot.fetch_user(user_id)
+            await user.create_dm()
+            return user
+
+        def finished(task: asyncio.Task[discord.User]) -> None:
+            self._opening.discard(task)
+            if not task.cancelled():
+                task.exception()  # read, or asyncio logs it as never retrieved
+
+        opening = asyncio.create_task(open_dm())
+        self._opening.add(opening)
+        opening.add_done_callback(finished)
+        done, _ = await asyncio.wait({opening}, timeout=OPEN_DM_TIMEOUT_SECONDS)
+        if not done:
+            left = self._dms_limited_until - asyncio.get_running_loop().time()
+            raise DiscordNotNow("Discord does not open the DM yet", left if left > 0 else None)
+        return opening.result()
+
+    async def _send_dm(self, session: AsyncSession, row: models.DiscordMessage) -> str | None:
+        """``None`` once delivered, else why it never will be; the row says the same."""
+        rendered = await self._rendered(session, row)
         if rendered is None:
-            return
+            return "nothing_to_render"
 
         user_id = int(row.target)
         try:
-            user = self._bot.get_user(user_id) or await self._bot.fetch_user(user_id)
-            sent = await user.send(
-                view=card_view(rendered.card),
-                file=rendered.file,
-                allowed_mentions=rendered.allowed_mentions,
-                nonce=row.id,
-            )
+            with _not_now():
+                user = await self._open_dm(user_id)
+                sent = await user.send(
+                    view=card_view(rendered.card),
+                    file=rendered.file,
+                    allowed_mentions=rendered.allowed_mentions,
+                    nonce=row.id,
+                )
         except discord.Forbidden:
             # DMs closed or no mutual guild: a retry cannot fix either, and the
             # notification is already in the in-app inbox.
-            observation.set_status("dm_closed")
             logger.warning(f"⚠️ Cannot DM user {user_id}: DMs closed")
             await self._fail(session, row, DM_CLOSED_ERROR)
-            await msg.ack()
-            return
+            return "dm_closed"
         except discord.NotFound:
-            observation.set_status("not_found")
             logger.warning(f"⚠️ Discord user {user_id} not found for discord_message {row.id}")
             await self._fail(session, row, "the Discord user no longer exists")
-            await msg.ack()
-            return
+            return "not_found"
         except discord.HTTPException as exc:
-            observation.set_status("discord_error")
             logger.error(f"❌ Discord refused DM to user {user_id}: {_discord_error(exc)}")
             await self._fail(session, row, f"Discord refused the DM: {_discord_error(exc)}")
-            await msg.reject()
-            return
+            return "discord_error"
 
         await self._record_posted(session, row, sent, rendered)
-        await msg.ack()
+        return None
 
     async def _delete(self, ref: int, msg: RabbitMessage, observation: Any) -> None:
         async with self._session_maker() as session:
@@ -447,6 +606,56 @@ class DiscordRabbitGateway:
             await self._settle(session, row, self._messages.mark_deleted(session, row.id))
         await msg.ack()
 
+    # --- invitations ---------------------------------------------------------
+
+    async def _send_invitations(self) -> None:
+        """Send what :func:`is_paced` leaves in the table, one per :data:`INVITATION_INTERVAL_SECONDS`.
+
+        The table is the queue: a restart goes on where it stopped. The interval comes first, so restarting in a loop
+        does not send faster either.
+        """
+        await self._bot.wait_until_ready()
+        while True:
+            await asyncio.sleep(INVITATION_INTERVAL_SECONDS)
+            try:
+                async with observe_scheduled_job("discord_invitations", traced=False), self._session_maker() as session:
+                    await self._send_invitation(session)
+            except Exception:
+                continue  # logged by ``observe_scheduled_job``; the table still holds what is unsent
+
+    async def _send_invitation(self, session: AsyncSession) -> None:
+        """The oldest unsent invitation, unless another DM is waiting (that one goes first) or Discord has us wait."""
+        now = datetime.now(UTC)
+        row = await self._messages.next_invitation(
+            session,
+            kind=discord_messages.INVITATION_KIND,
+            now=now,
+            waiting_since=now - discord_messages.PENDING_TTL,
+        )
+        if row is None:
+            return
+        try:
+            skipped = await waited_too_long(session, row)
+            if skipped is not None:
+                await self._drop(session, row, skipped)
+                return
+            logger.info(f"📩 send discord_message {row.id} ({row.kind}) to {row.channel} {row.target}")
+            await self._send_dm(session, row)
+        except Exception as exc:
+            # An outage or a card that cannot be drawn holds the run like a refusal, but not forever: every other
+            # invitation is behind this one.
+            refused = exc if isinstance(exc, DiscordNotNow) else DiscordNotNow(repr(exc))
+            last_id, times = self._refused_invitation
+            attempt = times + 1 if last_id == row.id else 1
+            self._refused_invitation = (row.id, attempt)
+            until, reason = self._put_off(row, refused, attempt), str(refused)
+            async with self._session_maker() as fresh:  # the failure may have broken this session's transaction
+                if attempt < MAX_SEND_ATTEMPTS:
+                    await self._messages.postpone(fresh, row.id, since=row.updated_at, until=until, reason=reason)
+                    await fresh.commit()
+                else:
+                    await self._fail(fresh, row, f"Discord kept putting the message off: {reason}", hold_until=until)
+
     async def _on_flow_node_state_changed(self, body: dict[str, Any]) -> None:
         """A node moved: reload the channel map; a stage going live or completing re-plans that tournament's voice."""
         event = FlowNodeStateChangedEvent.model_validate(body)
@@ -479,7 +688,7 @@ class DiscordRabbitGateway:
 
                 try:
                     if event.action == "send":
-                        await self._send(event.message_ref, msg, observation)
+                        await self._send(event, msg, observation)
                     else:
                         await self._delete(event.message_ref, msg, observation)
                 except Exception as e:

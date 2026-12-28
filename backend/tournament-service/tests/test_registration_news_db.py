@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.services.notification_dms import waited_too_long
 from src.services.notifications.lifecycle import lifecycle_notifier
 from tests._encounter_layer import add_scoring_rule
 from tests._flow_case import FlowCase
@@ -259,6 +261,71 @@ class RegistrationNewsTests(FlowCase):
         invited = ("roster", "seated", "swiss", "left after playing")
         bell = ("long ago", "hidden", "upcoming", "sat out", "newcomer", "neighbour", "neighbour in a mix")
         self.assertEqual({name: [INVITE] for name in invited} | {name: [BELL] for name in bell}, await self.heard())
+
+    async def link_discord(self, name: str) -> str:
+        """Connects one more Discord account to ``name``; returns its id."""
+        async with self.Session() as s:
+            discord_id = str(uuid4().int)[:18]
+            s.add(
+                models.OAuthConnection(
+                    auth_user_id=self.accounts[name], provider="discord", provider_user_id=discord_id, username=name
+                )
+            )
+            await s.commit()
+            return discord_id
+
+    async def test_a_waiting_message_follows_the_account_it_was_addressed_to(self) -> None:
+        (roster,) = await self.people("roster")
+        await self.played_tournament(roster)
+        await self.open()
+        (invite,) = await self.rows("roster")
+        message = models.DiscordMessage(target=await self.link_discord("roster"), notification_id=invite.id)
+
+        async def skipped() -> str | None:
+            async with self.Session() as s:
+                return await waited_too_long(s, message)
+
+        await self.link_discord("roster")
+        self.assertIsNone(await skipped(), "a second account does not take over from the first")
+        connection = models.OAuthConnection
+        for provider_id in (connection.provider_user_id == message.target, sa.true()):  # one of two, then the other
+            async with self.Session() as s:
+                mine = connection.auth_user_id == self.accounts["roster"]
+                await s.execute(sa.delete(connection).where(mine, provider_id))
+                await s.commit()
+            self.assertEqual("skipped_account_changed", await skipped())
+
+    async def test_an_invitation_that_waited_too_long_is_not_sent(self) -> None:
+        """The bot asks again before each one leaves: what was true when the intake opened may not be any more."""
+        (roster, _other) = await self.people("roster", "other")
+        await self.played_tournament(roster)
+        await self.open()
+        (invite,) = await self.rows("roster")
+        linked = await self.link_discord("roster")
+        message = models.DiscordMessage(target=linked, notification_id=invite.id)
+
+        async def skipped() -> str | None:
+            async with self.Session() as s:
+                return await waited_too_long(s, message)
+
+        self.assertIsNone(await skipped())
+        for model, row_id, change, back in (
+            (models.FlowNode, self.node_id, {"status": "closed"}, {"status": "open"}),
+            (models.Tournament, self.tournament_id, {"is_hidden": True}, {"is_hidden": False}),
+            (models.Tournament, self.tournament_id, {"status": "archived"}, {"status": "live"}),
+            (models.Workspace, self.workspace_id, {"is_hidden": True}, {"is_hidden": False}),
+        ):
+            await self.change(model, row_id, **change)
+            self.assertEqual("skipped_invitation_over", await skipped(), change)
+            await self.change(model, row_id, **back)
+        self.assertIsNone(await skipped())
+
+        await self.change(models.Tournament, self.tournament_id, discord_dms_enabled=False)
+        self.assertEqual("skipped_tournament_muted", await skipped())
+        await self.change(models.Tournament, self.tournament_id, discord_dms_enabled=True)
+
+        await self.register(roster)
+        self.assertEqual("skipped_invitation_over", await skipped())
 
     async def deny(self, name: str, workspace_id: int | None) -> None:
         """``name`` may not register themselves, in one community or (``None``) in any."""

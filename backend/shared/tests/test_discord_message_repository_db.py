@@ -14,14 +14,21 @@ import asyncio
 import itertools
 import os
 import sys
+from datetime import UTC, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared import models
+from shared.messaging.outbox import (
+    OUTBOX_OLDEST_PENDING_AGE_SECONDS,
+    enqueue_outbox_event,
+    publish_pending_outbox_events,
+)
 from shared.repository.discord_message import DiscordMessageRepository
 from shared.repository.support import DiscordChannelRepository
+from shared.schemas.events import DiscordCommandEvent
 from shared.testing import create_test_async_engine
 from shared.testing.db import ensure_test_postgres
 
@@ -171,6 +178,69 @@ class DiscordMessageRepositoryTests(IsolatedAsyncioTestCase):
                 ids(await self.repo.live_for_workspace(s, self.workspace_id, subject_prefix="mix:", slot="signup")),
                 [signup, later, other_mix],
             )
+
+    async def test_invitations_come_oldest_first_and_after_every_other_dm(self) -> None:
+        now = datetime.now(UTC)
+        # Rows another test left committed are older than this; only a message postponed past it counts as waiting.
+        later, since = now + timedelta(hours=2), now + timedelta(hours=1)
+        kind = f"invite{self.workspace_id}"
+        dm = {"channel": "discord_dm", "target": "1", "slot": "dm"}
+        async with self.Session() as s:
+            sent = await self._in_status(s, "posted", kind=kind, dedupe_key="n:0", **dm)
+            first = await self._claim(s, kind=kind, dedupe_key="n:1", **dm)
+            second = await self._claim(s, kind=kind, dedupe_key="n:2", **dm)
+            # The same kind without a key was asked for by its reader: it goes by command, ahead of the others.
+            asked = await self._claim(s, kind=kind, **dm)
+
+            async def following(waiting_since: datetime = since, at: datetime = later) -> int | None:
+                row = await self.repo.next_invitation(s, kind=kind, now=at, waiting_since=waiting_since)
+                return row and row.id
+
+            self.assertEqual(await following(), first)
+            self.assertIsNone(await following(now - timedelta(minutes=5)))
+
+            self.assertTrue(await self.repo.postpone(s, asked, since=None, until=later, reason="too fast"))
+            # A second delivery of the same command read the row before that.
+            self.assertFalse(await self.repo.postpone(s, asked, since=None, until=since, reason="too fast"))
+            self.assertIsNone(await following())
+            row = await self._row(s, asked)
+            self.assertEqual((row.status, row.error, row.updated_at), ("pending", "too fast", later))
+            self.assertTrue(await self.repo.mark_posted(s, asked, discord_channel_id=1, discord_message_id=2))
+            self.assertEqual(await following(), first)
+
+            # Given up on, yet Discord has the bot wait: that holds the next one for as long.
+            await self.repo.mark_failed(s, first, error="refused", hold_until=later)
+            self.assertIsNone(await following(at=later - timedelta(seconds=1)))
+            self.assertEqual(await following(), second)
+            # Put off itself: it holds the run until its own moment and is the first after it.
+            self.assertTrue(await self.repo.postpone(s, second, since=None, until=later, reason="too fast"))
+            self.assertIsNone(await following(at=later - timedelta(seconds=1)))
+            self.assertEqual(await following(), second)
+            posted_at = (await self._row(s, sent)).updated_at
+            self.assertFalse(await self.repo.postpone(s, sent, since=posted_at, until=later, reason="late"))
+
+    async def test_a_command_queued_for_later_is_not_an_old_backlog(self) -> None:
+        """The ``OutboxBacklogOld`` alert reads this gauge: blind to a real backlog, or false on every postponed DM."""
+        now = datetime.now(UTC)
+        async with self.Session() as s:
+
+            async def backlog_days() -> float:
+                await publish_pending_outbox_events(s, None, limit=0, commit=False)
+                return OUTBOX_OLDEST_PENDING_AGE_SECONDS._value.get() / 86400
+
+            async def add(days_ago: int, status: str, due: datetime) -> None:
+                command = DiscordCommandEvent(action="send", message_ref=1)
+                row = await enqueue_outbox_event(s, command, exchange="", routing_key="discord_commands")
+                row.created_at, row.status, row.next_attempt_at = now - timedelta(days=days_ago), status, due
+                await s.flush()
+
+            later = now + timedelta(minutes=10)
+            await add(4000, "pending", later)
+            self.assertLess(await backlog_days(), 1000)
+            await add(2000, "failed", later)
+            self.assertAlmostEqual(await backlog_days(), 2000, delta=1)
+            await add(3000, "pending", now - timedelta(days=3000))
+            self.assertAlmostEqual(await backlog_days(), 3000, delta=1)
 
     async def test_the_channel_rescan_cursor_only_moves_forward(self) -> None:
         channels = DiscordChannelRepository()

@@ -400,6 +400,7 @@ Run from `backend/discord-service` with the service env (REST only, safe beside 
   notes*).
 - Tournament voice: a 30 s sweep deletes the channels of `deleting` rows (`VoiceChannelsCog`), and a
   debounced sync of each tournament with voice runs on its events (see *Tournament voice channels*).
+- Tournament invitations leave one per 3 s (see *Operational notes*), and the outbox is drained every second.
 - `GatewayWatchdog` (`discord.ext.tasks.loop`, every 30 s) proves the gateway session is alive — see
   *Operational notes*.
 
@@ -413,7 +414,11 @@ realtime topic.
 
 `DiscordMemberChangedEvent` onto `discord_member_changed`, published straight from the gateway event:
 there is no transaction for an outbox row to join, and a lost one is caught up by stats-service's
-scheduled subscription sweep. This service does not write to the transactional outbox.
+scheduled subscription sweep.
+
+The transactional outbox carries one thing from this service: the next attempt at a message Discord put
+off, a `DiscordCommandEvent` onto its own `discord_commands`, published when the wait is over. The bot
+drains the outbox every second like every service that writes to it.
 
 ## Data owned
 
@@ -445,7 +450,8 @@ renders the card and hears Discord answer. It writes `status`, `discord_channel_
 render is compared against), and nothing else on the row — never `subject`, never `payload_json`,
 never `dedupe_key`, never a new row. The transitions it performs are exactly `pending → posted` (with
 the ids, the DM channel for a DM; conditional on the row still being `pending`), `pending → failed`
-(with the reason a refusal gives), `pending → deleted` (a delete reached the row before its own send
+(with the reason a refusal gives), `pending → pending` (Discord put the message off: `error` says why and
+`updated_at` when it is due again), `pending → deleted` (a delete reached the row before its own send
 did, so the message is deleted by never being sent) and `deleting → deleted` (the message is gone
 from Discord, was already, or had just been sent when the delete landed and was taken straight back
 out). Every one of them stages the realtime signal of the row's subject on the same transaction, so
@@ -553,10 +559,27 @@ nothing outside the standard library, so it cannot report a configuration proble
   `ack`ed instead: no retry changes the outcome, and a notification already exists in the in-app
   inbox. Every refusal that settles the message also writes `failed` and its reason on the row
   first, so the page that asked for it stops waiting. A `delete` Discord refuses is `ack`ed with the
-  row left `deleting`: requeueing it would hammer the same refusal. Retries are RabbitMQ's, there is
-  no application-level backoff. A database failure *after* a successful send is logged and `ack`ed,
+  row left `deleting`: requeueing it would hammer the same refusal. Retries of an unexpected
+  exception are RabbitMQ's, with no backoff. A database failure *after* a successful send is logged and `ack`ed,
   never requeued — a second send would post the card twice, while a row stuck at `pending` merely
   reads `lost` once the queue's 5-minute TTL passes.
+- **"Not now" is not a refusal.** HTTP 429 that outlasts discord.py's own waiting, error 40003 (opening
+  DMs too fast), error 20026 (the bot flagged by the anti-spam system) and a DM that takes over 10 s to
+  open (discord.py is sleeping out a limit inside the call) leave the row `pending` and queue the command
+  again through the outbox, after the time Discord named or after 60 s, doubled each time. The consumer is
+  free meanwhile and a restart loses nothing. The fifth such answer fails the row and rejects the command.
+  The queued command carries the moment it is due (`due`), which is also the row's `updated_at`; a command
+  that names another moment is a redelivery from before the postponement and is `ack`ed as `stale`. A
+  postponed personal DM is checked once more before it goes, like an invitation.
+- **Invitations are paced.** A `registration.invite` DM goes to a whole community at once, and a bot that
+  opens many DMs quickly gets blocked from opening any. app-service only claims the rows; the bot sends the
+  oldest one every 3 s, all communities together, and none while another DM is `pending` or Discord has
+  told the bot to wait (some row's `updated_at` is still to come, so a restart keeps to it). Right before sending it asks again whether the invitation still makes sense
+  (`shared/services/notification_dms.py`: sign-up closed, tournament or community hidden, archived, already
+  registered, muted, Discord account unlinked or changed) and otherwise fails the row with `not sent: <why>`. The table is the queue, so a
+  restart goes on where it stopped. Watch a run by the log lines `📩 send discord_message … (registration.invite)`,
+  `⏭️ … is not sent`, `⏳ Discord put off …`, or by
+  `SELECT status, error, count(*) FROM discord_message WHERE kind = 'registration.invite' GROUP BY 1, 2`.
 - **A channel post goes to the workspace's own guild only.** Before rendering a `discord_channel`
   row the bot checks that the channel's guild is the `workspace.discord_guild_id` of the row's
   workspace; a workspace with no guild linked, or a channel id from another guild (the bot sits in

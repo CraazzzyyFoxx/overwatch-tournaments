@@ -11,8 +11,18 @@ import typing
 import sqlalchemy as sa
 
 from shared import models
+from shared.core import enums
 
-__all__ = ("match_context", "player_facts", "player_lines", "round_facts", "stat_slot", "stat_value", "team_scores")
+__all__ = (
+    "match_context",
+    "player_facts",
+    "player_lines",
+    "ranked_tournament_ids",
+    "round_facts",
+    "stat_slot",
+    "stat_value",
+    "team_scores",
+)
 
 
 def stat_slot(code: str, *, discipline: str) -> sa.ScalarSelect[int]:
@@ -143,3 +153,42 @@ def match_context(*, discipline: str | None = None) -> sa.Subquery:
     if discipline is not None:
         query = query.where(m.discipline == discipline)
     return query.subquery()
+
+
+def ranked_tournament_ids(tournament_ids: typing.Collection[int]) -> sa.Select[tuple[int]]:
+    """Which of these tournaments, of any game, rank anybody by MVP placement, i.e. have a list of MVPs to open.
+
+    ``OFFSET 0`` and the ``LIMIT 1`` subplan keep it a probe per tournament that stops at the first such line: left to
+    flatten the joins, PostgreSQL reads every line of the site for a long list (a second instead of milliseconds).
+    """
+    line, stat, match, encounter = models.StatsMatchLine, models.StatDef, models.StatsMatch, models.Encounter
+    matches = (
+        sa.select(match.id)
+        .join(encounter, encounter.id == match.encounter_id)
+        .where(encounter.tournament_id == models.Tournament.id)
+        .correlate(models.Tournament)
+        .offset(sa.literal_column("0"))
+        .subquery("tournament_matches")
+    )
+    placed_line = (
+        sa.select(sa.literal_column("1"))
+        .where(
+            line.match_id == matches.c.id,
+            line.entity_id.is_(None),
+            line.values[stat.slot].is_not(None),
+        )
+        .correlate(matches, stat)
+        .limit(1)
+        .scalar_subquery()
+    )
+    return (
+        sa.select(models.Tournament.id)
+        .join(
+            stat,
+            sa.and_(stat.discipline == models.Tournament.discipline, stat.code == enums.LogStatsName.ImpactRank),
+        )
+        .where(
+            models.Tournament.id.in_(tournament_ids),
+            sa.exists().select_from(matches).where(placed_line.is_not(None)).correlate(models.Tournament, stat),
+        )
+    )

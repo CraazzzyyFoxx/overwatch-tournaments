@@ -550,6 +550,23 @@ class DiscordDmRpcTests(_PostgresCase):
         self.assertEqual("checking", await self.state())
         self.assertEqual("rate_limited", (await self.check())["error"]["code"])
 
+    async def test_a_check_put_off_is_still_the_check_under_newer_messages(self) -> None:
+        """Neither an invitation waiting its turn nor a message that failed on its own takes the answer over."""
+        now = datetime.now(UTC)
+        invitation = _dm(DISCORD_TARGET, "pending", dedupe_key="notification:9", created_at=now - timedelta(minutes=2))
+        invitation.kind = "registration.invite"
+        self.sent(
+            _dm(DISCORD_TARGET, "failed", notification_id=self.notice()),
+            _dm(DISCORD_TARGET, "pending", updated_at=now + timedelta(minutes=5)),
+            invitation,
+        )
+        self.assertEqual("checking", await self.state())
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
+        self.sent(_dm(DISCORD_TARGET, "failed", error="nothing to render"))
+        self.assertEqual("checking", await self.state())
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
     async def test_a_check_sends_the_newest_message_still_worth_sending(self) -> None:
         """Retired by an organizer, or about somebody else's account that had this Discord: neither is sent again."""
         delivered, missed = self.notice(), self.notice()
