@@ -15,6 +15,7 @@ from shared.core.errors import BaseAPIException
 from shared.disciplines import DISCIPLINES, discipline
 from shared.division_grid import DivisionGrid
 from shared.repository import CatalogEntityRepository, TournamentRepository
+from shared.repository.stats_queries import ranked_tournament_ids
 from shared.repository.stats_reads import get_match_reads
 from shared.schemas.catalog import CatalogEntityRef
 from shared.schemas.identity import PersonDisplayRead
@@ -79,13 +80,16 @@ tournament_player_stats = [
     enums.LogStatsName.HeroDamageDealt,
     enums.LogStatsName.DamageDelta,
 ]
-# A parsed log emits encounters + standings on its tournament's scope; a structure change may drop its matches.
+# A parsed log emits encounters + standings on its tournament's scope; a structure change may drop its matches; the
+# rows name the players' teams and, once the tournament is finished, their places.
 _TOURNAMENT_STATS_GENERATIONS = tuple(
     resource_generation(resource, "{tournament_id}")
     for resource in (
         Resource.TOURNAMENT_ENCOUNTERS,
         Resource.TOURNAMENT_STANDINGS,
         Resource.TOURNAMENT_STRUCTURE,
+        Resource.TOURNAMENT_TEAMS,
+        Resource.TOURNAMENT_DETAIL,
     )
 )
 
@@ -1525,7 +1529,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_tournaments:v4:{id}:{self._discipline}:{workspace_id}:native",
+        key="backend:user_tournaments:v5:{id}:{self._discipline}:{workspace_id}:native",
     )
     async def get_tournaments(
         self, session: AsyncSession, id: int, workspace_id: int | None = None, *, grid: DivisionGrid | None
@@ -1552,6 +1556,7 @@ class UserService(DisciplineQueries):
         placements = await self.encounters.count_teams_by_tournament_bulk(session, tournaments_ids)
         member_placements = await self.profile.get_placements(session, user.id, workspace_id=workspace_id)
         individual = await self.profile.get_individual_standings(session, user.id, tournaments_ids)
+        with_player_stats = set(await session.scalars(ranked_tournament_ids(tournaments_ids)))
 
         # Per-roster-player enrichment (avg MVP + signature heroes), scoped to the
         # tournaments this history covers. Gather every teammate's canonical user id
@@ -1662,6 +1667,8 @@ class UserService(DisciplineQueries):
                 role=user_role,
                 division=user_division,
                 division_grid_version_id=division_grid_version_id,
+                is_finished=event.is_finished,
+                has_player_stats=event.id in with_player_stats,
                 # Without a team the place is the member's own, out of the field it was ranked in.
                 count_teams=placements.get(event.id, 0) if team is not None else field_size or 0,
                 won=won,
@@ -1911,14 +1918,39 @@ class UserService(DisciplineQueries):
         (``tournament_stats``); any other stat raises 400.
         """
         rows = await self._tournament_board(session, tournament_id, stat)
-        displays = await self._tournament_displays(session, tournament_id, [row.user_id for row in rows])
+        user_ids = [row.user_id for row in rows]
+        displays = await self._tournament_displays(session, tournament_id, user_ids)
+        contexts, _placed_maps = await self._tournament_player_contexts(session, tournament_id, user_ids)
         entries = [
             schemas.LobbyLeaderboardEntry(
-                rank=row.rank, player_id=row.user_id, display=displays[row.user_id], value=row.value
+                rank=row.rank,
+                player_id=row.user_id,
+                display=displays[row.user_id],
+                value=row.value,
+                **dict(contexts[row.user_id]),
             )
             for row in rows
         ]
         return schemas.LobbyLeaderboard(stat=stat, total_players=len(entries), entries=entries)
+
+    async def _tournament_player_contexts(
+        self, session: AsyncSession, tournament_id: int, user_ids: typing.Collection[int]
+    ) -> tuple[dict[int, schemas.TournamentPlayerContext], dict[int, int]]:
+        """Each ranked player's team, its place, their division and main characters, and how many maps their MVP
+        placement averages over."""
+        rows = await self.statistics_queries.get_tournament_player_context(session, tournament_id)
+        grid = await get_division_grid(session, None, tournament_id=tournament_id)
+        characters = await self.encounters.get_roster_top_characters_bulk(session, [tournament_id], list(user_ids))
+        contexts = {
+            row.user_id: schemas.TournamentPlayerContext(
+                team=None if row.team_id is None else schemas.StatRef(id=row.team_id, name=row.team_name),
+                placement=row.placement,
+                division=resolve_tournament_division(row.rank, tournament_grid=grid),
+                character_ids=[entity.id for entity in characters.get((tournament_id, row.user_id), ())],
+            )
+            for row in rows
+        }
+        return contexts, {row.user_id: row.placed_maps for row in rows}
 
     async def _tournament_displays(
         self, session: AsyncSession, tournament_id: int, user_ids: typing.Iterable[int]
@@ -1946,7 +1978,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=_TOURNAMENT_STATS_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
-        key="backend:tournament_player_stats:v3:{self.discipline}:{tournament_id}",
+        key="backend:tournament_player_stats:v4:{self.discipline}:{tournament_id}",
     )
     async def get_tournament_player_stats(
         self, session: AsyncSession, tournament_id: int
@@ -1962,13 +1994,17 @@ class UserService(DisciplineQueries):
                 players.setdefault(row.user_id, {})[stat.value] = schemas.TournamentPlayerStat(
                     value=row.value, rank=row.rank
                 )
-        maps = await self.statistics_queries.get_tournament_placed_map_counts(session, tournament_id)
+        contexts, placed_maps = await self._tournament_player_contexts(session, tournament_id, players)
         displays = await self._tournament_displays(session, tournament_id, players)
         return schemas.TournamentPlayerStats(
             total_players=total,
             players=[
                 schemas.TournamentPlayerStatsRow(
-                    player_id=pid, display=displays[pid], maps=maps.get(pid, 0), stats=stats
+                    player_id=pid,
+                    display=displays[pid],
+                    maps=placed_maps[pid],
+                    stats=stats,
+                    **dict(contexts[pid]),
                 )
                 for pid, stats in players.items()
             ],

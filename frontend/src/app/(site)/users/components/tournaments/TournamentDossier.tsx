@@ -2,7 +2,7 @@
 
 import React from "react";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
-import { tournamentHref } from "@/lib/tournament/url";
+import { mvpListHref, tournamentHref } from "@/lib/tournament/url";
 import { Trophy } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
@@ -183,6 +183,7 @@ const SingleDossier = ({
   const format = useFormatter();
   const ontology = useDisciplineMetadata(t.workspace_id, t.discipline).data ?? null;
   const agg = tournamentAggregate(t);
+  const mvps = mvpListHref(t);
   const cells = summaryCells(tr, format, {
     won: agg.won,
     lost: agg.lost,
@@ -212,6 +213,14 @@ const SingleDossier = ({
               >
                 {t.name}
               </HoverPrefetchLink>
+              {mvps ? (
+                <HoverPrefetchLink
+                  href={mvps}
+                  className="text-caption text-[color:var(--aqt-fg-muted)] underline-offset-2 hover:text-[color:var(--aqt-teal)] hover:underline"
+                >
+                  {tr("tournamentsList.row.mvps")}
+                </HoverPrefetchLink>
+              ) : null}
             </div>
             <div className="mt-1.5 flex items-center gap-2 text-caption text-[color:var(--aqt-fg-muted)]">
               <PlayerRoleIcon role={t.role} ontology={ontology} size={15} />

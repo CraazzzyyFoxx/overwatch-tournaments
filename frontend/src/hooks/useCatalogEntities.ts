@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/error";
@@ -27,6 +28,12 @@ export function useCatalogEntities(
     select: toResults,
     enabled: enabled && Boolean(discipline)
   });
+}
+
+/** The same catalog by entity id, for reads that name a character or a map by its id alone. */
+export function useCatalogById(discipline: DisciplineScope, kind: CatalogKind): ReadonlyMap<number, CatalogEntityRead> {
+  const { data } = useCatalogEntities(discipline, kind);
+  return useMemo(() => new Map((data ?? []).map((entity) => [entity.id, entity])), [data]);
 }
 
 function useCatalogEntity(

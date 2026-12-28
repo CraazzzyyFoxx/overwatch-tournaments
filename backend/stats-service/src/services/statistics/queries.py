@@ -221,7 +221,7 @@ class StatisticsQueries(DisciplineQueries):
     def _tournament_match_ids_cte(self, tournament_id: int, *, cte_name: str) -> sa.CTE:
         """Materialize the tournament's native match ids to drive bounded line probes."""
         return (
-            sa.select(self._matches.c.id.label("match_id"))
+            sa.select(self._matches.c.id.label("match_id"), self._matches.c.played_at)
             .select_from(self._matches)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
             .where(models.Encounter.tournament_id == tournament_id)
@@ -1045,19 +1045,103 @@ class StatisticsQueries(DisciplineQueries):
         result = await session.execute(self._ranked_leaderboard_query(stats_query, limit))
         return result.all()  # type: ignore
 
-    async def get_tournament_placed_map_counts(self, session: AsyncSession, tournament_id: int) -> dict[int, int]:
-        """How many maps each player's MVP placement averages over: those with an ``ImpactRank`` fact."""
-        tournament_matches = self._tournament_match_ids_cte(tournament_id, cte_name="placed_maps_matches")
-        lines = self._lines
-        placement = stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline)
-        result = await session.execute(
-            sa.select(lines.c.player_id, sa.func.count(lines.c.match_id.distinct()))
+    async def get_tournament_player_context(
+        self, session: AsyncSession, tournament_id: int
+    ) -> typing.Sequence[sa.Row[tuple[int, int, int | None, str | None, int | None, int | None]]]:
+        """``(user_id, placed_maps, team_id, team_name, placement, rank)`` of everyone in the tournament's match lines.
+
+        ``placed_maps``: the maps their MVP placement averages over. The team is the one they played most of those for
+        (of equals, the one of the latest played), never the one a stand-in is rostered on elsewhere; a map without a tournament team (an
+        individual Swiss lobby) counts only for someone who has none. ``placement``: that team's final place
+        (tournament-service's ``resolve_team_placement``), once the tournament is finished. ``rank``: their roster
+        row's on that team, unranked or not; without such a row, that of another team, else the one they started the
+        individual Swiss with.
+        """
+        matches = self._tournament_match_ids_cte(tournament_id, cte_name="player_context_matches")
+        lines, standing, roster, swiss = self._lines, models.Standing, models.Player, models.PlayerStanding
+        impact = stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline)
+        sides = (
+            sa.select(
+                lines.c.player_id,
+                lines.c.workspace_member_id,
+                lines.c.tournament_team_id,
+                sa.func.count(impact).label("placed"),
+                sa.func.count().label("maps"),
+                sa.func.max(matches.c.played_at).filter(impact.is_not(None)).label("last_played_at"),
+                sa.func.max(lines.c.match_id).label("last_match_id"),
+            )
             .select_from(lines)
-            .join(tournament_matches, tournament_matches.c.match_id == lines.c.match_id)
-            .where(lines.c.entity_id.is_(None), placement.is_not(None))
-            .group_by(lines.c.player_id)
+            .join(matches, matches.c.match_id == lines.c.match_id)
+            .where(lines.c.entity_id.is_(None))
+            .group_by(lines.c.player_id, lines.c.workspace_member_id, lines.c.tournament_team_id)
+            .cte("player_context_sides")
         )
-        return dict(result.tuples().all())
+        main = (
+            sa.select(
+                sides.c.player_id,
+                sides.c.workspace_member_id,
+                sides.c.tournament_team_id,
+                sa.func.sum(sides.c.placed).over(partition_by=sides.c.player_id).cast(sa.Integer).label("placed_maps"),
+            )
+            .ext(distinct_on(sides.c.player_id))
+            .order_by(
+                sides.c.player_id,
+                sides.c.tournament_team_id.is_(None),
+                sides.c.placed.desc(),
+                sides.c.maps.desc(),
+                sides.c.last_played_at.desc().nulls_last(),
+                sides.c.last_match_id.desc(),
+            )
+            .cte("player_context_main")
+        )
+        placement = (
+            sa.select(sa.func.min(standing.overall_position))
+            .join(models.Tournament, models.Tournament.id == standing.tournament_id)
+            .where(
+                standing.team_id == main.c.tournament_team_id,
+                standing.overall_position > 0,
+                models.Tournament.is_finished.is_(True),
+            )
+            .scalar_subquery()
+        )
+        roster_rank = (
+            sa.select(roster.rank)
+            .where(
+                roster.tournament_id == tournament_id,
+                roster.workspace_member_id == main.c.workspace_member_id,
+            )
+            .order_by(
+                (roster.team_id == main.c.tournament_team_id).desc().nulls_last(),
+                roster.rank.is_(None),
+                roster.id.desc(),
+            )
+            .limit(1)
+            .scalar_subquery()
+        )
+        start_rank = (
+            sa.select(swiss.start_rank)
+            .join(models.Stage, models.Stage.id == swiss.stage_id)
+            .where(
+                swiss.tournament_id == tournament_id,
+                swiss.workspace_member_id == main.c.workspace_member_id,
+            )
+            .order_by(models.Stage.order, swiss.stage_id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        query = (
+            sa.select(
+                main.c.player_id.label("user_id"),
+                main.c.placed_maps,
+                models.Team.id.label("team_id"),
+                models.Team.name.label("team_name"),
+                placement.label("placement"),
+                sa.func.coalesce(roster_rank, start_rank).label("rank"),
+            )
+            .select_from(main)
+            .outerjoin(models.Team, models.Team.id == main.c.tournament_team_id)
+        )
+        return (await session.execute(query)).all()
 
     async def get_tournament_stat_leaderboard(
         self,

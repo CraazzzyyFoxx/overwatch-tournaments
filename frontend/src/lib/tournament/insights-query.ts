@@ -9,6 +9,7 @@ import type { PersonDisplay } from "@/types/user.types";
 import type {
   PickBanOutcomesResponse,
   Tournament,
+  TournamentPlayerContext,
   TournamentPlayerStatKey,
   TournamentPlayerStatsResponse,
   TournamentStatus
@@ -83,6 +84,8 @@ export type TournamentInsights = {
   playersTotal: number;
   /** user id -> name, stand-ins without a roster row included. */
   displays: Record<number, PersonDisplay>;
+  /** user id -> the team they played for, its place, their division and characters. */
+  contexts: Record<number, TournamentPlayerContext>;
   /** user id -> logged maps the average place is taken over. */
   maps: Record<number, number>;
   /** User ids by average place, best first: the MVP, then the rest. Only players with `rankedFrom` maps or more. */
@@ -99,11 +102,13 @@ export function mapPlayerStats(
 ): Omit<TournamentInsights, "heroBans" | "mapBans" | "draft"> {
   const players: TournamentInsights["players"] = {};
   const displays: TournamentInsights["displays"] = {};
+  const contexts: TournamentInsights["contexts"] = {};
   const maps: TournamentInsights["maps"] = {};
   const placed: { id: number; place: number; maps: number }[] = [];
   for (const row of response.players) {
     players[row.player_id] = row.stats;
     displays[row.player_id] = row.display;
+    contexts[row.player_id] = row;
     maps[row.player_id] = row.maps;
     // The server's rank, not the average: that one is rounded for display and ties where the players do not.
     const place = row.stats.impact_rank?.rank;
@@ -115,7 +120,7 @@ export function mapPlayerStats(
     .filter((player) => player.maps >= rankedFrom)
     .sort((a, b) => a.place - b.place || b.maps - a.maps || a.id - b.id)
     .map((player) => player.id);
-  return { players, playersTotal: response.total_players, displays, maps, ranked, rankedFrom };
+  return { players, playersTotal: response.total_players, displays, contexts, maps, ranked, rankedFrom };
 }
 
 export function mapPickBanOutcomes(

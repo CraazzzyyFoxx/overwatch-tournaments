@@ -5,6 +5,12 @@ import PlayerName from "@/components/PlayerName";
 import { useTranslations } from "next-intl";
 
 import {
+  ContextDivision,
+  ContextHeroes,
+  ContextPlace,
+  ContextTeam
+} from "@/components/tournaments/PlayerContextCells";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -13,11 +19,20 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { Table, TableBody, TableCell, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from "@craazzzyyfoxx/admin-kit/ui/table";
+import { useCatalogById } from "@/hooks/useCatalogEntities";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatCompact } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import userService from "@/services/user.service";
-import type { LobbyLeaderboard } from "@/types/user.types";
+import type { LobbyLeaderboard, UserTournamentWithStats } from "@/types/user.types";
 
 // Stats where a lower value is better (rank 1 = lowest). Mirrors the backend's
 // `is_ascending_stat`, restricted to the stats the tiles can open.
@@ -25,7 +40,8 @@ const INVERSE_STATS = new Set(["deaths", "impact_rank"]);
 
 interface Props {
   userId: number;
-  tournamentId: number;
+  /** Its game and own grid name the characters and draw the divisions. */
+  tournament: Pick<UserTournamentWithStats, "id" | "discipline" | "division_grid_version">;
   /** Backend LogStatsName value, e.g. "kda" / "impact_rank". Null = closed. */
   stat: string | null;
   statLabel: string;
@@ -39,9 +55,19 @@ const medalColor = (rank: number): string | undefined => {
   return undefined;
 };
 
-const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose }: Props) => {
+// On a phone the rank and the name stay put while the rest of the row scrolls under them.
+const STICKY_RANK = "w-8 min-w-8 px-2 text-right sm:w-10 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-card";
+const STICKY_NAME =
+  "px-3 max-sm:sticky max-sm:left-8 max-sm:z-10 max-sm:border-r max-sm:border-[color:var(--aqt-border)] max-sm:bg-card";
+// Opaque, so nothing shows through the cells that stay put.
+const YOU = "bg-[color-mix(in_srgb,var(--aqt-teal)_12%,var(--aqt-card))]";
+const YOU_STICKY = "max-sm:bg-[color-mix(in_srgb,var(--aqt-teal)_12%,var(--aqt-card))]";
+
+const LobbyLeaderboardModal = ({ userId, tournament, stat, statLabel, onClose }: Props) => {
   const t = useTranslations();
   const format = useFormatter();
+  const tournamentId = tournament.id;
+  const heroes = useCatalogById(stat ? tournament.discipline : null, "character");
   const [data, setData] = useState<LobbyLeaderboard | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [reqStat, setReqStat] = useState<string | null>(null);
@@ -85,12 +111,15 @@ const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose 
 
   return (
     <Dialog open={stat != null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className="max-w-[620px]">
+      <DialogContent className="max-w-[920px]">
         <DialogHeader>
           <DialogTitle>{statLabel}</DialogTitle>
           <DialogDescription className="aqt-tnum">
             {data ? t("users.overview.lastTournament.players", { count: data.total_players }) : null}
-            {data ? ` · ${t("users.overview.leaderboard.vsLeader")}` : null}
+            {data ? (
+              // The bar is for wider screens only.
+              <span className="max-sm:hidden"> · {t("users.overview.leaderboard.vsLeader")}</span>
+            ) : null}
             {isInverse ? ` · ${t("users.overview.leaderboard.lowerIsBetter")}` : null}
           </DialogDescription>
         </DialogHeader>
@@ -117,32 +146,49 @@ const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose 
           <p className="py-6 text-center text-caption text-[color:var(--aqt-fg-dim)]">{t("common.noData")}</p>
         ) : (
           <Table wrapperClassName="max-h-[60vh] overflow-y-auto" className="border-collapse">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className={STICKY_RANK}>
+                  #
+                </TableHead>
+                <TableHead scope="col" className={STICKY_NAME}>
+                  {t("tournamentDetail.stats.players.player")}
+                </TableHead>
+                <TableHead scope="col" className="px-3 text-right whitespace-nowrap">
+                  {statLabel}
+                </TableHead>
+                <TableHead scope="col">{t("tournamentDetail.stats.players.division")}</TableHead>
+                <TableHead scope="col">{t("tournamentDetail.stats.players.team")}</TableHead>
+                <TableHead scope="col">{t("tournamentDetail.stats.players.place")}</TableHead>
+                <TableHead scope="col">{t("tournamentDetail.stats.players.heroes")}</TableHead>
+              </TableRow>
+            </TableHeader>
             <TableBody>
               {entries.map((e) => {
                 const isYou = e.player_id === userId;
                 return (
                   <TableRow
                     key={e.player_id}
-                    style={isYou ? { background: "color-mix(in srgb, var(--aqt-teal) 12%, transparent)" } : undefined}
+                    className={isYou ? YOU : undefined}
                   >
-                    <TableCell className="aqt-tnum px-3 py-2 text-right" style={{ width: 40 }}>
+                    <TableCell className={cn("aqt-tnum py-2", STICKY_RANK, isYou && YOU_STICKY)}>
                       <span className="font-bold" style={{ color: medalColor(e.rank) ?? "var(--aqt-fg-faint)" }}>
                         {e.rank}
                       </span>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell className={cn("py-2", STICKY_NAME, isYou && YOU_STICKY)}>
                       <div className="flex min-w-0 items-center gap-2">
-                        <PlayerName display={e.display} className="max-w-[16rem] text-[color:var(--aqt-fg)]" />
+                        <PlayerName display={e.display} className="max-w-[7rem] text-caption sm:max-w-[12rem] text-[color:var(--aqt-fg)]" />
                         {isYou ? (
-                          <Eyebrow className="aqt-tnum shrink-0 text-[color:var(--aqt-teal)]">
+                          <Eyebrow className="aqt-tnum shrink-0 text-[color:var(--aqt-teal)] max-sm:sr-only">
                             {t("users.overview.leaderboard.you")}
                           </Eyebrow>
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2" style={{ width: 160 }}>
-                      <div className="flex items-center gap-2">
-                        <span className="h-[5px] flex-1 overflow-hidden rounded-full bg-[color:var(--aqt-card-2)]">
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="h-[5px] w-16 shrink-0 max-sm:hidden overflow-hidden rounded-full bg-[color:var(--aqt-card-2)]">
                           <span
                             className="block h-full rounded-full"
                             style={{
@@ -155,6 +201,22 @@ const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose 
                           {formatCompact(format, e.value)}
                         </span>
                       </div>
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <ContextDivision
+                        division={e.division}
+                        grid={tournament.division_grid_version}
+                        discipline={tournament.discipline}
+                      />
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <ContextTeam tournament={tournamentId} team={e.team} />
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <ContextPlace place={e.placement} />
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <ContextHeroes ids={e.character_ids} catalog={heroes} />
                     </TableCell>
                   </TableRow>
                 );
