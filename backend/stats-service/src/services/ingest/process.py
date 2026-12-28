@@ -59,6 +59,7 @@ from src.services.ingest.binding import (
     fits,
     load_game_seats,
     match_teams,
+    mostly_own_players,
     suggest,
 )
 from src.services.ingest.decode_context import load_decode_context
@@ -331,11 +332,13 @@ async def _publish(
     document_ref: str | None,
     producers: Mapping[int, str],
     admin: _Admin | None = None,
+    timed: bool = False,
 ) -> None:
     """Take the final locks, re-verify everything under them, materialize identities, derive and replace atomically.
 
     The caller commits. ``claim`` is the committed processing claim; an admin operation passes ``None`` and gets its
-    claim from the transition made in this very transaction.
+    claim from the transition made in this very transaction. ``timed`` is :func:`find_binding`'s: such a game needs the
+    roster majority here too.
     """
     locked = await lock_owners(
         session,
@@ -360,10 +363,11 @@ async def _publish(
     if (
         not games
         or games[0].encounter_id != binding.encounter_id
-        # Another map is accepted only while the game still names the one being replaced and its result stands.
-        or (
-            ((games[0].map_id, games[0].mode_id) != replaces or games[0].state != REPLACEABLE)
-            and not fits(games[0], validated)
+        or not (
+            fits(games[0], validated)
+            if replaces is None
+            # A map is replaced only while the game still names it and its result stands.
+            else (games[0].map_id, games[0].mode_id) == replaces and games[0].state == REPLACEABLE
         )
     ):
         raise StaleTarget("the target game changed before it was locked")
@@ -374,7 +378,16 @@ async def _publish(
         teams = dict(admin.teams)
     else:
         verdict, teams = match_teams(validated.doc, known, game)
-        if verdict != "bound" or teams != dict(binding.team_ids):
+        if (
+            verdict != "bound"
+            or teams != dict(binding.team_ids)
+            or (
+                timed
+                and not await mostly_own_players(
+                    session, workspace_id=job.workspace_id, doc=validated.doc, known=known, game=game, teams=teams
+                )
+            )
+        ):
             raise StaleTarget("the roster evidence no longer proves this binding")
     binding = bound_match(job.workspace_id, job.discipline, game, teams)
 
@@ -425,7 +438,7 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
     known = await lookup_identities(
         session, workspace_id=job.workspace_id, doc=validated.doc, producer=prepared.producer
     )
-    binding = await find_binding(
+    found = await find_binding(
         session,
         workspace_id=job.workspace_id,
         doc=validated,
@@ -435,8 +448,9 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
         filename=job.filename,
         uploader_user_id=job.uploader_user_id,
     )
-    if binding is None:
+    if found is None:
         raise _NeedsLink(_AWAITING_MESSAGE, prepared)
+    binding, timed = found
     producers = await load_producers(session, s3, binding.encounter_id)
     try:
         await _publish(
@@ -449,6 +463,7 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
             known=known,
             document_ref=prepared.document_ref,
             producers=producers,
+            timed=timed,
         )
     except StaleTarget as exc:
         # The roster or the game moved between the search and the locks: the evidence no longer proves a binding.
@@ -645,7 +660,10 @@ async def bind_ingest_job(
         ),
     )
     replaces = None
-    if request.replaced_map_id is not None and game.map_id == request.replaced_map_id and not fits(game, validated):
+    if request.replaced_map_id is not None and fits(game, validated):
+        # The operator agreed to a map change that decides nothing; an ordinary bind may decide an open game.
+        raise _reject(StaleTarget("the target game already fits the log: it has no map to replace"))
+    if request.replaced_map_id is not None and game.map_id == request.replaced_map_id:
         if game.state != REPLACEABLE:
             raise _reject(ReplacementRefused("the map is replaced only in a game with a confirmed result"))
         replaces = (game.map_id, game.mode_id)

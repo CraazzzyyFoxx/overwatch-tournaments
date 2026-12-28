@@ -231,6 +231,18 @@ def test_a_timed_game_needs_most_of_each_team_to_be_its_own(ingest_database):
                 )
             )
             await session.commit()
+
+        # That registration is withdrawn between the search and the locks; the parked log's rollback restores it here.
+        async def withdrawn_meanwhile(session, *_):
+            await session.execute(
+                sa.delete(models.Player).where(
+                    models.Player.tournament_id == case.tournament_id, models.Player.is_substitution.is_(True)
+                )
+            )
+            return {}
+
+        with patch.object(process, "load_producers", withdrawn_meanwhile):
+            assert (await play("majority-withdrawn", day))[1] == Status.AWAITING_LINK
         assert (await play("majority-3-of-5", day))[1] == Status.DONE
 
     run(ingest_database, scenario)
@@ -434,6 +446,25 @@ def test_a_bind_replaces_the_reported_map_only_on_request(ingest_database):
         with pytest.raises(IngestRejected) as undecided:
             await bind(replaced_map_id=reported)
         assert (undecided.value.status_code, undecided.value.code) == (409, "replace_map_unconfirmed")
+
+        async def name_map(session, map_id, **values):
+            await session.execute(
+                sa.update(models.EncounterGame)
+                .where(models.EncounterGame.id == case.game_id)
+                .values(map_id=map_id, **values)
+            )
+
+        # The open game got the log's map: a replacement is refused, never bound as a log that may decide the game.
+        async with db(env) as session:
+            await name_map(session, case.map_id)
+            await session.commit()
+        for replaced in (reported, case.map_id):
+            with pytest.raises(IngestRejected) as fitting:
+                await bind(replaced_map_id=replaced)
+            assert (fitting.value.status_code, fitting.value.code) == (409, "binding_stale")
+        async with db(env) as session:
+            await name_map(session, reported)
+            await session.commit()
         await confirm(env, case.game_id, datetime.now(UTC))
 
         # Without the map the operator saw, or with one the game no longer names, nothing is replaced.
@@ -449,14 +480,17 @@ def test_a_bind_replaces_the_reported_map_only_on_request(ingest_database):
             await session.commit()
 
         async def corrected_meanwhile(session, *_):
-            await session.execute(
-                sa.update(models.EncounterGame).where(models.EncounterGame.id == case.game_id).values(map_id=third)
-            )
+            await name_map(session, third)
             return {}
 
-        with patch.object(process, "load_producers", corrected_meanwhile), pytest.raises(IngestRejected) as moved:
-            await bind(replaced_map_id=reported)
-        assert (moved.value.status_code, moved.value.code) == (409, "binding_stale")
+        async def reopened_on_the_logs_map_meanwhile(session, *_):
+            await name_map(session, case.map_id, state=enums.EncounterGameState.AWAITING_RESULT, confirmed_at=None)
+            return {}
+
+        for meanwhile in (corrected_meanwhile, reopened_on_the_logs_map_meanwhile):
+            with patch.object(process, "load_producers", meanwhile), pytest.raises(IngestRejected) as moved:
+                await bind(replaced_map_id=reported)
+            assert (moved.value.status_code, moved.value.code) == (409, "binding_stale")
         assert (await job_row(env, job_id)).status == Status.AWAITING_LINK
 
         read = await bind(replaced_map_id=reported)
