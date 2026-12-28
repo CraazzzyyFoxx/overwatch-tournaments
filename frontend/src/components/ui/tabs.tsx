@@ -152,6 +152,8 @@ function tabRowRef(list: HTMLElement | null) {
   sync();
   mutation.observe(list, { subtree: true, childList: true, attributeFilter: ["data-state", "aria-current"] });
   list.addEventListener("scroll", fade, { passive: true });
+  // The underline of the last tab may overhang the row while it slides, and would leave its end faded.
+  list.addEventListener("transitionend", fade);
   return () => {
     cancelAnimationFrame(frame);
     // A re-attach (StrictMode's double ref call) places the underline afresh.
@@ -159,6 +161,7 @@ function tabRowRef(list: HTMLElement | null) {
     resize.disconnect();
     mutation.disconnect();
     list.removeEventListener("scroll", fade);
+    list.removeEventListener("transitionend", fade);
   };
 }
 
