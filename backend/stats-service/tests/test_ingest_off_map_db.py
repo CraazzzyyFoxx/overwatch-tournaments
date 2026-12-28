@@ -198,6 +198,76 @@ def test_a_second_recording_of_a_map_takes_no_second_position(ingest_database):
     run(ingest_database, scenario)
 
 
+def test_only_a_recording_of_the_same_play_joins_its_position(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "joins")
+        await maps(env, case, "joins-b")
+        await retire(env, case)
+        await decide(env, case, (1, 0))
+        one = await play(env, case, "joins-one", map="joins-b")
+        assert await process_job(env, one) == Status.DONE
+        taken = await bound_game(env, one)
+
+        week_later = await play(env, case, "joins-week", map="joins-b", started=DAY + timedelta(days=7))
+        assert await process_job(env, week_later) == Status.AWAITING_LINK, "the same hour of another day"
+        lost = await play(env, case, "joins-lost", map="joins-b", score=(0, 2), started=DAY + timedelta(hours=1))
+        assert await process_job(env, lost) == Status.AWAITING_LINK, "the other team won that one"
+
+        # The room annuls the map: its statistics stay, and the replay has a position of its own.
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.EncounterGame).where(models.EncounterGame.id == taken).values(confirmed_at=DAY + LASTS)
+            )
+            await session.commit()
+        (free,) = await positions(env, case, None)
+        replay = await play(env, case, "joins-replay", map="joins-b", started=DAY + timedelta(hours=1))
+        assert await process_job(env, replay) == Status.DONE
+        assert (await bound_game(env, replay), await bound_game(env, one)) == (free, taken)
+
+    run(ingest_database, scenario)
+
+
+def test_a_replaced_line_up_neither_takes_nor_gives_the_maps_of_the_result(ingest_database):
+    async def scenario(env):
+        case = await new_case(env, "replaced")
+        first, second = case.team_ids
+        await confirm(env, case.game_id, DAY - timedelta(hours=3))
+        await scored(env, case.game_id, {first: 2, second: 0})
+        (old,) = await positions(env, case, None)
+        async with db(env) as session:
+            await session.execute(
+                sa.update(models.EncounterTeam).where(models.EncounterTeam.id == second).values(active=False)
+            )
+            successor = models.EncounterTeam(
+                encounter_id=case.encounter_id, tournament_id=case.tournament_id, slot=2, name="Successor", active=True
+            )
+            session.add(successor)
+            await session.flush()
+            session.add_all(
+                models.EncounterTeamMember(
+                    encounter_id=case.encounter_id,
+                    encounter_team_id=successor.id,
+                    active=True,
+                    workspace_member_id=member,
+                    display_name_snapshot="player",
+                    rank=800,
+                )
+                for member in case.member_ids[1]
+            )
+            await session.commit()
+        case.team_ids = [first, successor.id]
+        await maps(env, case, "replaced-b")
+        await decide(env, case, (1, 0))
+        scoreless = await play(env, case, "replaced-1", map="replaced-b", score=(0, 0))
+        assert await process_job(env, scoreless) == Status.AWAITING_LINK, "the only position is the old line-up's"
+        (free,) = await positions(env, case, None)
+        won = await play(env, case, "replaced-2", map="replaced-b")
+        assert await process_job(env, won) == Status.DONE, "the old line-up's map is none of the result's"
+        assert await bound_game(env, won) == free != old
+
+    run(ingest_database, scenario)
+
+
 def test_an_attached_log_still_has_to_agree_with_the_series_result(ingest_database):
     async def scenario(env):
         case = await new_case(env, "agrees")
