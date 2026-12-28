@@ -23,7 +23,7 @@ from src.core import clients as _clients
 from src.core import db
 from src.schemas.ingest import BindIngestRequest
 from src.services.ingest import fetch, jobs, search
-from src.services.ingest.process import bind_ingest_job, game_observation
+from src.services.ingest.process import bind_ingest_job, bind_suggestion, game_observation
 from src.services.match_logs.limits import max_base64_length
 
 from . import _common as c
@@ -88,6 +88,16 @@ def register(broker: Any, logger: Any) -> None:
             )
 
         return await c.envelope(logger, "ingest.bind", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.stats.ingest.suggestion")
+    async def _suggestion(data: dict, msg: RabbitMessage) -> dict:
+        # GET /admin/logs/{id}/suggestion -- workspace ``log.read`` of the job's workspace.
+        async def op(session: Any) -> Any:
+            user = c.actor(data)
+            c.require_active(user)
+            return await bind_suggestion(session, job_id=c.require_id(data), user=user, s3=_clients.s3_client)
+
+        return await c.envelope(logger, "ingest.suggestion", op, session_factory=_SF)
 
     @broker.subscriber("rpc.stats.ingest.game_observation")
     async def _game_observation(data: dict, msg: RabbitMessage) -> dict:

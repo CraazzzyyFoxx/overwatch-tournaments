@@ -7471,7 +7471,7 @@ export interface paths {
         put?: never;
         /**
          * Bind an unlinked ingest job to a game
-         * @description Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 422 `invalid_team_map`.
+         * @description Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet, unless `replaced_map_id` is given: the map of the game the operator was shown. While the game still names it (else 409 `binding_map_mismatch`) and its result is confirmed (else 409 `replace_map_unconfirmed`), it is accepted and takes the document's map and mode, its scores and result unchanged. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 409 `participant_other_team` (a participant the tournament rosters have on another team only; the error names `participant`, `played_for` and `rostered_on`), 422 `invalid_team_map`.
          *
          *     RPC subject: `rpc.stats.ingest.bind`
          */
@@ -7498,6 +7498,28 @@ export interface paths {
          *     RPC subject: `rpc.stats.logs.retry`
          */
         post: operations["post__api_v1_admin_logs__id__retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/{id}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest where an unbound log belongs
+         * @description Permission: workspace `log.read` in the job's workspace. For an `awaiting_link` (or `failed`) job with a stored document: the encounter, game and seats its participants' rosters point at in the hinted tournament, whatever map the games name. Returns `{encounter_id, encounter_game_id, teams, map_id, map_name, mode_id, mode_name, replaces_map}`, the map and mode being the document's; what the evidence does not single out is null (`teams` empty). A game that already has an observation is never suggested, nor is one on another map without a confirmed result. `replaces_map` = the suggested game names another map or mode than the document, so the bind needs `replaced_map_id`. Read-only: nothing is bound. A job in another state answers 409 (`reparse_required`, `ingest_pending`, `ingest_busy`), one without a readable stored document 409 `stored_document_invalid`.
+         *
+         *     RPC subject: `rpc.stats.ingest.suggestion`
+         */
+        get: operations["get__api_v1_admin_logs__id__suggestion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -29783,6 +29805,8 @@ export interface components {
          *     The document itself is never part of the request: bind retries the job's stored canonical document or raw source.
          *     ``expected_revision`` is the operator's view of the target game: ``0`` = no observation yet, ``n`` = replace exactly
          *     revision ``n``. It is required when the target is occupied and compared again under the final lock.
+         *     ``replaced_map_id`` is the map of the target the operator was shown and agreed to replace: a target on another map
+         *     or mode than the document's is accepted only while it still names that one, and takes the document's.
          */
         "stats.BindIngestRequest": {
             /** Encounter Game Id */
@@ -29792,7 +29816,61 @@ export interface components {
              * @default null
              */
             expected_revision: number | null;
+            /**
+             * Replaced Map Id
+             * @default null
+             */
+            replaced_map_id: number | null;
             /** Teams */
+            teams: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * BindSuggestionRead
+         * @description Where an unbound log probably belongs, for an operator to confirm; a bind never uses it by itself.
+         *
+         *     ``teams`` maps document team keys to ``encounter.team`` ids and is empty when the rosters do not prove them.
+         *     ``map_id``/``mode_id`` are the document's. ``replaces_map``: the suggested game names another map or mode, so the
+         *     bind needs ``replaced_map_id``.
+         */
+        "stats.BindSuggestionRead": {
+            /**
+             * Encounter Game Id
+             * @default null
+             */
+            encounter_game_id: number | null;
+            /**
+             * Encounter Id
+             * @default null
+             */
+            encounter_id: number | null;
+            /** Map Id */
+            map_id: number;
+            /**
+             * Map Name
+             * @default null
+             */
+            map_name: string | null;
+            /**
+             * Mode Id
+             * @default null
+             */
+            mode_id: number | null;
+            /**
+             * Mode Name
+             * @default null
+             */
+            mode_name: string | null;
+            /**
+             * Replaces Map
+             * @default false
+             */
+            replaces_map: boolean;
+            /**
+             * Teams
+             * @default {}
+             */
             teams: {
                 [key: string]: number;
             };
@@ -65081,6 +65159,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stats.LogRecordRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_admin_logs__id__suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.BindSuggestionRead"];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, get_args
@@ -72,6 +72,7 @@ class IngestRejected(BaseAPIException):
     """A refusal with a stable machine ``code`` and, when it persisted a failed job, that job's id.
 
     ``details`` becomes the RPC ``error.details`` (flat in HTTP v1), so ``ingest_job_id`` and ``issues`` reach the client.
+    ``values`` are the names a translated text needs: they travel next to the ``code``.
     """
 
     def __init__(
@@ -83,10 +84,12 @@ class IngestRejected(BaseAPIException):
         issues: Sequence[IngestIssue] = (),
         ingest_job_id: int | None = None,
         retry_after: int | None = None,
+        values: Mapping[str, str] | None = None,
     ) -> None:
-        super().__init__(
-            status_code, {"msg": message, "code": code}, {"Retry-After": str(retry_after)} if retry_after else None
-        )
+        detail: dict[str, Any] = {"msg": message, "code": code}
+        if values:
+            detail["ctx"] = dict(values)
+        super().__init__(status_code, detail, {"Retry-After": str(retry_after)} if retry_after else None)
         self.code = code
         self.details: dict[str, Any] = {}
         if issues:

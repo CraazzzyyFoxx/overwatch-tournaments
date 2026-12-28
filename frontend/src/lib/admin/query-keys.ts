@@ -141,4 +141,6 @@ export const adminQueryKeys = {
   /** A tournament's encounters, as the log bind dialog's picker lists them. */
   logLinkEncounters: (workspaceId: KeyPart, tournamentId: KeyPart) =>
     ["admin", "log-link", "encounters", workspaceId, tournamentId] as const,
+  /** Outside the log history key: a refetch must not move the operator's selection under them. */
+  logBindSuggestion: (recordId: KeyPart) => ["admin", "log-link", "suggestion", recordId] as const,
 };

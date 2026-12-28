@@ -61,7 +61,9 @@ export function useFlowEditor(tournamentId: number) {
     // `read` asks again after somebody else's change.
     queryKey: adminQueryKeys.flowDryRun(tournamentId, read, debounced),
     queryFn: () => flowService.validate(tournamentId, debounced as FlowChanges),
-    enabled: dirty && debounced !== null,
+    // A new read rebases the draft at once and `debounced` only later: what it still holds may name nodes that are
+    // gone, as when the refetch overtakes the answer to our own Save.
+    enabled: dirty && debounced !== null && debounced === changes,
     placeholderData: keepPreviousData
   });
 

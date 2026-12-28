@@ -19,6 +19,7 @@ from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.models.stats.match import fact_rows
 from shared.repository.workspace import WorkspaceMemberRepository, get_or_create_workspace_member
+from shared.rpc.common import http_error
 from shared.rpc.identity import rehydrate_user
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from shared.services.tournament.visibility import can_view_workspace_tournaments
@@ -779,10 +780,17 @@ def test_admin_bind_refuses_a_map_the_tournament_rosters_contradict_on_seats_wit
                     s3=env.s3,
                 )
 
-        async def refused(teams):
+        async def refused(teams, played_for, rostered_on):
             with pytest.raises(IngestRejected) as refusal:
                 await bind(teams)
-            assert (refusal.value.status_code, refusal.value.code) == (409, "binding_mismatch")
+            assert (refusal.value.status_code, refusal.value.code) == (409, "participant_other_team")
+            # The names a translated text needs, as the RPC envelope carries them.
+            (sent,) = http_error(refusal.value)[1]["fields"]
+            assert (sent["participant"], sent["played_for"], sent["rostered_on"]) == (
+                case.handles[0][0],
+                played_for,
+                rostered_on,
+            )
             row = await job_row(env, job_id)
             assert (row.status, row.document_ref, row.attempts) == (
                 Status.AWAITING_LINK,
@@ -794,7 +802,7 @@ def test_admin_bind_refuses_a_map_the_tournament_rosters_contradict_on_seats_wit
                 assert await side_effects(session, case.workspace_id) == before
 
         # Reversed: every participant is rostered on the other seat's team.
-        await refused({"t1": case.team_ids[1], "t2": case.team_ids[0]})
+        await refused({"t1": case.team_ids[1], "t2": case.team_ids[0]}, "Team 2", "Owners 0")
         # A member of a third team of the tournament, in a map that is otherwise right.
         foreign = roster[0]
         async with db(env) as session:
@@ -802,10 +810,18 @@ def test_admin_bind_refuses_a_map_the_tournament_rosters_contradict_on_seats_wit
                 sa.update(models.Player).where(models.Player.id == foreign.id).values(team_id=teams[2].id)
             )
             await session.commit()
-        await refused(team_map(case))
+        await refused(team_map(case), "Team 1", "Owners 2")
+        # Registered as a substitute of the team they played for, the same member is its player.
         async with db(env) as session:
-            await session.execute(
-                sa.update(models.Player).where(models.Player.id == foreign.id).values(team_id=teams[0].id)
+            session.add(
+                models.Player(
+                    tournament_id=case.tournament_id,
+                    team_id=teams[0].id,
+                    workspace_member_id=foreign.workspace_member_id,
+                    name="stand-in",
+                    rank=800,
+                    is_substitution=True,
+                )
             )
             await session.commit()
         read = await bind(team_map(case))

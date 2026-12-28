@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { starterRead } from "@/test/flow-fixtures";
 
 import { FlowEditor } from "./FlowEditor";
@@ -103,6 +104,7 @@ async function mount() {
     );
   });
   await wait(0);
+  return client;
 }
 const button = (name: string) =>
   [...container.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name)!;
@@ -146,6 +148,27 @@ describe("Flow tab", () => {
     await act(async () => button("Save flow").click());
     await wait(VALIDATE_DEBOUNCE_MS + 50);
     expect(applyChanges).toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it("a read that overtakes the answer to Save does not send the old draft to the dry run", async () => {
+    const client = await mount();
+    await act(async () => button("Add Filter").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    validate.mockClear();
+    const answer = Promise.withResolvers<void>();
+    applyChanges.mockImplementationOnce(async () => {
+      await answer.promise;
+      return starterRead();
+    });
+    await act(async () => button("Save flow").click());
+    adminRead = { ...adminRead, issues: [{ code: "missing_input", severity: "warning", message: "m", node_id: 2, edge_id: null }] };
+    await act(async () => client.invalidateQueries({ queryKey: adminQueryKeys.tournamentFlow(7) }));
+    await wait(20);
+    expect(getAdmin).toHaveBeenCalledTimes(2);
+    expect(validate).not.toHaveBeenCalled();
+    await act(async () => answer.resolve());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
     expect(validate).not.toHaveBeenCalled();
   });
 
