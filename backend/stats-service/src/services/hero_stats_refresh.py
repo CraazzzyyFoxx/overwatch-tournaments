@@ -66,12 +66,8 @@ class HeroStatsRefresher:
         # text() bind-parser and ``to_regclass`` returns NULL (not an error) when the
         # view has not been created yet.
         await session.execute(sa.text("SET LOCAL statement_timeout = 0"))
-        # ``work_mem`` caps each plan node separately, and the sort and the
-        # materialization over the ~4.3M-row ``eligible`` CTE each need ~300-400 MB
-        # in memory; 768 MB keeps both resident. Only one such transaction runs at a
-        # time (advisory lock below), so it cannot multiply across sessions the way a
-        # global bump would.
-        await session.execute(sa.text("SET LOCAL work_mem = '768MB'"))
+        # ``work_mem`` stays at the server default: raising it to 768 MB cost 1.4 GB of
+        # RAM per refresh and saved no time against spilling to disk.
         # Keep the offline aggregation's hash-join policy local to this transaction.
         await session.execute(sa.text("SET LOCAL enable_nestloop = off"))
         got_lock = (await session.execute(sa.text(f"SELECT pg_try_advisory_xact_lock({_ADVISORY_LOCK_KEY})"))).scalar()

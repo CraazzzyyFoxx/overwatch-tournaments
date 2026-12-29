@@ -68,20 +68,14 @@ class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
         redis_patch.start()
         self.addCleanup(redis_patch.stop)
 
-    async def test_work_mem_is_raised_transaction_locally_before_the_refresh(self) -> None:
+    async def test_settings_are_transaction_local_and_the_refresh_commits(self) -> None:
         session = _FakeSession()
 
         await refresher.refresh(session)
 
-        work_mem = [s for s in session.statements if "work_mem" in s]
-        self.assertEqual(["SET LOCAL work_mem = '768MB'"], work_mem)
         # SET (not SET LOCAL) would leak into unrelated clients through pgBouncer's
         # transaction pooling.
         self.assertTrue(all(s.startswith("SET LOCAL ") for s in session.statements if s.startswith("SET ")))
-        self.assertLess(
-            session.statements.index(work_mem[0]),
-            next(i for i, s in enumerate(session.statements) if s.startswith("REFRESH MATERIALIZED VIEW")),
-        )
         self.assertTrue(session.committed)
 
     async def test_nested_loops_are_disabled_before_the_refresh(self) -> None:
