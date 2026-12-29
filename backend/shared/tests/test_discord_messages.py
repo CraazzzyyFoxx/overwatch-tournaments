@@ -22,6 +22,9 @@ def _row(status: str, **overrides):
         "created_at": NOW,
         "subject": "mix:42",
         "workspace_id": 3,
+        "updated_at": None,
+        "kind": "mix.signup",
+        "dedupe_key": None,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -34,6 +37,13 @@ class StatusTests(TestCase):
         self.assertEqual(discord_messages.effective_status(_row("posted"), now=NOW + timedelta(days=1)), "posted")
         naive = _row("pending", created_at=NOW.replace(tzinfo=None))
         self.assertEqual(discord_messages.effective_status(naive, now=NOW + timedelta(minutes=6)), "lost")
+
+    def test_a_message_that_waits_on_purpose_is_not_lost(self) -> None:
+        postponed = _row("pending", updated_at=NOW + timedelta(minutes=10))
+        self.assertEqual(discord_messages.effective_status(postponed, now=NOW + timedelta(minutes=14)), "pending")
+        self.assertEqual(discord_messages.effective_status(postponed, now=NOW + timedelta(minutes=16)), "lost")
+        invitation = _row("pending", kind="registration.invite", dedupe_key="notification:7")
+        self.assertEqual(discord_messages.effective_status(invitation, now=NOW + timedelta(hours=2)), "pending")
 
     def test_a_jump_link_exists_only_for_a_posted_message(self) -> None:
         self.assertEqual(

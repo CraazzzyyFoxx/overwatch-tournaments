@@ -252,7 +252,7 @@ A service never publishes to RabbitMQ from inside a request. It calls
 in the *same transaction* as the mutation, so "the row changed" and "the world was told" commit
 or roll back together. **Every service that writes outbox rows also drains them**: its
 `serve.py` schedules `shared.messaging.outbox.drain_outbox(session_factory, broker)` every
-second (tournament, stats-worker, app, balancer, analytics-svc). The drain takes its batch
+second (tournament, stats-worker, app, balancer, analytics-svc, the discord bot). The drain takes its batch
 `FOR UPDATE SKIP LOCKED` and holds the locks until the one commit that ends the pass, so any
 number of drains across services and replicas never publish a row twice; each publish gets 10 s, a batch starts
 none after 20 s and ends at its first timeout (so it commits inside pgBouncer's 60 s idle-in-transaction limit),

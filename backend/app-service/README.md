@@ -117,6 +117,8 @@ See the [P2 release guide](../../docs/multi-game-p2-roles-release.md) for all wi
 `notification_delivery`, bound to the `notifications` exchange (`notification.*`) on its own AMQP
 channel (`prefetch_count=4`), with its `.dlq` declared at startup: Discord delivery of the rows
 `notify()` writes and the posts `broadcast()` queues (`src/services/notification_delivery/consumer.py`).
+Each becomes a `discord_message` row and a `discord_commands` command; a tournament invitation
+(`registration.invite`) only the row, because the bot paces those itself (`discord-service/README.md`).
 
 App-service consumes no `cache.invalidated` queue: the public read caches are stats-service's
 (`cache_invalidation_stats_service`). The gateway's own anonymous response cache is invalidated

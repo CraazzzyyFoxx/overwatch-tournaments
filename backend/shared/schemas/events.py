@@ -5,6 +5,7 @@ These schemas provide type safety and validation for all inter-service messaging
 
 import time
 import uuid
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -44,6 +45,9 @@ class DiscordCommandEvent(BaseEvent):
     action: Literal["send", "delete"]
     #: ``discord_message.id`` -- the platform's own handle on the message.
     message_ref: int = Field(..., description="discord_message row this command is about")
+    attempt: int = Field(default=1, description="Which try at sending this is; Discord asked to wait before the others")
+    #: The moment the row was postponed to when this command was queued; one that no longer names the row's own is stale.
+    due: datetime | None = Field(default=None, description="When a postponed send falls due; None for the first try")
 
 
 class NotificationCreatedEvent(BaseEvent):

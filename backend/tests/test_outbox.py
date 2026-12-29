@@ -61,8 +61,13 @@ class _Session:
         return self.db.lock_due(self, limit=100)
 
     async def scalar(self, _statement) -> datetime | None:
-        """``SELECT min(created_at) ... WHERE status IN ('pending', 'failed')``: locked or backing off alike."""
-        return min((row.created_at for row in self.db.rows if row.status in {"pending", "failed"}), default=None)
+        """Since when the oldest unpublished row is late, locked or backing off alike."""
+        late = (
+            row.created_at if row.status == "failed" else row.next_attempt_at
+            for row in self.db.rows
+            if row.status in {"pending", "failed"}
+        )
+        return min(late, default=None)
 
 
 def _row(row_id: int, *, now: datetime | None = None) -> SimpleNamespace:

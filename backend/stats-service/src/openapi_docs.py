@@ -265,7 +265,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.statistics.tournament_player_stats": {
         "summary": "Tournament player stats",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` — the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats.",
+        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` — the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats. `team`, `placement`, `division` and `character_ids` are the leaderboard row's.",
     },
     "rpc.stats.statistics.tournament_moments": {
         "summary": "Tournament moments",
@@ -401,7 +401,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.tournaments": {
         "summary": "User tournaments",
-        "description": "Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`).",
+        "description": "Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.",
     },
     "rpc.stats.users.tournament": {
         "summary": "User tournament stats",
@@ -413,7 +413,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.tournament_leaderboard": {
         "summary": "Tournament stat leaderboard",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat — the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats.",
+        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat — the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats. Each row also names the player's `team` (the one they played most of their ranked maps for, a stand-in's included; null without one), its final `placement` (null until the tournament is finished), their `division` on the tournament's grid and up to three `character_ids`, longest played first.",
     },
     "rpc.stats.users.maps": {
         "summary": "User maps",

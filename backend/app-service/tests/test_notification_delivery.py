@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -37,7 +37,9 @@ from shared.models.platform.notification import (  # noqa: E402
     NotificationWorkspaceConfig,
 )
 from shared.models.platform.outbox import EventOutbox  # noqa: E402
+from shared.repository.notification_recipients import NotificationRecipientRepository  # noqa: E402
 from shared.schemas.events import NotificationBroadcastEvent, NotificationCreatedEvent  # noqa: E402
+from shared.services.discord_messages import is_paced  # noqa: E402
 from shared.testing import install_postgres_type_shims  # noqa: E402
 from src.core import db  # noqa: E402
 from src.services.notification_delivery import consumer  # noqa: E402
@@ -318,6 +320,22 @@ class DeliveryTests(IsolatedAsyncioTestCase):
         self.assertEqual((first, second), ("sent", "duplicate"))
         self.assertEqual(len(self.messages()), 1)
         self.assertEqual(len(self.commands()), 1)
+
+    async def test_an_invitation_is_left_for_the_bot_to_pace(self) -> None:
+        """No command: ``discord_commands`` would hand the bot the whole community at once, and drop what is 5 min old."""
+        row = self.personal(kind="registration.invite")
+        row.payload_json = {"tournament_id": 3, "tournament_name": "Cup", "registration_node_id": 9}
+        self.session.flush()
+        self.link_discord()
+
+        with patch.object(NotificationRecipientRepository, "can_still_sign_up", AsyncMock(return_value=True)):
+            status = await self.service.deliver_personal(self.shim, NotificationCreatedEvent(notification_id=row.id))
+
+        self.assertEqual(status, "sent")
+        self.assertEqual(self.commands(), [])
+        (entry,) = self.messages()
+        self.assertEqual((entry.status, entry.notification_id), ("pending", row.id))
+        self.assertTrue(is_paced(entry))
 
     async def test_a_retired_notification_is_not_delivered(self) -> None:
         """An operator retiring a row before the drain must stop the DM."""

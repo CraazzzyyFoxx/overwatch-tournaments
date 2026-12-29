@@ -41,7 +41,7 @@ function ChecklistRow({ item }: Readonly<{ item: ChecklistItem }>) {
           <span className="text-sm">{item.label}</span>
         )}
         {item.detail ? (
-          <p className="truncate text-xs tabular-nums text-muted-foreground">{item.detail}</p>
+          <p className="text-pretty text-xs tabular-nums text-muted-foreground">{item.detail}</p>
         ) : null}
       </div>
       {item.state === "info" ? null : item.state === "warn" ? (

@@ -63,6 +63,7 @@ type NotificationMessageKey =
   | "tournamentTomorrow"
   | "checkInClosing"
   | "matchSoon"
+  | "logsMissing"
   | "favoriteRegistered"
   | "favoritePlaying"
   | "favoriteLive"
@@ -90,6 +91,7 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "tournament.tomorrow": "tournamentTomorrow",
   "check_in.closing": "checkInClosing",
   "encounter.soon": "matchSoon",
+  "encounter.logs_missing": "logsMissing",
   "favorite.registered": "favoriteRegistered",
   "favorite.playing": "favoritePlaying",
   "favorite.live": "favoriteLive",

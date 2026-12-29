@@ -11,6 +11,9 @@ through ``python -m src.tools.sync_commands``.
 
 from __future__ import annotations
 
+from typing import Any
+
+import aiohttp
 import discord
 from discord.ext import commands, tasks
 
@@ -53,6 +56,7 @@ class LogCollectorBot(commands.Bot):
             command_prefix=commands.when_mentioned,
             intents=_build_intents(),
             proxy=settings.proxy_url,
+            http_trace=self._rate_limit_trace(),
         )
         self.settings = settings
         self.session_maker = async_session_maker
@@ -84,6 +88,17 @@ class LogCollectorBot(commands.Bot):
             heartbeat_path=settings.gateway_heartbeat_path,
             unready_timeout=settings.gateway_unready_timeout_seconds,
         )
+
+    def _rate_limit_trace(self) -> aiohttp.TraceConfig:
+        """Tell the gateway how long Discord stopped it from opening DMs: discord.py waits that out and says nothing."""
+
+        async def on_request_end(_session: Any, _context: Any, params: aiohttp.TraceRequestEndParams) -> None:
+            if params.response.status == 429 and params.url.path.endswith("/users/@me/channels"):
+                self.rabbit_gateway.dms_limited(params.response.headers.get("Retry-After"))
+
+        trace = aiohttp.TraceConfig()
+        trace.on_request_end.append(on_request_end)
+        return trace
 
     async def setup_hook(self) -> None:
         # Before anything can send a card: the first post must already wear the emoji.

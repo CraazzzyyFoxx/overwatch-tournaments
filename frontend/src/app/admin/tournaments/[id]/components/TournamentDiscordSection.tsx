@@ -9,6 +9,7 @@ import { CopyButton } from "@craazzzyyfoxx/admin-kit/kit/Clipboard";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import { StatusPill } from "@/components/kit/StatusPill";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   DropdownMenu,
@@ -28,6 +29,8 @@ import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { DiscordChannelInput, DiscordChannelRead } from "@/types/admin.types";
 import type { Tournament } from "@/types/tournament.types";
+import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
+import { reachedAtLeast } from "@/lib/tournament/lifecycle";
 import { getTournamentWorkspaceQueryKeys } from "@/lib/tournament/workspace-query-keys";
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 
@@ -70,9 +73,20 @@ export function TournamentDiscordSection({
 }: Readonly<TournamentDiscordSectionProps>) {
   const t = useTranslations("adminTournament.discord");
   const tx = useTranslations("adminTournament.discordExtra");
+  const tChecklist = useTranslations("adminTournaments.checklist");
   const queryClient = useQueryClient();
   const describeError = useDescribeError();
   const queryKeys = getTournamentWorkspaceQueryKeys(tournamentId);
+  // Lobbies produce no logs; the backend's `log_channel_set` leaves such a tournament out too.
+  const onlyLobbies =
+    tournament.stages.length > 0 &&
+    tournament.stages.every((stage) => FFA_STAGE_TYPES.includes(stage.stage_type));
+  // The overview's checklist asks whether there is a channel.
+  const refreshChannel = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.readiness })
+    ]);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -87,7 +101,7 @@ export function TournamentDiscordSection({
     meta: { suppressErrorToast: true },
     mutationFn: (data: DiscordChannelInput) => adminService.setDiscordChannel(tournamentId, data),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel });
+      await refreshChannel();
       setDialogOpen(false);
       notify.success(tx("saved"));
     }
@@ -97,7 +111,7 @@ export function TournamentDiscordSection({
     meta: { errorTitle: tx("removeError") },
     mutationFn: () => adminService.deleteDiscordChannel(tournamentId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel });
+      await refreshChannel();
       setDeleteOpen(false);
       notify.success(tx("removed"));
     }
@@ -194,7 +208,13 @@ export function TournamentDiscordSection({
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <EmptyNote size="sm">{t("empty")}</EmptyNote>
+          {onlyLobbies || reachedAtLeast(tournament.status, "completed") ? (
+            <EmptyNote size="sm">{t("empty")}</EmptyNote>
+          ) : (
+            <Alert tone="warning">
+              <AlertDescription>{tChecklist("logChannelMissing")}</AlertDescription>
+            </Alert>
+          )}
           {canUpdateTournament ? (
             <Button type="button" variant="outline" size="sm" className="self-start" onClick={openDialog}>
               {tx("addChannel")}

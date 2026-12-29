@@ -11,8 +11,18 @@ import typing
 import sqlalchemy as sa
 
 from shared import models
+from shared.core import enums
 
-__all__ = ("match_context", "player_facts", "player_lines", "round_facts", "stat_slot", "stat_value", "team_scores")
+__all__ = (
+    "match_context",
+    "player_facts",
+    "player_lines",
+    "ranked_tournament_ids",
+    "round_facts",
+    "stat_slot",
+    "stat_value",
+    "team_scores",
+)
 
 
 def stat_slot(code: str, *, discipline: str) -> sa.ScalarSelect[int]:
@@ -143,3 +153,49 @@ def match_context(*, discipline: str | None = None) -> sa.Subquery:
     if discipline is not None:
         query = query.where(m.discipline == discipline)
     return query.subquery()
+
+
+def ranked_tournament_ids(tournament_ids: typing.Collection[int]) -> sa.Select[tuple[int]]:
+    """Which of these tournaments, of any game, rank anybody by MVP placement, i.e. have a list of MVPs to open.
+
+    ``OFFSET 0`` and the ``LIMIT 1`` subplan keep it a probe per tournament that stops at the first such line: left to
+    flatten the joins, PostgreSQL reads every line of the site for a long list (a second instead of milliseconds).
+    """
+    line, stat, member = models.StatsMatchLine, models.StatDef, models.WorkspaceMember
+    # The list's own rule for which matches count: not one bound to a game of another map.
+    context = match_context()
+    matches = (
+        sa.select(context.c.id, context.c.workspace_id)
+        .where(
+            context.c.tournament_id == models.Tournament.id,
+            context.c.discipline == models.Tournament.discipline,
+        )
+        .correlate(models.Tournament)
+        .offset(sa.literal_column("0"))
+        .subquery("tournament_matches")
+    )
+    placed_line = (
+        sa.select(sa.literal_column("1"))
+        .where(
+            line.match_id == matches.c.id,
+            # A subplan too: joined, it starts from every member of the workspace.
+            sa.select(member.workspace_id).where(member.id == line.workspace_member_id).scalar_subquery()
+            == matches.c.workspace_id,
+            line.entity_id.is_(None),
+            line.values[stat.slot].is_not(None),
+        )
+        .correlate(matches, stat)
+        .limit(1)
+        .scalar_subquery()
+    )
+    return (
+        sa.select(models.Tournament.id)
+        .join(
+            stat,
+            sa.and_(stat.discipline == models.Tournament.discipline, stat.code == enums.LogStatsName.ImpactRank),
+        )
+        .where(
+            models.Tournament.id.in_(tournament_ids),
+            sa.exists().select_from(matches).where(placed_line.is_not(None)).correlate(models.Tournament, stat),
+        )
+    )

@@ -89,6 +89,22 @@ The bot reacts to the message and replies with one line per file:
 
 If the bot neither replies nor reacts, check that it is allowed to post messages and add reactions in that channel.
 
+Without a channel players have nowhere to send their files, and there will be almost no map statistics. So until the tournament is over, the checklist on the **Overview** tab and **Settings → Discord** warn about it.
+
+## The reminder to captains
+
+Ten minutes after a match ends, the platform checks whether every played map has its statistics. If not, the captains of both teams get one notification and one direct message from the bot: which maps are missing and where to send the files. If the series score was entered as a whole, without maps, the message only says how many.
+
+There is no reminder if:
+
+- no map was played: a technical loss, or a score that does not end the series, such as 1:0 in a Bo3;
+- a log of this match is already uploaded and waits to be processed or linked;
+- somebody's unplaced log could be from this match;
+- the match ended more than three hours ago;
+- the tournament is hidden.
+
+Direct messages can be switched off for the whole tournament: **Message players on Discord**.
+
 ## Parsed maps
 
 **Matches → Parsed maps** shows one row per map played: the map, the score, the log it came from and its provenance. The filters are **Map**, **Ingestion status** (**Pending**, **Processing**, **Awaiting link**, **Done**, **Failed**) and the **Raw log unavailable** toggle, which keeps the maps without a source log file. Clicking a row opens the map's detail.

@@ -69,8 +69,9 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     // The admin metadata read is the same server read and embeds the same live
     // participants_count / registrations_count.
     getTournamentWorkspaceQueryKeys(id).tournament,
-    // Finishing the tournament settles them.
+    // Finishing the tournament settles them, and gives its players their teams' final places.
     tournamentQueryKeys.predictions(id),
+    tournamentQueryKeys.playerStats(id),
     ...allTimePredictions(ctx),
   ],
   "tournament.stages": (id) => [getTournamentWorkspaceQueryKeys(id).stages],
@@ -88,6 +89,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.predictions(id),
     ...allTimePredictions(ctx),
     tournamentQueryKeys.characterPlaytime(id),
+    tournamentQueryKeys.playerStats(id),
     tournamentQueryKeys.moments(id),
     getTournamentWorkspaceQueryKeys(id).standings,
     getTournamentWorkspaceQueryKeys(id).standingsTable,
@@ -95,6 +97,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   ],
   "tournament.teams": (id) => [
     tournamentQueryKeys.teams(id),
+    tournamentQueryKeys.playerStats(id),
     getTournamentWorkspaceQueryKeys(id).teams,
     tournamentQueryKeys.predictions(id),
     // The balancer page reads the same materialized rows.
@@ -105,6 +108,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.teams(id),
     tournamentQueryKeys.standings(id),
     tournamentQueryKeys.characterPlaytime(id),
+    tournamentQueryKeys.playerStats(id),
     tournamentQueryKeys.encounters(id),
     getTournamentWorkspaceQueryKeys(id).tournament,
     getTournamentWorkspaceQueryKeys(id).stages,

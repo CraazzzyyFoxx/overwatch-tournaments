@@ -268,7 +268,7 @@ class PostCommandTests(IsolatedAsyncioTestCase):
         """The card is already in the channel: a nack would post it twice."""
         channel = text_channel()
         msg = message()
-        maker = session_maker(commit=AsyncMock(side_effect=RuntimeError("database gone")))
+        maker = session_maker(commit=AsyncMock(side_effect=[None, RuntimeError("database gone")]))
 
         await _handler(channel, maker=maker)(_body(), msg)
 

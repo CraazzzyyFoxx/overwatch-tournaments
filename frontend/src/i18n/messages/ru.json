@@ -2681,7 +2681,9 @@
       "description": "Турниры на {siteName}."
     },
     "row": {
-      "bracketAria": "Сетка турнира {name}"
+      "bracketAria": "Сетка турнира {name}",
+      "mvps": "Список MVP",
+      "mvpsAria": "Список MVP: {name}"
     },
     "empty": {
       "title": "Турниры не найдены",
@@ -3865,6 +3867,10 @@
       "players": {
         "leaders": "Лидеры",
         "player": "Игрок",
+        "team": "Команда",
+        "division": "Дивизион",
+        "place": "Место",
+        "heroes": "Герои",
         "roleFilter": "Роль",
         "allRoles": "Все роли",
         "search": "Поиск игрока",
@@ -5565,8 +5571,9 @@
       },
       "mapReport": {
         "title": "Сообщить результат этой карты",
-        "yourScore": "Счёт вашей команды",
-        "opponentScore": "Счёт соперника",
+        "yourTeam": "{team}, ваша команда",
+        "outcomeWin": "Победа: {team}, {first}:{second}",
+        "outcomeDraw": "Ничья, {first}:{second}",
         "submit": "Отправить отчёт",
         "sending": "Отправка…",
         "failed": "Не удалось отправить отчёт",
@@ -9835,6 +9842,7 @@
         "dispute_review": "{position, plural, =0 {Капитаны {teams} разошлись в итоговом счёте серии — нужно решение организатора} other {Капитаны {teams} разошлись в счёте карты # — нужно решение организатора}}",
         "scheduled": "Матч {teams} на {tournament_name} {scheduled_at, select, none {готов к игре — время ещё не назначено} other {назначен на {scheduled_at}}}",
         "soon": "{delayed, select, true {Ваш следующий матч {teams} на {tournament_name}: начало было назначено на {scheduled_at}} other {Матч {teams} на {tournament_name} скоро начнётся: {scheduled_at}}}",
+        "logs_missing": "Матч {teams} на <b>{tournament_name}</b>: {maps, select, none {нет логов {more, plural, one {# карты} other {# карт}}} other {нет логов карт {maps}{more, plural, =0 {} other { и ещё #}}}}. {log_channel_id, select, none {Загрузите файлы в комнате матча} other {Отправьте файлы в Discord-канал для логов или загрузите в комнате матча}}",
         "on_air": "Ваш матч {teams} на <b>{tournament_name}</b> покажут в эфире. Дождитесь кастера в лобби, потом начинайте карту"
       },
       "mix": {
@@ -9964,6 +9972,7 @@
           "dispute_review": "Нужно решение организатора",
           "scheduled": "Матч назначен",
           "soon": "Матч скоро начнётся",
+          "logs_missing": "Не хватает логов матча",
           "on_air": "Матч покажут в эфире"
         },
         "mix": {
@@ -13060,6 +13069,8 @@
       "resultsDisputed": "Спорных: {count}",
       "resultsAwaiting": "Ждут подтверждения: {count}",
       "resultsOverdue": "Просрочено: {count}",
+      "logChannel": "Канал для логов",
+      "logChannelMissing": "Без канала для логов игрокам некуда присылать файлы, статистики карт почти не будет.",
       "logsCoverMatches": "Логи покрывают матчи",
       "logsNotUsed": "Логи не используются",
       "logsDetail": "С логами: {withLogs}/{total} матчей",
@@ -13389,6 +13400,7 @@
       "tournamentTomorrow": "Турнир начинается завтра",
       "checkInClosing": "Чек-ин скоро закроется",
       "matchSoon": "Матч скоро начнётся",
+      "logsMissing": "Не хватает логов матча",
       "favoriteRegistered": "Избранный игрок участвует",
       "favoritePlaying": "Избранный игрок начинает играть",
       "favoriteLive": "Избранный игрок в эфире",

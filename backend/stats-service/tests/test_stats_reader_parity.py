@@ -83,6 +83,9 @@ def _json(value: Any) -> Any:
             # The owner context P7 added to a user's tournament row and tournament stats; it is not reader output the
             # frozen capture had.
             del result["workspace_id"], result["discipline"]
+            # Whether a tournament row has a list of MVPs to open; not there either.
+            result.pop("is_finished", None)
+            result.pop("has_player_stats", None)
         if {"slot_count", "user_team_id", "discipline"} <= result.keys():
             # The game a user's encounter row gained for the cross-game tabs (spec §6.6); not reader output the frozen
             # capture had.
@@ -99,6 +102,9 @@ def _json(value: Any) -> Any:
             # The per-game summaries a profile gained for the cross-game profile (spec §6.6); not reader output the
             # frozen capture had.
             del result["games"]
+        if {"team", "placement", "division", "character_ids"} <= result.keys():
+            # Who a leaderboard row's player was in the tournament; not reader output the frozen capture had.
+            del result["team"], result["placement"], result["division"], result["character_ids"]
         display = result.get("display")
         if isinstance(display, dict) and display.keys() == {"name", "tag", "canonical", "snapshot"}:
             # The game-scoped person name every game surface gained; the frozen capture named people by their

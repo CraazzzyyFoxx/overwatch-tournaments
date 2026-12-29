@@ -64,6 +64,7 @@ vi.mock("@/hooks/useCatalogEntities", () => ({
 }));
 
 import TournamentCard from "./TournamentCard";
+import TournamentsTable from "./TournamentsTable";
 
 const MAP_STILL = "https://cdn.example/maps/ilios.jpg";
 const PLAYED_MAP = "https://cdn.example/maps/samoa.jpg";
@@ -221,5 +222,42 @@ describe("TournamentCard", () => {
 
     expect(render({ discipline: "lol" }, games).textContent).toContain("League of Legends");
     expect(render({ discipline: "lol" }).textContent).not.toContain("League of Legends");
+  });
+});
+
+describe("the way to a tournament's list of MVPs", () => {
+  const MVPS = "/tournaments/spring-cup/stats#mvp";
+  const hrefs = (host: HTMLElement) =>
+    [...host.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+  const finished = { status: "completed", is_finished: true } as const;
+
+  function renderRow(over: Partial<Tournament>) {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TournamentsTable tournaments={[tournament(over)]} />
+      </NextIntlClientProvider>
+    );
+    return host;
+  }
+
+  it("is on a finished tournament with statistics, beside the card's own link and not inside it", () => {
+    const card = render({ ...finished, has_player_stats: true });
+    expect(hrefs(card)).toEqual(["/tournaments/spring-cup", MVPS]);
+    expect(card.querySelector("a a")).toBeNull();
+    expect(card.querySelector(`a[href="${MVPS}"]`)?.getAttribute("aria-label")).toContain("Spring Cup");
+
+    expect(hrefs(renderRow({ ...finished, has_player_stats: true }))).toContain(MVPS);
+  });
+
+  it("is nowhere without statistics, before the end, or when the read did not say", () => {
+    for (const over of [
+      { ...finished, has_player_stats: false },
+      finished,
+      { status: "live", is_finished: false, has_player_stats: true } as const
+    ]) {
+      expect(hrefs(render(over))).not.toContain(MVPS);
+      expect(hrefs(renderRow(over))).not.toContain(MVPS);
+    }
   });
 });
