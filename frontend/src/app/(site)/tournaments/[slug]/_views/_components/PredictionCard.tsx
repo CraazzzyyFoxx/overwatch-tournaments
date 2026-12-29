@@ -139,7 +139,9 @@ function ViewerPredictionCard({
   }
 
   // A second formation drops the picks of teams that no longer play: what is left is a prediction to finish.
-  const complete = mine !== null && mine.picks.length === data.places;
+  // By place, not by number: a playoff cut to two teams may leave the picks of the second and the third.
+  const complete =
+    mine !== null && mine.picks.filter(({ place }) => place <= data.places).length === data.places;
   if (open && (editing || !complete)) {
     return (
       <OverviewSection title={tRound("pickTitle")} subtitle={teamsCount}>

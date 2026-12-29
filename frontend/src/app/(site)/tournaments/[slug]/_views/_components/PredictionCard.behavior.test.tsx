@@ -399,6 +399,15 @@ describe("PredictionCard", () => {
     expect(container.textContent).toContain("My prediction");
   });
 
+  it("asks for the champion again when the playoff shrank to the places without one", async () => {
+    const mine = { picks: PICKS.slice(1), points: null, rank: null, people: null };
+    const second = { ...SAVED, places: 2, team_ids: [1, 2], mine };
+    await render({ ...SAVED, state: "closed", second });
+
+    expect(button("Save prediction")?.disabled).toBe(true);
+    expect(place(1).textContent).toBe("Beta");
+  });
+
   it("sums both predictions into one result", async () => {
     const mine = (points: number[]) => ({
       picks: PICKS.map((pick, index) => ({ ...pick, points: points[index] })),
