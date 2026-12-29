@@ -1,4 +1,4 @@
-"""``statslot01``/``statline01`` on a populated database: nothing lost on the way in, after changes, or on the way back.
+"""``statslot01``/``statline01`` on a populated database: nothing is lost on the way in.
 
 One template at ``pghot01``, the revision before, holds the facts of the shared legacy seed plus the shapes it lacks;
 every case migrates its own clone with the real Alembic process.
@@ -6,22 +6,13 @@ every case migrates its own clone with the real Alembic process.
 
 from __future__ import annotations
 
-import asyncio
 import importlib.util
-import os
-import subprocess
-import sys
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from shared import models
-from shared.models.stats.match import fact_rows
-from shared.repository.stats import StatDefRepository, StatsMatchRepository
 from shared.testing.stats_parity import cached_template, legacy_database, seed_legacy, upgrade_database
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -93,7 +84,7 @@ def assert_kept(conn, facts):
 
 
 def upgrade(url):
-    result = upgrade_database(url, "head")
+    result = upgrade_database(url, "statline01")  # ``factdrop01`` drops the old table later
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -152,124 +143,6 @@ def test_the_checksum_sees_two_teams_trade_scores(teams):
         for home, away in ((0, 1), (0, 2), (1, 2)):
             before = conn.execute(query, {"home": home, "away": away}).one()
             assert before != conn.execute(query, {"home": away, "away": home}).one(), (home, away)
-
-
-async def _change(url: str, ids: dict[str, int]) -> None:
-    """Every way the application changes observations, through its repository."""
-    repo = StatsMatchRepository()
-    ow = {"discipline": "overwatch"}
-
-    async def observed(session, match_id):
-        payload = {}
-        for name, table in (
-            ("teams", models.StatsMatchTeam.__table__),
-            ("players", models.StatsMatchPlayer.__table__),
-            ("segments", models.StatsSegment.__table__),
-            ("facts", fact_rows),
-            ("events", models.StatsEvent.__table__),
-        ):
-            rows = await session.execute(sa.select(table).where(table.c.match_id == match_id))
-            payload[name] = [{key: value for key, value in row.items() if key != "id"} for row in rows.mappings()]
-        payload["teams"].sort(key=lambda row: row["source_position"])
-        return payload
-
-    engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
-    try:
-        async with AsyncSession(engine) as session, session.begin():
-            stats = await StatDefRepository().ids(session, discipline="overwatch")
-
-            payload = await observed(session, ids["match"])
-            payload["facts"] = [
-                {**fact, "value": fact["value"] + 0.1}
-                for fact in payload["facts"]
-                if fact["stat_id"] != stats["deaths"]
-            ]
-            await repo.replace_observations(session, match=await repo.get(session, ids["match"]), **payload)
-
-            scores = {ids["encounter_team_home"]: 11.0, ids["encounter_team_away"]: 0.0}
-            await repo.set_team_scores(session, match_id=ids["match_reversed"], scores=scores, **ow)
-
-            await repo.replace_fact_codes(
-                session,
-                match_id=ids["match_otp_1"],
-                stat_codes=["impact_rank", "impact_points"],
-                rows=[
-                    {
-                        "match_id": ids["match_otp_1"],
-                        "segment": segment,
-                        "encounter_team_id": ids["encounter_team_home"],
-                        "workspace_member_id": ids["member"],
-                        "stat_id": stats["impact_rank"],
-                        "value": 2.0,
-                    }
-                    for segment in (0, 1)
-                ],
-                **ow,
-            )
-
-            target = models.WorkspaceMember(workspace_id=ids["workspace"], player_id=ids["player_no_member"])
-            session.add(target)
-            await session.flush()
-            merged = await repo.merge_member_history(
-                session, source_member_id=ids["member_removed"], target_member_id=target.id
-            )
-            assert merged == 3
-
-            # The new match takes the deleted one's game, under its own id.
-            old = await repo.get(session, ids["match_otp_2"])
-            header = {
-                column.name: getattr(old, column.name)
-                for column in models.StatsMatch.__table__.columns
-                if column.name not in {"id", "created_at", "updated_at"}
-            }
-            payload = await observed(session, old.id)
-            await session.delete(old)
-            await session.flush()
-            new = await repo.add(session, models.StatsMatch(**header))
-            await session.flush()
-            for rows in payload.values():
-                for row in rows:
-                    row["match_id"] = new.id
-            await repo.replace_observations(session, match=new, **payload)
-    finally:
-        await engine.dispose()
-
-
-def test_downgrade_restores_what_the_lines_hold_after_changes():
-    with populated() as (engine, url, ids):
-        upgrade(url)
-        asyncio.run(_change(url, ids))
-        with engine.begin() as conn:
-            conn.execute(sa.text("REFRESH MATERIALIZED VIEW stats.mv_entity_global_stats"))
-            stale = conn.scalar(
-                sa.text(
-                    f"""SELECT count(DISTINCT match_id) FROM ((({FACTS.format("stats.fact")}) EXCEPT ALL
-                    ({FACTS.format("stats.fact_rows")})) UNION ALL (({FACTS.format("stats.fact_rows")}) EXCEPT ALL
-                    ({FACTS.format("stats.fact")}))) d"""
-                )
-            )
-            # match, match_reversed, match_otp_1, the merged member's match_career_3, and the new match; the deleted
-            # one is gone from both.
-            assert stale == 5
-            keep(conn, "stats.fact_rows")
-
-        result = subprocess.run(
-            [sys.executable, "-m", "alembic", "downgrade", "pghot01"],
-            cwd=BACKEND,
-            env={**os.environ, "DATABASE_URL": url},
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        with engine.connect() as conn:
-            assert conn.scalar(sa.text("SELECT to_regclass('stats.fact_rows')")) is None
-            assert_kept(conn, "stats.fact")
-
-        upgrade(url)
-        with engine.connect() as conn:
-            assert_kept(conn, "stats.fact_rows")
 
 
 def test_a_fact_the_lines_cannot_hold_stops_the_upgrade():

@@ -449,7 +449,7 @@ _SEAT_COLUMNS = (
 )
 
 
-#: What a deleted match owns, parents first. ``stats.fact`` is not kept: it is the frozen way back of ``statline01``.
+#: What a deleted match owns, parents first.
 _OWNED = (
     ("stats.match", "id"),
     ("stats.match_team", "match_id"),
@@ -480,31 +480,11 @@ async def _drop(conn: AsyncConnection, match_ids: Sequence[int]) -> dict[str, li
     return rows
 
 
-async def _thaw(conn: AsyncConnection) -> bool:
-    """Let the moved and deleted matches change in ``stats.fact`` too, while that table is there.
-
-    ``statline01`` keeps it frozen as the way back from the packed statistics, and its rows still name the seats.
-    """
-    if await conn.scalar(sa.text("SELECT to_regclass('stats.fact')")) is None:
-        return False
-    await conn.execute(sa.text("ALTER TABLE stats.fact DISABLE TRIGGER fact_frozen"))
-    return True
-
-
-async def _settle_constraints(conn: AsyncConnection, *, thawed: bool) -> None:
-    """Check every deferred key now; only then may ``stats.fact`` be altered again."""
-    await conn.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
-    if thawed:
-        await conn.execute(sa.text("ALTER TABLE stats.fact ENABLE TRIGGER fact_frozen"))
-
-
-async def _reseat(
-    conn: AsyncConnection, match_id: int, encounter_id: int, seats: Mapping[int, int], *, thawed: bool
-) -> None:
+async def _reseat(conn: AsyncConnection, match_id: int, encounter_id: int, seats: Mapping[int, int]) -> None:
     """Point one match and everything observed in it at ``encounter_id`` (every foreign key here is deferred)."""
     (old_a, new_a), (old_b, new_b) = seats.items()
     params = {"match": match_id, "old_a": old_a, "new_a": new_a, "old_b": old_b, "new_b": new_b}
-    for table, column in (*_SEAT_COLUMNS, *([("stats.fact", "encounter_team_id")] if thawed else [])):
+    for table, column in _SEAT_COLUMNS:
         await conn.execute(
             sa.text(
                 f"UPDATE {table} SET {column} = CASE {column} WHEN :old_a THEN CAST(:new_a AS bigint) "  # noqa: S608
@@ -608,7 +588,6 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
                 next(log for item in series for log in item.logs if log.match_id == match_id)
             )
 
-    thawed = bool(plan.moves or plan.dropped) and await _thaw(conn)
     entries: list[dict[str, Any]] = []
     for encounter_id in touched:
         before: dict[str, Any] = {"games": [], "game_teams": [], "scores": []}
@@ -620,7 +599,7 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
             if source[log.match_id] != encounter_id:
                 old, new = seats[source[log.match_id]], seats[encounter_id]
                 reseated[log.match_id] = {old[team]: new[team] for team in old}
-                await _reseat(conn, log.match_id, encounter_id, reseated[log.match_id], thawed=thawed)
+                await _reseat(conn, log.match_id, encounter_id, reseated[log.match_id])
         game_of: dict[int, int] = {}
         for number, position in enumerate(plan.bound.get(encounter_id, ()), start=1):
             log = position.log
@@ -702,7 +681,7 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
             for log in logs.get(encounter_id, ())
         ]
         entries.append({"encounter": encounter_id, "before": before, "after": after})
-    await _settle_constraints(conn, thawed=thawed)
+    await conn.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
     await _check(
         conn, sorted(plan.bound), loose=[encounter_id for encounter_id in plan.left if encounter_id in plan.bound]
     )
@@ -789,8 +768,6 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
     score_slot = await conn.scalar(
         sa.text("SELECT slot FROM stats.stat_def WHERE discipline = 'overwatch' AND code = 'score'")
     )
-    moved = any(match["seats"] for entry in entries for match in entry["after_json"]["matches"])
-    thawed = moved and await _thaw(conn)
     had_game = []
     for entry in entries:
         before, after = entry["before_json"], entry["after_json"]
@@ -811,7 +788,7 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
         for match in after["matches"]:
             if match["seats"]:
                 seats = {new: old for old, new in match["seats"]}
-                await _reseat(conn, match["id"], was_in[match["id"]], seats, thawed=thawed)
+                await _reseat(conn, match["id"], was_in[match["id"]], seats)
         await conn.execute(
             sa.text("DELETE FROM encounter.game_team WHERE game_id = ANY(:ids)"), {"ids": after["games"]}
         )
@@ -856,7 +833,7 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
             sa.text("UPDATE stats.match SET encounter_game_id = :game WHERE id = :match"),
             {"game": match["encounter_game_id"], "match": match["id"]},
         )
-    await _settle_constraints(conn, thawed=thawed)
+    await conn.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
     return [entry["entity_id"] for entry in entries]
 
 

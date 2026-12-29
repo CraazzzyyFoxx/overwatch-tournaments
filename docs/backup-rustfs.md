@@ -13,8 +13,7 @@ host:
 | daily | `pg/` | 30 days in the bucket, 90 in the [second copy](#second-copy) |
 | hourly | `pg-hourly/` | 3 days |
 
-Not PITR: up to an hour of changes is lost. The hourly dump leaves out the rows of `stats.fact`, which is
-frozen and most of the database; the daily one has them.
+Not PITR: up to an hour of changes is lost.
 
 `pg_dump` holds a lock on every table until it ends. An `ALTER TABLE` would wait behind it and every read
 behind the `ALTER`, so a run and a release's migration take turns on `/run/lock/owt-db.lock`

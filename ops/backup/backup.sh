@@ -8,10 +8,8 @@
 #   30 0-3,5-23 * * *  /root/pg-backup/backup.sh hourly
 set -euo pipefail
 case "${1:-daily}" in
-	daily) PREFIX=pg RETENTION=30d METRIC=owt_backup SKIP=() ;;
-	# stats.fact is frozen since 2026-12-23 and most of the database: the daily dump has it, and reading it every hour
-	# would push the live tables out of memory. PR #245 drops the table; drop SKIP with it.
-	hourly) PREFIX=pg-hourly RETENTION=3d METRIC=owt_backup_hourly SKIP=(--exclude-table-data=stats.fact) ;;
+	daily) PREFIX=pg RETENTION=30d METRIC=owt_backup ;;
+	hourly) PREFIX=pg-hourly RETENTION=3d METRIC=owt_backup_hourly ;;
 	*) echo "usage: $0 [hourly]" >&2; exit 2 ;;
 esac
 HOSTTAG=${HOSTTAG:-moscow}
@@ -89,7 +87,7 @@ DATABASES=$(docker exec "$CONTAINER" psql -U "$PGSUPER" -d postgres -Atc \
 for db in $DATABASES; do
   # --statistics: pg_restore refreshes the materialized views before anything is analyzed, and without planner
   # statistics stats.mv_entity_global_stats takes minutes instead of seconds.
-  docker exec "$CONTAINER" pg_dump -U "$PGSUPER" -Fc -Z6 --statistics "${SKIP[@]}" -d "$db" > "$TMP/$db-$STAMP.dump"
+  docker exec "$CONTAINER" pg_dump -U "$PGSUPER" -Fc -Z6 --statistics -d "$db" > "$TMP/$db-$STAMP.dump"
   # a truncated dump is worse than no dump: refuse to upload one pg_restore cannot read
   docker run --rm -v "$TMP:/b" "$PG_IMAGE" pg_restore -l "/b/$db-$STAMP.dump" > /dev/null
   echo "dumped $db -> $(du -h "$TMP/$db-$STAMP.dump" | cut -f1)"
