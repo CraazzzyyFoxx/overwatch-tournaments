@@ -11,7 +11,8 @@ import hashlib
 import json
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -543,6 +544,23 @@ class CapturedEvidence(list):
         self.sealed: bytes | None = None
 
 
+@contextmanager
+def _reading(conn, query: Projection, params: dict) -> Iterator[Iterable[Sequence]]:
+    """The projection's rows, ``ROW_BATCH`` at a time: a match document may bring 25 MB of them.
+
+    Nothing closes asyncpg's server-side cursor before the transaction ends, and a merge opens a hundred per match
+    (2026-12-28: 5.5 GB of sort memory in Postgres). Rolling back to a savepoint does.
+    """
+    conn.execute(sa.text("SAVEPOINT stats_evidence_read"))
+    try:
+        with conn.execute(sa.text(query.sql()), params, execution_options={"yield_per": ROW_BATCH}) as cursor:
+            yield cursor
+    finally:
+        # The reconciliation script goes on in the same transaction after a refused owner.
+        conn.execute(sa.text("ROLLBACK TO SAVEPOINT stats_evidence_read"))
+        conn.execute(sa.text("RELEASE SAVEPOINT stats_evidence_read"))
+
+
 def capture_native(conn, *, scopes: Sequence[Scope], identity_map: Sequence[dict] = ()) -> CapturedEvidence:
     mapping = _mapping(identity_map)
     scopes = sorted(scopes, key=scope_key)
@@ -557,21 +575,16 @@ def capture_native(conn, *, scopes: Sequence[Scope], identity_map: Sequence[dict
         query, params = projection(scope)
         controls = []
 
-        def rows(query=query, params=params, controls=controls):
-            # Never yield_per: asyncpg's server-side cursors stay open, sort memory included, until the transaction
-            # ends, and a merge runs a hundred of these per match (2026-12-28: 5.5 GB in Postgres).
-            # shortcut: one match's rows are held at once (at most 964 events or 10,336 stats so far), read them in
-            # key order page by page if a match document ever comes near its 25 MB limit.
-            with conn.execute(sa.text(query.sql()), params) as cursor:
-                for partition in cursor.partitions(ROW_BATCH):
-                    for row in partition:
-                        if query.control:
-                            if len(controls) >= ROW_BATCH:
-                                raise EvidenceError("scalar evidence exceeds 1000 rows; split the owner operation")
-                            controls.append(encode_value(list(row)))
-                        yield row
+        def rows(cursor, query=query, controls=controls):
+            for row in cursor:
+                if query.control:
+                    if len(controls) >= ROW_BATCH:
+                        raise EvidenceError("scalar evidence exceeds 1000 rows; split the owner operation")
+                    controls.append(encode_value(list(row)))
+                yield row
 
-        count, digest = semantic_digest(scope, rows())
+        with _reading(conn, query, params) as cursor:
+            count, digest = semantic_digest(scope, rows(cursor))
         invariant = None
         if mapping and (
             (
@@ -582,7 +595,7 @@ def capture_native(conn, *, scopes: Sequence[Scope], identity_map: Sequence[dict
             or (scope[0] == "job" and scope[2] == "hints")
         ):
             rewritten, rewrite_params = projection(scope, mapping)
-            with conn.execute(sa.text(rewritten.sql()), rewrite_params) as cursor:
+            with _reading(conn, rewritten, rewrite_params) as cursor:
                 rewritten_count, invariant = semantic_digest(scope, cursor)
             if rewritten_count != count:
                 raise EvidenceError("identity projection changed multiplicity")
