@@ -14,9 +14,8 @@ Trigger model — debounced, event-driven:
     inside the window leaves a pending marker and is refreshed once the window closes.
 
 The refresh is scheduled as a background task (never blocks the event consumer),
-runs with ``statement_timeout`` disabled and ``work_mem`` raised for its
-transaction, and is guarded by a Postgres advisory lock so two refreshers never
-collide. The debounce window lives in the shared Redis so it holds across
+runs with ``statement_timeout`` disabled for its transaction, and is guarded by
+a Postgres advisory lock so two refreshers never collide. The debounce window lives in the shared Redis so it holds across
 scaled-out replicas and across deploys.
 """
 
@@ -66,8 +65,8 @@ class HeroStatsRefresher:
         # text() bind-parser and ``to_regclass`` returns NULL (not an error) when the
         # view has not been created yet.
         await session.execute(sa.text("SET LOCAL statement_timeout = 0"))
-        # ``work_mem`` stays at the server default: raising it to 768 MB cost 1.4 GB of
-        # RAM per refresh and saved no time against spilling to disk.
+        # ``work_mem`` stays at the worker's olap setting: raising it to 768 MB cost 1.4 GB
+        # of RAM per refresh and saved no time against spilling to disk.
         # Keep the offline aggregation's hash-join policy local to this transaction.
         await session.execute(sa.text("SET LOCAL enable_nestloop = off"))
         got_lock = (await session.execute(sa.text(f"SELECT pg_try_advisory_xact_lock({_ADVISORY_LOCK_KEY})"))).scalar()

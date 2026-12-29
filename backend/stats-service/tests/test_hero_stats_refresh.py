@@ -76,6 +76,8 @@ class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
         # SET (not SET LOCAL) would leak into unrelated clients through pgBouncer's
         # transaction pooling.
         self.assertTrue(all(s.startswith("SET LOCAL ") for s in session.statements if s.startswith("SET ")))
+        # A 768 MB override took 1.4 GB per refresh and starved the production host.
+        self.assertFalse([s for s in session.statements if "work_mem" in s])
         self.assertTrue(session.committed)
 
     async def test_nested_loops_are_disabled_before_the_refresh(self) -> None:
