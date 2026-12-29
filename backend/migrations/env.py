@@ -87,6 +87,8 @@ def run_migrations_online():
         )
 
         with context.begin_transaction():
+            # The transaction is idle while the revisions are read, on a busy disk longer than the server's 30 s.
+            connection.exec_driver_sql("SET LOCAL idle_in_transaction_session_timeout = 0")
             context.run_migrations()
 
 
