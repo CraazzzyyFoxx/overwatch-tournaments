@@ -17,6 +17,7 @@ export const KINDS = [
   "encounter.dispute_review",
   "encounter.scheduled",
   "encounter.soon",
+  "encounter.logs_missing",
   "encounter.on_air",
   "mix.ban_room_opened",
   "mix.draft_started",

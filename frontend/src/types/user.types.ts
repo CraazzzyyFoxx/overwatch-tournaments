@@ -4,6 +4,7 @@ import type { CatalogEntityRead, CatalogEntityRef } from "@/types/catalog.types"
 import type { RawSourceStatus } from "@/types/encounter.types";
 import type { PaginatedResponse } from "@/types/pagination.types";
 import { UserTournamentStat } from "@/types/statistics.types";
+import type { TournamentPlayerContext } from "@/types/tournament.types";
 import { DivisionGridVersion } from "@/types/workspace.types";
 
 /** A player's collected game career (`GET /users/{id}/career`); the meta fields are absent until the ladder meta is collected. */
@@ -292,6 +293,9 @@ export interface UserTournament {
   /** The grid `division` was resolved against: one of the list's `division_grid_versions`. */
   division_grid_version_id: number | null;
   role: RoleRef | null;
+  is_finished: boolean;
+  /** Somebody has an MVP placement in it, not necessarily this player: its statistics page has a list of MVPs. */
+  has_player_stats: boolean;
 }
 
 /** `/users/{id}/tournaments`: the rows, and once each the grid versions they name. */
@@ -441,7 +445,7 @@ export interface UserMatchesSummary {
 }
 
 /** One player's standing in a tournament lobby for a single stat. */
-interface LobbyLeaderboardEntry {
+interface LobbyLeaderboardEntry extends TournamentPlayerContext {
   rank: number;
   /** The player's user id (matches the profile route id). */
   player_id: number;

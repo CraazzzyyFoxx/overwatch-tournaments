@@ -131,7 +131,7 @@ export default class tournamentService {
         registration_open: params.registrationOpen ? true : undefined,
         underway: params.underway ? true : undefined,
         // `flow_nodes` lets a card say "Registration" or "Check-in" (`displayStatus`) for a tournament that is `live`.
-        entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool"],
+        entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool", "player_stats"],
         ...tournamentFilterQuery(params)
       }
     })

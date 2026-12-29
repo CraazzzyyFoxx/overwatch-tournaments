@@ -11,6 +11,7 @@ from shared.core.enums import FlowNodeKind
 from shared.core.flow_state import LIFECYCLE_KINDS
 from shared.division_grid import DivisionGrid
 from shared.models.identity.auth_user import AuthUser
+from shared.repository.stats_queries import ranked_tournament_ids
 from shared.services.cache_generations import versioned
 from shared.services.challonge_refs import ChallongeRef, resolve_stage_challonge, resolve_tournament_challonge
 from shared.services.division_grid.normalization import DivisionGridNormalizationError, DivisionGridNormalizer
@@ -99,6 +100,7 @@ class TournamentFlowsService:
         teams_locked_ids: set[int] | None = None,
         links_by_tournament: typing.Mapping[int, list[schemas.TournamentLinkRead]] | None = None,
         sponsors_by_tournament: typing.Mapping[int, list[models.TournamentSponsor]] | None = None,
+        with_player_stats: set[int] | None = None,
     ) -> schemas.TournamentRead:
         """Convert a tournament to ``TournamentRead`` with the requested ``entities``.
 
@@ -269,6 +271,7 @@ class TournamentFlowsService:
             sponsors=sponsors,
             prize_pool=tournament.prize_pool if _entity_requested(entities, "prize_pool") else None,
             flow_nodes=flow_nodes,
+            has_player_stats=None if with_player_stats is None else tournament.id in with_player_stats,
         )
 
     async def get(self, session: AsyncSession, id: int, entities: list[str]) -> models.Tournament:
@@ -506,6 +509,11 @@ class TournamentFlowsService:
             if _entity_requested(params.entities, "sponsors")
             else None
         )
+        with_player_stats = (
+            set(await session.scalars(ranked_tournament_ids(tournament_ids)))
+            if "player_stats" in params.entities
+            else None
+        )
         return pagination.Paginated(
             results=[
                 await self.to_pydantic(
@@ -522,6 +530,7 @@ class TournamentFlowsService:
                     teams_locked_ids=teams_locked_ids,
                     links_by_tournament=links_by_tournament,
                     sponsors_by_tournament=sponsors_by_tournament,
+                    with_player_stats=with_player_stats,
                 )
                 for result in results
             ],

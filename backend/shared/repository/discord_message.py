@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.repository.base import BaseRepository
@@ -114,6 +115,35 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
             self.select().where(self.model.id == row_id).with_for_update().execution_options(populate_existing=True)
         )
 
+    async def next_invitation(
+        self, session: AsyncSession, *, kind: str, now: datetime, waiting_since: datetime
+    ) -> models.DiscordMessage | None:
+        """The oldest unsent invitation of ``kind``; ``None`` while any other DM claimed, or postponed to a moment,
+        after ``waiting_since`` is still to be sent, and while Discord has the bot wait: that is an ``updated_at`` still
+        to come (:meth:`postpone`, :meth:`mark_failed`), on any row.
+
+        ``shortcut:`` ``status`` has no index and the bot asks every few seconds; add a partial one on ``pending``
+        when the table passes a few hundred thousand rows.
+        """
+
+        def is_invitation(row: type[models.DiscordMessage]) -> sa.ColumnElement[bool]:
+            return sa.and_(row.kind == kind, row.dedupe_key.is_not(None))
+
+        other = aliased(self.model)
+        waiting = sa.exists().where(
+            other.channel == "discord_dm",
+            other.status == "pending",
+            sa.not_(is_invitation(other)),
+            sa.func.coalesce(other.updated_at, other.created_at) > waiting_since,
+        )
+        held = sa.exists().where(other.updated_at > now)
+        return await session.scalar(
+            self.select()
+            .where(self.model.status == "pending", is_invitation(self.model), ~waiting, ~held)
+            .order_by(self.model.id)
+            .limit(1)
+        )
+
     async def recent_for_targets(
         self,
         session: AsyncSession,
@@ -136,6 +166,17 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
             .where(self.model.channel == channel, self.model.target.in_(tuple(targets)))
             .order_by(self.model.created_at.desc(), self.model.id.desc())
             .limit(limit),
+        )
+        return list(result.scalars().all())
+
+    async def pending_for_target(
+        self, session: AsyncSession, *, channel: str, target: str
+    ) -> list[models.DiscordMessage]:
+        """Everything still to be sent to this target."""
+        result = await session.execute(
+            self.select().where(
+                self.model.channel == channel, self.model.target == target, self.model.status == "pending"
+            )
         )
         return list(result.scalars().all())
 
@@ -162,9 +203,15 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
         return list(result.scalars().all())
 
     async def _move(
-        self, session: AsyncSession, row_id: int, *, from_statuses: Sequence[str], **values: object
+        self,
+        session: AsyncSession,
+        row_id: int,
+        *conditions: sa.ColumnElement[bool],
+        from_statuses: Sequence[str],
+        **values: object,
     ) -> bool:
-        """Apply ``values`` to the row while it is still in one of ``from_statuses``; whether it applied.
+        """Apply ``values`` to the row while it is still in one of ``from_statuses`` (and meets ``conditions``);
+        whether it applied.
 
         Every transition is conditional on the status it leaves, in the
         database, because two processes act on one row: the publisher moves it
@@ -175,8 +222,8 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
         """
         result = await session.execute(
             sa.update(self.model)
-            .where(self.model.id == row_id, self.model.status.in_(tuple(from_statuses)))
-            .values(**values, updated_at=datetime.now(UTC))
+            .where(self.model.id == row_id, self.model.status.in_(tuple(from_statuses)), *conditions)
+            .values({"updated_at": datetime.now(UTC), **values})
         )
         return result.rowcount > 0
 
@@ -205,9 +252,48 @@ class DiscordMessageRepository(BaseRepository[models.DiscordMessage]):
             error=None,
         )
 
-    async def mark_failed(self, session: AsyncSession, row_id: int, *, error: str) -> bool:
-        """Discord refused the send; only a ``pending`` row can fail."""
-        return await self._move(session, row_id, from_statuses=("pending",), status="failed", error=error[:500])
+    async def postpone(
+        self,
+        session: AsyncSession,
+        row_id: int,
+        *,
+        since: datetime | None,
+        until: datetime,
+        reason: str,
+        refusals: int | None = None,
+    ) -> bool:
+        """Discord asked to wait: the message stays ``pending`` and is due at ``until``, kept in ``updated_at``.
+
+        ``since`` is the ``updated_at`` this attempt read: of two attempts at once only the first one postpones.
+        ``refusals`` counts them for a message no command carries the count of; ``card_json`` holds it until there is a
+        card.
+        """
+        counted = {} if refusals is None else {"card_json": {"refusals": refusals}}
+        return await self._move(
+            session,
+            row_id,
+            self.model.updated_at.is_not_distinct_from(since),
+            from_statuses=("pending",),
+            error=reason[:500],
+            updated_at=until,
+            **counted,
+        )
+
+    async def mark_failed(
+        self, session: AsyncSession, row_id: int, *, error: str, hold_until: datetime | None = None
+    ) -> bool:
+        """Discord refused the send; only a ``pending`` row can fail.
+
+        ``hold_until``: Discord told the bot to wait that long, and invitations have to although this message is over.
+        """
+        return await self._move(
+            session,
+            row_id,
+            from_statuses=("pending",),
+            status="failed",
+            error=error[:500],
+            updated_at=hold_until or datetime.now(UTC),
+        )
 
     async def mark_deleting(self, session: AsyncSession, row_id: int) -> bool:
         """A delete is queued for a message that exists or is about to."""

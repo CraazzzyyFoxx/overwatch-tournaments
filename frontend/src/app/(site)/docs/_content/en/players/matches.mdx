@@ -79,10 +79,10 @@ The chat is folded into a button in the bottom right corner, and the number on i
 
 ## Reporting each map
 
-Once a map is played, both captains report the score independently. Until both reports are in, the other one stays hidden — it is marked **Sealed until both**.
+Once a map is played, both captains report the score independently. The fields carry the team names, and the line under them says in words what you are about to send: "… won, 3:1" or "Draw, 2:2". Until both reports are in, the other one stays hidden — it is marked **Sealed until both**.
 
 - The reports match — the map is locked in, the series score moves, and the next map's bans open.
-- The reports differ — you get **Reports disagree** and the organizer decides the result. They are notified about the dispute.
+- The reports differ — you get **Reports disagree** at once. The captains have two minutes to check the score and fix a mistake. If the reports still differ, the organizers are notified and decide the result.
 
 Before a map is locked in you can fix your own report with **Change my report**.
 
@@ -94,13 +94,15 @@ Once a map's result is confirmed it is closed. The room says "This map's result 
 
 When the pre-game and the maps are done, captains fill in the **Report the match** form for the whole series: the score, the **Map replay codes**, a **Match quality** rating and a **Comment**. The organizer can make some fields required and add their own.
 
-The logic is the same: matching reports give **Reports match. Result confirmed.** Different ones give **Reports differ. Result disputed.** and go to the organizer. A confirmed result can only be changed by an admin.
+The logic is the same: matching reports give **Reports match. Result confirmed.** Different ones give **Reports differ. Result disputed.** and go to the organizer. Here too, organizers are notified only if the captains have not fixed the score within two minutes. A confirmed result can only be changed by an admin.
 
 ## Match statistics
 
 The series score appears as soon as it is confirmed. Detailed per-player statistics — heroes, damage, healing — only appear once the game logs have been processed. Until then the encounter page says: "No game logs were parsed for this series, so per-player statistics are unavailable."
 
 Overwatch writes the log only on the computer of the person who made the lobby. If that is you and you are a captain, connect the log folder, and the logs will upload by themselves: [Match logs](/docs/organizers/logs).
+
+If some maps still have no log ten minutes after the match, the captains of both teams get a reminder: which maps are missing and where to send the files. One file per map is enough. Post it in the tournament's Discord log channel, if there is one, or upload it in the match room. The reminder comes once.
 
 In Deadlock there are no logs to upload: the map report has a **Match ID** field. Enter the ID from the game's match history and press **Import** — the result and the per-player statistics are fetched once the game's servers publish the match, which can take a while. The list under the field shows each ID you sent and whether it is still waiting, imported or failed.
 
@@ -112,7 +114,7 @@ In Deadlock there are no logs to upload: the map report has a **Match ID** field
 | The room says "Waiting for both captains" | The other captain has not pressed **I'm ready** yet |
 | Hero bans will not open | This round's map has to be settled first |
 | "The pool does not cover this series" or "A slot has too few candidates" | Only the organizer can fix this; waiting will not help |
-| Your opponent reported a different score | Do nothing — the organizer resolves the dispute |
+| Your opponent reported a different score | Check your own report and fix it if the mistake is yours. If it is right, wait: the organizer is notified once the dispute is two minutes old |
 
 ## See also
 

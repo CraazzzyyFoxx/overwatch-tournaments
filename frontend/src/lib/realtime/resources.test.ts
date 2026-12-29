@@ -70,6 +70,18 @@ describe("realtime resource registry", () => {
     }
   });
 
+  // A finished tournament's player stats stay fresh for an hour, and name each player's team and its final place.
+  it("stales the player stats with whatever moves a team or its place", () => {
+    for (const resource of [
+      "tournament.detail",
+      "tournament.standings",
+      "tournament.structure",
+      "tournament.teams"
+    ] as const) {
+      expect(resourceQueryKeys([resource], 42)).toContainEqual(tournamentQueryKeys.playerStats(42));
+    }
+  });
+
   it("de-duplicates keys shared by two resources in one event", () => {
     const keys = resourceQueryKeys(["tournament.detail", "tournament.structure"], 42);
     const serialized = keys.map((key) => JSON.stringify(key));

@@ -6394,7 +6394,7 @@
       "summary": "Tournament moments"
     },
     "rpc.stats.statistics.tournament_player_stats": {
-      "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` \u2014 the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats.",
+      "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` \u2014 the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats. `team`, `placement`, `division` and `character_ids` are the leaderboard row's.",
       "response": {
         "array": false,
         "ref": "stats.TournamentPlayerStats"
@@ -7850,7 +7850,7 @@
       "summary": "User tournament encounters"
     },
     "rpc.stats.users.tournament_leaderboard": {
-      "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat \u2014 the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats.",
+      "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns every player in a tournament ranked by a single stat \u2014 the full ranked list behind a user's per-stat rank/total on the tournament-stats page. Inverse stats like Deaths rank ascending. The `stat` must be one of the ranked tournament stats. Each row also names the player's `team` (the one they played most of their ranked maps for, a stand-in's included; null without one), its final `placement` (null until the tournament is finished), their `division` on the tournament's grid and up to three `character_ids`, longest played first.",
       "query_params": [
         {
           "name": "stat",
@@ -7867,7 +7867,7 @@
       "summary": "Tournament stat leaderboard"
     },
     "rpc.stats.users.tournaments": {
-      "description": "Permission: public; no authentication required. Returns the tournaments a player participated in \u2014 every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) \u2014 scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`).",
+      "description": "Permission: public; no authentication required. Returns the tournaments a player participated in \u2014 every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) \u2014 scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.",
       "query_params": [
         {
           "name": "discipline",
@@ -11335,7 +11335,7 @@
       "summary": "List teams"
     },
     "rpc.tournament.list_tournaments": {
-      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.",
+      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500. The `player_stats` entity fills `has_player_stats`: whether anybody in the tournament has an MVP placement.",
       "query_params": [
         {
           "name": "page",
@@ -35473,8 +35473,37 @@
     "stats.LobbyLeaderboardEntry": {
       "description": "One player's ranked value for a single stat inside a tournament lobby.",
       "properties": {
+        "character_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Character Ids",
+          "type": "array"
+        },
         "display": {
           "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Division"
+        },
+        "placement": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Placement"
         },
         "player_id": {
           "title": "Player Id",
@@ -35484,12 +35513,26 @@
           "title": "Rank",
           "type": "integer"
         },
+        "team": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.StatRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "value": {
           "title": "Value",
           "type": "number"
         }
       },
       "required": [
+        "team",
+        "placement",
+        "division",
+        "character_ids",
         "rank",
         "player_id",
         "display",
@@ -40318,12 +40361,41 @@
     },
     "stats.TournamentPlayerStatsRow": {
       "properties": {
+        "character_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Character Ids",
+          "type": "array"
+        },
         "display": {
           "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Division"
         },
         "maps": {
           "title": "Maps",
           "type": "integer"
+        },
+        "placement": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Placement"
         },
         "player_id": {
           "title": "Player Id",
@@ -40335,9 +40407,23 @@
           },
           "title": "Stats",
           "type": "object"
+        },
+        "team": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.StatRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
+        "team",
+        "placement",
+        "division",
+        "character_ids",
         "player_id",
         "display",
         "maps",
@@ -43132,9 +43218,17 @@
           "title": "Draw",
           "type": "integer"
         },
+        "has_player_stats": {
+          "title": "Has Player Stats",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "integer"
+        },
+        "is_finished": {
+          "title": "Is Finished",
+          "type": "boolean"
         },
         "lost": {
           "title": "Lost",
@@ -43227,7 +43321,9 @@
         "lost",
         "draw",
         "maps_won",
-        "maps_lost"
+        "maps_lost",
+        "is_finished",
+        "has_player_stats"
       ],
       "title": "UserTournament",
       "type": "object"
@@ -70933,6 +71029,18 @@
           "title": "Flow Nodes",
           "type": "array"
         },
+        "has_player_stats": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Player Stats"
+        },
         "id": {
           "title": "Id",
           "type": "integer"
@@ -71230,6 +71338,17 @@
           ],
           "title": "Grid Selected"
         },
+        "log_channel_set": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Log Channel Set"
+        },
         "logs_used": {
           "anyOf": [
             {
@@ -71452,6 +71571,7 @@
         "duel_encounters_total",
         "duel_encounters_with_logs",
         "logs_used",
+        "log_channel_set",
         "standings_recalc_pending",
         "pregame_configured",
         "pregame_rounds_blocked",

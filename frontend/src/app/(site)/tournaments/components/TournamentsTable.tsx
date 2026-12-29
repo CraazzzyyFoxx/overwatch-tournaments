@@ -13,13 +13,14 @@ import { cn } from "@/lib/utils";
 import { prizeAmount } from "@/lib/tournament/prizes";
 import { stageProgress } from "@/lib/tournament/stage-progress";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
-import { tournamentHref } from "@/lib/tournament/url";
+import { mvpListHref, tournamentHref } from "@/lib/tournament/url";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { GameLabel } from "@/components/workspace/GameLabel";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
 
@@ -42,6 +43,7 @@ const TournamentRow = ({
   const stage = stageProgress(tournament, displayStatus(tournament), t);
   const formation = primaryFormationMode(tournament);
   const [size, more] = tournamentSize(tournament, t);
+  const mvps = mvpListHref(tournament);
 
   return (
     <TableRow>
@@ -124,19 +126,28 @@ const TournamentRow = ({
           {now !== null && format.relativeTime(new Date(tournament.updated_at ?? tournament.start_date), now)}
         </span>
       </TableCell>
-      {/* One action, not two: the "open" arrow repeated the name link next to
-          it, so every row cost keyboard users a second stop to the same page.
-          The bracket is the shortcut the row cannot otherwise reach. The cell
-          carries the quiet colour the ghost button keeps at rest. */}
-      <TableCell className={cn(CELL, "text-right text-[color:var(--aqt-fg-faint)]")}>
-        <Button asChild variant="ghost" size="icon">
-          <Link
-            href={tournamentHref(tournament, "/bracket")}
-            aria-label={t("tournamentsList.row.bracketAria", { name: tournament.name })}
-          >
-            <LayoutGrid aria-hidden />
-          </Link>
-        </Button>
+      {/* No "open" arrow: it repeated the name link next to it, so every row
+          cost keyboard users a second stop to the same page. The bracket and
+          the list of MVPs are the shortcuts the row cannot otherwise reach. The
+          cell carries the quiet colour the ghost button keeps at rest. */}
+      <TableCell className={cn(CELL, "text-[color:var(--aqt-fg-faint)]")}>
+        <div className="flex items-center justify-end gap-1">
+          {mvps ? (
+            <Button asChild variant="ghost" size="sm">
+              <HoverPrefetchLink href={mvps} aria-label={t("tournamentsList.row.mvpsAria", { name: tournament.name })}>
+                {t("tournamentDetail.overview.result.mvp")}
+              </HoverPrefetchLink>
+            </Button>
+          ) : null}
+          <Button asChild variant="ghost" size="icon">
+            <Link
+              href={tournamentHref(tournament, "/bracket")}
+              aria-label={t("tournamentsList.row.bracketAria", { name: tournament.name })}
+            >
+              <LayoutGrid aria-hidden />
+            </Link>
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );
@@ -200,7 +211,7 @@ const TournamentsTable = ({
                 <TableHead scope="col" className={cn(HEAD, "w-27.5 text-right")}>
                   {t("common.updated")}
                 </TableHead>
-                <TableHead scope="col" className={cn(HEAD, "w-20 text-right")}>
+                <TableHead scope="col" className={cn(HEAD, "w-32 text-right")}>
                   <span className="sr-only">{t("common.actions")}</span>
                 </TableHead>
               </TableRow>

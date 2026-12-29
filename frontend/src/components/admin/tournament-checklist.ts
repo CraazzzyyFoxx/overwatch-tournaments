@@ -306,6 +306,18 @@ export function buildChecklist(
     });
   }
 
+  // Last, so that a dispute or a broken round comes first as the next action; it still stands in its own group.
+  if (during("announcement", "live") && readiness.log_channel_set != null) {
+    items.push({
+      key: "log_channel",
+      phase: "setup",
+      label: t("logChannel"),
+      state: readiness.log_channel_set ? "done" : "warn",
+      detail: readiness.log_channel_set ? undefined : t("logChannelMissing"),
+      href: `${ctx.basePath}/settings/discord#match-logs`
+    });
+  }
+
   // ── Wrap-up ────────────────────────────────────────────────────────────
   if (completed) {
     const achievements = readiness.achievements_status;

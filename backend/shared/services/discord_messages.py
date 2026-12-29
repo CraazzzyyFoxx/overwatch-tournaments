@@ -34,11 +34,14 @@ from shared.services.realtime import DomainEvent, Resource, Scope, emit
 
 __all__ = (
     "DM_CLOSED_ERROR",
+    "INVITATION_KIND",
+    "PENDING_TTL",
     "SIGNUP_SLOT",
     "delete_commands",
     "effective_status",
     "emit_changed",
     "enqueue",
+    "is_paced",
     "jump_url",
     "lineup_slot",
     "mix_id",
@@ -54,10 +57,13 @@ repository = DiscordMessageRepository()
 #: discord-service, matched by app-service to tell the reader.
 DM_CLOSED_ERROR = "the user does not accept DMs from the bot"
 
+#: The one DM that goes out to a whole community at once. The bot sends these at its own pace, see :func:`is_paced`.
+INVITATION_KIND = "registration.invite"
+
 #: A ``pending`` row older than the command's own TTL on ``discord_commands``
 #: will never be sent: RabbitMQ dropped the command. Reported as ``lost``
 #: rather than "posting..." forever.
-_PENDING_TTL = timedelta(milliseconds=int(DISCORD_COMMANDS_QUEUE.arguments["x-message-ttl"]))
+PENDING_TTL = timedelta(milliseconds=int(DISCORD_COMMANDS_QUEUE.arguments["x-message-ttl"]))
 
 #: How the page that shows a subject's messages hears that one changed, by
 #: subject prefix (``mix:42`` -> ``mix``): the resource it invalidates and the
@@ -163,21 +169,33 @@ async def delete_commands(session: Any, rows: Sequence[models.DiscordMessage]) -
     return commands
 
 
-async def enqueue(session: Any, commands: Sequence[DiscordCommandEvent]) -> None:
+async def enqueue(session: Any, commands: Sequence[DiscordCommandEvent], *, not_before: datetime | None = None) -> None:
     """Queue commands for the bot through the outbox, in this transaction, in this order."""
     for command in commands:
-        await enqueue_outbox_event(session, command, exchange="", routing_key=DISCORD_COMMANDS_QUEUE.name)
+        event = await enqueue_outbox_event(session, command, exchange="", routing_key=DISCORD_COMMANDS_QUEUE.name)
+        if not_before is not None:
+            event.next_attempt_at = not_before
 
 
 # --- reads -------------------------------------------------------------------
 
 
+def is_paced(row: models.DiscordMessage) -> bool:
+    """An invitation the bot takes from the table when its turn comes: it has no command and no deadline.
+
+    One without a ``dedupe_key`` was asked for by its reader (the "check my DMs" button) and goes like any other DM.
+    """
+    return row.kind == INVITATION_KIND and row.dedupe_key is not None
+
+
 def effective_status(row: models.DiscordMessage, *, now: datetime | None = None) -> str:
     """``row.status``, except a ``pending`` the broker has certainly dropped reads ``lost``."""
-    if row.status != "pending":
+    if row.status != "pending" or is_paced(row):
         return row.status
-    created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
-    return "lost" if (now or datetime.now(UTC)) - created > _PENDING_TTL else "pending"
+    due = row.updated_at or row.created_at  # a postponed message is due later than it was written
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=UTC)
+    return "lost" if (now or datetime.now(UTC)) - due > PENDING_TTL else "pending"
 
 
 def jump_url(row: models.DiscordMessage, *, guild_id: str | int | None) -> str | None:

@@ -47,6 +47,7 @@ from shared.repository.notification import (
 )
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services import discord_messages
+from shared.services.notification_dms import dm_skips, dm_target
 from shared.services.notifications import (
     INVITE_WORKSPACES_KEY,
     STAFF_PERMISSION,
@@ -56,7 +57,6 @@ from shared.services.notifications import (
 )
 from shared.services.subscriptions.strategies import load_provider_user_ids
 from src import schemas
-from src.services.notification_delivery import notification_delivery_service
 
 __all__ = (
     "ADMIN_RECENT_DELIVERIES",
@@ -336,14 +336,13 @@ async def _refused_dms(
     Refused means the reader's DMs are closed. A DM that failed for another reason (an outage, nothing to render) says
     nothing about their settings, so the state stays what it was before it.
 
-    Read for the account DMs go to: the earliest-linked Discord, as ``NotificationDeliveryService`` picks it.
+    Read for the account DMs go to.
     """
-    linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
-    accounts = linked.get(auth_user_id)
-    if not accounts:
+    target = await dm_target(session, auth_user_id)
+    if target is None:
         return None
     rows = await discord_messages.repository.recent_for_targets(
-        session, channel="discord_dm", targets=[accounts[0]], limit=1
+        session, channel="discord_dm", targets=[target], limit=1
     )
     newest = next(iter(rows), None)
     if newest is None:
@@ -373,9 +372,18 @@ async def _deliverable_dm(
         )
     )
     notifications = result.scalars().all()
-    skipped = await notification_delivery_service.skips(session, auth_user_id, notifications)
+    skipped = await dm_skips(session, auth_user_id, notifications)
     deliverable = {row.id for row in notifications} - skipped.keys()
     return next((row for row in refused if row.notification_id in deliverable), None)
+
+
+async def _being_checked(session: Any, target: str) -> bool:
+    """A DM is on its way that will tell, the newest one or not: Discord may have put it off. An invitation waiting its
+    turn is not: that may take long."""
+    pending = await discord_messages.repository.pending_for_target(session, channel="discord_dm", target=target)
+    return any(
+        discord_messages.effective_status(row) == "pending" and not discord_messages.is_paced(row) for row in pending
+    )
 
 
 async def discord_dm(session: Any, *, auth_user_id: int) -> schemas.NotificationDiscordDmRead:
@@ -384,7 +392,7 @@ async def discord_dm(session: Any, *, auth_user_id: int) -> schemas.Notification
     if dms is None:
         return schemas.NotificationDiscordDmRead(state="ok")
     newest, refused = dms
-    if discord_messages.effective_status(newest) == "pending":
+    if await _being_checked(session, newest.target):
         return schemas.NotificationDiscordDmRead(state="checking")
     return schemas.NotificationDiscordDmRead(
         state="blocked", can_check=await _deliverable_dm(session, auth_user_id, refused) is not None
@@ -409,7 +417,7 @@ async def check_discord_dm(session: Any, *, auth_user_id: int) -> schemas.Notifi
         raise HTTPException(status_code=409, detail="discord_dm_nothing_to_send")
     if datetime.now(UTC) - newest.created_at < DISCORD_DM_CHECK_COOLDOWN:
         raise HTTPException(status_code=429, detail="discord_dm_check_cooldown")
-    if discord_messages.effective_status(newest) == "pending":
+    if await _being_checked(session, newest.target):
         raise HTTPException(status_code=409, detail="discord_dm_not_blocked")
 
     command = await discord_messages.send_command(

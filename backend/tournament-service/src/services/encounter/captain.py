@@ -66,7 +66,6 @@ from src import schemas
 from src.services.bracket import advancement
 from src.services.bracket.usability import is_encounter_live
 from src.services.encounter import report_form
-from src.services.encounter.dispute_review import notify_dispute
 from src.services.encounter.games import EncounterGameService, encounter_game_service, require_filled_seats
 from src.services.encounter.report_form import ReportFormService, report_form_service
 from src.services.encounter.room_journal import record_room_event
@@ -487,9 +486,7 @@ class CaptainService:
             await session.commit()
             return encounter
 
-        confirmed = await self._recompute_from_reports(
-            session, encounter, seats, actor_user_id=reporter_user_id, actor_auth_user_id=actor_auth_user_id
-        )
+        confirmed = await self._recompute_from_reports(session, encounter, seats, actor_user_id=reporter_user_id)
         if confirmed:
             await enqueue_challonge_push(session, encounter)
         else:
@@ -632,7 +629,6 @@ class CaptainService:
         seats: Sequence[EncounterTeam],
         *,
         actor_user_id: int | None,
-        actor_auth_user_id: int | None,
     ) -> bool:
         """Derive the encounter's result from its reports. True once confirmed."""
         reports = list(await self.report_repo.list_for_encounter(session, encounter.id))
@@ -658,7 +654,6 @@ class CaptainService:
         games = {row.games_played for row in reports if row.encounter_team_id in live}
         if len(standing) > 1 or len(games) > 1:
             await self._mark_disputed(session, encounter, actor_user_id=actor_user_id)
-            await notify_dispute(session, encounter, seats=seats, actor_auth_user_id=actor_auth_user_id)
             return False
 
         agreed = next(row for row in reports if row.encounter_team_id in live)

@@ -11,16 +11,16 @@ test("captains report a map in the pregame room; the opponent's matching report 
   const a = await pageAs(room.a.captain);
   await openPage(a, roomUrl(room));
   await a.getByRole("button", { name: "Report the result" }).click();
-  await a.getByLabel("Your team's score").fill("2");
-  await a.getByLabel("Opponent's score").fill("1");
+  await a.getByLabel(`${room.a.name}, your team`, { exact: true }).fill("2");
+  await a.getByLabel(room.b.name, { exact: true }).fill("1");
   await a.getByRole("button", { name: "Submit report" }).click();
   await expect(a.getByRole("button", { name: "Change my report" }), "the reporter can amend until the opponent files").toBeVisible();
 
   const b = await pageAs(room.b.captain);
   await openPage(b, roomUrl(room));
   await b.getByRole("button", { name: "Report the result" }).click();
-  await b.getByLabel("Your team's score").fill("1");
-  await b.getByLabel("Opponent's score").fill("2");
+  await b.getByLabel(`${room.b.name}, your team`, { exact: true }).fill("1");
+  await b.getByLabel(room.a.name, { exact: true }).fill("2");
   await b.getByRole("button", { name: "Submit report" }).click();
 
   await expect

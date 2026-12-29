@@ -2681,7 +2681,9 @@
       "description": "View tournaments on {siteName}."
     },
     "row": {
-      "bracketAria": "Bracket for {name}"
+      "bracketAria": "Bracket for {name}",
+      "mvps": "MVP list",
+      "mvpsAria": "MVP list: {name}"
     },
     "empty": {
       "title": "No tournaments found",
@@ -3865,6 +3867,10 @@
       "players": {
         "leaders": "Leaders",
         "player": "Player",
+        "team": "Team",
+        "division": "Division",
+        "place": "Place",
+        "heroes": "Heroes",
         "roleFilter": "Role",
         "allRoles": "All roles",
         "search": "Search players",
@@ -5565,8 +5571,9 @@
       },
       "mapReport": {
         "title": "Report this map's result",
-        "yourScore": "Your team's score",
-        "opponentScore": "Opponent's score",
+        "yourTeam": "{team}, your team",
+        "outcomeWin": "{team} won, {first}:{second}",
+        "outcomeDraw": "Draw, {first}:{second}",
         "submit": "Submit report",
         "sending": "Sending…",
         "failed": "Failed to submit the report",
@@ -9835,6 +9842,7 @@
         "dispute_review": "{position, plural, =0 {{teams} disagree on the final series score — an organizer has to decide} other {{teams} disagree on the score of map # — an organizer has to decide}}",
         "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}",
         "soon": "{delayed, select, true {Your next match, {teams} in {tournament_name}, was scheduled for {scheduled_at}} other {{teams} in {tournament_name} starts soon: {scheduled_at}}}",
+        "logs_missing": "{teams} in <b>{tournament_name}</b>: {maps, select, none {no log for {more, plural, one {# map} other {# maps}}} other {no logs for {maps}{more, plural, =0 {} other { and # more}}}}. {log_channel_id, select, none {Upload the files in the match room} other {Send the files to the Discord log channel or upload them in the match room}}",
         "on_air": "Your match {teams} in <b>{tournament_name}</b> will be on air. Wait for the caster in the lobby, then start the map"
       },
       "mix": {
@@ -9964,6 +9972,7 @@
           "dispute_review": "Organizer decision needed",
           "scheduled": "Match scheduled",
           "soon": "Match starts soon",
+          "logs_missing": "Match logs are missing",
           "on_air": "Match going on air"
         },
         "mix": {
@@ -13060,6 +13069,8 @@
       "resultsDisputed": "{count} disputed",
       "resultsAwaiting": "{count} awaiting confirmation",
       "resultsOverdue": "{count} overdue",
+      "logChannel": "Log channel",
+      "logChannelMissing": "Without a log channel players have nowhere to send their files, and there will be almost no map statistics.",
       "logsCoverMatches": "Logs cover matches",
       "logsNotUsed": "Logs: not used",
       "logsDetail": "{withLogs}/{total} matches with logs",
@@ -13389,6 +13400,7 @@
       "tournamentTomorrow": "Tournament starts tomorrow",
       "checkInClosing": "Check-in closes soon",
       "matchSoon": "Match starts soon",
+      "logsMissing": "Match logs are missing",
       "favoriteRegistered": "Favourite player entered",
       "favoritePlaying": "Favourite player about to play",
       "favoriteLive": "Favourite player streaming",

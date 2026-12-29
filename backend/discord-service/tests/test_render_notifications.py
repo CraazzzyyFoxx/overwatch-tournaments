@@ -132,6 +132,8 @@ class RenderDiscordTests(TestCase):
             "count": 1,
             "channel": "ana",
             "champion": "T",
+            "missing": 1,
+            "maps": ["Ilios"],
             "workspace_id": 7,
             "workspace_name": "Org",
             "workspace_slug": "org",
@@ -322,6 +324,7 @@ class RenderDiscordTests(TestCase):
             "encounter.dispute_review": "/tournaments/3/pregame/5",
             "encounter.scheduled": "/tournaments/3/pregame/5",
             "encounter.soon": "/tournaments/3/pregame/5",
+            "encounter.logs_missing": "/tournaments/3/pregame/5",
             "tournament.tomorrow": "/tournaments/3",
             "check_in.closing": "/tournaments/3",
             "encounter.on_air": "/tournaments/3/pregame/5",
@@ -558,6 +561,23 @@ class RenderDiscordTests(TestCase):
         self.assertIn("Следующий матч\n", delayed.text)
         self.assertEqual(scheduled.rows, on_time.rows)
         self.assertRegex(on_time.image_url, rf"^{SITE}/encounters/5/og\?v=[0-9a-f]{{12}}$")
+
+    def test_missing_logs_name_the_maps_and_the_channel_to_send_them_to(self) -> None:
+        def card(locale: str = "ru", **payload: Any) -> DiscordCard:
+            body = {**SCHEDULED, **payload}
+            return render_discord("encounter.logs_missing", body, locale=locale, site_url=SITE, personal=True)
+
+        named = card(missing=2, maps=["King's Row", "Ilios"], log_channel_id="987654321098765432")
+        self.assertIn("**A** — **B** на **Cup**. Нет логов карт: **King's Row**, **Ilios**.", named.text)
+        # A mention only works unescaped.
+        self.assertIn("в канал <#987654321098765432> или", named.details)
+        self.assertEqual(named.rows[-1][0].url, f"{SITE}/tournaments/3/pregame/5")
+
+        self.assertIn("**Ilios** и ещё 2.", card(missing=3, maps=["Ilios"]).text)
+        counted = card("en", missing=3, maps=[])
+        self.assertIn("Maps without a log: **3**.", counted.text)
+        self.assertNotIn("<#", counted.details)
+        self.assertIn("Upload the files in the match room", counted.details)
 
     def test_a_favourites_card_counts_its_players_in_the_readers_language(self) -> None:
         def text(kind: str, names: list[str], locale: str = "ru", **payload: Any) -> str:

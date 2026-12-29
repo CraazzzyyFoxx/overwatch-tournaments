@@ -13,6 +13,7 @@ from shared.schemas.match import MatchRead, NativeFact
 from shared.schemas.role import RoleRef
 from src import schemas
 from src.schemas.division_grid import DivisionGridVersionRead
+from src.schemas.statistics import StatRef
 
 # Structured GET filters are JSON-encoded query values; RPC callers may supply the object directly.
 RoleQuery = typing.Annotated[
@@ -49,6 +50,7 @@ __all__ = (
     "UserMapsSearchParams",
     "UserMapsSearchQueryParams",
     "UserTournamentStat",
+    "TournamentPlayerContext",
     "LobbyLeaderboardEntry",
     "LobbyLeaderboard",
     "TournamentPlayerStat",
@@ -295,6 +297,9 @@ class UserTournament(BaseModel):
     #: The id of the grid version ``division`` and the roster divisions are tiers of; the version itself is in
     #: ``UserTournamentList.division_grid_versions``.
     division_grid_version_id: int | None = None
+    is_finished: bool
+    #: Somebody has an MVP placement in the tournament (not necessarily this user), so its statistics page ranks them.
+    has_player_stats: bool
 
 
 class UserTournamentList(BaseModel):
@@ -334,7 +339,20 @@ class UserTournamentWithStats(BaseModel):
     stats: dict[str, UserTournamentStat]
 
 
-class LobbyLeaderboardEntry(BaseModel):
+class TournamentPlayerContext(BaseModel):
+    """Who a ranked player was in the tournament (``StatisticsQueries.get_tournament_player_context``)."""
+
+    #: The team they played most of their ranked maps for; null without one (an individual Swiss lobby).
+    team: StatRef | None
+    #: That team's final place; null until the tournament is finished or when the team has none.
+    placement: int | None
+    #: On the tournament's own grid; null for a player without a rank.
+    division: int | None
+    #: The characters they played the longest, longest first; at most three, none without playtime facts.
+    character_ids: list[int]
+
+
+class LobbyLeaderboardEntry(TournamentPlayerContext):
     """One player's ranked value for a single stat inside a tournament lobby."""
 
     rank: int
@@ -363,7 +381,7 @@ class TournamentPlayerStat(BaseModel):
     rank: int
 
 
-class TournamentPlayerStatsRow(BaseModel):
+class TournamentPlayerStatsRow(TournamentPlayerContext):
     player_id: int  # user id (models.User.id), as in ``LobbyLeaderboardEntry``
     #: Named here because a stand-in plays without a roster row to be named by.
     display: PersonDisplayRead

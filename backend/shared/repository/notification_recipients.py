@@ -28,10 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
+from shared.core.enums import TournamentStatus
 
 # Association tables, not mapped classes: the membership edges carry no
 # behaviour, and ``models`` exports only the entities.
 from shared.models.identity.rbac import role_permissions, user_roles
+from shared.services.registration_window import sign_up_open_clause
 from shared.services.tournament.visibility import visible_tournaments_predicate
 
 __all__ = ("NotificationRecipientRepository",)
@@ -164,16 +166,7 @@ class NotificationRecipientRepository:
                 member.workspace_id == workspace_id, member.removed_at.is_(None), member.observed_only.is_(False)
             ),
         ).subquery("people")
-        registration, entry = models.Registration, models.RegistrationEntry
-        registered = (
-            sa.select(member.player_id)
-            .join(registration, registration.workspace_member_id == member.id)
-            .where(
-                registration.tournament_id == tournament_id,
-                registration.deleted_at.is_(None),
-                registration.entries.any(entry.deleted_at.is_(None)),
-            )
-        )
+        registered = _registered_player_ids().where(models.Registration.tournament_id == tournament_id)
         deny, permission = models.UserPermissionDeny, models.Permission
         denied = (
             sa.select(deny.id)
@@ -194,6 +187,29 @@ class NotificationRecipientRepository:
             .group_by(models.AuthUser.id)
         )
         return {int(account): played_here for account, played_here in (await session.execute(query)).all()}
+
+    async def can_still_sign_up(self, session: AsyncSession, auth_user_id: int, *, registration_node_id: int) -> bool:
+        """Whether an invitation into this registration node is still worth sending to this account: sign-up is open,
+        the tournament is public and running, and they have no registration in it."""
+        tournament, node = models.Tournament, models.FlowNode
+        registered = _registered_player_ids().where(
+            models.Registration.tournament_id == tournament.id,
+            models.WorkspaceMember.player_id.in_(
+                sa.select(models.User.id).where(models.User.auth_user_id == auth_user_id)
+            ),
+        )
+        query = (
+            sa.select(node.id)
+            .join(tournament, tournament.id == node.tournament_id)
+            .where(
+                node.id == registration_node_id,
+                sign_up_open_clause(),
+                visible_tournaments_predicate(None),
+                tournament.status != TournamentStatus.ARCHIVED,
+                ~registered.exists(),
+            )
+        )
+        return await session.scalar(query) is not None
 
     async def told(self, session: AsyncSession, *, kind: str, dedupe_key: str) -> dict[int, dict[str, Any]]:
         """Account -> the payload of the personal row it already has for this event."""
@@ -305,6 +321,16 @@ class NotificationRecipientRepository:
         )
         result = await session.execute(query)
         return [(int(workspace_id), name) for workspace_id, name in result.all()]
+
+
+def _registered_player_ids() -> sa.Select:
+    """Players with a live registration, a withdrawn or refused one included; the caller names the tournament."""
+    member, registration, entry = models.WorkspaceMember, models.Registration, models.RegistrationEntry
+    return (
+        sa.select(member.player_id)
+        .join(registration, registration.workspace_member_id == member.id)
+        .where(registration.deleted_at.is_(None), registration.entries.any(entry.deleted_at.is_(None)))
+    )
 
 
 def _played() -> sa.CompoundSelect:

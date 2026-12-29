@@ -297,6 +297,8 @@ export interface Tournament {
    * absent on a read that did not ask; read through `nodesOfKind` (`lib/tournament/flow-nodes`).
    */
   flow_nodes?: TournamentFlowNode[];
+  /** Opt-in (`player_stats`) on list reads: the statistics page has a list of MVPs. */
+  has_player_stats?: boolean | null;
   /** Wide banner for the tournament hero. Uploaded separately from the
    * settings PATCH (see `adminService.uploadTournamentImage`). */
   cover_image_url: string | null;
@@ -414,6 +416,11 @@ export type TournamentPlayerStatKey =
 
 /** `GET /tournaments/{id}/player-stats`: every player's value and rank (1 = best) per stat they have data for. */
 export type TournamentPlayerStatsResponse = Schema<"stats.TournamentPlayerStats">;
+/** Who a ranked player was in the tournament: the team they played for and its place, their division and characters. */
+export type TournamentPlayerContext = Pick<
+  Schema<"stats.TournamentPlayerStatsRow">,
+  "team" | "placement" | "division" | "character_ids"
+>;
 
 /** One player killing four or more different opponents of one round within 12 seconds. */
 export interface TournamentMoment {

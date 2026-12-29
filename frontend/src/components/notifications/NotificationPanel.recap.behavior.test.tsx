@@ -248,6 +248,29 @@ describe("reminders and favourite players in the bell", () => {
   });
 });
 
+describe("encounter.logs_missing in the bell", () => {
+  const text = async (locale: "en" | "ru", payload: Record<string, unknown>) => {
+    const match = { encounter_id: 87, tournament_id: 42, tournament_name: "Cup", team_names: ["Nova", "Void"] };
+    const item = { ...recap({ ...match, ...payload }), kind: "encounter.logs_missing" };
+    return (await render(locale, item)).querySelector('a[href="/tournaments/42/pregame/87"]')?.textContent;
+  };
+
+  it("names the maps it knows, counts the rest and says where the files go", async () => {
+    const maps = ["King's Row", "Ilios"];
+    expect(await text("ru", { missing: 2, maps, log_channel_id: "987654321098765432" })).toContain(
+      "Матч Nova — Void на Cup: нет логов карт King's Row, Ilios. Отправьте файлы в Discord-канал для логов или загрузите в комнате матча"
+    );
+    expect(await text("ru", { missing: 4, maps })).toContain(
+      "нет логов карт King's Row, Ilios и ещё 2. Загрузите файлы в комнате матча"
+    );
+    // The backend sends `null`, not an absent key, for a tournament without a channel.
+    expect(await text("ru", { missing: 3, maps: [], log_channel_id: null })).toContain(
+      "нет логов 3 карт. Загрузите файлы в комнате матча"
+    );
+    expect(await text("en", { missing: 1, maps: [] })).toContain("no log for 1 map. Upload the files in the match room");
+  });
+});
+
 describe("encounter.on_air in the bell", () => {
   it("names both teams and leads to their pre-game room", async () => {
     const item = {

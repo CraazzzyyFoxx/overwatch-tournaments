@@ -40,7 +40,7 @@ from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result import lock_encounter
 from shared.services.realtime import Resource, Scope, emit
 from src.services.bracket.usability import is_encounter_live
-from src.services.encounter.dispute_review import notify_dispute
+from src.services.encounter.dispute_review import notify_captains
 from src.services.encounter.games import (
     EncounterGameService,
     GameResultIn,
@@ -231,7 +231,7 @@ class GameClaimService:
                     data={"position": game.position, "game_id": game.id},
                 )
             game.state = EncounterGameState.DISPUTED
-            await notify_dispute(session, encounter, seats=seats, actor_auth_user_id=actor_auth_user_id, game=game)
+            await notify_captains(session, encounter, seats=seats, actor_auth_user_id=actor_auth_user_id, game=game)
             await session.commit()
             return await self._answer(session, game, disputed=True, resolved=False)
 
