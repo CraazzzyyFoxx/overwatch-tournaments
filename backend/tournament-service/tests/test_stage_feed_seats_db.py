@@ -297,7 +297,12 @@ class FeedSeatsDbTests(GroupsToPlayoffCase):
         setup = await self._groups_to_playoff(filter_config=TOP_2_EACH)
         await self._slots(setup, 6)
         await self._groups_status(setup, "live")
+        ungrouped = await self.encounter(None, None, stage_id=setup.groups_stage_id, item_id=setup.group_a_item_id)
         async with self.Session() as s:
+            # A match the organizer gave no group says nothing about the new one.
+            await s.execute(
+                sa.update(BracketEncounter).where(BracketEncounter.encounter_id == ungrouped).values(stage_item_id=None)
+            )
             group = StageItem(stage_id=setup.groups_stage_id, name="C", type=enums.StageItemType.GROUP, order=2)
             s.add(group)
             await s.commit()

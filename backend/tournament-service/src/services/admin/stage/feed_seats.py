@@ -226,8 +226,8 @@ class StageFeedSeatsMixin(StageServiceBase):
         playing = set(
             await session.scalars(select(position.stage_item_id).where(position.stage_id == stage_id).distinct())
         )
-        # Matches of no group count for all of them.
-        return None in playing or tables == [None] or playing >= set(tables)
+        # A match of no group speaks for a stage's only table, never for several.
+        return tables == [None] or playing >= set(tables) or (len(tables) == 1 and None in playing)
 
     async def _fixed_places(self, session: AsyncSession, stage: models.Stage, count: int) -> int | None:
         """How many starters the stage already has room for: its matches' seats no other match feeds, else its
