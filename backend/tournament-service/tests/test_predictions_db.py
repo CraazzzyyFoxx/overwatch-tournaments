@@ -11,20 +11,29 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import sqlalchemy as sa
+from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.core import enums
-from shared.domain.flow.validate import FlowEdgeSpec, FlowNodeSpec
 from shared.services.encounter.participants import active_teams
-from shared.services.encounter.result import reopen
+from shared.services.encounter.result import apply_result, reopen
 from shared.services.participant_result import write_participant_results
+from shared.services.tournament.computation import request_bracket_job
 from src.rpc import _helpers as rpc_helpers
 from src.rpc import predictions
+from src.schemas.admin.stage import StageItemInputCreate
+from src.schemas.admin.standing import StandingPinsUpdate
+from src.schemas.flow import FlowChanges, FlowNodeUpsert
+from src.services.admin.stage import stage_service
+from src.services.admin.standing import standing_service
+from src.services.computation import bracket_worker, standings_worker
+from src.services.computation.jobs import jobs_service
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
+from src.services.flow.service import flow_service
 from src.services.notifications.lifecycle import lifecycle_notifier
-from src.services.prediction import _first_playoff, prediction_service
-from tests._encounter_layer import EncounterLayerCase
+from src.services.prediction import _first_playoff, _Node, prediction_service
+from tests._encounter_layer import EncounterLayerCase, add_encounter, add_stage_node
 from tests._rpc_fakes import CapturingBroker, make_identity
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -742,19 +751,22 @@ class SecondPredictionTests(PredictionCase):
         seat = models.StageItemInput
         await self.change(sa.update(seat).where(seat.stage_item_id == self.item_id, seat.slot == slot).values(**values))
 
-    async def test_open_from_the_seated_playoff_to_its_first_match(self) -> None:
+    async def test_open_from_the_group_s_end_to_the_first_playoff_match(self) -> None:
         self.assertIsNone(await self.second_state())
         await self.play_group()
         self.assertEqual(("closed", "expected"), ((await self.read())["state"], await self.second_state()))
-        await self.move(self.group_node_id, "completed")
-        self.assertEqual("expected", await self.second_state())
         refused = await self.put("a", 0, 1, 2, round=2)
         self.assertEqual("predictions_closed", refused["error"]["details"]["fields"][0]["code"])
 
-        await self.move(self.playoff_node_id, "ready")
+        await self.move(self.group_node_id, "completed")
         second = await self.second()
         self.assertEqual(("open", 3, self.teams[:3]), (second["state"], second["places"], second["team_ids"]))
         await self.predict("a", 0, 1, 2, round=2)
+        drafted = await self.read("a")
+        self.assertEqual(self.teams[:3], [pick["team_id"] for pick in drafted["second"]["mine"]["picks"]])
+        # The same teams, now from the seats.
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual(drafted, await self.read("a"))
 
         # A correction reopens the group: the teams may change, and nobody sees the predictions made so far.
         await self.move(self.group_node_id, "live")
@@ -865,9 +877,11 @@ class SecondPredictionTests(PredictionCase):
             {(self.users[user], *won) for user, *won in (("a", 12, 1), ("c", 10, 2), ("b", 2, 3))}, set(settled)
         )
 
-    async def test_the_seated_playoff_is_posted_under_one_key(self) -> None:
-        await self.open_second()
-        await self.move(self.playoff_node_id, "draft", "ready")
+    async def test_the_group_s_end_is_posted_under_one_key(self) -> None:
+        await self.play_group()
+        await self.move(self.group_node_id, "completed")
+        self.assertEqual(1, len(await self._broadcasts()))
+        await self.move(self.playoff_node_id, "ready", "draft", "ready")
         posts = await self._broadcasts()
         self.assertEqual({f"tournament:{self.tournament_id}:playoff"}, {post["dedupe_key"] for post in posts})
         self.assertEqual((3, True), (posts[0]["payload"]["teams"], posts[0]["payload"]["playoff"]))
@@ -880,23 +894,364 @@ class SecondPredictionTests(PredictionCase):
         self.assertEqual([], await self._broadcasts())
 
 
+class SecondPredictionLifeTests(PredictionCase):
+    """Replicas of played tournaments, moved only by what moves them for real: results, jobs, the organizer's writes.
+
+    Nine teams in a round robin where the lower index always wins; the last match, t7 against t8, is still to play.
+    """
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as s:
+            more = [
+                models.Team(tournament_id=self.tournament_id, name=f"t{i}", balancer_name=f"{self.tag}-{i}")
+                for i in range(4, 9)
+            ]
+            s.add_all(more)
+            group = models.Stage(
+                tournament_id=self.tournament_id,
+                scoring_rule_id=self.rule_id,
+                name="Group",
+                stage_type=enums.StageType.ROUND_ROBIN,
+                order=0,
+            )
+            s.add(group)
+            await s.flush()
+            self.teams += [team.id for team in more]
+            item = models.StageItem(stage_id=group.id, name="A", type=enums.StageItemType.GROUP, order=0)
+            node = add_stage_node(s, group, "live")
+            s.add(item)
+            await s.flush()
+            self.group_id, self.group_item_id, self.group_node_id = group.id, item.id, node.id
+            self.playoff_node_id = await s.scalar(
+                sa.select(models.FlowNode.id).where(models.FlowNode.stage_id == self.stage_id)
+            )
+            await s.commit()
+        async with self.Session() as s:
+            tournament = await s.get_one(models.Tournament, self.tournament_id)
+            for pair in itertools.combinations(range(9), 2):
+                await add_encounter(
+                    s,
+                    tournament,
+                    self.rule_id,
+                    teams=[self.teams[index] for index in pair],
+                    scores=None if pair == (7, 8) else (2, 0),
+                    stage_id=self.group_id,
+                    stage_item_id=self.group_item_id,
+                )
+            await s.commit()
+
+    async def result(self, pair: tuple[int, int], scores: tuple[int, int] | None) -> None:
+        """The result of a group match, or none (a reopened one)."""
+        seats = [aliased(models.EncounterTeam) for _ in pair]
+        async with self.Session() as s:
+            query = sa.select(models.Encounter)
+            for index, seat in zip(pair, seats, strict=True):
+                query = query.join(
+                    seat, sa.and_(seat.encounter_id == models.Encounter.id, seat.team_id == self.teams[index])
+                )
+            match = (await s.scalars(query)).one()
+            if match.status == enums.EncounterStatus.COMPLETED:
+                await reopen(s, match, actor_user_id=None, reason="test")
+            if scores is not None:
+                live = {seat.team_id: seat.id for seat in await active_teams(s, match.id)}
+                ids = [live[self.teams[index]] for index in pair]
+                await apply_result(
+                    s,
+                    match,
+                    source=enums.EncounterResultSource.ADMIN,
+                    totals=dict(zip(ids, map(float, scores), strict=True)),
+                    placements={ids[i]: 1 if scores[i] == max(scores) else 2 for i in range(2)},
+                    action=enums.EncounterResultAuditAction.CONFIRM,
+                    audit_source="admin",
+                    actor_user_id=None,
+                    reason="test",
+                )
+            await s.commit()
+        await self.run_jobs(standings=True)
+
+    async def run_jobs(self, *, standings: bool = False, bracket: str | None = None) -> None:
+        """Every job that is due, after asking for these."""
+        async with self.Session() as s:
+            if standings:
+                await jobs_service.request_standings_recalculation(s, self.tournament_id)
+            if bracket is not None:
+                await request_bracket_job(
+                    s, tournament_id=self.tournament_id, stage_id=self.stage_id, operation=bracket
+                )
+            await s.commit()
+        job = models.TournamentComputationJob
+        workers = {"bracket": bracket_worker.process_bracket_job, "standings": standings_worker.process_standings_job}
+        with patch.object(standings_worker.db, "async_session_maker", self.Session):
+            while True:
+                async with self.Session() as s:
+                    due = (
+                        await s.execute(
+                            sa.select(job.id, job.kind)
+                            .where(job.tournament_id == self.tournament_id, job.status == "pending")
+                            .order_by(job.id)
+                        )
+                    ).first()
+                if due is None:
+                    return
+                await workers[due.kind](due.id)
+
+    async def end_group(self) -> None:
+        await self.result((7, 8), (2, 0))
+
+    async def move(self, node_id: int, target: str) -> None:
+        async with self.Session() as s:
+            await flow_node_service.transition(s, node_id, enums.FlowNodeStatus(target), actor=None)
+            await s.commit()
+
+    async def wire(self, n: int) -> int:
+        """The group's best ``n`` go to the playoff; the filter's id."""
+        async with self.Session() as s:
+            top = models.FlowNode(
+                tournament_id=self.tournament_id,
+                kind="filter",
+                name="Top",
+                status="pending",
+                config={"mode": "top", "n": n},
+            )
+            s.add(top)
+            await s.flush()
+            for source, source_port, target, target_port in (
+                (self.group_node_id, "ranking", top.id, "ranking"),
+                (top.id, "passed", self.playoff_node_id, "participants"),
+            ):
+                s.add(
+                    models.FlowEdge(
+                        tournament_id=self.tournament_id,
+                        source_node_id=source,
+                        source_port=source_port,
+                        target_node_id=target,
+                        target_port=target_port,
+                    )
+                )
+            await s.commit()
+            return top.id
+
+    async def seat(self, *teams: int, item_id: int | None = None) -> None:
+        """Seats typed in the admin, one write each."""
+        for slot, index in enumerate(teams, 1):
+            async with self.Session() as s:
+                await stage_service.create_stage_item_input(
+                    s,
+                    item_id or self.item_id,
+                    StageItemInputCreate(slot=slot, input_type="final", team_id=self.teams[index]),
+                )
+
+    async def another_playoff(self) -> int:
+        """An elimination stage after the playoff, nothing wired to it; its branch's id."""
+        async with self.Session() as s:
+            stage = models.Stage(
+                tournament_id=self.tournament_id,
+                scoring_rule_id=self.rule_id,
+                name="Another",
+                stage_type=enums.StageType.SINGLE_ELIMINATION,
+                order=2,
+            )
+            s.add(stage)
+            await s.flush()
+            add_stage_node(s, stage)
+            item = models.StageItem(stage_id=stage.id, name="B", type=enums.StageItemType.SINGLE_BRACKET, order=0)
+            s.add(item)
+            await s.commit()
+            return item.id
+
+    async def second(self) -> tuple[str | None, list[int]]:
+        """The state and the teams, by index."""
+        second = (await self.read())["second"]
+        if second is None:
+            return None, []
+        return second["state"], sorted(self.teams.index(team_id) for team_id in second["team_ids"])
+
+    async def test_133_wired_and_still_a_draft_when_the_group_ends(self) -> None:
+        top = await self.wire(4)
+        await self.run_jobs(standings=True)
+        self.assertEqual((("expected", []), []), (await self.second(), await self._broadcasts()))
+
+        await self.end_group()
+        self.assertEqual(("open", [0, 1, 2, 3]), await self.second())
+        posts = await self._broadcasts()
+        self.assertEqual({(f"tournament:{self.tournament_id}:playoff", 4)}, {_key(post) for post in posts})
+        await self.predict("a", 3, 1, 0, round=2)
+        self.assertEqual("unprocessable", (await self.put("b", 0, 1, 7, round=2))["error"]["code"])
+
+        # The organizer lets eight through instead of four, then only two.
+        for n, teams, kept in ((8, [*range(8)], [1, 2, 3]), (2, [0, 1], [2, 3])):
+            async with self.Session() as s:
+                node = FlowNodeUpsert(id=top, kind="filter", name="Top", config={"mode": "top", "n": n})
+                await flow_service.apply_changes(s, self.tournament_id, FlowChanges(nodes=[node]), actor=None)
+                await s.commit()
+            self.assertEqual(("open", teams), await self.second())
+            mine = (await self.read("a"))["second"]["mine"]
+            self.assertEqual(kept, [pick["place"] for pick in mine["picks"]])
+        await self.predict("a", 0, 1, round=2)
+
+        await self.encounter(0, 1, started_at=NOW)
+        self.assertEqual("closed", (await self.second())[0])
+        self.assertEqual({f"tournament:{self.tournament_id}:playoff"}, {_key(p)[0] for p in await self._broadcasts()})
+
+    async def test_a_corrected_result_moves_the_choices_and_a_reopened_group_closes_them(self) -> None:
+        await self.wire(4)
+        await self.end_group()
+        await self.predict("a", 0, 1, 3, round=2)
+        # t4 beats t3 and passes it at the cut.
+        await self.result((3, 4), (0, 2))
+        self.assertEqual(("open", [0, 1, 2, 4]), await self.second())
+        mine = (await self.read("a"))["second"]["mine"]
+        self.assertEqual([1, 2], [pick["place"] for pick in mine["picks"]])
+        await self.predict("a", 0, 1, 4, round=2)
+
+        await self.result((3, 4), None)
+        self.assertEqual("expected", (await self.second())[0])
+        self.assertEqual("conflict", (await self.put("a", 0, 1, 2, round=2))["error"]["code"])
+        await self.result((3, 4), (2, 0))
+        self.assertEqual(("open", [0, 1, 2, 3]), await self.second())
+
+    async def test_a_tie_at_the_cut_keeps_them_closed_until_it_is_decided(self) -> None:
+        await self.wire(8)
+        # t6, t7 and t8 beat each other in a circle for the last two places.
+        await self.result((6, 8), (0, 2))
+        await self.end_group()
+        self.assertEqual((("expected", []), []), (await self.second(), await self._broadcasts()))
+
+        async with self.Session() as s:
+            pins = [{"team_id": self.teams[index], "position": index + 1} for index in (6, 7, 8)]
+            await standing_service.set_pins(
+                s,
+                await s.get_one(models.Stage, self.group_id),
+                StandingPinsUpdate(stage_item_id=self.group_item_id, pins=pins),
+            )
+            await s.commit()
+        await self.run_jobs(standings=True)
+        self.assertEqual(("open", [*range(8)]), await self.second())
+        self.assertEqual({8}, {_key(post)[1] for post in await self._broadcasts()})
+
+    async def test_132_seated_by_hand_and_ready_before_the_last_group_match(self) -> None:
+        await self.run_jobs(standings=True)
+        self.assertEqual(("expected", []), await self.second())
+        await self.seat(*range(8))
+        await self.run_jobs(bracket="generate_stage")
+        await self.run_jobs(bracket="regenerate_stage")
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual((("expected", []), []), (await self.second(), await self._broadcasts()))
+
+        await self.end_group()
+        self.assertEqual(("open", [*range(8)]), await self.second())
+        await self.predict("a", 0, 1, 2, round=2)
+        await self.run_jobs(bracket="regenerate_stage")
+        self.assertEqual("open", (await self.second())[0])
+        posts = await self._broadcasts()
+        self.assertEqual({(f"tournament:{self.tournament_id}:playoff", 8)}, {_key(post) for post in posts})
+
+        await self.move(self.playoff_node_id, "live")
+        self.assertEqual("open", (await self.second())[0])
+        async with self.Session() as s:
+            match = models.BracketEncounter
+            opening = sa.select(match.encounter_id).where(match.stage_id == self.stage_id, match.round == 1).limit(1)
+            await s.execute(
+                sa.update(models.Encounter)
+                .where(models.Encounter.id == opening.scalar_subquery())
+                .values(started_at=NOW)
+            )
+            await s.commit()
+        self.assertEqual("closed", (await self.second())[0])
+
+    async def test_seated_by_hand_after_the_group(self) -> None:
+        """Whichever comes last opens them: here the bracket, once every seat of it is taken."""
+        await self.end_group()
+        await self.move(self.playoff_node_id, "ready")
+        await self.seat(*range(8))
+        await self.run_jobs()
+        self.assertEqual((("expected", []), []), (await self.second(), await self._broadcasts()))
+        await self.run_jobs(bracket="generate_stage")
+        self.assertEqual(("open", [*range(8)]), await self.second())
+        self.assertEqual({8}, {_key(post)[1] for post in await self._broadcasts()})
+
+        await self.change(
+            sa.update(models.StageItemInput)
+            .where(models.StageItemInput.stage_item_id == self.item_id, models.StageItemInput.slot == 8)
+            .values(input_type="empty", team_id=None)
+        )
+        self.assertEqual("expected", (await self.second())[0])
+
+    async def test_the_start_that_generates_the_bracket_opens_them(self) -> None:
+        await self.end_group()
+        await self.move(self.playoff_node_id, "ready")
+        await self.seat(*range(4))
+        await self.move(self.playoff_node_id, "live")
+        await self.run_jobs()
+        self.assertEqual(("open", [0, 1, 2, 3]), await self.second())
+        self.assertEqual({4}, {_key(post)[1] for post in await self._broadcasts()})
+
+    async def _seated_after_the_group(self) -> None:
+        await self.end_group()
+        await self.seat(*range(4))
+        await self.run_jobs(bracket="generate_stage")
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual("open", (await self.second())[0])
+
+    async def test_a_playoff_with_a_team_that_did_not_play_the_group_is_another_one(self) -> None:
+        await self._seated_after_the_group()
+        async with self.Session() as s:
+            stranger = models.Team(tournament_id=self.tournament_id, name="x", balancer_name=f"{self.tag}-x")
+            s.add(stranger)
+            await s.flush()
+            await s.execute(
+                sa.update(models.StageItemInput)
+                .where(models.StageItemInput.stage_item_id == self.item_id, models.StageItemInput.slot == 1)
+                .values(team_id=stranger.id)
+            )
+            await s.commit()
+        self.assertEqual((None, []), await self.second())
+
+    async def test_a_later_stage_ends_them_only_when_teams_wait_in_it(self) -> None:
+        await self._seated_after_the_group()
+        later = await self.another_playoff()
+        self.assertEqual("open", (await self.second())[0])
+        await self.seat(1, item_id=later)
+        self.assertEqual("open", (await self.second())[0])
+        # The group's fifth team waits for the winners: the first stage was a play-in.
+        async with self.Session() as s:
+            s.add(models.StageItemInput(stage_item_id=later, slot=2, input_type="final", team_id=self.teams[4]))
+            await s.commit()
+        self.assertEqual((None, []), await self.second())
+
+
+def _key(post: dict) -> tuple[str, int]:
+    return post["dedupe_key"], post["payload"]["teams"]
+
+
 class FirstPlayoffTests(TestCase):
-    """Which elimination stages the second prediction is about; a stage's id is its node's."""
+    """Which elimination stages the second prediction is about."""
 
     def check(self, expected: str, wires: str, formation: str = "F") -> None:
-        """``wires``: ``a>b`` pairs. ``F``/``G`` are formations, ``g…`` groups, ``p…`` playoffs, ``f…`` filters."""
+        """``wires``: ``a>b`` pairs or lone nodes, all of them done but ``p…``. ``F``/``G`` are formations, ``g…``
+        groups, ``p…`` playoffs, ``f…`` filters; the stages are ordered as they are first named."""
         edges = [wire.split(">") for wire in wires.split()]
         ids = {name: index for index, name in enumerate(dict.fromkeys(itertools.chain(*edges)), 1)}
         kinds = {"F": "formation", "G": "formation", "g": "stage", "p": "stage", "f": "filter"}
         types = {"g": enums.StageType.SWISS, "p": enums.StageType.DOUBLE_ELIMINATION}
+        done = {"F": "completed", "G": "completed", "g": "completed", "p": "ready", "f": "final"}
         nodes = [
-            FlowNodeSpec(index, enums.FlowNodeKind(kinds[name[0]]), {}, index, types.get(name[0]))
+            _Node(
+                index,
+                kinds[name[0]],
+                done[name[0]],
+                index if name[0] in types else None,
+                types.get(name[0]),
+                index if name[0] in types else None,
+                [ids[edge[0]] for edge in edges if len(edge) == 2 and edge[1] == name],
+            )
             for name, index in ids.items()
         ]
-        specs = [FlowEdgeSpec(index, ids[a], "", ids[b], "") for index, (a, b) in enumerate(edges)]
-        found = _first_playoff(nodes, specs, ids.get(formation))
+        found = _first_playoff(nodes, ids.get(formation))
         names = {index: name for name, index in ids.items()}
-        self.assertEqual(expected.split(), sorted(names[index] for index in found))
+        self.assertEqual(expected.split(), sorted(names[node.id] for node in found.stages) if found else [])
+        self.assertTrue(found is None or found.is_known)
 
     def test_the_stages_the_group_feeds(self) -> None:
         for expected, wires in (
@@ -913,8 +1268,22 @@ class FirstPlayoffTests(TestCase):
             with self.subTest(wires):
                 self.check(expected, wires)
 
+    def test_the_stage_after_the_group_when_nothing_is_wired_to_it(self) -> None:
+        for expected, wires in (
+            ("p1", "F>g1 p1"),
+            ("p1", "g1 p1 p2"),
+            ("p1", "F>g1 g1>g2 p1"),
+            # Wires come first, and only a stage after the group follows it.
+            ("p2", "F>g1 p1 g1>p2"),
+            ("", "p1 F>g1"),
+            ("", "F>g1 F>p1"),
+        ):
+            with self.subTest(wires):
+                self.check(expected, wires)
+
     def test_only_the_playoff_of_the_last_formation(self) -> None:
         wires = "F>g1 g1>p1 p1>G G>g2 g2>p2"
         self.check("p2", wires, "G")
         self.check("p1", wires, "F")
         self.check("", "F>g1 g1>p1 p1>G G>p2", "G")
+        self.check("p2", "F>g1 p1 G>g2 p2", "G")

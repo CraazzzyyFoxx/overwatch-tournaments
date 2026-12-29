@@ -3,7 +3,7 @@ check-in started, their next match is ready to play, predictions opened (for the
 tournament, then for its playoff), what a prediction earned and who won.
 
 Called inline from the mutations that produce those facts (``FlowNodeService.transition`` into a registration node's
-``open`` / ``check_in``, a completed formation, a seated stage, the finish, encounter
+``open`` / ``check_in``, a completed formation, a completed group, the finish, encounter
 create/update, bracket advancement), inside
 the caller's transaction and before its ``commit()`` -- the same shape as every
 other ``notify()`` producer in this service. Nothing here commits, and nothing
@@ -247,9 +247,11 @@ class LifecycleNotifier:
         await self._left_in_reserve(session, tournament, formation)
         await self._predictions_opened(session, tournament)
 
-    async def on_stage_seated(self, session: AsyncSession, tournament: models.Tournament) -> None:
-        """Post that the podium may be predicted a second time, if this was the last stage of the playoff to be seated."""
-        await self._predictions_opened(session, tournament, playoff=True)
+    async def on_playoff_known(self, session: AsyncSession, tournament: models.Tournament) -> None:
+        """Post that the podium may be predicted a second time, if it may. Called after whatever can settle who is in
+        the playoff: the group's end, a tie decided at the cut, a changed rule, a seat; delivery drops a repeat."""
+        if not tournament.is_finished:
+            await self._predictions_opened(session, tournament, playoff=True)
 
     async def _predictions_opened(
         self, session: AsyncSession, tournament: models.Tournament, *, playoff: bool = False
