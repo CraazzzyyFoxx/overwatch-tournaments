@@ -166,7 +166,7 @@ describe("tournamentService.listTournaments", () => {
             sort: "participants_count",
             order: "desc",
             workspace_id: 7,
-            entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool"],
+            entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool", "player_stats"],
             status: "live",
             query: "spring",
           },

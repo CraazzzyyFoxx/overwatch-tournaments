@@ -34,6 +34,7 @@ def _message(**fields) -> SimpleNamespace:
             "message_id": 777,
             "error": None,
             "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+            "updated_at": None,
             **fields,
         }
     )

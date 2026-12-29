@@ -679,6 +679,7 @@ def assert_tournament_golden(actual: dict) -> None:
                 "draft_format_json",
                 "prize_pool",
                 "sponsors",
+                "has_player_stats",
                 *(("workspace_id", "discipline") if owner else ()),
                 *(("mode_id", "mode") if "map_id" in value else ()),
                 *(("played_at", "is_live", "is_final", "is_third_place") if encounter else ()),

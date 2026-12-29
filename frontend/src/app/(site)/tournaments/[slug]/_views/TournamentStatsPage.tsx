@@ -324,7 +324,7 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
       cell: (row) => <ContextPlace place={placeOf(row)} />
     },
     {
-      key: "heroes",
+      key: "characters",
       label: t("stats.players.heroes"),
       cell: (row) => <ContextHeroes ids={row.context.character_ids} catalog={heroes} />
     },
