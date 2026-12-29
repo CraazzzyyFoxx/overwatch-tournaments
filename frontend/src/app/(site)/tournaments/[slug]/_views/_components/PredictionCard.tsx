@@ -43,32 +43,65 @@ const PLACES = "grid gap-4 @lg:auto-cols-fr @lg:grid-flow-col";
 /** The select's own value for "no team here". */
 const NONE = "none";
 
+/** What the exact places of a round are worth. */
+const EXACT_POINTS = { 1: [5, 3, 2], 2: [2, 1, 1] } as const;
+
+/** 1 is made before the first match, 2 between the group and the playoff. */
+type Round = keyof typeof EXACT_POINTS;
+/** What the two rounds share. */
+type Summary = Pick<TournamentPredictions, "places" | "team_ids" | "total" | "mine" | "shares">;
+
+const maxPoints = (round: Round, places: number) =>
+  EXACT_POINTS[round].slice(0, places).reduce((sum: number, points) => sum + points, 0);
+
+/** A round's own words, under the same keys. */
+const useRoundTranslations = (round: Round) =>
+  useTranslations(
+    round === 1 ? "tournamentDetail.predictions" : "tournamentDetail.predictions.second"
+  );
+
 /**
- * The viewer's podium prediction: made and changed until the first match, then shown against the shares, then with
- * its points. Draws nothing while there is nothing to predict and nothing predicted.
+ * The viewer's podium predictions, the second over the first: made and changed until the first match (of the playoff),
+ * then shown against the shares, then with their points. Draws nothing while there is nothing to predict and nothing
+ * predicted. `linked` is off on the page the link leads to.
  */
-export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament }>) {
+export function PredictionCard({
+  tournament,
+  linked = true
+}: Readonly<{ tournament: Tournament; linked?: boolean }>) {
   const viewer = usePredictionViewer();
   // Keyed: one account's half-made picks must not wait in the form for the next one.
-  return viewer === null ? null : (
-    <ViewerPredictionCard key={viewer} tournament={tournament} viewer={viewer} />
-  );
+  return viewer === null
+    ? null
+    : ([2, 1] as const).map((round) => (
+        <ViewerPredictionCard
+          key={`${round}:${viewer}`}
+          tournament={tournament}
+          viewer={viewer}
+          round={round}
+          linked={linked}
+        />
+      ));
 }
 
 function ViewerPredictionCard({
   tournament,
-  viewer
-}: Readonly<{ tournament: Tournament; viewer: string }>) {
+  viewer,
+  round,
+  linked
+}: Readonly<{ tournament: Tournament; viewer: string; round: Round; linked: boolean }>) {
   const t = useTranslations("tournamentDetail.predictions");
+  const tRound = useRoundTranslations(round);
   const tDetail = useTranslations("tournamentDetail");
   const tCommon = useTranslations("common");
   const { status } = useAuthProfile();
   const openAuthModal = useAuthModalStore((state) => state.open);
-  const { data } = useTournamentPredictions(tournament.id);
+  const { data: both } = useTournamentPredictions(tournament.id);
+  const data = round === 1 ? both : both?.second;
   const [editing, setEditing] = useState(false);
   const open = data?.state === "open";
   const mine = data?.mine ?? null;
-  const shown = data !== undefined && data.state !== "unavailable" && (open || mine !== null);
+  const shown = data != null && data.state !== "unavailable" && (open || mine !== null);
   const askToSignIn = open && status !== "authenticated";
   const teamsQuery = usePredictionTeams(tournament, data?.team_ids ?? [], shown && !askToSignIn);
 
@@ -78,8 +111,8 @@ function ViewerPredictionCard({
 
   if (askToSignIn) {
     return (
-      <OverviewSection title={t("pickTitle")} subtitle={teamsCount}>
-        <Intro places={data.places} />
+      <OverviewSection title={tRound("pickTitle")} subtitle={teamsCount}>
+        <Intro round={round} places={data.places} />
         <Button
           type="button"
           className="mt-4"
@@ -99,7 +132,7 @@ function ViewerPredictionCard({
   const { teams } = teamsQuery;
   if (!teams) {
     return teamsError ? (
-      <OverviewSection title={t(mine === null ? "pickTitle" : "myTitle")}>
+      <OverviewSection title={tRound(mine === null ? "pickTitle" : "myTitle")}>
         {teamsError}
       </OverviewSection>
     ) : null;
@@ -109,11 +142,12 @@ function ViewerPredictionCard({
   const complete = mine !== null && mine.picks.length === data.places;
   if (open && (editing || !complete)) {
     return (
-      <OverviewSection title={t("pickTitle")} subtitle={teamsCount}>
-        <Intro places={data.places} />
+      <OverviewSection title={tRound("pickTitle")} subtitle={teamsCount}>
+        <Intro round={round} places={data.places} />
         <PickForm
           tournamentId={tournament.id}
           viewer={viewer}
+          round={round}
           predictions={data}
           teams={teams}
           onSaved={() => setEditing(false)}
@@ -124,26 +158,34 @@ function ViewerPredictionCard({
     );
   }
   if (mine === null) return null;
+  // One result for both predictions: the first card says it, the second when there is no first.
+  const result = round === 1 || !both?.mine;
 
   return (
     <OverviewSection
-      title={t("myTitle")}
+      title={tRound("myTitle")}
       subtitle={mine.rank === null ? wideOnly(t("total", { count: data.total })) : undefined}
       action={
-        <SectionLink href={`/tournaments/${tournament.slug}/predictions`}>{t("all")}</SectionLink>
+        linked ? (
+          <SectionLink href={`/tournaments/${tournament.slug}/predictions`}>{t("all")}</SectionLink>
+        ) : undefined
       }
     >
-      {mine.points !== null && mine.rank !== null ? (
+      {result && mine.points !== null && mine.rank !== null ? (
         <div className="mb-5 grid grid-cols-2 gap-x-6">
           <ProfileStat
             label={t("table.points")}
             value={mine.points}
-            sub={t("maxPoints", { places: data.places })}
+            sub={tDetail("common.ofTotal", {
+              total:
+                maxPoints(1, both?.places ?? 0) +
+                (both?.second ? maxPoints(2, both.second.places) : 0)
+            })}
           />
           <ProfileStat
             label={t("place")}
             value={mine.rank}
-            sub={tDetail("common.ofTotal", { total: data.total })}
+            sub={tDetail("common.ofTotal", { total: mine.people ?? data.total })}
           />
         </div>
       ) : null}
@@ -158,8 +200,8 @@ function ViewerPredictionCard({
   );
 }
 
-function Intro({ places }: Readonly<{ places: number }>) {
-  const t = useTranslations("tournamentDetail.predictions");
+function Intro({ round, places }: Readonly<{ round: Round; places: number }>) {
+  const t = useRoundTranslations(round);
   return (
     <p className="max-w-[70ch] text-caption text-[color:var(--aqt-fg-muted)]">
       {t("intro", { places })}
@@ -170,6 +212,7 @@ function Intro({ places }: Readonly<{ places: number }>) {
 function PickForm({
   tournamentId,
   viewer,
+  round,
   predictions,
   teams,
   onSaved,
@@ -177,12 +220,14 @@ function PickForm({
 }: Readonly<{
   tournamentId: number;
   viewer: string;
-  predictions: TournamentPredictions;
+  round: Round;
+  predictions: Summary;
   teams: ReadonlyMap<number, Team>;
   onSaved: () => void;
   onCancel?: () => void;
 }>) {
   const t = useTranslations("tournamentDetail.predictions");
+  const tRound = useRoundTranslations(round);
   const tCommon = useTranslations("common");
   const tPlace = useTranslations("kit.ui.place");
   const id = useId();
@@ -192,7 +237,8 @@ function PickForm({
     Object.fromEntries((predictions.mine?.picks ?? []).map((pick) => [pick.place, pick.team_id]))
   );
   const save = useMutation({
-    mutationFn: (teamIds: number[]) => tournamentService.savePrediction(tournamentId, teamIds),
+    mutationFn: (teamIds: number[]) =>
+      tournamentService.savePrediction(tournamentId, teamIds, round),
     // Reported below: the global handler would say it a second time.
     meta: { suppressErrorToast: true, errorTitle: t("saveError") },
     onSuccess: async (saved) => {
@@ -206,9 +252,16 @@ function PickForm({
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
-        notify.error(t("closedOnSave"));
+        notify.error(tRound("closedOnSave"));
         // Closed at once, not when the refetch lands: it may fail and leave the form open.
-        queryClient.setQueryData(queryKey, (old) => old && { ...old, state: "closed" as const });
+        queryClient.setQueryData(
+          queryKey,
+          (old) =>
+            old &&
+            (round === 1
+              ? { ...old, state: "closed" as const }
+              : { ...old, second: old.second && { ...old.second, state: "closed" as const } })
+        );
       } else notify.apiError(error, { title: t("saveError") });
       void queryClient.invalidateQueries({ queryKey });
     }
@@ -286,7 +339,7 @@ function PickForm({
           </Button>
         ) : null}
         {predictions.mine === null ? (
-          <p className="text-caption text-[color:var(--aqt-fg-muted)]">{t("nameNotice")}</p>
+          <p className="text-caption text-[color:var(--aqt-fg-muted)]">{tRound("nameNotice")}</p>
         ) : null}
       </div>
     </form>
@@ -298,8 +351,8 @@ function MyPicks({
   picks,
   teams
 }: Readonly<{
-  predictions: TournamentPredictions;
-  picks: NonNullable<TournamentPredictions["mine"]>["picks"];
+  predictions: Summary;
+  picks: NonNullable<Summary["mine"]>["picks"];
   teams: ReadonlyMap<number, Team>;
 }>) {
   const t = useTranslations("tournamentDetail.predictions");

@@ -53,7 +53,8 @@ const OPEN: TournamentPredictions = {
   team_ids: [1, 2, 3, 4],
   total: 7,
   mine: null,
-  shares: null
+  shares: null,
+  second: null
 };
 const PICKS = [
   { place: 1, team_id: 1, points: null },
@@ -63,7 +64,7 @@ const PICKS = [
 const SAVED: TournamentPredictions = {
   ...OPEN,
   total: 8,
-  mine: { picks: PICKS, points: null, rank: null },
+  mine: { picks: PICKS, points: null, rank: null, people: null },
   shares: [
     { place: 1, team_id: 1, count: 4 },
     { place: 1, team_id: 4, count: 4 },
@@ -205,7 +206,7 @@ describe("PredictionCard", () => {
     expect(button("Save prediction")?.disabled).toBe(false);
 
     await click(button("Save prediction"));
-    expect(savePrediction).toHaveBeenCalledWith(88, [1, 2, 3]);
+    expect(savePrediction).toHaveBeenCalledWith(88, [1, 2, 3], 1);
     expect(container.textContent).toContain("My prediction");
     expect(container.textContent).toContain("picked by 50%");
   });
@@ -214,7 +215,7 @@ describe("PredictionCard", () => {
     const two = { ...OPEN, places: 2, team_ids: [1, 2] };
     await render({
       ...two,
-      mine: { picks: PICKS.slice(0, 2), points: null, rank: null },
+      mine: { picks: PICKS.slice(0, 2), points: null, rank: null, people: null },
       shares: []
     });
     await click(button("Edit"));
@@ -223,11 +224,14 @@ describe("PredictionCard", () => {
     await pick(1, "Alpha");
     await pick(0, "Beta");
     await click(button("Save prediction"));
-    expect(savePrediction).toHaveBeenCalledWith(88, [2, 1]);
+    expect(savePrediction).toHaveBeenCalledWith(88, [2, 1], 1);
   });
 
   it("asks to finish a prediction that lost a team, and never keeps the lost team", async () => {
-    await render({ ...SAVED, mine: { picks: PICKS.slice(0, 2), points: null, rank: null } });
+    await render({
+      ...SAVED,
+      mine: { picks: PICKS.slice(0, 2), points: null, rank: null, people: null }
+    });
 
     expect(place(0).textContent).toBe("Alpha");
     expect(button("Save prediction")?.disabled).toBe(true);
@@ -358,18 +362,70 @@ describe("PredictionCard", () => {
           { place: 3, team_id: 3, points: 0 }
         ],
         points: 6,
-        rank: 12
+        rank: 12,
+        people: 70
       }
     });
 
     expect(container.textContent).toContain("Points6of 10");
-    expect(container.textContent).toContain("Place12of 64");
+    expect(container.textContent).toContain("Place12of 70");
     expect([...container.querySelectorAll("li")].map((row) => row.textContent)).toEqual([
       expect.stringContaining("Alpha+5"),
       expect.stringContaining("Beta+1"),
       expect.stringContaining("Gamma0")
     ]);
     expect(button("Edit")).toBeUndefined();
+  });
+
+  it("offers the second prediction on the playoff's teams beside the first, and saves it apart", async () => {
+    const second = { ...OPEN, state: "open" as const, places: 2, team_ids: [2, 4], total: 0 };
+    const both = { ...SAVED, state: "closed" as const, second };
+    savePrediction.mockRejectedValue(
+      new ApiError(409, [{ msg: "closed", code: "predictions_closed" }])
+    );
+    await render(both);
+
+    expect(container.textContent).toMatch(/The playoff teams are known.*My prediction.*Alpha/);
+    expect(await offered(0)).toEqual(["Beta", "Delta"]);
+    await click(options().find((node) => node.textContent === "Delta"));
+    await pick(1, "Beta");
+    getPredictions.mockRejectedValue(new Error("down"));
+    await click(button("Save prediction"));
+    await settle();
+
+    expect(savePrediction).toHaveBeenCalledWith(88, [4, 2], 2);
+    // Refused: the second form goes, the first prediction stays.
+    expect(button("Save prediction")).toBeUndefined();
+    expect(container.textContent).toContain("My prediction");
+  });
+
+  it("sums both predictions into one result", async () => {
+    const mine = (points: number[]) => ({
+      picks: PICKS.map((pick, index) => ({ ...pick, points: points[index] })),
+      points: 7,
+      rank: 2,
+      people: 9
+    });
+    const second = {
+      ...SAVED,
+      state: "finished" as const,
+      mine: mine([0, 1, 1])
+    };
+    const both = { ...SAVED, state: "finished" as const, mine: mine([5, 0, 0]), second };
+    await render(both);
+    expect(container.textContent?.match(/Points7of 14Place2of 9/g)).toHaveLength(1);
+    expect(container.querySelectorAll("li")).toHaveLength(6);
+  });
+
+  it("shows the result of whoever made only the second prediction", async () => {
+    const mine = { picks: PICKS, points: 4, rank: 2, people: 9 };
+    await render({
+      ...OPEN,
+      state: "finished",
+      second: { ...SAVED, state: "finished", mine }
+    });
+    expect(container.textContent).toContain("My second prediction");
+    expect(container.textContent).toContain("Points4of 14");
   });
 
   it.each<TournamentPredictions>([

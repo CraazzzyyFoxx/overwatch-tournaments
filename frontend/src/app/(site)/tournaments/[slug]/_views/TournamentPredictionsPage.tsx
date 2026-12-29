@@ -41,6 +41,7 @@ import { UpdatingBadge } from "../_components/UpdatingBadge";
 import { readViewParam, ViewSegment } from "../_components/ViewSegment";
 import { usePredictionTeams, useTournamentPredictions } from "../_hooks/useTournamentPredictions";
 import { PickPoints } from "./_components/PickPoints";
+import { PredictionCard } from "./_components/PredictionCard";
 import {
   endsInStandings,
   finalPodium,
@@ -113,17 +114,25 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
       <TournamentPredictionsSkeleton />
     );
   }
-  if (data.state !== "open" && data.total === 0) {
+  const { second } = data;
+  const expected = second?.state === "expected";
+  const nobodyFirst = data.state !== "open" && data.total === 0;
+  if (nobodyFirst && (!second || expected)) {
     return (
       <TournamentPageState
         state="empty"
         title={t("empty.title")}
-        description={t("empty.description")}
+        description={t(expected ? "second.expected" : "empty.description")}
       />
     );
   }
 
-  const content = (
+  const first = nobodyFirst ? (
+    // Only the second prediction was made: a list with no podium of the first beside it.
+    second?.state === "open" ? null : (
+      <TournamentPeople tournamentId={tournament.id} teams={teams} />
+    )
+  ) : (
     <div className={PREDICTIONS_GRID}>
       {query.isFetching && !query.isError ? <UpdatingBadge /> : null}
       {data.shares === null ? (
@@ -162,6 +171,18 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
         <TournamentPeople tournamentId={tournament.id} teams={teams} />
       )}
     </div>
+  );
+  const content = second ? (
+    <div className="grid gap-4 *:min-w-0">
+      {expected ? (
+        <p className="text-caption text-[color:var(--aqt-fg-muted)]">{t("second.expected")}</p>
+      ) : (
+        <PredictionCard tournament={tournament} linked={false} />
+      )}
+      {first}
+    </div>
+  ) : (
+    first
   );
   return failed.length > 0 ? (
     <TournamentPageState
@@ -357,11 +378,19 @@ function TournamentPeople({
         <ol aria-label={t("table.label")} className="@container">
           {rows.map((row, index) => (
             <PersonRow key={index} row={row} medal className="first:border-t-0">
-              <Picks
-                picks={row.picks}
-                teams={teams}
-                className={cn("col-span-full", row.rank !== null && "@md:col-start-2")}
-              />
+              <div
+                className={cn("col-span-full grid gap-1", row.rank !== null && "@md:col-start-2")}
+              >
+                {row.picks.length > 0 ? <Picks picks={row.picks} teams={teams} /> : null}
+                {row.second_picks?.length ? (
+                  <>
+                    <p className="text-label text-[color:var(--aqt-fg-dim)]">
+                      {t("second.pickTitle")}
+                    </p>
+                    <Picks picks={row.second_picks} teams={teams} />
+                  </>
+                ) : null}
+              </div>
             </PersonRow>
           ))}
         </ol>
