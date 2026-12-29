@@ -384,7 +384,7 @@ function TournamentPeople({
                 {row.picks.length > 0 ? <Picks picks={row.picks} teams={teams} /> : null}
                 {row.second_picks?.length ? (
                   <>
-                    <p className="text-label text-[color:var(--aqt-fg-dim)]">
+                    <p className="mt-1.5 text-label text-[color:var(--aqt-fg-dim)] first:mt-0">
                       {t("second.pickTitle")}
                     </p>
                     <Picks picks={row.second_picks} teams={teams} />

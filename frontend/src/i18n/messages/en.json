@@ -4029,6 +4029,7 @@
         "intro": "The playoff teams are known, and a second prediction is open until the first playoff match. The exact place gives {places, plural, =2 {2 and 1 points} other {2, 1 and 1 points}}, a wrong place gives nothing. Your first prediction stays as it is.",
         "nameNotice": "Your nickname and prediction will show in the public table once the first playoff match starts.",
         "closedOnSave": "The second prediction is closed.",
+        "points": "Points for both predictions",
         "expected": "Predictions will open again before the playoff, once its teams are known."
       },
       "table": {

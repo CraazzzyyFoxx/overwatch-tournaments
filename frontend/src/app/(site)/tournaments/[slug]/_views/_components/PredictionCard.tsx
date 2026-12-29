@@ -61,7 +61,7 @@ const useRoundTranslations = (round: Round) =>
   );
 
 /**
- * The viewer's podium predictions, the second over the first: made and changed until the first match (of the playoff),
+ * The viewer's podium predictions, the first and then the second: made and changed until the first match (of the playoff),
  * then shown against the shares, then with their points. Draws nothing while there is nothing to predict and nothing
  * predicted. `linked` is off on the page the link leads to.
  */
@@ -73,7 +73,7 @@ export function PredictionCard({
   // Keyed: one account's half-made picks must not wait in the form for the next one.
   return viewer === null
     ? null
-    : ([2, 1] as const).map((round) => (
+    : ([1, 2] as const).map((round) => (
         <ViewerPredictionCard
           key={`${round}:${viewer}`}
           tournament={tournament}
@@ -176,7 +176,7 @@ function ViewerPredictionCard({
       {result && mine.points !== null && mine.rank !== null ? (
         <div className="mb-5 grid grid-cols-2 gap-x-6">
           <ProfileStat
-            label={t("table.points")}
+            label={t(both?.mine && both.second?.mine ? "second.points" : "table.points")}
             value={mine.points}
             sub={tDetail("common.ofTotal", {
               total:

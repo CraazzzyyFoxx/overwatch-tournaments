@@ -385,7 +385,7 @@ describe("PredictionCard", () => {
     );
     await render(both);
 
-    expect(container.textContent).toMatch(/The playoff teams are known.*My prediction.*Alpha/);
+    expect(container.textContent).toMatch(/My prediction.*Alpha.*The playoff teams are known/);
     expect(await offered(0)).toEqual(["Beta", "Delta"]);
     await click(options().find((node) => node.textContent === "Delta"));
     await pick(1, "Beta");
@@ -422,7 +422,7 @@ describe("PredictionCard", () => {
     };
     const both = { ...SAVED, state: "finished" as const, mine: mine([5, 0, 0]), second };
     await render(both);
-    expect(container.textContent?.match(/Points7of 14Place2of 9/g)).toHaveLength(1);
+    expect(container.textContent?.match(/Points for both predictions7of 14Place2of 9/g)).toHaveLength(1);
     expect(container.querySelectorAll("li")).toHaveLength(6);
   });
 
