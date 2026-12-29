@@ -643,6 +643,8 @@ class StageGenerationMixin(StageServiceBase):
         if stage.is_published:
             request_stage_reconcile(session, stage.id)
             await self._notify_published_encounters(session, stage)
+        if stage.stage_type in BRACKET_STAGE_TYPES:
+            await self._seats_changed(session, stage.tournament_id)
 
         await self._finish_structure_write(
             session,

@@ -11,6 +11,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from shared import models
@@ -32,7 +33,7 @@ from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
 from src.services.flow.service import flow_service
 from src.services.notifications.lifecycle import lifecycle_notifier
-from src.services.prediction import _first_playoff, _Node, prediction_service
+from src.services.prediction import _Node, _playoff, prediction_service
 from tests._encounter_layer import EncounterLayerCase, add_encounter, add_stage_node
 from tests._rpc_fakes import CapturingBroker, make_identity
 
@@ -792,8 +793,16 @@ class SecondPredictionTests(PredictionCase):
         await self.set_seat(2, input_type="empty", team_id=None)
         self.assertEqual("expected", await self.second_state())
         self.assertEqual("conflict", (await self.put("a", 0, 2, round=2))["error"]["code"])
-        # Somebody else plays for the team that left.
-        await self.set_seat(2, input_type="final", team_id=self.teams[3], seat_source="manual")
+        # Deleted rather than cleared, it is as empty.
+        await self.set_seat(2, input_type="final", team_id=self.teams[1])
+        self.assertEqual("open", await self.second_state())
+        async with self.Session() as s:
+            seat = models.StageItemInput
+            seat_id = await s.scalar(sa.select(seat.id).where(seat.stage_item_id == self.item_id, seat.slot == 2))
+            await stage_service.delete_stage_item_input(s, seat_id)
+        self.assertEqual("expected", await self.second_state())
+        # Somebody else plays for the team that left; the seats below the deleted one moved up.
+        await self.set_seat(3, input_type="final", team_id=self.teams[3], seat_source="manual")
         self.assertEqual("open", await self.second_state())
         await self.predict("a", 3, 0, 2, round=2)
 
@@ -1042,15 +1051,16 @@ class SecondPredictionLifeTests(PredictionCase):
                     StageItemInputCreate(slot=slot, input_type="final", team_id=self.teams[index]),
                 )
 
-    async def another_playoff(self) -> int:
-        """An elimination stage after the playoff, nothing wired to it; its branch's id."""
+    async def another_bracket(self, *, order: int = 2) -> int:
+        """An elimination stage nothing is wired to, after the playoff unless ``order`` says otherwise; its branch's
+        id."""
         async with self.Session() as s:
             stage = models.Stage(
                 tournament_id=self.tournament_id,
                 scoring_rule_id=self.rule_id,
                 name="Another",
                 stage_type=enums.StageType.SINGLE_ELIMINATION,
-                order=2,
+                order=order,
             )
             s.add(stage)
             await s.flush()
@@ -1210,47 +1220,168 @@ class SecondPredictionLifeTests(PredictionCase):
 
     async def test_a_later_stage_ends_them_only_when_teams_wait_in_it(self) -> None:
         await self._seated_after_the_group()
-        later = await self.another_playoff()
+        later = await self.another_bracket()
         self.assertEqual("open", (await self.second())[0])
         await self.seat(1, item_id=later)
         self.assertEqual("open", (await self.second())[0])
+        await self.predict("a", 0, 1, 2, round=2)
         # The group's fifth team waits for the winners: the first stage was a play-in.
         async with self.Session() as s:
             s.add(models.StageItemInput(stage_item_id=later, slot=2, input_type="final", team_id=self.teams[4]))
             await s.commit()
         self.assertEqual((None, []), await self.second())
+        await self._assert_no_second_round()
+
+    async def _assert_no_second_round(self) -> None:
+        """Nor does the first match, or the finish, bring back the prediction ``a`` made: it earns nothing anywhere."""
+        await self.encounter(0, 1, started_at=NOW)
+        self.assertEqual((None, []), await self.second())
+        self.assertEqual(0, (await self.table())["total"])
+        await self.finish({0: 1, 1: 2, 2: 3})
+        self.assertEqual((None, []), await self.second())
+        async with self.Session() as s:
+            self.assertEqual([], await prediction_service.settled(s, self.tournament_id))
+        for subject in ("predictions_leaderboard", "predictions_workspace_leaderboard"):
+            self.assertEqual(0, (await self.table(subject))["total"], subject)
+
+    async def test_a_wired_play_in_whose_main_bracket_is_seated_by_hand(self) -> None:
+        await self.wire(4)
+        main = await self.another_bracket()
+        await self.end_group()
+        self.assertEqual("open", (await self.second())[0])
+        await self.predict("a", 0, 1, 2, round=2)
+        # The best of the rest waits there for the winners of the wired stage.
+        await self.seat(4, item_id=main)
+        self.assertEqual((None, []), await self.second())
+        self.assertEqual("conflict", (await self.put("a", 0, 1, 2, round=2))["error"]["code"])
+        await self._assert_no_second_round()
+
+    async def test_only_the_playoff_s_own_teams_earn(self) -> None:
+        """A picked team that left the playoff earns nothing though another bracket, before the group, seats it."""
+        elsewhere = await self.another_bracket(order=-1)
+        await self.wire(4)
+        await self.end_group()
+        await self.seat(3, item_id=elsewhere)
+        await self.predict("a", 0, 1, 3, round=2)
+        await self.result((3, 4), (0, 2))
+        self.assertEqual(("open", [0, 1, 2, 4]), await self.second())
+        await self.encounter(0, 1, started_at=NOW)
+        (row,) = (await self.table())["results"]
+        self.assertEqual([1, 2], [pick["place"] for pick in row["second_picks"]])
+        await self.finish({0: 1, 1: 2, 3: 3})
+        self.assertEqual([3], [row["points"] for row in (await self.table())["results"]])
+        rows = (await self.table("predictions_workspace_leaderboard"))["results"]
+        self.assertEqual([3], [row["points"] for row in rows])
+        async with self.Session() as s:
+            self.assertEqual([3], [won.points for won in await prediction_service.settled(s, self.tournament_id)])
+
+    async def test_the_bracket_that_opens_them_posts_itself(self) -> None:
+        """Without the standings job it asks for: the first match may start before that one runs."""
+        await self.end_group()
+        await self.seat(*range(4))
+        await self.run_jobs()
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual([], await self._broadcasts())
+        await self.move(self.playoff_node_id, "live")
+        self.assertEqual([(f"tournament:{self.tournament_id}:playoff", 4)], [_key(p) for p in await self._broadcasts()])
+
+    async def test_the_generation_job_that_opens_them_posts_itself(self) -> None:
+        await self.end_group()
+        await self.seat(*range(4))
+        await self.move(self.playoff_node_id, "ready")
+        async with self.Session() as s:
+            job = await request_bracket_job(
+                s, tournament_id=self.tournament_id, stage_id=self.stage_id, operation="generate_stage"
+            )
+            await s.commit()
+        with patch.object(bracket_worker.db, "async_session_maker", self.Session):
+            await bracket_worker.process_bracket_job(job.id)
+        self.assertEqual([(f"tournament:{self.tournament_id}:playoff", 4)], [_key(p) for p in await self._broadcasts()])
+
+    async def test_a_failing_opening_check_fails_nothing_else(self) -> None:
+        async def broken(session: AsyncSession, *_: object) -> None:
+            calls.append(1)
+            await session.execute(sa.text("SELECT no_such_column"))
+
+        calls: list[int] = []
+        node, seat, position = models.FlowNode, models.StageItemInput, models.BracketEncounter
+        top = await self.wire(4)
+
+        async def stored() -> tuple[str, str, int, int, int]:
+            async with self.Session() as s:
+                return (
+                    await s.scalar(sa.select(node.status).where(node.id == self.group_node_id)),
+                    await s.scalar(sa.select(node.status).where(node.id == self.playoff_node_id)),
+                    await s.scalar(sa.select(node.config["n"].as_integer()).where(node.id == top)),
+                    await s.scalar(sa.select(sa.func.count()).where(seat.stage_item_id == self.item_id)),
+                    await s.scalar(sa.select(sa.func.count()).where(position.stage_id == self.stage_id)),
+                )
+
+        async def save_flow() -> None:
+            async with self.Session() as s:
+                change = FlowNodeUpsert(id=top, kind="filter", name="Top", config={"mode": "top", "n": 8})
+                await flow_service.apply_changes(s, self.tournament_id, FlowChanges(nodes=[change]), actor=None)
+                await s.commit()
+
+        async def add_seat() -> None:
+            async with self.Session() as s:
+                data = StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
+                await stage_service.create_stage_item_input(s, self.item_id, data)
+
+        with patch.object(prediction_service, "open_team_count", broken):
+            for step, act, expected in (
+                ("result", self.end_group, ("completed", "draft", 4, 0, 0)),
+                ("flow save", save_flow, ("completed", "draft", 8, 0, 0)),
+                ("transition", lambda: self.move(self.playoff_node_id, "ready"), ("completed", "ready", 8, 8, 0)),
+                ("bracket", lambda: self.run_jobs(bracket="generate_stage"), ("completed", "ready", 8, 8, 7)),
+                ("seat", add_seat, ("completed", "ready", 8, 9, 7)),
+                ("start", lambda: self.move(self.playoff_node_id, "live"), ("completed", "live", 8, 9, 7)),
+            ):
+                with self.subTest(step):
+                    calls.clear()
+                    await act()
+                    self.assertEqual(expected, await stored())
+                    self.assertEqual(step != "start", bool(calls))
+        self.assertEqual([], await self._broadcasts())
 
 
 def _key(post: dict) -> tuple[str, int]:
     return post["dedupe_key"], post["payload"]["teams"]
 
 
-class FirstPlayoffTests(TestCase):
+class PlayoffFieldTests(TestCase):
     """Which elimination stages the second prediction is about."""
 
     def check(self, expected: str, wires: str, formation: str = "F") -> None:
-        """``wires``: ``a>b`` pairs or lone nodes, all of them done but ``p…``. ``F``/``G`` are formations, ``g…``
-        groups, ``p…`` playoffs, ``f…`` filters; the stages are ordered as they are first named."""
+        """``wires``: ``a>b`` pairs or lone nodes. ``F``/``G`` are formations, ``g…`` groups, ``p…`` playoffs, ``f…``
+        filters; the stages are ordered as they are first named. A playoff's one team is sent by its wires, or seated
+        in the ``expected`` ones; every group has all the teams."""
         edges = [wire.split(">") for wire in wires.split()]
         ids = {name: index for index, name in enumerate(dict.fromkeys(itertools.chain(*edges)), 1)}
-        kinds = {"F": "formation", "G": "formation", "g": "stage", "p": "stage", "f": "filter"}
+        kinds = {"F": "formation", "G": "formation", "f": "filter"}
         types = {"g": enums.StageType.SWISS, "p": enums.StageType.DOUBLE_ELIMINATION}
-        done = {"F": "completed", "G": "completed", "g": "completed", "p": "ready", "f": "final"}
-        nodes = [
-            _Node(
-                index,
-                kinds[name[0]],
-                done[name[0]],
-                index if name[0] in types else None,
-                types.get(name[0]),
-                index if name[0] in types else None,
-                [ids[edge[0]] for edge in edges if len(edge) == 2 and edge[1] == name],
+        nodes = []
+        for name, index in ids.items():
+            stage = name[0] in types
+            sources = [ids[edge[0]] for edge in edges if len(edge) == 2 and edge[1] == name]
+            nodes.append(
+                _Node(
+                    id=index,
+                    kind=kinds.get(name[0], "stage"),
+                    status="draft" if name[0] == "p" and sources else "ready" if name[0] == "p" else "completed",
+                    stage_id=index if stage else None,
+                    stage_type=types.get(name[0]),
+                    order=index if stage else None,
+                    sources=sources,
+                    sent=[index] if sources else [],
+                    seated=[index] if name in expected.split() and not sources else [],
+                    played=list(ids.values()) if name[0] == "g" else [],
+                    first_seats=1,
+                    started=False,
+                )
             )
-            for name, index in ids.items()
-        ]
-        found = _first_playoff(nodes, ids.get(formation))
-        names = {index: name for name, index in ids.items()}
-        self.assertEqual(expected.split(), sorted(names[node.id] for node in found.stages) if found else [])
+        found = _playoff(nodes, ids.get(formation))
+        self.assertEqual({ids[name] for name in expected.split()}, found.team_ids if found else set())
         self.assertTrue(found is None or found.is_known)
 
     def test_the_stages_the_group_feeds(self) -> None:

@@ -4,7 +4,8 @@ Revision ID: predict02
 Revises: factdrop01
 
 ``round`` joins both unique keys. A row written without it is a first prediction, so the previous release keeps
-working beside this one.
+writing beside this one. It reads every row as a first prediction, though: do not release this (or roll it back) while a
+second window is open, or its copies would show and score the second predictions as first ones.
 """
 
 from collections.abc import Sequence

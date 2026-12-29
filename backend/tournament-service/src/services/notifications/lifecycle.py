@@ -248,32 +248,39 @@ class LifecycleNotifier:
         await self._predictions_opened(session, tournament)
 
     async def on_playoff_known(self, session: AsyncSession, tournament: models.Tournament) -> None:
-        """Post that the podium may be predicted a second time, if it may. Called after whatever can settle who is in
-        the playoff: the group's end, a tie decided at the cut, a changed rule, a seat; delivery drops a repeat."""
+        """Post that the podium may be predicted a second time, if it may. Called in the transaction of whatever can
+        settle who is in the playoff: the group's end, a tie decided at the cut, a changed rule, a seat, a generated
+        bracket. Delivery drops a repeat."""
         if not tournament.is_finished:
             await self._predictions_opened(session, tournament, playoff=True)
 
     async def _predictions_opened(
         self, session: AsyncSession, tournament: models.Tournament, *, playoff: bool = False
     ) -> None:
+        """Never fails the caller: a post is not worth a result or a stage's move."""
         if tournament.is_hidden or not tournament.discord_broadcasts_enabled:
             return
-        teams = await prediction_service.open_team_count(session, tournament.id, 2 if playoff else 1)
-        if teams is None:
-            return
-        await broadcast(
-            session,
-            kind="predictions.opened",
-            payload={
-                "tournament_id": tournament.id,
-                "tournament_name": tournament.name,
-                "teams": teams,
-                "playoff": playoff or None,
-            },
-            workspace_id=tournament.workspace_id,
-            # One post each per tournament: a playoff seated again is not news.
-            dedupe_key=f"tournament:{tournament.id}{':playoff' if playoff else ''}",
-        )
+        tournament_id = tournament.id
+        try:
+            async with session.begin_nested():
+                teams = await prediction_service.open_team_count(session, tournament_id, 2 if playoff else 1)
+                if teams is None:
+                    return
+                await broadcast(
+                    session,
+                    kind="predictions.opened",
+                    payload={
+                        "tournament_id": tournament_id,
+                        "tournament_name": tournament.name,
+                        "teams": teams,
+                        "playoff": playoff or None,
+                    },
+                    workspace_id=tournament.workspace_id,
+                    # One post each per tournament: a playoff seated again is not news.
+                    dedupe_key=f"tournament:{tournament_id}{':playoff' if playoff else ''}",
+                )
+        except Exception:
+            logger.exception("predictions.opened post failed", tournament_id=tournament_id)
 
     async def _left_in_reserve(
         self, session: AsyncSession, tournament: models.Tournament, formation: models.FlowNode
