@@ -227,7 +227,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.10'
+          cpus: '0.50'
           memory: 64M
         reservations:
           cpus: '0.05'
@@ -239,10 +239,13 @@ services:
     networks:
       - app-network
     healthcheck:
+      # Each probe starts a second xray under the same CPU limit; every 10s it starved the proxy itself.
       test: ["CMD", "xray", "run", "-test", "-config", "/etc/xray/config.json"]
-      interval: 10s
+      interval: 60s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 2s
 
   # app-service is headless: served by app-svc (rpc.app.*) behind the gateway.
   # The former HTTP `backend` service was decommissioned.
