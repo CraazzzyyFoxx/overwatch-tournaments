@@ -4,7 +4,7 @@
 #
 # Crontab here, UTC, in the mirror's line so that it follows the new dump:
 #   45 4 * * * <checkout>/ops/backup/mirror.sh >> <log> 2>&1; <checkout>/ops/backup/restore-check.sh >> <log> 2>&1
-# Reads MIRROR_DIR from the same ops/backup/mirror.env.
+# Reads MIRROR_DIR from the same ops/backup/mirror.env; HOSTTAG and SOURCE_DB there override production's names.
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1090
@@ -13,8 +13,13 @@ CONTAINER=owt-copy
 IMAGE=postgres:19.0 # production's
 DB=owt_copy
 
-DUMP=$(find "$MIRROR_DIR/pg" -name '*.dump' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
-[ -n "$DUMP" ] || { echo "no dump in $MIRROR_DIR/pg" >&2; exit 1; }
+exec 9>"$MIRROR_DIR/.restore.lock"
+flock -n 9 || { echo "another restore is running" >&2; exit 1; }
+
+# Only today's: a mirror that failed must not have yesterday's dump pass for it.
+SOURCE="$MIRROR_DIR/pg/${HOSTTAG:-moscow}"
+DUMP=$(find "$SOURCE" -name "${SOURCE_DB:-anak_v5}-*.dump" -mmin -1200 -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+[ -n "$DUMP" ] || { echo "no dump of the last 20 hours in $SOURCE" >&2; exit 1; }
 echo "=== $(date -u +%FT%TZ) restore start $(basename "$DUMP")"
 
 # A throwaway: nothing here has to survive a crash. The limit keeps a rehearsal from starving the host.
