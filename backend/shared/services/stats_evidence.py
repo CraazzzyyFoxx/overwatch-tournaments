@@ -558,7 +558,11 @@ def capture_native(conn, *, scopes: Sequence[Scope], identity_map: Sequence[dict
         controls = []
 
         def rows(query=query, params=params, controls=controls):
-            with conn.execute(sa.text(query.sql()).execution_options(yield_per=ROW_BATCH), params) as cursor:
+            # Never yield_per: asyncpg's server-side cursors stay open, sort memory included, until the transaction
+            # ends, and a merge runs a hundred of these per match (2026-12-28: 5.5 GB in Postgres).
+            # shortcut: one match's rows are held at once (at most 964 events or 10,336 stats so far), read them in
+            # key order page by page if a match document ever comes near its 25 MB limit.
+            with conn.execute(sa.text(query.sql()), params) as cursor:
                 for partition in cursor.partitions(ROW_BATCH):
                     for row in partition:
                         if query.control:
@@ -578,9 +582,7 @@ def capture_native(conn, *, scopes: Sequence[Scope], identity_map: Sequence[dict
             or (scope[0] == "job" and scope[2] == "hints")
         ):
             rewritten, rewrite_params = projection(scope, mapping)
-            with conn.execute(
-                sa.text(rewritten.sql()).execution_options(yield_per=ROW_BATCH), rewrite_params
-            ) as cursor:
+            with conn.execute(sa.text(rewritten.sql()), rewrite_params) as cursor:
                 rewritten_count, invariant = semantic_digest(scope, cursor)
             if rewritten_count != count:
                 raise EvidenceError("identity projection changed multiplicity")

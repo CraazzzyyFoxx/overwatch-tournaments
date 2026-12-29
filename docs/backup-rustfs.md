@@ -57,6 +57,22 @@ restrict,command="/root/pg-backup/serve-mirror.sh" ssh-ed25519 <key> owt-mirror
 
 ---
 
+## Nightly test restore
+
+After the mirror, the monitoring host restores the newest daily dump with `ops/backup/restore-check.sh` and checks that
+its main tables are filled and its newest rows are from that day. `BackupRestoreFailed` fires when that has not
+succeeded for two days.
+
+The restored copy stays until the next night: container `owt-copy`, database `owt_copy`. **Rehearse heavy or risky work
+there, never in a transaction on production.** It holds real accounts, so it publishes no port. Reach it on that host:
+
+```bash
+docker exec -it owt-copy psql -U postgres -d owt_copy
+docker run --rm -it --network container:owt-copy <image>   # a service against the copy on 127.0.0.1:5432
+```
+
+---
+
 ## Config
 
 ```bash

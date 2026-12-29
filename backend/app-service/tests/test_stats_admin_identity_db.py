@@ -12,11 +12,12 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.repository.stats import StatsMatchRepository
+from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from shared.testing import configure_test_cache
 from shared.testing.db import create_test_async_engine, ensure_test_postgres
 from shared.testing.facts import put_facts
@@ -219,6 +220,26 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             ),
         )
         await self.session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+    async def test_the_survivor_can_take_the_sources_name(self):
+        name = await self.session.scalar(sa.select(models.User.name).where(models.User.id == self.source_id))
+        _, request = await self._request()
+        request.field_policy.name = "source"
+        await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+        self.assertEqual(
+            name, await self.session.scalar(sa.select(models.User.name).where(models.User.id == self.target_id))
+        )
+
+    async def test_a_capture_leaves_no_open_cursor_in_the_transaction(self):
+        # Production's driver: psycopg, which the other tests use, closes a server-side cursor by itself.
+        engine = create_async_engine(self.engine.url.set(drivername="postgresql+asyncpg"))
+        try:
+            async with AsyncSession(engine) as session:
+                await capture_stats_evidence(session, scopes=owner_scopes("match", (self.seed["match"].id,)))
+                left = await session.scalar(sa.text("SELECT count(*) FROM pg_cursors WHERE name <> ''"))
+        finally:
+            await engine.dispose()
+        self.assertEqual(0, left)
 
     async def test_preview_counts_every_observed_stat_and_no_gap(self):
         fact = self.seed["observations"]["facts"][0]
