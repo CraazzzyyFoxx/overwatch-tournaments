@@ -35,11 +35,12 @@ from src.services.tournament.events import publish_tournament_invalidation
 __all__ = ("FlowChangePlan", "FlowService", "flow_service", "load_flow_specs")
 
 
-async def load_flow_specs(session: AsyncSession, tournament_id: int) -> tuple[list[FlowNodeSpec], list[FlowEdgeSpec]]:
+async def load_flow_specs(session: AsyncSession, *tournament_ids: int) -> tuple[list[FlowNodeSpec], list[FlowEdgeSpec]]:
+    """The graph of a tournament, or of several side by side."""
     node_rows = await session.execute(
         sa.select(FlowNode.id, FlowNode.kind, FlowNode.config, FlowNode.stage_id, Stage.stage_type)
         .outerjoin(Stage, Stage.id == FlowNode.stage_id)
-        .where(FlowNode.tournament_id == tournament_id)
+        .where(FlowNode.tournament_id.in_(tournament_ids))
         .order_by(FlowNode.id)
     )
     nodes = [
@@ -50,7 +51,7 @@ async def load_flow_specs(session: AsyncSession, tournament_id: int) -> tuple[li
         sa.select(
             FlowEdge.id, FlowEdge.source_node_id, FlowEdge.source_port, FlowEdge.target_node_id, FlowEdge.target_port
         )
-        .where(FlowEdge.tournament_id == tournament_id)
+        .where(FlowEdge.tournament_id.in_(tournament_ids))
         .order_by(FlowEdge.id)
     )
     edges = [FlowEdgeSpec(*e) for e in edge_rows]

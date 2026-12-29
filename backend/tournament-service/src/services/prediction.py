@@ -119,7 +119,7 @@ class _Node(NamedTuple):
     #: The teams their results send it.
     sent: list[int]
     seated: list[int]
-    #: Who has a seat in its matches.
+    #: Who has a live seat in its matches: not a team replaced in all of them.
     played: list[int]
     #: The slots of its bracket no earlier match fills; ``None`` before it is generated.
     first_seats: int | None
@@ -191,7 +191,7 @@ def _playoff(nodes: Sequence[_Node], formation: int | None) -> _Playoff | None:
         if node.status == FlowNodeStatus.DRAFT:
             return bool(node.sent)
         seats = len(node.sent) if node.first_seats is None else node.first_seats
-        return 0 < seats <= len(node.seated)
+        return 0 < seats == len(node.seated)
 
     return _Playoff(
         field,
@@ -455,7 +455,9 @@ class PredictionService:
         # Only tournaments with final places: the ones whose own page reads ``finished``.
         scope = sa.and_(scope, models.Tournament.id.in_(sa.select(_final_places(scope).c.tournament_id)))
         seconds = sa.select(models.Prediction.tournament_id).where(models.Prediction.round == 2)
-        playoffs = await self._playoffs(session, sa.and_(scope, models.Tournament.id.in_(seconds)))
+        standings = await self._standings(session, sa.and_(scope, models.Tournament.id.in_(seconds)))
+        settled = [tournament_id for tournament_id, first in standings.items() if first.state == "finished"]
+        playoffs = await self._playoffs(session, models.Tournament.id.in_(settled))
         picks = _picks(scope, {team_id for playoff in playoffs.values() for team_id in playoff.team_ids}, scored=True)
         ranked = _ranked(picks)
         total = await session.scalar(sa.select(sa.func.count()).select_from(ranked))
@@ -502,9 +504,12 @@ class PredictionService:
         return [Settled(*row) for row in rows]
 
     async def _standing(self, session: AsyncSession, tournament_id: int) -> _Standing:
+        return (await self._standings(session, models.Tournament.id == tournament_id))[tournament_id]
+
+    async def _standings(self, session: AsyncSession, scope: sa.ColumnElement[bool]) -> dict[int, _Standing]:
+        """Where the first prediction of each tournament of ``scope`` stands."""
         tournament, team, node = models.Tournament, models.Team, models.FlowNode
-        this = tournament.id == tournament_id
-        teams = sa.select(team.id).where(team.tournament_id == tournament_id, predicted_team())
+        teams = sa.select(team.id).where(team.tournament_id == tournament.id, predicted_team()).correlate(tournament)
         seat = models.EncounterTeam
         started = (
             sa.exists()
@@ -513,16 +518,17 @@ class PredictionService:
                 models.Encounter.id.in_(sa.select(seat.encounter_id).where(seat.team_id.in_(teams))), _match_started()
             )
         )
-        fact = (
+        facts = (
             await session.execute(
                 sa.select(
+                    tournament.id,
                     tournament.is_finished,
                     (tournament.status == TournamentStatus.ARCHIVED).label("archived"),
                     sa.func.array(teams.order_by(team.id).scalar_subquery()).label("team_ids"),
-                    sa.exists().where(models.ScrimRoom.tournament_id == tournament_id).label("scrims"),
+                    sa.exists().where(models.ScrimRoom.tournament_id == tournament.id).label("scrims"),
                     sa.exists()
                     .where(
-                        node.tournament_id == tournament_id,
+                        node.tournament_id == tournament.id,
                         node.kind == FlowNodeKind.FORMATION,
                         node.status != FlowNodeStatus.COMPLETED,
                     )
@@ -530,34 +536,38 @@ class PredictionService:
                     # The sink ``write_participant_results`` reads: a leaderboard nothing follows, the highest id.
                     sa.select(sa.func.max(node.id))
                     .where(
-                        node.tournament_id == tournament_id,
+                        node.tournament_id == tournament.id,
                         node.kind == FlowNodeKind.LEADERBOARD,
                         ~sa.exists().where(models.FlowEdge.source_node_id == node.id),
                     )
                     .scalar_subquery()
                     .label("board"),
-                    sa.exists().where(models.Prediction.tournament_id == tournament_id).label("predicted"),
+                    sa.exists().where(models.Prediction.tournament_id == tournament.id).label("predicted"),
                     sa.exists()
-                    .where(models.Prediction.tournament_id == tournament_id, models.Prediction.round == 2)
+                    .where(models.Prediction.tournament_id == tournament.id, models.Prediction.round == 2)
                     .label("has_second"),
-                    sa.exists(sa.select(_final_places(this).c.team_id)).label("placed"),
+                    tournament.id.in_(sa.select(_final_places(scope).c.tournament_id)).label("placed"),
                     sa.case((tournament.is_finished, sa.false()), else_=started).label("started"),
-                ).where(this)
+                ).where(scope)
             )
-        ).one()
-        if (
-            len(fact.team_ids) < 2
-            or fact.scrims
-            or (fact.forming and not fact.is_finished)
-            or (fact.archived and not fact.predicted)
-            or (fact.board is not None and await self._ranks_players(session, tournament_id, fact.board))
-        ):
-            state: PredictionState = "unavailable"
-        elif fact.is_finished:
-            state = "finished" if fact.placed else "closed"
-        else:
-            state = "closed" if fact.started else "open"
-        return _Standing(state, fact.team_ids, fact.is_finished, fact.has_second)
+        ).all()
+        personal = await self._personal_boards(session, [fact.id for fact in facts if fact.board is not None])
+        standings: dict[int, _Standing] = {}
+        for fact in facts:
+            if (
+                len(fact.team_ids) < 2
+                or fact.scrims
+                or (fact.forming and not fact.is_finished)
+                or (fact.archived and not fact.predicted)
+                or fact.board in personal
+            ):
+                state: PredictionState = "unavailable"
+            elif fact.is_finished:
+                state = "finished" if fact.placed else "closed"
+            else:
+                state = "closed" if fact.started else "open"
+            standings[fact.id] = _Standing(state, fact.team_ids, fact.is_finished, fact.has_second)
+        return standings
 
     async def _second_standing(
         self, session: AsyncSession, tournament_id: int, first: _Standing
@@ -616,7 +626,7 @@ class PredictionService:
                 ),
                 ids(
                     sa.select(played.team_id.distinct()).where(
-                        played.encounter_id.in_(matches), played.team_id.is_not(None)
+                        played.encounter_id.in_(matches), played.active.is_(True), played.team_id.is_not(None)
                     )
                 ),
                 sa.select(sa.func.sum(match.slot_count)).where(match.id.in_(matches)).correlate(node).scalar_subquery()
@@ -640,12 +650,15 @@ class PredictionService:
         }
 
     @staticmethod
-    async def _ranks_players(session: AsyncSession, tournament_id: int, board: int) -> bool:
-        """Whether the final table ``board`` is a personal one: its places are people's, not teams'."""
+    async def _personal_boards(session: AsyncSession, tournament_ids: Sequence[int]) -> set[int]:
+        """The nodes of these flows that rank people: such a final table has no places for teams."""
+        if not tournament_ids:
+            return set()
         # Imported here: the flow service loads the lifecycle notifier, which loads this module.
         from src.services.flow.service import load_flow_specs  # noqa: PLC0415
 
-        return resolve_units(*await load_flow_specs(session, tournament_id)).get(board) == FlowUnit.PLAYERS
+        units = resolve_units(*await load_flow_specs(session, *tournament_ids))
+        return {node_id for node_id, unit in units.items() if unit == FlowUnit.PLAYERS}
 
     @staticmethod
     async def _mine(session: AsyncSession, picks: sa.CTE, viewer_id: int, *, finished: bool) -> dict[int, MyPrediction]:

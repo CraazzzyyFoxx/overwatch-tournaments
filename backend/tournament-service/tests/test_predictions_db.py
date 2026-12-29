@@ -174,6 +174,30 @@ class PredictionCase(EncounterLayerCase):
             await s.commit()
             return node.id
 
+    async def add_personal_final(self) -> None:
+        """A final table of players: there is nothing to predict."""
+        async with self.Session() as s:
+            table = models.FlowNode(
+                tournament_id=self.tournament_id,
+                kind="aggregate",
+                name="A",
+                status="pending",
+                config={"unit": "players", "score": {"preset": "stage_points"}, "mode": "sum_all"},
+            )
+            board = models.FlowNode(tournament_id=self.tournament_id, kind="leaderboard", name="L", status="pending")
+            s.add_all([table, board])
+            await s.flush()
+            s.add(
+                models.FlowEdge(
+                    tournament_id=self.tournament_id,
+                    source_node_id=table.id,
+                    source_port="ranking",
+                    target_node_id=board.id,
+                    target_port="ranking",
+                )
+            )
+            await s.commit()
+
 
 class StateTests(PredictionCase):
     async def test_open_until_a_match_of_these_teams_starts(self) -> None:
@@ -288,27 +312,7 @@ class StateTests(PredictionCase):
         self.assertEqual("unavailable", (await self.read())["state"])
 
     async def test_a_personal_final_is_not_predicted(self) -> None:
-        async with self.Session() as s:
-            table = models.FlowNode(
-                tournament_id=self.tournament_id,
-                kind="aggregate",
-                name="A",
-                status="pending",
-                config={"unit": "players", "score": {"preset": "stage_points"}, "mode": "sum_all"},
-            )
-            board = models.FlowNode(tournament_id=self.tournament_id, kind="leaderboard", name="L", status="pending")
-            s.add_all([table, board])
-            await s.flush()
-            s.add(
-                models.FlowEdge(
-                    tournament_id=self.tournament_id,
-                    source_node_id=table.id,
-                    source_port="ranking",
-                    target_node_id=board.id,
-                    target_port="ranking",
-                )
-            )
-            await s.commit()
+        await self.add_personal_final()
         self.assertEqual("unavailable", (await self.read())["state"])
 
     async def test_a_scrim_container_is_not_predicted(self) -> None:
@@ -886,6 +890,15 @@ class SecondPredictionTests(PredictionCase):
             {(self.users[user], *won) for user, *won in (("a", 12, 1), ("c", 10, 2), ("b", 2, 3))}, set(settled)
         )
 
+    async def test_a_personal_final_takes_them_out_of_the_community_table_too(self) -> None:
+        await self.open_second()
+        await self.predict("a", 0, 1, 2, round=2)
+        await self.finish({0: 1, 1: 2, 2: 3})
+        self.assertEqual(1, (await self.table("predictions_workspace_leaderboard"))["total"])
+        await self.add_personal_final()
+        self.assertEqual("unavailable", (await self.read())["state"])
+        self.assertEqual(0, (await self.table("predictions_workspace_leaderboard"))["total"])
+
     async def test_the_group_s_end_is_posted_under_one_key(self) -> None:
         await self.play_group()
         await self.move(self.group_node_id, "completed")
@@ -1188,6 +1201,34 @@ class SecondPredictionLifeTests(PredictionCase):
         )
         self.assertEqual("expected", (await self.second())[0])
 
+    async def test_a_seat_the_bracket_has_no_place_for_closes_them(self) -> None:
+        await self.end_group()
+        await self.seat(*range(8))
+        await self.run_jobs(bracket="generate_stage")
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual("open", (await self.second())[0])
+        async with self.Session() as s:
+            data = StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
+            await stage_service.create_stage_item_input(s, self.item_id, data)
+        self.assertEqual("expected", (await self.second())[0])
+        # Rebuilt for nine, with byes.
+        await self.run_jobs(bracket="regenerate_stage")
+        self.assertEqual(("open", [*range(9)]), await self.second())
+
+    async def test_a_deleted_seat_that_opens_them_posts_itself(self) -> None:
+        await self.end_group()
+        await self.seat(*range(4))
+        await self.run_jobs(bracket="generate_stage")
+        later = await self.another_bracket()
+        await self.seat(4, item_id=later)
+        await self.move(self.playoff_node_id, "ready")
+        self.assertEqual([], await self._broadcasts())
+        async with self.Session() as s:
+            seat = models.StageItemInput
+            waiting = await s.scalar(sa.select(seat.id).where(seat.stage_item_id == later))
+            await stage_service.delete_stage_item_input(s, waiting)
+        self.assertEqual([(f"tournament:{self.tournament_id}:playoff", 4)], [_key(p) for p in await self._broadcasts()])
+
     async def test_the_start_that_generates_the_bracket_opens_them(self) -> None:
         await self.end_group()
         await self.move(self.playoff_node_id, "ready")
@@ -1214,6 +1255,14 @@ class SecondPredictionLifeTests(PredictionCase):
                 sa.update(models.StageItemInput)
                 .where(models.StageItemInput.stage_item_id == self.item_id, models.StageItemInput.slot == 1)
                 .values(team_id=stranger.id)
+            )
+            # Nor is it one for a seat it lost in the group before it played.
+            position = models.BracketEncounter
+            group = sa.select(position.encounter_id).where(position.stage_id == self.group_id).limit(1)
+            s.add(
+                models.EncounterTeam(
+                    encounter_id=await s.scalar(group), slot=1, team_id=stranger.id, name="x", active=False
+                )
             )
             await s.commit()
         self.assertEqual((None, []), await self.second())
