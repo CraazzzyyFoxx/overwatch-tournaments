@@ -1,16 +1,18 @@
 """Who an earlier stage's table sends into an elimination stage right now, before anybody is seated. Read-only."""
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
 from shared.core.flow_state import FINAL_STATUSES
 from shared.domain.flow.config import FilterNodeConfig, parse_node_config
+from src.domain.bracket import BracketTemplate, placeholder_bracket, template_to_skeleton
 from src.domain.flow.compute import ResultRow, compute_filter
 from src.domain.stage.seeds import bracket_seeds, collect_item_team_ids
 from src.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
@@ -109,7 +111,8 @@ class StageFeedSeatsMixin(StageServiceBase):
         ):
             branches = [_Branch(item.id, item.type, item.order, list(item.inputs)) for item in stage.items]
             # A preview older than the fixed layouts gets its lower branch when somebody is to start there.
-            if branches and not any(one.type == lower_type for one in branches):
+            double = stage.stage_type == enums.StageType.DOUBLE_ELIMINATION
+            if double and branches and not any(one.type == lower_type for one in branches):
                 branches.append(_Branch(-1, lower_type, max(one.order for one in branches) + 1, []))
             return branches
         layout, merge = _elimination_layout(stage.stage_type, stage.items)
@@ -181,18 +184,22 @@ class StageFeedSeatsMixin(StageServiceBase):
                 config.mode == "per_item_top" and fed_by.stage_type in BRACKET_STAGE_TYPES
             ):
                 return None
-        tables = [None] if fed_by.stage_type in BRACKET_STAGE_TYPES else [item.id for item in fed_by.items]
-        if rows and source.status != enums.FlowNodeStatus.DRAFT:
-            standing = models.Standing
-            ranked = set(
-                await session.scalars(
-                    select(standing.stage_item_id).where(standing.stage_id == source.stage_id).distinct()
-                )
-            )
-            # A group added to a running stage has no teams yet: the table will send more.
-            return _seed_counts(stage, (row.breakdown for row in rows)) if ranked >= set(tables) else None
+        # The tables that can send somebody.
+        per_item = config.per_item if config is not None and config.mode == "per_item_top" else {}
+        tables = [item.id for item in fed_by.items if per_item.get(item.id) != 0]
+        if fed_by.stage_type in BRACKET_STAGE_TYPES:
+            tables = [None]
+        width = None if config is None else config.n
+        if config is not None and config.mode == "range":
+            width = (config.to or 0) - (config.from_ or 1) + 1
+        if rows and source.status == enums.FlowNodeStatus.LIVE:
+            # One cut over the whole stage that is already full: no other table can make it longer.
+            full_cut = config is not None and config.mode in ("top", "range") and len(rows) == width
+            if full_cut or await self._every_table_plays(session, source.stage_id, tables):
+                return _seed_counts(stage, (row.breakdown for row in rows))
+            return None
 
-        # Nobody is ranked yet, or the stage is still being filled: only a rule that names the number tells it.
+        # The stage has not started, its tables may still be filled: only a rule that names the number tells it.
         if config is None or config.mode == "manual":
             return None
         asked = (config.to if config.mode == "range" else config.n) or 0
@@ -212,34 +219,49 @@ class StageFeedSeatsMixin(StageServiceBase):
         passed = compute_filter(config, full, item_order={}).ports["passed"]
         return _seed_counts(stage, (row.breakdown for row in passed)) if passed else None
 
+    async def _every_table_plays(self, session: AsyncSession, stage_id: int, tables: Sequence[int | None]) -> bool:
+        """Whether every table of a running stage has its matches. A group added later is filled team by team, each one
+        ranked at once, and gets its matches when it is whole."""
+        position = models.BracketEncounter
+        playing = set(
+            await session.scalars(select(position.stage_item_id).where(position.stage_id == stage_id).distinct())
+        )
+        # Matches of no group count for all of them.
+        return None in playing or tables == [None] or playing >= set(tables)
+
     async def _fixed_places(self, session: AsyncSession, stage: models.Stage, count: int) -> int | None:
         """How many starters the stage already has room for: its matches' seats no other match feeds, else its
         template's seeds, else the slots an admin laid out. ``None`` when nothing fixes it: the bracket follows the
         rule, ``count`` teams."""
         position, link = models.BracketEncounter, models.EncounterLink
         fed = select(func.count()).where(link.target_encounter_id == position.encounter_id).scalar_subquery()
-        linked = (
-            select(1)
-            .where(
-                or_(
-                    link.target_encounter_id == position.encounter_id, link.source_encounter_id == position.encounter_id
-                )
-            )
-            .exists()
-        )
-        matches, loose, open_seats = (
+        by_round = (
             await session.execute(
-                select(func.count(), func.count().filter(~linked), func.sum(models.Encounter.slot_count - fed))
-                .select_from(position)
+                select(position.round, func.count(), func.sum(models.Encounter.slot_count - fed))
                 .join(models.Encounter, models.Encounter.id == position.encounter_id)
                 .where(position.stage_id == stage.id)
+                .group_by(position.round)
             )
-        ).one()
-        if matches:
-            # A match nothing leads to or from (an old import, one added by hand) does not tell where teams start.
-            return int(open_seats) if matches == 1 or not loose else None
-        if stage.bracket_template is not None:
-            return stage.bracket_template["upper_seeds"] + stage.bracket_template["lower_seeds"]
+        ).all()
+        template = None if stage.bracket_template is None else BracketTemplate.model_validate(stage.bracket_template)
+        if by_round:
+            upper = sum(int(seats) for number, _, seats in by_round if number > 0)
+            lower = sum(int(seats) for number, _, seats in by_round if number < 0)
+            if template is not None:
+                upper, lower = template.upper_seeds, template.lower_seeds
+                skeleton = template_to_skeleton(template)
+            elif upper >= 2:
+                skeleton = placeholder_bracket(
+                    stage.stage_type, upper, lower_count=lower, third_place_match=stage.third_place_match
+                )
+            else:
+                return None
+            # The shape ``_fill_bracket_seeds`` asks for too. Another one (an import with a missing link, a match added
+            # or deleted by hand) does not tell where its teams start.
+            same = Counter(pairing.round_number for pairing in skeleton.pairings) == {n: k for n, k, _ in by_round}
+            return upper + lower if same else None
+        if template is not None:
+            return template.upper_seeds + template.lower_seeds
         inputs = [inp for item in stage.items for inp in item.inputs]
         by_hand = sum(inp.seat_source == "manual" or inp.input_type == enums.StageItemInputType.EMPTY for inp in inputs)
         # The rule's own seats of an earlier seating go when it sends fewer teams.

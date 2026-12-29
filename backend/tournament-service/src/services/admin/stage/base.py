@@ -167,7 +167,11 @@ class StageServiceBase:
                 ),
             )
 
+        # A repair keeps existing lower starters. A format change packs every old seat into the first branch, in the
+        # order the items have now: the loop below renumbers them.
         layout, merge = _elimination_layout(kind, stage.items)
+        if previous is not None:
+            merge = _upper_first(stage.items)
         if kind not in BRACKET_STAGE_TYPES:
             layout = [(None, enums.StageItemType.GROUP)]
 
@@ -190,9 +194,6 @@ class StageServiceBase:
             item.order = order
             branches.append(item)
 
-        # A repair keeps existing lower starters. A format change packs every old seat into the first branch.
-        if previous is not None:
-            merge = _upper_first(stage.items)
         seats = [seat for it in merge for seat in it.inputs]
         for seat in seats:
             seat.stage_item = branches[0]

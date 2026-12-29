@@ -11,9 +11,11 @@ from shared.core import enums
 from shared.core.enums import FlowNodeStatus
 from shared.models.encounter import EncounterTeam
 from shared.models.tournament.bracket_encounter import BracketEncounter
+from shared.models.tournament.encounter_link import EncounterLink
 from shared.models.tournament.flow import FlowEdge, FlowNode
 from shared.models.tournament.stage import Stage, StageItem, StageItemInput
 from shared.models.tournament.standings import Standing
+from shared.models.tournament.team import Team
 from src.domain.bracket import placeholder_bracket, skeleton_to_template
 from src.services.admin.stage import stage_service
 from src.services.flow.engine import flow_engine
@@ -25,7 +27,20 @@ TOP_2_EACH = {"mode": "per_item_top", "n": 2}
 
 class FeedSeatsDbTests(GroupsToPlayoffCase):
     async def _groups_status(self, setup: Setup, status: str, **standings: Any) -> None:
-        """Move the groups' node, write ``standings`` over their whole table and recompute the flow."""
+        """Move the groups' node, write ``standings`` over their whole table and recompute the flow. A running group
+        has a match."""
+        if status == "live":
+            async with self.Session() as s:
+                playing = set(
+                    await s.scalars(
+                        sa.select(BracketEncounter.stage_item_id).where(
+                            BracketEncounter.stage_id == setup.groups_stage_id
+                        )
+                    )
+                )
+            for item_id in await self._group_items(setup):
+                if item_id not in playing:
+                    await self.encounter(None, None, stage_id=setup.groups_stage_id, item_id=item_id)
         async with self.Session() as s:
             await s.execute(sa.update(FlowNode).where(FlowNode.stage_id == setup.groups_stage_id).values(status=status))
             if standings:
@@ -278,14 +293,85 @@ class FeedSeatsDbTests(GroupsToPlayoffCase):
                 self.assertEqual(6, (await self._feed(setup))["count"])
                 await self._drop(setup)
 
-    async def test_a_group_added_to_a_running_stage_makes_the_number_unknown(self) -> None:
+    async def test_a_group_added_to_a_running_stage_makes_the_number_unknown_until_it_plays(self) -> None:
         setup = await self._groups_to_playoff(filter_config=TOP_2_EACH)
+        await self._slots(setup, 6)
         await self._groups_status(setup, "live")
         async with self.Session() as s:
-            s.add(StageItem(stage_id=setup.groups_stage_id, name="C", type=enums.StageItemType.GROUP, order=2))
+            group = StageItem(stage_id=setup.groups_stage_id, name="C", type=enums.StageItemType.GROUP, order=2)
+            s.add(group)
             await s.commit()
+        for place in (0, 1, 2):
+            if place:  # an entrant is ranked before the group has a match
+                async with self.Session() as s:
+                    team = Team(tournament_id=self.tournament_id, name=f"C{place}", balancer_name=f"C{place}")
+                    s.add(team)
+                    await s.flush()
+                    s.add(
+                        Standing(
+                            tournament_id=self.tournament_id,
+                            stage_id=setup.groups_stage_id,
+                            stage_item_id=group.id,
+                            team_id=team.id,
+                            position=place,
+                            matches=0,
+                            points=0,
+                        )
+                    )
+                    await flow_engine.recompute(s, self.tournament_id)
+                    await s.commit()
+            with self.subTest(entrants=place):
+                feed = await self._feed(setup)
+                self.assertEqual((None, None), (feed["count"], feed["places"]))
+                self.assertEqual(["A1", "B1", "A2", "B2"], self._names(feed))
+        await self.encounter(None, None, stage_id=setup.groups_stage_id, item_id=group.id)
         feed = await self._feed(setup)
-        self.assertEqual((None, ["A1", "B1", "A2", "B2"]), (feed["count"], self._names(feed)))
+        self.assertEqual((6, 6), (feed["count"], feed["places"]))
+        self.assertEqual(["A1", "B1", None, "A2", "B2", None], self._names(feed))
+
+    async def test_a_full_overall_cut_stays_known_beside_a_new_group(self) -> None:
+        for config in ({"mode": "top", "n": 4}, {"mode": "range", "from": 2, "to": 5}):
+            with self.subTest(config):
+                setup = await self._groups_to_playoff(filter_config=config)
+                await self._slots(setup, 8)
+                await self._groups_status(setup, "live")
+                async with self.Session() as s:
+                    s.add(StageItem(stage_id=setup.groups_stage_id, name="C", type=enums.StageItemType.GROUP, order=2))
+                    await s.commit()
+                feed = await self._feed(setup)
+                self.assertEqual((4, 8), (feed["count"], feed["places"]))
+                await self._drop(setup)
+
+    async def test_four_from_a_group_against_a_generated_bracket_of_eight(self) -> None:
+        """GNCWINTER2026: the rule let 4 through, the organizer had a bracket of 8."""
+        setup = await self._groups_to_playoff(filter_config={"mode": "top", "n": 8}, per_group=4)
+        async with self.Session() as s:
+            await stage_service.generate_encounters(s, setup.playoff_stage_id)
+        await self._filter(setup, TOP_2_EACH)
+        for status in ("draft", "ready", "live", "completed"):
+            with self.subTest(status):
+                await self._groups_status(setup, status)
+                feed = await self._feed(setup)
+                self.assertEqual((4, 8), (feed["count"], feed["places"]))
+
+    async def test_a_bracket_with_a_missing_link_does_not_tell_its_size(self) -> None:
+        for kind in (enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION):
+            with self.subTest(kind):
+                setup = await self._groups_to_playoff(
+                    filter_config={"mode": "per_item_top", "n": 4}, per_group=4, playoff_type=kind
+                )
+                async with self.Session() as s:
+                    encounters = await stage_service.generate_encounters(s, setup.playoff_stage_id)
+                self.assertEqual(8, (await self._feed(setup))["places"])
+                async with self.Session() as s:
+                    ids = [encounter.id for encounter in encounters]
+                    last = await s.scalar(
+                        sa.select(sa.func.max(EncounterLink.id)).where(EncounterLink.target_encounter_id.in_(ids))
+                    )
+                    await s.execute(sa.delete(EncounterLink).where(EncounterLink.id == last))
+                    await s.commit()
+                self.assertIsNone((await self._feed(setup))["places"])
+                await self._drop(setup)
 
     async def test_a_different_number_from_each_group(self) -> None:
         setup = await self._groups_to_playoff(filter_config=TOP_2_EACH)
