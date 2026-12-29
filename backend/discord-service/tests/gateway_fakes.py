@@ -116,12 +116,36 @@ class FakeMessages:
         stored.message_id = discord_message_id
         return True
 
-    async def mark_failed(self, session: Any, row_id: int, *, error: str) -> bool:
+    async def next_invitation(
+        self, session: Any, *, kind: str, now: Any, waiting_since: Any
+    ) -> models.DiscordMessage | None:
+        if any(r.updated_at is not None and r.updated_at > now for r in self.rows.values()):
+            return None
+        pending = [r for r in self.rows.values() if r.status == "pending" and r.channel == "discord_dm"]
+        invitations = [r for r in pending if r.kind == kind and r.dedupe_key is not None]
+        if len(invitations) < len(pending):
+            return None
+        return min(invitations, key=lambda r: r.id, default=None)
+
+    async def postpone(
+        self, session: Any, row_id: int, *, since: Any, until: Any, reason: str, refusals: int | None = None
+    ) -> bool:
+        stored = self.rows[row_id]
+        if stored.status != "pending" or stored.updated_at != since:
+            return False
+        stored.updated_at = until
+        stored.error = reason
+        if refusals is not None:
+            stored.card_json = {"refusals": refusals}
+        return True
+
+    async def mark_failed(self, session: Any, row_id: int, *, error: str, hold_until: Any = None) -> bool:
         stored = self.rows[row_id]
         if stored.status != "pending":
             return False
         stored.status = "failed"
         stored.error = error[:500]
+        stored.updated_at = hold_until
         return True
 
     async def mark_deleted(self, session: Any, row_id: int) -> bool:
@@ -131,7 +155,12 @@ class FakeMessages:
 
 def session_maker(*, commit: AsyncMock | None = None, guild_id: str | None = GUILD) -> MagicMock:
     """``async with session_maker() as session`` over a session that answers the workspace's guild."""
-    session = MagicMock(commit=commit or AsyncMock(), rollback=AsyncMock(), scalar=AsyncMock(return_value=guild_id))
+    session = MagicMock(
+        commit=commit or AsyncMock(),
+        rollback=AsyncMock(),
+        flush=AsyncMock(),
+        scalar=AsyncMock(return_value=guild_id),
+    )
     maker = MagicMock(session=session)
     maker.return_value.__aenter__ = AsyncMock(return_value=session)
     maker.return_value.__aexit__ = AsyncMock(return_value=False)
@@ -203,5 +232,8 @@ def text_channel(send: AsyncMock | None = None, *, guild_id: int = int(GUILD)) -
     return MagicMock(send=send or AsyncMock(return_value=sent()), guild=MagicMock(id=guild_id))
 
 
-def http_error(cls: type[discord.HTTPException], status: int) -> discord.HTTPException:
-    return cls(MagicMock(status=status), "nope")
+def http_error(
+    cls: type[discord.HTTPException], status: int, *, code: int = 0, retry_after: str | None = None
+) -> discord.HTTPException:
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    return cls(MagicMock(status=status, headers=headers), {"code": code, "message": "nope"})

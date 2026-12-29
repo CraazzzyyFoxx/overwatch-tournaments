@@ -38,6 +38,9 @@ class TournamentReadiness(BaseModel):
     duel_encounters_total: int | None
     duel_encounters_with_logs: int | None
     logs_used: bool | None
+    #: The bot reads match logs from a Discord channel of this tournament. ``None`` where there are none to read (a game
+    #: whose logs it does not read, a tournament of FFA stages alone), and on the dashboard's cards.
+    log_channel_set: bool | None
     standings_recalc_pending: bool | None
     #: Pre-game rules are saved, and do not wait for a bracket to choose maps for. This and the next two are ``None`` on
     #: the dashboard's cards.

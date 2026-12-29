@@ -169,34 +169,37 @@ const spectator = gating({ isSpectator: true });
 const captainOnClock = gating({ isCaptain: true, isMyPick: true, myTeamId: 10 });
 const admin = gating({ isAdmin: true });
 
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function room(seat: DraftGating, snapshot: DraftBoard) {
+  return (
+    <QueryClientProvider client={client}>
+      <DraftWorkspace
+        owner={owner}
+        board={snapshot}
+        gating={seat}
+        presence={{ users: {}, anonymous_viewer_count: 3 }}
+        options={null}
+        optionsLoading={false}
+        onRetryOptions={noop}
+        connectionState="connected"
+        viewParams={{ role: "all", sort: "rank", view: "pool", pool: "available", teams: "rosters", query: "" }}
+        onViewParamsChange={noop}
+        mutations={mutations}
+        divisionGrid={{ tiers: [] }}
+        ontology={OW_METADATA}
+        onlineCaptainIds={new Set()}
+      />
+    </QueryClientProvider>
+  );
+}
+
 // The whole page, the card's layer in <body> included. Quotes unescaped so assertions can name the translation
 // payloads as written.
 function render(seat: DraftGating, snapshot: DraftBoard = board()) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() =>
-    root.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <DraftWorkspace
-          owner={owner}
-          board={snapshot}
-          gating={seat}
-          presence={{ users: {}, anonymous_viewer_count: 3 }}
-          options={null}
-          optionsLoading={false}
-          onRetryOptions={noop}
-          connectionState="connected"
-          viewParams={{ role: "all", sort: "rank", view: "pool", pool: "available", teams: "rosters", query: "" }}
-          onViewParamsChange={noop}
-          mutations={mutations}
-          divisionGrid={{ tiers: [] }}
-          ontology={OW_METADATA}
-          onlineCaptainIds={new Set()}
-        />
-      </QueryClientProvider>
-    )
-  );
+  act(() => root.render(room(seat, snapshot)));
   const html = document.body.innerHTML.replaceAll("&quot;", '"');
   title = document.title;
   act(() => root.unmount());
@@ -208,13 +211,13 @@ function render(seat: DraftGating, snapshot: DraftBoard = board()) {
 let title = "";
 
 describe("DraftWorkspace seats", () => {
-  test("a spectator reads the clock, and gets no organizer strip", () => {
+  test("a spectator reads the clock, and gets no organizer controls", () => {
     const html = render(spectator);
 
     expect(html).toContain('role="timer"');
     expect(html).toContain("shell.seat.spectator");
     expect(html).toContain("shell.strip.picking");
-    expect(html).not.toContain("shell.admin.label");
+    expect(html).not.toContain("admin.dock");
     expect(html).not.toContain("admin.pause");
   });
 
@@ -223,7 +226,7 @@ describe("DraftWorkspace seats", () => {
 
     expect(html).toContain('shell.seat.captain:{"team":"Team 10"}');
     expect(html).toContain("shell.strip.myTurn");
-    expect(html).not.toContain("shell.admin.label");
+    expect(html).not.toContain("admin.dock");
   });
 
   test("the tab's title names the turn only while it is the captain's own", () => {
@@ -243,13 +246,14 @@ describe("DraftWorkspace seats", () => {
     expect(html).not.toContain("shell.strip.myTurn<");
   });
 
-  test("an admin gets the organizer strip, a captain does not", () => {
+  test("an admin gets the organizer controls, a captain does not", () => {
     const adminHtml = render(admin);
     const captainHtml = render(gating({ isCaptain: true, myTeamId: 10 }));
 
     expect(adminHtml).toContain("shell.seat.admin");
     expect(adminHtml).toContain("admin.pause");
-    expect(adminHtml).toContain("shell.admin.autopickNow");
+    // The journal and the autopick are behind the menu.
+    expect(adminHtml).toContain("admin.more");
     expect(adminHtml).toContain('shell.admin.captainsOnline:{"online":0,"total":2}');
     expect(captainHtml).not.toContain("admin.pause");
   });
@@ -305,21 +309,57 @@ describe("DraftWorkspace banner", () => {
     expect(html).not.toContain("/admin/tournaments/");
   });
 
-  test("overtime is told on the card of the team it belongs to, not on a line that would move the board", () => {
+  test("overtime is told beside the team it belongs to, not on a line that would move the board", () => {
     const pick = { ...onClockPick, overtime_started_at: "2026-06-05T00:00:45Z" };
     const html = render(spectator, board({ current_pick: pick, picks: [pick] }));
 
-    expect(html).toContain("stage.overtime");
+    expect(html).toContain("stage.fact.over");
     expect(html).toContain("Team 10");
     expect(html).not.toContain("shell.banner.");
   });
 
-  test("a finished draft says so with its results, and stops naming a team on the clock", () => {
-    const html = render(spectator, board({ current_pick: null }, { status: "completed" }));
+  const finished = (session: Partial<DraftBoard["session"]> = {}) =>
+    board(
+      {
+        current_pick: null,
+        picks: [{ ...onClockPick, status: "completed", picked_player_id: 50, target_role: { dimension: "player_role", role: "support" } }],
+        players: [player(50, { status: "picked", drafted_by_team_id: 10 }), player(51)]
+      },
+      { status: "completed", ...session }
+    );
+
+  test("a finished draft shows its results once, and stops naming a team on the clock", () => {
+    const html = render(spectator, finished());
 
     expect(html).toContain("shell.status.completed");
-    expect(html).toContain("pool.summary.title");
+    expect(html).toContain('finished.fact.teams:{"count":2,"size":5}');
+    expect(html).not.toContain("finished.fact.autopicks:");
+    expect(html.match(/data-player-name="50"/g)).toHaveLength(1);
     expect(html).not.toContain('role="timer"');
     expect(html).not.toContain("shell.strip.picking");
+  });
+
+  test("a card open while the draft finishes keeps the keyboard", () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const show = (snapshot: DraftBoard) => act(() => root.render(room(spectator, snapshot)));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), addEventListener: noop, removeEventListener: noop }));
+    show(board());
+    act(() => document.querySelector<HTMLElement>('[data-player-name="50"]')?.click());
+    expect(document.activeElement?.getAttribute("role")).toBe("dialog");
+    show(finished());
+    expect(document.activeElement?.getAttribute("role")).toBe("dialog");
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  test("a finished draft keeps the rollback behind the menu, and offers none where the server refuses it", () => {
+    const html = render(admin, finished());
+    expect(html).toContain("shell.admin.journal");
+    expect(html).toContain("admin.more");
+    expect(html).not.toContain("shell.admin.rollbackPick");
+
+    expect(render(admin, finished({ custom_game_id: 7 }))).not.toContain("admin.more");
   });
 });

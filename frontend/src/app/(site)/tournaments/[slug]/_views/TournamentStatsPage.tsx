@@ -13,12 +13,18 @@ import PlayerName from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { CardSurface } from "@/components/profile/atoms";
 import { StatBand } from "@/components/site/StatBand";
+import {
+  ContextDivision,
+  ContextHeroes,
+  ContextPlace,
+  ContextTeam
+} from "@/components/tournaments/PlayerContextCells";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import Image from "@/components/ui/image";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
-import { useCatalogEntities } from "@/hooks/useCatalogEntities";
+import { useCatalogById } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useRoleCodeName } from "@/hooks/useRoleName";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
@@ -33,8 +39,13 @@ import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { Encounter } from "@/types/encounter.types";
-import type { Tournament, TournamentPlayerStatKey } from "@/types/tournament.types";
-import type { CharacterPlaytime } from "@/types/user.types";
+import type { Player } from "@/types/team.types";
+import type {
+  Tournament,
+  TournamentPlayerContext,
+  TournamentPlayerStatKey
+} from "@/types/tournament.types";
+import type { CharacterPlaytime, PersonDisplay } from "@/types/user.types";
 
 import { SectionToolbar } from "../_components/SectionToolbar";
 import { TournamentPageState } from "../_components/TournamentPageState";
@@ -56,8 +67,8 @@ import {
   ROLE_ORDER,
   STAT_META
 } from "./tournamentInsights.model";
-import { playerMatches } from "./tournamentTeams.model";
-import { useTournamentRoster, type RosterEntry } from "./useTournamentRoster";
+import { displayMatches } from "./tournamentTeams.model";
+import { useTournamentRoster } from "./useTournamentRoster";
 
 const TABS = ["players", "bans", "heroes", "maps"] as const;
 
@@ -142,8 +153,12 @@ export default function TournamentStatsPage({ slug }: Readonly<{ slug: string }>
 }
 
 type PlayerRow = {
-  entry: RosterEntry;
+  userId: number;
+  display: PersonDisplay;
+  /** `undefined` for a stand-in no roster lists: nobody gave them a role. */
+  assigned: Player["role"] | undefined;
   role: string | null;
+  context: TournamentPlayerContext;
   stats: Partial<Record<TournamentPlayerStatKey, PlayerStat>>;
 };
 
@@ -167,19 +182,35 @@ function useStatFormat() {
 
 function PlayerCell({
   row,
-  ontology
-}: Readonly<{ row: PlayerRow; ontology: RoleOntology | null }>) {
+  ontology,
+  withTeam = false
+}: Readonly<{ row: PlayerRow; ontology: RoleOntology | null; withTeam?: boolean }>) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <PlayerRoleIcon role={row.entry.player.role} ontology={ontology} size={16} decorative />
+      {row.assigned === undefined ? (
+        <span aria-hidden className="w-4 shrink-0" />
+      ) : (
+        <PlayerRoleIcon role={row.assigned} ontology={ontology} size={16} decorative />
+      )}
       <span className="min-w-0">
-        <PlayerName display={row.entry.player.display} className="max-w-[14rem] text-caption" />
-        <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
-          {row.entry.team.name}
-        </span>
+        <PlayerName
+          display={row.display}
+          // Under the table's sticky column a phone still has to show a whole team name beside it.
+          className={cn("text-caption", withTeam ? "max-w-[14rem]" : "max-w-[7.5rem] sm:max-w-[14rem]")}
+        />
+        {withTeam && row.context.team ? (
+          <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
+            {row.context.team.name}
+          </span>
+        ) : null}
       </span>
     </span>
   );
+}
+
+/** The table mounts once the numbers are in, too late for the browser's own jump to the address's `#mvp`. */
+function landOnHash(node: HTMLElement | null) {
+  if (node && window.location.hash === `#${node.id}`) node.scrollIntoView({ block: "start" });
 }
 
 function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
@@ -189,26 +220,48 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   const roster = useTournamentRoster(tournament);
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
+  const heroes = useCatalogById(tournament.discipline, "character");
   const show = useStatFormat();
   const [role, setRole] = useState<string>("all");
   const [query, setQuery] = useState("");
 
-  const rows = useMemo<PlayerRow[]>(
-    () =>
-      [...roster.byUser.values()].map((entry) => ({
-        entry,
-        role: baseRole(entry.player.role?.role),
-        stats: insights.players[entry.player.user_id] ?? {}
-      })),
-    [roster.byUser, insights.players]
-  );
+  const rows = useMemo<PlayerRow[]>(() => {
+    const rostered = [...roster.byUser].map(([userId, { player, team }]): PlayerRow => ({
+      userId,
+      display: player.display,
+      assigned: player.role,
+      role: baseRole(player.role?.role),
+      // Whoever has no logged map is listed with the team they are rostered on.
+      context: insights.contexts[userId] ?? {
+        team,
+        placement: team.placement,
+        division: player.division,
+        character_ids: []
+      },
+      stats: insights.players[userId] ?? {}
+    }));
+    const standIns = Object.keys(insights.players)
+      .map(Number)
+      .filter((userId) => !roster.byUser.has(userId))
+      .map((userId): PlayerRow => ({
+        userId,
+        display: insights.displays[userId],
+        assigned: undefined,
+        role: null,
+        context: insights.contexts[userId],
+        stats: insights.players[userId]
+      }));
+    return [...rostered, ...standIns];
+  }, [roster.byUser, insights.players, insights.displays, insights.contexts]);
+  // The stats and the rosters are read apart from the tournament: one reopened meanwhile has no final places.
+  const placeOf = (row: PlayerRow) => (tournament.is_finished ? row.context.placement : null);
   const needle = query.trim().toLowerCase();
   const visible = rows.filter(
     (row) =>
       (role === "all" || row.role === role) &&
       (needle === "" ||
-        playerMatches(row.entry.player, needle) ||
-        row.entry.team.name.toLowerCase().includes(needle))
+        displayMatches(row.display, needle) ||
+        row.context.team?.name.toLowerCase().includes(needle))
   );
 
   const statColumn = (stat: TournamentPlayerStatKey): SortableColumn<PlayerRow> => ({
@@ -238,11 +291,43 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
     {
       key: "name",
       label: t("stats.players.player"),
-      sortValue: (row) => row.entry.player.display.name.toLowerCase(),
+      sortValue: (row) => row.display.name.toLowerCase(),
       ascendingFirst: true,
       cell: (row) => <PlayerCell row={row} ontology={ontology} />
     },
     statColumn("impact_rank"),
+    {
+      key: "division",
+      label: t("stats.players.division"),
+      ascendingFirst: true,
+      sortValue: (row) => row.context.division,
+      cell: (row) => (
+        <ContextDivision
+          division={row.context.division}
+          grid={tournament.division_grid_version}
+          discipline={tournament.discipline}
+        />
+      )
+    },
+    {
+      key: "team",
+      label: t("stats.players.team"),
+      ascendingFirst: true,
+      sortValue: (row) => row.context.team?.name.toLowerCase() ?? null,
+      cell: (row) => <ContextTeam tournament={tournament} team={row.context.team} />
+    },
+    {
+      key: "place",
+      label: t("stats.players.place"),
+      ascendingFirst: true,
+      sortValue: placeOf,
+      cell: (row) => <ContextPlace place={placeOf(row)} />
+    },
+    {
+      key: "characters",
+      label: t("stats.players.heroes"),
+      cell: (row) => <ContextHeroes ids={row.context.character_ids} catalog={heroes} />
+    },
     statColumn("kda"),
     statColumn("eliminations"),
     statColumn("deaths"),
@@ -280,7 +365,7 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
                 </Eyebrow>
                 {/* The leader reads as the headline; second and third are the context under it. */}
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-                  <PlayerCell row={first} ontology={ontology} />
+                  <PlayerCell row={first} ontology={ontology} withTeam />
                   <span className="aqt-tnum font-onest text-title leading-none font-bold">
                     {show(stat, first.stats[stat]?.value ?? 0)}
                   </span>
@@ -288,7 +373,7 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
                 <ol className="grid gap-1.5 border-t border-[color:var(--aqt-border)] pt-2.5">
                   {rest.map((row, index) => (
                     <li
-                      key={row.entry.player.id}
+                      key={row.userId}
                       className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2.5"
                     >
                       {/* The place sits in the leader's role-icon column, so all three names start on one line. */}
@@ -298,7 +383,7 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
                       >
                         {index + 2}
                       </span>
-                      <PlayerName display={row.entry.player.display} className="text-caption" />
+                      <PlayerName display={row.display} className="text-caption" />
                       <span className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]">
                         {show(stat, row.stats[stat]?.value ?? 0)}
                       </span>
@@ -310,54 +395,48 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
           })}
         </div>
       </CardSurface>
-      <CardSurface flush>
-        <SectionToolbar
-          variant="inset"
-          label={tRoot("common.filters")}
-          end={
-            <SearchField
-              label={t("stats.players.search")}
-              placeholder={t("stats.players.searchPlaceholder")}
-              value={query}
-              onValueChange={setQuery}
-              containerClassName="w-full sm:w-64"
-            />
-          }
-        >
-          <FilterChipGroup label={t("stats.players.roleFilter")} className="flex-nowrap">
-            <FilterChip active={role === "all"} onClick={() => setRole("all")}>
-              {t("stats.players.allRoles")}
-            </FilterChip>
-            {ROLE_ORDER.map((item) => (
-              <FilterChip key={item} active={role === item} onClick={() => setRole(item)}>
-                {t(`roles.${item}`)}
+      <div id="mvp" ref={landOnHash} className="min-w-0 scroll-mt-28">
+        <CardSurface flush>
+          <SectionToolbar
+            variant="inset"
+            label={tRoot("common.filters")}
+            end={
+              <SearchField
+                label={t("stats.players.search")}
+                placeholder={t("stats.players.searchPlaceholder")}
+                value={query}
+                onValueChange={setQuery}
+                containerClassName="w-full sm:w-64"
+              />
+            }
+          >
+            <FilterChipGroup label={t("stats.players.roleFilter")} className="flex-nowrap">
+              <FilterChip active={role === "all"} onClick={() => setRole("all")}>
+                {t("stats.players.allRoles")}
               </FilterChip>
-            ))}
-          </FilterChipGroup>
-        </SectionToolbar>
-        <SortableTable
-          rows={visible}
-          columns={columns}
-          rowKey={(row) => row.entry.player.id}
-          defaultSort={{ key: "impact_rank", ascending: true }}
-          label={t("stats.players.table")}
-          empty={t("stats.players.empty")}
-          pageSize={25}
-          stickyFirst
-        />
-        <p className="border-t border-[color:var(--aqt-border)] px-4.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
-          {t("stats.players.footnote", { hint: t("stats.performanceHint") })}
-        </p>
-      </CardSurface>
+              {ROLE_ORDER.map((item) => (
+                <FilterChip key={item} active={role === item} onClick={() => setRole(item)}>
+                  {t(`roles.${item}`)}
+                </FilterChip>
+              ))}
+            </FilterChipGroup>
+          </SectionToolbar>
+          <SortableTable
+            rows={visible}
+            columns={columns}
+            rowKey={(row) => row.userId}
+            defaultSort={{ key: "impact_rank", ascending: true }}
+            label={t("stats.players.table")}
+            empty={t("stats.players.empty")}
+            pageSize={25}
+            stickyFirst
+          />
+          <p className="border-t border-[color:var(--aqt-border)] px-4.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
+            {t("stats.players.footnote", { hint: t("stats.performanceHint") })}
+          </p>
+        </CardSurface>
+      </div>
     </div>
-  );
-}
-
-function useCatalogById(discipline: string, kind: "character" | "map") {
-  const query = useCatalogEntities(discipline, kind);
-  return useMemo(
-    () => new Map((query.data ?? []).map((entity) => [entity.id, entity])),
-    [query.data]
   );
 }
 

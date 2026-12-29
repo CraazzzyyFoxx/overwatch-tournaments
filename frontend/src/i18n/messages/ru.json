@@ -2681,7 +2681,9 @@
       "description": "Турниры на {siteName}."
     },
     "row": {
-      "bracketAria": "Сетка турнира {name}"
+      "bracketAria": "Сетка турнира {name}",
+      "mvps": "Список MVP",
+      "mvpsAria": "Список MVP: {name}"
     },
     "empty": {
       "title": "Турниры не найдены",
@@ -3865,6 +3867,10 @@
       "players": {
         "leaders": "Лидеры",
         "player": "Игрок",
+        "team": "Команда",
+        "division": "Дивизион",
+        "place": "Место",
+        "heroes": "Герои",
         "roleFilter": "Роль",
         "allRoles": "Все роли",
         "search": "Поиск игрока",
@@ -5565,8 +5571,9 @@
       },
       "mapReport": {
         "title": "Сообщить результат этой карты",
-        "yourScore": "Счёт вашей команды",
-        "opponentScore": "Счёт соперника",
+        "yourTeam": "{team}, ваша команда",
+        "outcomeWin": "Победа: {team}, {first}:{second}",
+        "outcomeDraw": "Ничья, {first}:{second}",
         "submit": "Отправить отчёт",
         "sending": "Отправка…",
         "failed": "Не удалось отправить отчёт",
@@ -7964,17 +7971,13 @@
     },
     "admin": {
       "dock": "Управление организатора",
-      "clockGroup": "Таймер",
-      "pickGroup": "Пик",
       "pause": "Пауза",
       "resume": "Продолжить",
       "addSeconds": "+{seconds} с",
-      "rollback": "Откатить",
       "autopickTitle": "Сделать автопик за эту команду?",
       "autopickDescription": "Сервер выберет самого подходящего из оставшихся игроков, и драфт пойдёт дальше.",
       "rollbackTitle": "Откатить последний пик?",
       "rollbackDescription": "Последний завершённый пик вернётся в пул, а команда снова окажется на часах.",
-      "feasible": "Составы собираются",
       "infeasible": "Составы не собрать. Исправьте роли.",
       "done": {
         "pause": "Драфт поставлен на паузу.",
@@ -7982,7 +7985,8 @@
         "rollback": "Последний пик откачен.",
         "extend": "К таймеру добавлено {seconds} с.",
         "autopick": "Пик сделан автоматически."
-      }
+      },
+      "more": "Ещё действия"
     },
     "shell": {
       "title": "Драфт",
@@ -7996,10 +8000,10 @@
       },
       "viewers": "{count, plural, one {# зритель} few {# зрителя} many {# зрителей} other {# зрителя}}",
       "seat": {
-        "captain": "Капитан: {team}",
-        "captain_admin": "Капитан: {team}, организатор",
-        "admin": "Организатор",
-        "spectator": "Зритель"
+        "captain": "капитан {team}",
+        "captain_admin": "капитан {team}, организатор",
+        "admin": "организатор",
+        "spectator": "зритель"
       },
       "strip": {
         "myTurn": "Ваш ход",
@@ -8008,19 +8012,16 @@
         "pick": "Пик {pick} из {total}",
         "tick": "П{pick} · {team}",
         "tickPlayer": "П{pick} · {team} · {player}",
-        "myTurnIn": "Ваш ход через {count, plural, one {# пик} few {# пика} many {# пиков} other {# пика}}",
+        "myTurnIn": "вы через {count, plural, one {# пик} few {# пика} many {# пиков} other {# пика}}",
         "announce": "Пик {pick}: выбирает {team}.",
         "announceMine": "Пик {pick}: ваш ход.",
         "announceLast": "{team} взяли {player}."
       },
       "admin": {
-        "label": "Организатор",
         "autopickNow": "Автопик сейчас",
-        "rollbackPick": "Откатить П{pick}",
-        "captainsOnline": "Капитаны в комнате: {online} из {total}",
-        "journal": "Журнал",
-        "journalCount": "Журнал · {count}",
-        "journalHide": "Скрыть журнал"
+        "rollbackPick": "Откатить пик {pick}",
+        "captainsOnline": "капитанов {online} из {total}",
+        "journal": "Журнал"
       },
       "journal": {
         "label": "Журнал драфта",
@@ -8028,27 +8029,31 @@
         "empty": "Событий пока нет.",
         "error": "Не удалось загрузить журнал.",
         "system": "система",
-        "unknownTeam": "команда",
-        "unknownPlayer": "игрок",
-        "action": {
-          "pick_made": "П{pick} · {team} · {player}, {role}",
-          "pick_autopicked": "П{pick} · {team} · {player}, {role} · автопик",
-          "pick_overridden": "П{pick} · {team} · {player}, {role} · замена: «{reason}»",
-          "pick_extended": "+{seconds} с для {team} (П{pick})",
-          "paused": "Пауза",
-          "resumed": "Драфт продолжен",
-          "rollback": "Откат П{pick}: {player} вернулся в пул",
-          "started": "Драфт начат",
-          "completed": "Драфт завершён",
-          "cancelled": "Драфт отменён",
-          "player_role_added": "{player}: добавлена роль {role}",
-          "unknown": "{action}"
+        "unknownPlayer": "Неизвестный игрок",
+        "count": "{count, plural, one {# событие} few {# события} many {# событий} other {# события}}, новые сверху",
+        "search": "Игрок, команда или организатор",
+        "filterLabel": "Что показать",
+        "filter": {
+          "all": "Всё",
+          "picks": "Пики",
+          "organizer": "Организатор"
         },
-        "actionNoRole": {
-          "pick_made": "П{pick} · {team} · {player}",
-          "pick_autopicked": "П{pick} · {team} · {player} · автопик",
-          "pick_overridden": "П{pick} · {team} · {player} · замена: «{reason}»",
-          "player_role_added": "{player}: роль добавлена"
+        "noMatch": "Ничего не нашлось.",
+        "beforeStart": "До первого пика",
+        "took": "за {time}",
+        "timeUp": "время вышло",
+        "instead": "вместо {player}",
+        "roleAdded": "добавлена роль «{role}»",
+        "roleAddedPlain": "добавлена роль",
+        "rollback": "Пик {pick} отменён",
+        "returned": "{player} снова в пуле",
+        "extended": "+{seconds} с к ходу",
+        "event": {
+          "started": "Драфт начат",
+          "resumed": "Драфт продолжен",
+          "paused": "Драфт на паузе",
+          "completed": "Драфт завершён",
+          "cancelled": "Драфт отменён"
         }
       },
       "banner": {
@@ -8078,10 +8083,10 @@
         "shortlist": "Мой список",
         "all": "Все"
       },
-      "search": "Поиск по нику",
+      "search": "Найти ник",
       "roleFilter": "Фильтр по роли",
       "chip": {
-        "need": "Для {team}",
+        "need": "для {team}",
         "aria": "{label}: {count}"
       },
       "heroEmpty": "Героев не найдено.",
@@ -8092,21 +8097,13 @@
         "supplyWithSecondary": "{primary} осн. + {secondary} доп.",
         "title": "Свободных слотов «{role}» у всех команд: {open}. В пуле: {primary} с этой основной ролью и ещё {secondary} со второй.",
         "deficit": "Игроков меньше, чем слотов — кто-то сыграет не свою роль.",
-        "tight": "Основных игроков меньше, чем слотов — часть мест закроют вторые роли.",
-        "deficitLabel": "не хватает",
-        "tightLabel": "впритык"
-      },
-      "summary": {
-        "title": "Итоги драфта",
-        "spread": "Разброс команд",
-        "offRole": "Не своя роль",
-        "offRoleSub": "игроков в составах",
-        "autopicks": "Автопики",
-        "overrides": "Замены"
+        "tight": "Основных игроков меньше, чем слотов — часть мест закроют вторые роли."
       },
       "col": {
-        "player": "Игрок",
-        "fit": "Подбор"
+        "player": "Ник",
+        "fit": "Подбор",
+        "rankTitle": "Рейтинг игрока",
+        "rankOn": "Рейтинг на роли «{role}»"
       },
       "row": {
         "select": "Выбрать на лучшую свободную роль",
@@ -8141,8 +8138,9 @@
         "noneText": "Все игроки уже в составах."
       },
       "tile": {
-        "fits": "Ваши роли",
-        "slots": "на {count, plural, one {# место} few {# места} many {# мест} other {# места}}"
+        "fits": "подходят",
+        "slots": "на {count, plural, one {# место} few {# места} many {# мест} other {# места}}",
+        "slotsShort": "на {count}"
       }
     },
     "teams": {
@@ -8151,31 +8149,31 @@
       "tabs": {
         "rosters": "Составы",
         "queue": "Очередь",
-        "order": "Порядок",
-        "orderCount": "{count, plural, one {# раунд} few {# раунда} many {# раундов} other {# раунда}}"
+        "order": "Порядок"
       },
       "chips": {
         "label": "Фильтр команд",
-        "all": "Все",
-        "allAria": "Все команды: {count}",
         "follow": "Слежу",
         "followAria": "Команды, за которыми я слежу: {count}",
-        "need": "Нужен",
+        "need": "Ищут",
         "needAria": "Нужен {role, select, tank {танк} damage {дамаг} support {саппорт} other {{label}}}: {count}"
       },
       "sort": {
         "label": "Сортировка команд",
-        "order": "Порядок",
-        "next": "Скоро ход",
-        "avg": "Рейтинг"
+        "order": "№, по порядку",
+        "next": "Ход, кто раньше",
+        "avg": "Средний рейтинг"
       },
       "col": {
         "team": "Команда",
-        "avgTitle": "Средний рейтинг на занятых слотах"
+        "avgTitle": "Средний рейтинг на занятых слотах",
+        "seat": "№",
+        "avg": "Средний",
+        "turn": "Ход"
       },
       "listLabel": "Составы команд",
       "sub": {
-        "picking": "выбирает сейчас",
+        "picking": "выбирает",
         "first": "ходит первой",
         "in": "через {n, plural, one {# пик} few {# пика} many {# пиков} other {# пика}}"
       },
@@ -8183,7 +8181,6 @@
       "unfollow": "Не следить за {team}",
       "followTitle": "Следить за командой",
       "followedMark": "Вы следите за командой",
-      "captainOnline": "Капитан в комнате",
       "captainOffline": "Капитан не в комнате",
       "avgEmpty": "Слоты не заняты",
       "empty": {
@@ -8229,7 +8226,8 @@
         "in": "через {n}",
         "pendingCell": "по среднему",
         "cellTitle": "Раунд {round}, пик {n}"
-      }
+      },
+      "offline": "нет в сети"
     },
     "island": {
       "close": "Закрыть",
@@ -8258,24 +8256,20 @@
         "mvp": "MVP на {n, plural, one {# карте} few {# картах} many {# картах} other {# карте}}",
         "winrate": "Винрейт карт",
         "winrateTitle": "Выигранные и проигранные карты",
-        "winrateLow": "меньше 10 карт",
         "winrateHidden": "Винрейт скрыт: меньше 10 карт",
-        "lowSample": "Мало игр",
         "best": "Лучшее место",
         "avg": "в среднем #{place}",
         "bestTitle": "Лучшее и среднее итоговое место",
         "trend": "Динамика",
         "trendOver": "за {n, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}",
-        "trendSingle": "один турнир",
         "trendTitle": "Изменение рейтинга между первым и последним из показанных турниров"
       },
       "rolesGroup": "Роли игрока",
       "priority": {
-        "primary": "Основная",
-        "second": "Вторая",
-        "third": "Третья"
+        "primary": "основная",
+        "second": "вторая",
+        "third": "третья"
       },
-      "priorityTitle": "Приоритет {n} из {total}",
       "tile": {
         "select": "Выбрать {player} на роль «{role}»",
         "selectPlayer": "Выбрать {player}",
@@ -8288,12 +8282,10 @@
       "heroes": {
         "heading": "Герои",
         "maps": "Карт",
-        "winrate": "Винрейт",
         "winrateTitle": "Винрейт на герое"
       },
       "recent": {
         "heading": "Последние турниры",
-        "rank": "Рейтинг",
         "place": "Место"
       },
       "hint": {
@@ -8321,26 +8313,35 @@
       "pill": {
         "turn": "Ход {team}",
         "turnMineIn": "Ход {team} · ваш через {n}",
-        "override": "Пик за капитана: {team}"
-      }
+        "override": "Пик за капитана: {team}",
+        "autopick": "иначе автопик возьмёт {player}"
+      },
+      "fit": "подбор {score}"
     },
     "stage": {
       "pick": "Пик {n}",
       "round": "Раунд {n}",
       "track": "Сделано {done} из {total, plural, one {# пика} other {# пиков}}",
-      "mine": "Выберите игрока из списка.",
-      "mineAutopick": "Выберите игрока, иначе автопик возьмёт {player}.",
-      "results": {
-        "picks": "Пики",
-        "teamSize": "по {count, plural, one {# игроку} few {# игрока} many {# игроков} other {# игрока}}",
-        "autopicks": "капитан не успел выбрать",
-        "overrides": "выбрал организатор",
-        "spread": "между средними рейтингами"
-      },
       "you": "вы",
-      "notStarted": "На каждый пик даётся {seconds} с. Организатор запустит драфт, когда все будут готовы.",
-      "overtime": "Основное время вышло, сработает автопик.",
-      "overtimeAutopick": "Основное время вышло, автопик возьмёт {player}."
+      "notStarted": "Организатор запустит драфт, когда все будут готовы.",
+      "made": "Взяли",
+      "madeEmpty": "Пока никого",
+      "next": "Дальше",
+      "nextEmpty": "Это последний пик",
+      "pausedPicking": "Пауза, выбирает",
+      "fact": {
+        "pick": "Пик",
+        "pickOf": "{pick} из {total}",
+        "average": "Средний рейтинг",
+        "perPick": "На пик",
+        "seconds": "{seconds} с",
+        "clock": "Таймер",
+        "stopped": "стоит",
+        "autopick": "Автопик возьмёт",
+        "mainTime": "Основное время",
+        "over": "вышло"
+      },
+      "pausedMine": "Пауза, ваш ход"
     },
     "failed": {
       "pick": "Не удалось сделать пик",
@@ -8356,6 +8357,37 @@
         "cancel": "Не удалось отменить драфт",
         "rollback": "Не удалось откатить пик"
       }
+    },
+    "finished": {
+      "viewLabel": "Как показать составы",
+      "byRole": "По ролям",
+      "byRound": "По раундам",
+      "players": "Игроки",
+      "picks": "Пики по порядку",
+      "filterLabel": "Подсветить пики и команды",
+      "roleAria": "Пики на роль «{role}»: {count}",
+      "captain": "капитан",
+      "made": {
+        "pick": "пик {n}",
+        "auto": "автопик {n}",
+        "override": "замена {n}"
+      },
+      "madeShort": {
+        "auto": "автопик",
+        "override": "замена"
+      },
+      "fact": {
+        "teams": "{count, plural, one {# команда} few {# команды} many {# команд} other {# команды}} по {size}",
+        "picks": "{count, plural, one {# пик} few {# пика} many {# пиков} other {# пика}} за {rounds, plural, one {# раунд} few {# раунда} many {# раундов} other {# раунда}}",
+        "autopicks": "{count, plural, one {# автопик} few {# автопика} many {# автопиков} other {# автопика}}",
+        "autopicksTitle": "Капитан не успел выбрать",
+        "overrides": "{count, plural, one {# замена} few {# замены} many {# замен} other {# замены}}",
+        "overridesTitle": "Выбрал организатор",
+        "spread": "разброс средних {value}",
+        "spreadTitle": "Между самым высоким и самым низким средним рейтингом команды",
+        "offRole": "{count, plural, one {# игрок} few {# игрока} many {# игроков} other {# игрока}} не на своей роли"
+      },
+      "seated": "До пиков"
     }
   },
   "auth": {
@@ -9810,6 +9842,7 @@
         "dispute_review": "{position, plural, =0 {Капитаны {teams} разошлись в итоговом счёте серии — нужно решение организатора} other {Капитаны {teams} разошлись в счёте карты # — нужно решение организатора}}",
         "scheduled": "Матч {teams} на {tournament_name} {scheduled_at, select, none {готов к игре — время ещё не назначено} other {назначен на {scheduled_at}}}",
         "soon": "{delayed, select, true {Ваш следующий матч {teams} на {tournament_name}: начало было назначено на {scheduled_at}} other {Матч {teams} на {tournament_name} скоро начнётся: {scheduled_at}}}",
+        "logs_missing": "Матч {teams} на <b>{tournament_name}</b>: {maps, select, none {нет логов {more, plural, one {# карты} other {# карт}}} other {нет логов карт {maps}{more, plural, =0 {} other { и ещё #}}}}. {log_channel_id, select, none {Загрузите файлы в комнате матча} other {Отправьте файлы в Discord-канал для логов или загрузите в комнате матча}}",
         "on_air": "Ваш матч {teams} на <b>{tournament_name}</b> покажут в эфире. Дождитесь кастера в лобби, потом начинайте карту"
       },
       "mix": {
@@ -9939,6 +9972,7 @@
           "dispute_review": "Нужно решение организатора",
           "scheduled": "Матч назначен",
           "soon": "Матч скоро начнётся",
+          "logs_missing": "Не хватает логов матча",
           "on_air": "Матч покажут в эфире"
         },
         "mix": {
@@ -13035,6 +13069,8 @@
       "resultsDisputed": "Спорных: {count}",
       "resultsAwaiting": "Ждут подтверждения: {count}",
       "resultsOverdue": "Просрочено: {count}",
+      "logChannel": "Канал для логов",
+      "logChannelMissing": "Без канала для логов игрокам некуда присылать файлы, статистики карт почти не будет.",
       "logsCoverMatches": "Логи покрывают матчи",
       "logsNotUsed": "Логи не используются",
       "logsDetail": "С логами: {withLogs}/{total} матчей",
@@ -13364,6 +13400,7 @@
       "tournamentTomorrow": "Турнир начинается завтра",
       "checkInClosing": "Чек-ин скоро закроется",
       "matchSoon": "Матч скоро начнётся",
+      "logsMissing": "Не хватает логов матча",
       "favoriteRegistered": "Избранный игрок участвует",
       "favoritePlaying": "Избранный игрок начинает играть",
       "favoriteLive": "Избранный игрок в эфире",

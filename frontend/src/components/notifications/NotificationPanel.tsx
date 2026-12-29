@@ -493,6 +493,12 @@ function Row({
       }
       if (item.kind === "encounter.scheduled") values.scheduled_at ??= "none";
       if (item.kind === "encounter.soon") values.delayed = String(item.payload.delayed === true);
+      if (item.kind === "encounter.logs_missing") {
+        const maps = Array.isArray(item.payload.maps) ? item.payload.maps : [];
+        values.maps = maps.join(", ") || "none";
+        values.more = Number(item.payload.missing) - maps.length;
+        values.log_channel_id ??= "none";
+      }
       if (players) values.count = players.count;
       // The key is only known at runtime, so the typed translator cannot
       // narrow it — every kind message takes the same `<b>` tag and scalars.
@@ -502,9 +508,9 @@ function Row({
         players: players && playersNode(players, locale, tPlayers),
         teams: teamNamesNode(
           item.payload.team_names,
-          item.kind === "encounter.scheduled" || item.kind === "encounter.soon" || item.kind === "encounter.on_air"
-            ? t("notifications.teamsSeparator.scheduled")
-            : t("notifications.teamsSeparator.dispute")
+          item.kind === "encounter.dispute_review"
+            ? t("notifications.teamsSeparator.dispute")
+            : t("notifications.teamsSeparator.scheduled")
         ),
         b: (chunks: ReactNode) => <b>{chunks}</b>
       });

@@ -155,7 +155,7 @@ class RosterlessSeatTests(EncounterLayerCase):
             encounter = await self._encounter(s, self.rosterless_id)
             seats = await active_teams(s, encounter.id)
             game = SimpleNamespace(id=1, position=1, map_id=None)
-            await dispute_review.notify_dispute(s, encounter, seats=seats, actor_auth_user_id=None, game=game)  # type: ignore[arg-type]
+            await dispute_review.notify_captains(s, encounter, seats=seats, actor_auth_user_id=None, game=game)  # type: ignore[arg-type]
             await s.commit()
             paged = set(
                 await s.scalars(

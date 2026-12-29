@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.disciplines import DISCIPLINES
 from shared.domain.bracket_roles import third_place_condition
 from shared.models.draft import DraftSession
 from shared.repository import PickBanConfigRepository, TournamentRepository
@@ -233,7 +234,7 @@ def build_readiness(
     and :func:`team_counts` plus the dashboard's names for the rest: ``duels``, ``duels_with_logs``,
     ``recalc_pending``, ``overdue``, ``pending_confirmation``, ``disputed``, ``has_achievement_rules`` and
     ``run_status``. A missing count reads as zero (a tournament without encounters has no count row); the
-    ``pregame_*`` values stay ``None`` when missing, since only the checklist computes them."""
+    ``pregame_*`` and ``log_channel_set`` values stay ``None`` when missing, since only the checklist computes them."""
 
     def count(key: str) -> int:
         return values.get(key) or 0
@@ -257,6 +258,7 @@ def build_readiness(
             duel_encounters_total=count("duels"),
             duel_encounters_with_logs=duels_with_logs,
             logs_used=duels_with_logs > 0,
+            log_channel_set=values.get("log_channel_set"),
             standings_recalc_pending=bool(values.get("recalc_pending")),
             pregame_configured=values.get("pregame_configured"),
             pregame_rounds_blocked=values.get("pregame_rounds_blocked"),
@@ -423,6 +425,16 @@ class ReadinessService:
                 standings_recalc_pending(tournament_id).label("recalc_pending"),
                 sa.exists().where(models.PickBanConfig.tournament_id == tournament_id).label("pregame_configured"),
             ]
+            if "discord" in DISCIPLINES[tournament.discipline].ingestors:
+                channel, stage = models.TournamentDiscordChannel, models.Stage
+                stages = sa.exists().where(stage.tournament_id == tournament_id)
+                only_lobbies = sa.and_(stages, ~stages.where(stage.stage_type.not_in(FFA_STAGE_TYPES)))
+                columns.append(
+                    sa.case(
+                        (only_lobbies, sa.null()),
+                        else_=sa.exists().where(channel.tournament_id == tournament_id, channel.is_active.is_(True)),
+                    ).label("log_channel_set")
+                )
         if can_team_read:
             columns += team_counts(tournament_id)
         if can_match_read:

@@ -30,6 +30,7 @@ function readiness(overrides: Partial<TournamentReadiness> = {}): TournamentRead
     duel_encounters_total: 10,
     duel_encounters_with_logs: 0,
     logs_used: false,
+    log_channel_set: null,
     standings_recalc_pending: false,
     pregame_configured: true,
     pregame_rounds_blocked: 0,
@@ -76,6 +77,7 @@ const SETUP_MASKED: Partial<TournamentReadiness> = {
   duel_encounters_total: null,
   duel_encounters_with_logs: null,
   logs_used: null,
+  log_channel_set: null,
   standings_recalc_pending: null,
   pregame_configured: null,
   pregame_rounds_blocked: null,
@@ -182,6 +184,25 @@ describe("buildChecklist", () => {
     const notUsed = byKey(at("completed", { logs_used: false }), "logs");
     expect(notUsed.state).toBe("skipped");
     expect(notUsed.detail).toBe("Logs: not used");
+  });
+
+  it("warns about a missing log channel before the end, and only for a game whose logs the bot reads", () => {
+    for (const status of ["announcement", "live"] as const) {
+      const item = byKey(at(status, { log_channel_set: false }), "log_channel");
+      expect(item.state).toBe("warn");
+      expect(item.detail).toContain("nowhere to send their files");
+      expect(item.href).toBe("/admin/tournaments/7/settings/discord#match-logs");
+
+      const set = byKey(at(status, { log_channel_set: true }), "log_channel");
+      expect([set.state, set.detail]).toEqual(["done", undefined]);
+      expect(keys(at(status, { log_channel_set: null }))).not.toContain("log_channel");
+    }
+    for (const status of ["completed", "archived"] as const) {
+      expect(keys(at(status, { log_channel_set: false }))).not.toContain("log_channel");
+    }
+    // A match waiting for a decision is more urgent.
+    const busy = at("live", { log_channel_set: false, registrations_pending: 0, results_disputed: 1 });
+    expect(pickNextAction(busy)?.key).toBe("results");
   });
 
   it("achievements follow the latest evaluation run", () => {

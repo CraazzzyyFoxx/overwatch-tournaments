@@ -1,8 +1,9 @@
 """The reminders tick: what time alone brings about, once a minute (``serve.py``, job ``reminders``).
 
-Three reminders to the players themselves, and the favourites pipeline (``favorites.py``). Every step reads who is due
-right now and writes through ``notify_users``, so nothing here remembers what it has sent: the dedupe key does
-(``uq_notification_dedupe``), and a step may run on several replicas, twice in a row, or late.
+Three reminders to the players themselves, the disputes the captains did not settle (``dispute_review.py``), and the
+favourites pipeline (``favorites.py``). Every step reads who is due right now and writes through ``notify_users``, so
+nothing here remembers what it has sent: the dedupe key does (``uq_notification_dedupe``), and a step may run on several
+replicas, twice in a row, or late.
 
 Each step has its own session and transaction: a failing one is logged and the others go on.
 """
@@ -24,10 +25,12 @@ from shared.core.enums import EncounterStatus, FlowNodeKind, FlowNodeStatus
 from shared.core.tournament_state import FINISHED_STATUSES, as_utc
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, notify_users
+from src.services.encounter.dispute_review import page_organizers
 from src.services.encounter.live import MATCH_LIMIT, room_began_at
 from src.services.notifications import favorites
 from src.services.notifications.lifecycle import PlayableMatch, lifecycle_notifier
 from src.services.notifications.match_clock import SOON, is_ahead, is_public_pairing
+from src.services.notifications.missing_logs import remind_missing_logs
 from src.services.tournament.events import registration_node_label
 
 __all__ = ("remind_check_in_closing", "remind_encounter_soon", "remind_tournament_tomorrow", "run_reminders")
@@ -46,9 +49,12 @@ _recipients = NotificationRecipientRepository()
 async def run_reminders(session_factory: async_sessionmaker[AsyncSession], *, now: datetime | None = None) -> None:
     now = now or datetime.now(UTC)
     steps: dict[str, Callable[[AsyncSession, datetime], Awaitable[None]]] = {
+        # First: a match may be standing still until somebody decides.
+        "encounter.dispute_review": page_organizers,
         "tournament.tomorrow": remind_tournament_tomorrow,
         "check_in.closing": remind_check_in_closing,
         "encounter.soon": remind_encounter_soon,
+        "encounter.logs_missing": remind_missing_logs,
     }
     for kind in favorites.KINDS:
         steps[f"{kind} record"] = partial(favorites.record, kind=kind)

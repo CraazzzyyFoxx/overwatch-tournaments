@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from shared.domain.objectiveless_maps import AcceptedGame, LoggedMap, Series, resolve_scores
 
 #: Two participations.
@@ -72,6 +74,29 @@ def test_the_log_of_a_cancelled_game_never_takes_a_win() -> None:
     maps = [logged(1, CONTROL, (2, 0)), logged(2, ESCORT, (3, 1)), logged(9, PUSH)]
     games = [game(1, 2, 0), game(2, 3, 1), game(3, 0, 1)]
     assert resolve_scores(series(2, 1), maps, games) == {9: (0, 0)}
+
+
+def test_a_log_no_game_names_takes_the_win_the_accepted_games_leave() -> None:
+    # Reported whole as 2:1 after one accepted game, which has no log: Flashpoint is the first's, so is Push.
+    games = [game(1, 0, 2)]
+    assert resolve_scores(series(2, 1), [logged(8, CONTROL, (3, 1)), logged(9, PUSH)], games) == {9: (1, 0)}
+    # Its Push log alone may be either of the two maps left, both the first's.
+    assert resolve_scores(series(2, 1), [logged(9, PUSH)], games) == {9: (0, 0)}
+    # The captains' accepted score outranks the log's own.
+    assert resolve_scores(series(1, 1), [logged(1, ESCORT, (3, 3)), logged(9, CLASH, flipped=True)], games) == {
+        9: (0, 1)
+    }
+
+
+def test_an_annulled_play_takes_no_win_of_the_series() -> None:
+    # Played, confirmed and annulled by a reset; the replay was reported whole as 0:2 after one accepted game.
+    push, control = (
+        replace(logged(number, mode, score), annulled=True)
+        for number, mode, score in ((8, PUSH, (0, 0)), (7, CONTROL, (0, 2)))
+    )
+    games = [game(1, 0, 1)]
+    assert resolve_scores(series(0, 2), [push], games) == {8: (0, 0)}
+    assert resolve_scores(series(0, 2), [push, control, logged(9, CLASH)], games) == {8: (0, 0), 9: (0, 1)}
 
 
 def test_open_series_is_never_decided_by_exclusion() -> None:

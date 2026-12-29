@@ -230,7 +230,7 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
     </CardSurface>
       <LobbyLeaderboardModal
         userId={userId}
-        tournamentId={tournament.id}
+        tournament={tournament}
         stat={lb?.stat ?? null}
         statLabel={lb?.label ?? ""}
         onClose={() => setLb(null)}

@@ -31,7 +31,7 @@ import type { PickBanGame } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
 import { MatchImport } from "./MatchImport";
-import { acceptedScore, type PickBanSeat } from "./pick-ban-model";
+import { acceptedScore, seatName, type PickBanSeat } from "./pick-ban-model";
 
 /** Server codes of a game claim a captain can act on (`map_report.submit_game_claim`, `games.select_map`). */
 const CLAIM_ERROR_CODES = [
@@ -102,13 +102,22 @@ export function MapReportDialog({
   const accepted = acceptedScore(game, seats);
   const locked = game.state === "confirmed";
   const scoreOf = (teamId: number | undefined) =>
-    filed?.results.find((line) => line.encounter_team_id === teamId)?.score ?? 0;
+    filed?.results.find((line) => line.encounter_team_id === teamId)?.score ?? null;
   // The dialog is mounted on demand, so seeding state is enough to reopen an
   // already-filed report as an edit rather than a blank form.
   const [yourScore, setYourScore] = useState(scoreOf(viewerTeamId));
   const [opponentScore, setOpponentScore] = useState(scoreOf(opponent?.id));
   const [mapId, setMapId] = useState<number | null>(game.map_id);
   const needsMap = game.map_id == null;
+  const yourName = seatName(seats, viewerTeamId);
+  const opponentName = opponent?.name ?? "";
+  const incomplete = yourScore == null || (opponent != null && opponentScore == null);
+  const outcome = (() => {
+    if (yourScore == null || opponentScore == null) return null;
+    const score = { first: yourScore, second: opponentScore };
+    if (yourScore === opponentScore) return t("outcomeDraw", score);
+    return t("outcomeWin", { team: yourScore > opponentScore ? yourName : opponentName, ...score });
+  })();
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -187,28 +196,35 @@ export function MapReportDialog({
                 </Select>
               </div>
             ) : null}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="map-report-your-score">{t("yourScore")}</Label>
+            <div className="grid grid-cols-2 items-end gap-4">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="map-report-your-score" className="block break-words leading-snug">
+                  {t("yourTeam", { team: yourName })}
+                </Label>
                 <NumberInput
                   id="map-report-your-score"
                   min={0}
                   integer
                   value={yourScore}
-                  onValueChange={(v) => setYourScore(v ?? 0)}
+                  onValueChange={setYourScore}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="map-report-opponent-score">{t("opponentScore")}</Label>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="map-report-opponent-score" className="block break-words leading-snug">
+                  {opponentName}
+                </Label>
                 <NumberInput
                   id="map-report-opponent-score"
                   min={0}
                   integer
                   value={opponentScore}
-                  onValueChange={(v) => setOpponentScore(v ?? 0)}
+                  onValueChange={setOpponentScore}
                 />
               </div>
             </div>
+            <p aria-live="polite" className="min-h-5 break-words text-sm font-medium">
+              {outcome}
+            </p>
           </>
         )}
 
@@ -225,7 +241,7 @@ export function MapReportDialog({
             </Button>
           ) : (
             <Button
-              disabled={mutation.isPending || (needsMap && mapId == null)}
+              disabled={mutation.isPending || incomplete || (needsMap && mapId == null)}
               onClick={() => mutation.mutate()}
             >
               {mutation.isPending ? (

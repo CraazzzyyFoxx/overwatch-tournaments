@@ -7,7 +7,9 @@
 //  1. `?tab=` is the whole tab state — no `?tab=` means players, and choosing a
 //     tab writes the URL (never the default, so the canonical link stays clean);
 //  2. the players table is ordered by average place, prints each stat with its
-//     own precision, and keeps a rostered player with no stats as a dash row;
+//     own precision, and keeps a rostered player with no stats as a dash row; each
+//     row names the team its maps were played for (a stand-in's too), its final
+//     place, the player's division and heroes, and `#mvp` lands on the table;
 //  3. heroes: one card per role, in the role order;
 //  4. every map of the pool is a row, INCLUDING one nobody played: the pool is
 //     the regulation, so a map missing from it is a different statement from a
@@ -184,6 +186,12 @@ const ILIOS = map(37, "Ilios", "Control", 1);
 const SURAVASA = map(91, "Suravasa", "Flashpoint", 4);
 const MAPS: CatalogEntityRead[] = [KINGS_ROW, ILIOS, SURAVASA];
 
+/** By name, as the catalog lists them: the order a player's heroes are drawn in is not this one. */
+const HEROES: CatalogEntityRead[] = [
+  catalogEntity({ id: 9, kind: "character", name: "Ana", slug: "ana" }),
+  catalogEntity({ id: 7, kind: "character", name: "Reinhardt", slug: "reinhardt" })
+];
+
 function config(overrides: Partial<PickBanConfig>): PickBanConfig {
   return {
     id: 1,
@@ -343,6 +351,15 @@ function makeTeam(id: number, name: string, players: string[]): Team {
 /** Users 1000 and 1001 play for Alpha, 2000 for Beta. */
 const TEAMS = [makeTeam(1, "Alpha", ["Kenny", "Lucky"]), makeTeam(2, "Beta", ["Mira"])];
 
+const GRID = {
+  id: 1,
+  tiers: [
+    { number: 2, name: "Division Two" },
+    { number: 3, name: "Division Three" },
+    { number: 4, name: "Division Four" }
+  ].map((tier) => ({ ...tier, id: tier.number, rank_min: 0, rank_max: 0, icon_url: `/divisions/${tier.number}.png` }))
+} as unknown as NonNullable<Tournament["division_grid_version"]>;
+
 let container: HTMLDivElement;
 let root: Root;
 let client: QueryClient;
@@ -396,9 +413,10 @@ beforeEach(() => {
   listPublicConfigs
     .mockReset()
     .mockResolvedValue({ configs: [config({ item_ids: MAPS.map((m) => m.id) })] });
-  getAllMaps
-    .mockReset()
-    .mockResolvedValue({ results: MAPS, total: MAPS.length, page: 1, per_page: -1 });
+  getAllMaps.mockReset().mockImplementation(async (_discipline: string, kind: string) => {
+    const results = kind === "character" ? HEROES : MAPS;
+    return { results, total: results.length, page: 1, per_page: -1 };
+  });
   getStages.mockReset().mockResolvedValue([STAGE]);
   getTeams.mockReset().mockResolvedValue({ results: TEAMS, total: 2, page: 1, per_page: -1 });
   // Kenny and Lucky have ranked numbers, Mira none; Lucky leads.
@@ -407,10 +425,22 @@ beforeEach(() => {
     players: [
       {
         player_id: 1000,
+        display: canonicalDisplay("Kenny"),
+        maps: 5,
+        team: { id: 1, name: "Alpha" },
+        placement: null,
+        division: null,
+        character_ids: [],
         stats: { impact_rank: { value: 2.4, rank: 2 }, kda: { value: 2.456, rank: 2 } }
       },
       {
         player_id: 1001,
+        display: canonicalDisplay("Lucky"),
+        maps: 5,
+        team: { id: 1, name: "Alpha" },
+        placement: null,
+        division: null,
+        character_ids: [],
         stats: { impact_rank: { value: 1.8, rank: 1 }, kda: { value: 3.1, rank: 1 } }
       }
     ]
@@ -486,6 +516,30 @@ function mapRows() {
   );
 }
 
+/** One row of the players table by its columns: place, player, average place, division, team, team place, heroes, KDA. */
+function playerRows() {
+  return [
+    ...(table(en.tournamentDetail.stats.players.table)?.querySelectorAll("tbody tr") ?? [])
+  ].map((row) => {
+    const cells = [...row.querySelectorAll("td")];
+    return {
+      player: cells[1]?.textContent,
+      average: cells[2]?.textContent,
+      division:
+        cells[3]?.querySelector('[role="img"]')?.getAttribute("aria-label") ??
+        cells[3]?.textContent,
+      team: cells[4]?.textContent,
+      teamHref: cells[4]?.querySelector("a")?.getAttribute("href") ?? null,
+      place: cells[5]?.textContent,
+      heroes:
+        [...(cells[6]?.querySelectorAll("[title]") ?? [])]
+          .map((hero) => hero.getAttribute("title"))
+          .join(", ") || cells[6]?.textContent,
+      kda: cells[7]?.textContent
+    };
+  });
+}
+
 function clickTab(index: number) {
   const tab = [...container.querySelectorAll('[role="radio"]')][index] as HTMLButtonElement;
   return act(async () => {
@@ -542,16 +596,140 @@ describe("players", () => {
   it("ranks by average place, with each stat at its precision and a dash where there is none", async () => {
     await render();
 
-    const rows = [
-      ...(table(en.tournamentDetail.stats.players.table)?.querySelectorAll("tbody tr") ?? [])
-    ].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    // Columns: place, player (name + team), avg place, KDA, …
-    expect(rows.map((cells) => cells.slice(1, 4))).toEqual([
-      ["LuckyAlpha", "1.80", "3.10"],
-      ["KennyAlpha", "2.40", "2.46"],
+    expect(playerRows().map(({ player, average, kda }) => [player, average, kda])).toEqual([
+      ["Lucky", "1.80", "3.10"],
+      ["Kenny", "2.40", "2.46"],
       // Rostered, never logged: still a row, sorted after everyone ranked.
-      ["MiraBeta", "—", "—"]
+      ["Mira", "—", "—"]
     ]);
+  });
+
+  it("lists everyone, stand-ins included, with the team they played their maps for", async () => {
+    tournament = {
+      ...makeTournament(),
+      division_grid_version_id: 1,
+      division_grid_version: GRID
+    };
+    getTeams.mockResolvedValue({
+      results: [TEAMS[0], { ...TEAMS[1], placement: 1 }],
+      total: 2,
+      page: 1,
+      per_page: -1
+    });
+    const { players } = (await getPlayerStats()) as { players: Record<string, unknown>[] };
+    getPlayerStats.mockResolvedValue({
+      total_players: 3,
+      players: [
+        // Rostered on Alpha, but the maps they are ranked by were played for Beta.
+        {
+          ...players[0],
+          team: { id: 2, name: "Beta & Co" },
+          placement: 1,
+          division: 4,
+          character_ids: [7, 9]
+        },
+        players[1],
+        // On no roster at all.
+        {
+          player_id: 3000,
+          display: canonicalDisplay("Walker"),
+          maps: 1,
+          team: { id: 2, name: "Beta" },
+          placement: 1,
+          division: 2,
+          character_ids: [9],
+          stats: { impact_rank: { value: 4, rank: 3 } }
+        }
+      ]
+    });
+    await render();
+
+    expect(playerRows()).toEqual([
+      {
+        player: "Lucky",
+        average: "1.80",
+        division: "—",
+        team: "Alpha",
+        teamHref: "/tournaments/anak-open/teams?q=Alpha",
+        place: "—",
+        heroes: "—",
+        kda: "3.10"
+      },
+      {
+        player: "Kenny",
+        average: "2.40",
+        division: "Division Four",
+        team: "Beta & Co",
+        teamHref: "/tournaments/anak-open/teams?q=Beta%20%26%20Co",
+        place: "1",
+        // Most played first, not the catalog's order.
+        heroes: "Reinhardt, Ana",
+        kda: "2.46"
+      },
+      {
+        player: "Walker",
+        average: "4.00",
+        division: "Division Two",
+        team: "Beta",
+        teamHref: "/tournaments/anak-open/teams?q=Beta",
+        place: "1",
+        heroes: "Ana",
+        kda: "—"
+      },
+      // Never logged: their own roster row and its team's place are all there is.
+      {
+        player: "Mira",
+        average: "—",
+        division: "Division Three",
+        team: "Beta",
+        teamHref: "/tournaments/anak-open/teams?q=Beta",
+        place: "1",
+        heroes: "—",
+        kda: "—"
+      }
+    ]);
+  });
+
+  it("gives no place while the tournament runs", async () => {
+    tournament = { ...makeTournament(), status: "live", is_finished: false };
+    // Read before the tournament was reopened: the final places it had then.
+    const stats = (await getPlayerStats()) as { players: Record<string, unknown>[] };
+    getPlayerStats.mockResolvedValue({
+      ...stats,
+      players: stats.players.map((player) => ({ ...player, placement: 1 }))
+    });
+    getTeams.mockResolvedValue({
+      results: TEAMS.map((team, index) => ({ ...team, placement: index + 1 })),
+      total: 2,
+      page: 1,
+      per_page: -1
+    });
+    await render();
+
+    expect(playerRows().map((row) => row.place)).toEqual(["—", "—", "—"]);
+  });
+
+  it("lands on the table from the history's link, and only from it", async () => {
+    const landed = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element
+    ) {
+      landings.push(this.id);
+    });
+    const landings: string[] = [];
+    try {
+      await render();
+      expect(landings).toEqual([]);
+
+      act(() => root.unmount());
+      root = createRoot(container);
+      window.location.hash = "#mvp";
+      await render();
+      expect(landings).toEqual(["mvp"]);
+      expect(container.querySelector("#mvp")?.contains(table(en.tournamentDetail.stats.players.table))).toBe(true);
+    } finally {
+      window.location.hash = "";
+      landed.mockRestore();
+    }
   });
 });
 

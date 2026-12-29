@@ -96,6 +96,8 @@ class TournamentRead(BaseRead):
     prize_pool: PrizePool | None = None
     # Opt-in (`flow_nodes`): the registration, formation, stage and leaderboard nodes with their status and schedule.
     flow_nodes: list[TournamentFlowNodeRead] = []
+    #: Opt-in (`player_stats`), list reads only: somebody has an MVP placement here, so its statistics page ranks them.
+    has_player_stats: bool | None = None
 
     @computed_field
     @property

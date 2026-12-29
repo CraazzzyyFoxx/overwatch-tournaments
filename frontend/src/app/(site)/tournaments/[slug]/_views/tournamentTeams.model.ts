@@ -5,6 +5,7 @@ import type { Encounter } from "@/types/encounter.types";
 import type { CatalogEntityChip } from "@/types/catalog.types";
 import type { Registration } from "@/types/registration.types";
 import type { Player, Team } from "@/types/team.types";
+import type { PersonDisplay } from "@/types/user.types";
 
 export const TEAMS_VIEWS = ["list", "cards"] as const;
 export type TeamsView = (typeof TEAMS_VIEWS)[number];
@@ -24,9 +25,12 @@ export const MARK_CLASS =
 export type TeamRecord = { won: number; drawn: number; lost: number };
 
 /** Whether the search names this person: by the name shown, or the canonical / event-time one they may be known by. */
-export function playerMatches(player: Player, needle: string): boolean {
-  const { name, tag, canonical, snapshot } = player.display;
+export function displayMatches({ name, tag, canonical, snapshot }: PersonDisplay, needle: string): boolean {
   return [name + (tag ?? ""), canonical, snapshot].some((text) => text?.toLowerCase().includes(needle));
+}
+
+export function playerMatches(player: Player, needle: string): boolean {
+  return displayMatches(player.display, needle);
 }
 
 /** Player names and the team name, lowercased once per team for the search. */

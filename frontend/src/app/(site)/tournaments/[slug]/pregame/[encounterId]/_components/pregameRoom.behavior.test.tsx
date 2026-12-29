@@ -1860,6 +1860,13 @@ describe("phase selection", () => {
     await act(async () => byText(ROOM.mapResult.report)!.click());
     await settle();
 
+    for (const [id, score] of [["map-report-your-score", "3"], ["map-report-opponent-score", "1"]]) {
+      const input = document.getElementById(id) as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, score);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
     const submit = byText(ROOM.mapReport.submit);
     expect(submit).toBeTruthy();
     await act(async () => submit!.click());
@@ -1868,8 +1875,8 @@ describe("phase selection", () => {
     expect(reportGame).toHaveBeenCalledWith(4242, 77, {
       basis_version: 1,
       results: [
-        { encounter_team_id: HOME, score: 0 },
-        { encounter_team_id: AWAY, score: 0 }
+        { encounter_team_id: HOME, score: 3 },
+        { encounter_team_id: AWAY, score: 1 }
       ]
     });
   });

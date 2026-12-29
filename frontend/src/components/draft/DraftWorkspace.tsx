@@ -46,10 +46,11 @@ import type { DivisionGrid } from "@/types/workspace.types";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { slotCodeOrder, type LadderedOntology } from "@/lib/roster/ontology";
 
-import { AdminStrip } from "./AdminStrip";
+import { AdminActions } from "./AdminActions";
 import type { DraftOwner } from "./DraftBoard";
 import { DraftStage } from "./DraftStage";
 import { DRAFT_PANEL_HEIGHT_CLASS } from "./DraftRoomSkeleton";
+import { FinishedDraft } from "./FinishedDraft";
 import { PickIsland } from "./PickIsland";
 import { PickPill } from "./PickPill";
 import { PlayerPool } from "./PlayerPool";
@@ -111,6 +112,7 @@ export function DraftWorkspace({
   // One tree at a time: the pool is the heaviest list in the app, and mounting it
   // twice (desktop + tabs) doubled every re-render.
   const wide = useMediaQuery(DRAFT_WIDE_QUERY);
+  const phone = useMediaQuery("(max-width: 639px)");
 
   const [pendingSelection, setSelection] = useState<RoomSelection | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
@@ -160,6 +162,7 @@ export function DraftWorkspace({
     };
   }, [queueTeamId, queueLoaded, queueIds, mutateQueue]);
   const autopickPreview = queueQuery.data?.autopick_preview ?? null;
+  const autopickName = board.players.find((player) => player.id === autopickPreview?.player_id)?.display.name ?? null;
 
   const fitQuery = useDraftTeamFitQuery(sessionId, actingId, actingId != null);
   const fitScores = fitQuery.data?.scores;
@@ -171,19 +174,11 @@ export function DraftWorkspace({
 
   // "My list" is a captain's; a shared link carrying `pool=shortlist` shows
   // everyone else the available players instead of an empty, tab-less list.
-  // A finished draft has nobody available and no list, so it shows everyone.
   const finished = board.session.status === "completed";
   const poolParams = useMemo<DraftViewParams>(() => {
-    if (finished && viewParams.pool !== "all") return { ...viewParams, pool: "all" };
     if (!gating.isCaptain && viewParams.pool === "shortlist") return { ...viewParams, pool: "available" };
     return viewParams;
-  }, [finished, gating.isCaptain, viewParams]);
-  // Once the draft is over the pool is the field that was drafted: a captain
-  // was seated on their team, never picked, and already heads it in Teams.
-  const poolPlayers = useMemo(
-    () => (finished ? board.players.filter((player) => !player.is_captain) : board.players),
-    [finished, board.players]
-  );
+  }, [gating.isCaptain, viewParams]);
   const slotLabel = useSlotLabel(ontology);
   // The roles a seat can be asked for: every role the shape slots, plus the ones flex slots seat.
   const roleColumns = useMemo(
@@ -193,13 +188,13 @@ export function DraftWorkspace({
   const pool = useMemo(
     () =>
       draftPoolView(
-        poolPlayers,
+        board.players,
         poolParams,
         queueIds,
         actingTeam ? needRoles(actingTeam, roleColumns) : null,
         slotLabel
       ),
-    [poolPlayers, poolParams, queueIds, actingTeam, roleColumns, slotLabel]
+    [board.players, poolParams, queueIds, actingTeam, roleColumns, slotLabel]
   );
 
   // A captain may line a pick up BEFORE their turn; the board can take that
@@ -303,6 +298,14 @@ export function DraftWorkspace({
     (saved?.isConnected ? saved : fallback)?.focus({ preventScroll: true });
   }, [subjectId]);
 
+  // On a wide screen the finished room holds the card in another place: the move drops the focus it had.
+  const finishedBefore = useRef(finished);
+  useEffect(() => {
+    if (finishedBefore.current === finished) return;
+    finishedBefore.current = finished;
+    if (subjectId != null && document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
+  }, [finished, subjectId]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;
@@ -361,7 +364,8 @@ export function DraftWorkspace({
     const observer = new ResizeObserver(sync);
     observer.observe(bar);
     return () => observer.disconnect();
-  }, [wide]);
+    // A finished draft has no such bar, and a rollback brings it back.
+  }, [wide, finished]);
 
   // The pool reserves the floating layer's height so its last rows stay reachable,
   // and every scroller (the page below xl, the panels at xl) treats it as scroll
@@ -395,16 +399,34 @@ export function DraftWorkspace({
     };
   }, [wide]);
 
+  // The foot repeats whose turn it is only once the stage that says so is off the screen.
+  const [stageGone, setStageGone] = useState(false);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header || wide) return;
+    const observer = new IntersectionObserver(([entry]) => setStageGone(!entry.isIntersecting), { rootMargin: "-56px 0px 0px" });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [wide]);
+  const pillShown = !wide && stageGone && subject == null && actingTeam != null && currentPick != null;
+
   // Beside the pool the card's own action row reaches the corner the chat's button stands in: the button steps above it.
   const actionInCorner = wide && subject?.status === "available" && actingTeam != null;
+  // On a phone the turn's bar is as wide as the screen, that corner included.
+  const dockLift = actionInCorner ? "76px" : pillShown && phone ? "58px" : null;
   useEffect(() => {
-    if (!actionInCorner) return;
+    if (dockLift == null) return;
     const root = document.documentElement;
-    root.style.setProperty("--dock-lift", "76px");
+    root.style.setProperty("--dock-lift", dockLift);
     return () => {
       root.style.removeProperty("--dock-lift");
     };
-  }, [actionInCorner]);
+  }, [dockLift]);
+
+  const toggleFollow = (teamId: number) =>
+    setFollowedIds((current) =>
+      current.includes(teamId) ? current.filter((id) => id !== teamId) : [...current, teamId]
+    );
 
   const renderPool = (headingId: string) => (
     <PlayerPool
@@ -441,11 +463,7 @@ export function DraftWorkspace({
       sort={teamSort}
       onSortChange={setTeamSort}
       followed={followed}
-      onToggleFollow={(teamId) =>
-        setFollowedIds((current) =>
-          current.includes(teamId) ? current.filter((id) => id !== teamId) : [...current, teamId]
-        )
-      }
+      onToggleFollow={toggleFollow}
       myTeamId={gating.myTeamId}
       onlineCaptainIds={onlineCaptainIds}
       onOpenProfile={openProfile}
@@ -469,6 +487,7 @@ export function DraftWorkspace({
       onSelectRole={onSelectRole}
       onClose={dismiss}
       actingTeam={actingTeam}
+      fitScore={subject ? fit?.get(subject.id)?.score : undefined}
       overrideMode={overrideMode}
       showTargets={showTargets}
       target={target}
@@ -498,12 +517,21 @@ export function DraftWorkspace({
           followed={followed}
           onlineCaptainIds={onlineCaptainIds}
           autopickPreview={autopickPreview}
+          divisionGrid={divisionGrid}
           ontology={ontology}
+          actions={
+            gating.isAdmin ? (
+              <AdminActions
+                board={board}
+                mutations={mutations}
+                ontology={ontology}
+                divisionGrid={divisionGrid}
+                onOpenProfile={openProfile}
+              />
+            ) : null
+          }
         />
         <RoomBanner board={board} gating={gating} />
-        {gating.isAdmin && (
-          <AdminStrip board={board} mutations={mutations} onlineCaptainIds={onlineCaptainIds} ontology={ontology} />
-        )}
         {optionsLoading && gating.isMyPick && (
           // Heard, not shown: a line that comes and goes with every read moved the board under the captain's hand.
           <output className="sr-only">{t("checkingSafeOptions")}</output>
@@ -524,61 +552,97 @@ export function DraftWorkspace({
         )}
       </header>
 
-      {wide ? (
-        // A finished draft is its rosters first; while it runs, whoever is left comes first. The player card stands in
-        // for the teams, which stay mounted under it and keep their place.
-        <div className={cn("flex items-start gap-3.5 pb-5", finished && "flex-row-reverse")}>
-          <div className={cn("min-w-0 grow basis-0", DRAFT_PANEL_HEIGHT_CLASS)}>
+      {finished ? (
+        // Room under the last row for whatever floats over the page's foot: the chat's button, the card on a phone.
+        <div className="relative" style={{ paddingBottom: bottomInset }}>
+          <FinishedDraft
+            board={board}
+            teamViews={teamViews}
+            wide={wide}
+            viewParams={viewParams}
+            onViewParamsChange={onViewParamsChange}
+            followed={followed}
+            onToggleFollow={toggleFollow}
+            myTeamId={gating.myTeamId}
+            profileId={profileId}
+            onOpenProfile={openProfile}
+            divisionGrid={divisionGrid}
+            ontology={ontology}
+          />
+          {wide ? (
+            // Over the table's end, not beside it: five players a team leave no room to give away. It follows the page,
+            // and ends above the chat's button.
+            <div className="pointer-events-none absolute inset-y-0 end-0 z-20 w-[452px]">
+              <div
+                className={cn(
+                  "pointer-events-auto sticky top-[calc(var(--aqt-header-h)+12px)] flex max-h-[max(440px,calc(100svh_-_var(--draft-header-h,280px)_-_74px))] flex-col rounded-xl",
+                  subject && "shadow-[-24px_0_60px_10px_rgb(0_0_0/0.5)]"
+                )}
+              >
+                {card}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : wide ? (
+        // The players take the wider half: they are what a captain decides on.
+        // The player card stands in for the teams, which stay mounted under it and keep their place.
+        <div className="flex items-start gap-3.5 pb-5">
+          <div className={cn("min-w-0 grow-[1.1] basis-0", DRAFT_PANEL_HEIGHT_CLASS)}>
             {renderPool("player-pool-heading")}
           </div>
-          <div className={cn("min-w-0 basis-0 grow-[1.6]", DRAFT_PANEL_HEIGHT_CLASS)}>
+          <div className={cn("min-w-0 grow basis-0", DRAFT_PANEL_HEIGHT_CLASS)}>
             <div className={cn("h-full", subject && "hidden")}>{renderTeams("teams-panel-heading")}</div>
             {card}
           </div>
         </div>
       ) : (
-        <>
-          {/* Radix Tabs, not hand-rolled roles: it wires aria-controls, roving
-              tabindex and arrow-key traversal that a plain button row lacks. */}
-          <Tabs value={viewParams.view} onValueChange={(view) => onViewParamsChange({ view: view as DraftMobileView })}>
-            {/* The switch between the two panels stays reachable: 80 rows down
-                the pool, going back to Teams is a tap, not a scroll. */}
-            <div
-              ref={tabsBarRef}
-              data-pinned=""
-              className="sticky top-[var(--aqt-header-h)] z-20 -mx-4 bg-[color:var(--aqt-bg)] px-4 pb-2 md:-mx-6 md:px-6"
-            >
-              <TabsList aria-label={t("mobileViews")}>
-                {DRAFT_MOBILE_VIEWS.map((view) => (
-                  <TabsTrigger key={view} value={view} className="min-h-11 flex-1 justify-center">
-                    {t(`shell.tabs.${view}`)}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-            <TabsContent value="pool" className="mt-1.5">
-              {renderPool("player-pool-heading")}
-            </TabsContent>
-            <TabsContent value="teams" className="mt-1.5">
-              {renderTeams("teams-panel-heading")}
-            </TabsContent>
-          </Tabs>
-          {/* Over the page's foot, above everything but modals; below `sm` a full-width sheet. In <body>: the shell
-              isolates the page, and the chat's button there would stand over the card's own action. */}
-          {createPortal(
-            <div className="pointer-events-none fixed bottom-0 end-0 start-[var(--aqt-page-start)] z-[60] flex justify-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <div ref={layerRef} data-draft-layer className="pointer-events-auto w-full sm:w-[min(780px,100%)]">
-                {card}
-                {subject == null && actingTeam != null && currentPick != null && (
-                  <div className="pointer-events-none px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-0">
-                    <PickPill board={board} gating={gating} actingTeam={actingTeam} overrideMode={overrideMode} />
-                  </div>
-                )}
+        // Radix Tabs, not hand-rolled roles: it wires aria-controls, roving tabindex and arrow-key traversal that a
+        // plain button row lacks.
+        <Tabs value={viewParams.view} onValueChange={(view) => onViewParamsChange({ view: view as DraftMobileView })}>
+          {/* The switch between the two panels stays reachable: 80 rows down
+              the pool, going back to Teams is a tap, not a scroll. */}
+          <div
+            ref={tabsBarRef}
+            data-pinned=""
+            className="sticky top-[var(--aqt-header-h)] z-20 -mx-4 bg-[color:var(--aqt-bg)] px-4 pb-2 md:-mx-6 md:px-6"
+          >
+            <TabsList aria-label={t("mobileViews")}>
+              {DRAFT_MOBILE_VIEWS.map((view) => (
+                <TabsTrigger key={view} value={view} className="min-h-11 flex-1 justify-center">
+                  {t(`shell.tabs.${view}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <TabsContent value="pool" className="mt-1.5">
+            {renderPool("player-pool-heading")}
+          </TabsContent>
+          <TabsContent value="teams" className="mt-1.5">
+            {renderTeams("teams-panel-heading")}
+          </TabsContent>
+        </Tabs>
+      )}
+      {/* Over the page's foot, above everything but modals; below `sm` a full-width sheet. In <body>: the shell
+          isolates the page, and the chat's button there would stand over the card's own action. */}
+      {wide ? null : createPortal(
+        <div className="pointer-events-none fixed bottom-0 end-0 start-[var(--aqt-page-start)] z-[60] flex justify-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div ref={layerRef} data-draft-layer className="pointer-events-auto w-full sm:w-[min(780px,100%)]">
+            {card}
+            {pillShown && (
+              <div className="pointer-events-none">
+                <PickPill
+                  board={board}
+                  gating={gating}
+                  actingTeam={actingTeam}
+                  overrideMode={overrideMode}
+                  autopickName={gating.isMyPick ? autopickName : null}
+                />
               </div>
-            </div>,
-            document.body
-          )}
-        </>
+            )}
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

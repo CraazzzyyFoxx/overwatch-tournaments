@@ -1,7 +1,6 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { aggregateRoleStats } from "@/lib/roster/role-ref";
 
@@ -85,7 +84,7 @@ export function RoleTiles({
     <div
       role="group"
       aria-label={t("island.rolesGroup")}
-      className="grid grid-cols-1 gap-2 px-4 py-3.5 sm:grid-cols-[repeat(var(--tiles),minmax(0,1fr))]"
+      className="grid grid-cols-1 gap-2 px-4 py-3.5 @md/card:grid-cols-[repeat(var(--tiles),minmax(0,1fr))]"
       style={{ "--tiles": roles.length } as CSSProperties}
     >
       {roles.map((role, index) => {
@@ -99,7 +98,7 @@ export function RoleTiles({
         const source = player.role_sources[role] ?? null;
         const borrowed = rank != null && source != null && source !== "registration" ? source : null;
         const subRole = formatSubRoleLabel(player.role_sub_roles?.[role]);
-        const heroes = roleTopHeroes(player, role).slice(0, 3);
+        const heroes = roleTopHeroes(player, role).slice(0, 4);
         const usable = team != null && canSeat(team, role);
         const on = selection?.playerId === player.id && selection.role === role;
         // A single role has nothing to be first of.
@@ -121,25 +120,12 @@ export function RoleTiles({
         const content = (
           <>
             <span className="flex min-w-0 items-center gap-2">
-              <PlayerRoleIcon role={role} ontology={ontology} size={24} decorative />
-              <span className="flex min-w-0 flex-col">
-                {named && <span className="whitespace-nowrap text-body font-semibold leading-tight">{roleLabel}</span>}
+              <PlayerRoleIcon role={role} ontology={ontology} size={20} decorative />
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                {named && <span className="whitespace-nowrap text-ui font-semibold">{roleLabel}</span>}
                 {(priority || subRole) && (
-                  <span className="flex min-w-0 items-center gap-1 whitespace-nowrap text-label font-medium leading-snug">
-                    {priority && (
-                      <span
-                        style={{ color: index === 0 ? "var(--aqt-fg)" : "var(--aqt-fg-muted)" }}
-                        title={t("island.priorityTitle", { n: index + 1, total: roles.length })}
-                      >
-                        {t(`island.priority.${priority}`)}
-                      </span>
-                    )}
-                    {priority && subRole && <span className="text-[color:var(--aqt-fg-faint)]">·</span>}
-                    {subRole && (
-                      <span className="min-w-0 truncate text-[color:var(--aqt-fg-muted)]" title={subRole}>
-                        {subRole}
-                      </span>
-                    )}
+                  <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg-muted)]">
+                    {[priority ? t(`island.priority.${priority}`) : null, subRole].filter(Boolean).join(", ")}
                   </span>
                 )}
               </span>
@@ -152,14 +138,14 @@ export function RoleTiles({
                     {t(`rankSourceShort.${borrowed}`)}
                   </span>
                 )}
-                <span className="whitespace-nowrap text-ui font-semibold tabular-nums">{rank ?? "—"}</span>
-                <RankCrest division={division} grid={divisionGrid} size={28} tooltip={false} />
+                <RankCrest division={division} grid={divisionGrid} size={26} tooltip={false} />
+                <span className="whitespace-nowrap text-heading font-semibold leading-none tabular-nums">{rank ?? "—"}</span>
               </span>
             </span>
             {(heroes.length > 0 || withStats) && (
               <span className="flex min-w-0 items-center gap-2">
                 {heroes.length > 0 && (
-                  <span className="flex items-start gap-1">
+                  <span className="flex items-start gap-1.5">
                     {heroes.map((hero) => {
                       const record = characterRecords.get(hero.slug);
                       const name = record?.character.name ?? hero.slug;
@@ -174,26 +160,21 @@ export function RoleTiles({
                                 heroLow ? t("island.stats.winrateHidden") : formatPercent(format, heroShare)
                               }`;
                       return (
-                        <span key={hero.slug} className="flex w-8 flex-col items-center gap-0.5" title={heroTitle}>
+                        <span key={hero.slug} className="flex w-7 flex-col items-center gap-1" title={heroTitle}>
                           <CatalogEntityImage
                             entity={{ name, image_path: getHeroIconUrl(hero.slug, hero.imagePath) }}
-                            size={32}
+                            size={28}
                             title={heroTitle}
                           />
-                          {withStats && (
+                          {/* A winrate only where there are maps enough to tell one. */}
+                          {record && !heroLow ? (
                             <span
                               className="text-label font-semibold leading-none tabular-nums"
-                              style={{ color: record ? winrateColor(heroShare, record.maps) : "var(--aqt-fg-muted)" }}
+                              style={{ color: winrateColor(heroShare, record.maps) }}
                             >
-                              {cardPending ? (
-                                <Skeleton variant="text" aria-hidden className="w-6" />
-                              ) : heroLow ? (
-                                "—"
-                              ) : (
-                                formatPercent(format, heroShare)
-                              )}
+                              {formatPercent(format, heroShare)}
                             </span>
-                          )}
+                          ) : null}
                         </span>
                       );
                     })}
@@ -201,7 +182,7 @@ export function RoleTiles({
                 )}
                 {withStats && (
                   <span
-                    className="ml-auto shrink-0 whitespace-nowrap text-label tabular-nums text-[color:var(--aqt-fg-muted)]"
+                    className="ml-auto shrink-0 whitespace-nowrap text-caption tabular-nums text-[color:var(--aqt-fg-muted)]"
                     title={roleStats && roleStats.maps > 0 && lowMaps ? t("island.tile.wrHidden") : t("island.tile.wrTitle")}
                   >
                     {cardPending ? (
@@ -209,10 +190,14 @@ export function RoleTiles({
                     ) : roleStats && roleStats.maps > 0 ? (
                       <>
                         {t("island.tile.maps", { n: roleStats.maps })}
-                        {" · "}
-                        <span className="font-semibold" style={{ color: winrateColor(share, roleStats.maps) }}>
-                          {lowMaps ? "—" : formatPercent(format, share)}
-                        </span>
+                        {lowMaps ? null : (
+                          <>
+                            {", "}
+                            <span className="font-semibold" style={{ color: winrateColor(share, roleStats.maps) }}>
+                              {formatPercent(format, share)}
+                            </span>
+                          </>
+                        )}
                       </>
                     ) : (
                       t("island.tile.noMaps")
@@ -221,27 +206,18 @@ export function RoleTiles({
                 )}
               </span>
             )}
-            {on && (
-              <span
-                className="absolute -right-2 -top-2 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[color:var(--aqt-teal)]"
-                aria-hidden
-              >
-                <Check className="h-3.5 w-3.5 text-[color:var(--aqt-bg)]" strokeWidth={3} />
-              </span>
-            )}
           </>
         );
 
         const tileClass =
-          "relative flex min-w-0 flex-col items-stretch gap-2 rounded-[10px] px-3 py-2 text-left text-[color:var(--aqt-fg)]";
+          "flex min-w-0 flex-col items-stretch gap-2 rounded-lg bg-[color:var(--aqt-overlay-3)] px-3 py-2.5 text-left text-[color:var(--aqt-fg)]";
 
         if (!interactive) {
           return (
             <div
               key={role}
               title={title}
-              className={cn(tileClass, "border")}
-              style={{ borderColor: tint(accent, 50), background: tint(accent, 8) }}
+              className={tileClass}
             >
               {content}
             </div>
@@ -265,17 +241,11 @@ export function RoleTiles({
             className={cn(
               tileClass,
               "min-h-11 motion-reduce:transition-none",
-              on ? "border-2" : "border",
-              usable ? "cursor-pointer" : "cursor-default border-dashed opacity-55"
+              on && "ring-[1.5px] ring-inset ring-[color:var(--tile-hue)]",
+              usable ? "cursor-pointer" : "cursor-default opacity-55",
+              usable && !on && "hover:ring-1 hover:ring-inset hover:ring-[color:var(--tile-hue)]"
             )}
-            style={{
-              borderColor: on ? "var(--aqt-teal)" : usable ? tint(accent, 50) : "var(--aqt-border-2)",
-              background: on
-                ? tint("var(--aqt-teal)", 14)
-                : usable
-                  ? tint(accent, 8)
-                  : "transparent"
-            }}
+            style={{ "--tile-hue": accent, background: on ? tint(accent, 14) : undefined } as CSSProperties}
           >
             {content}
           </RowButton>

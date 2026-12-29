@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core.enums import EncounterGameState
 from shared.disciplines.overwatch.achievements.duel import Duel
 from shared.disciplines.overwatch.achievements.stage_filters import join_bracket_context
 from shared.domain.achievements.context import EvalContext
@@ -144,6 +145,9 @@ async def execute_encounter_comeback(
     duel = Duel()
     match = match_context(discipline="overwatch")
     winners = winning_teams()
+    game = models.EncounterGame
+    # The logs of a series reported whole take its unnamed positions in the order they were uploaded, not played.
+    unordered = sa.and_(game.state == EncounterGameState.CANCELLED, game.map_id.is_(None))
     maps_query = duel.join(
         sa.select(
             models.Encounter.id.label("encounter_id"),
@@ -153,10 +157,11 @@ async def execute_encounter_comeback(
             duel.winner_score.label("winner_score"),
             duel.loser_score.label("loser_score"),
             match.c.id.label("match_id"),
-            match.c.position,
+            sa.case((unordered, None), else_=match.c.position).label("position"),
             winners.c.tournament_team_id.label("map_winner"),
         )
         .select_from(match)
+        .outerjoin(game, game.id == match.c.encounter_game_id)
         .outerjoin(winners, winners.c.match_id == match.c.id)
         .join(models.Encounter, models.Encounter.id == match.c.encounter_id)
         .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)

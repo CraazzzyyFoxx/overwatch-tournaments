@@ -10,9 +10,11 @@ partial unique index that frees a cancelled position.
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import os
 import uuid
+from datetime import datetime, timedelta
 from unittest.mock import ANY, AsyncMock, patch
 
 import sqlalchemy as sa
@@ -20,6 +22,9 @@ import sqlalchemy as sa
 from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.models.encounter import Encounter, EncounterGame, EncounterTeam, ScoringRule
+from shared.models.encounter.audit import EncounterResultAudit
+from shared.models.encounter.report import EncounterTeamReport
+from shared.models.encounter.room_event import EncounterRoomEvent
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.rbac import Permission, Role, role_permissions, user_roles
 from shared.models.identity.user import User
@@ -32,6 +37,7 @@ from shared.models.tournament.stage import Stage, StageItem
 from shared.models.tournament.team import Team
 from shared.services.cache_generations import current
 from shared.services.encounter import participants
+from shared.services.encounter.result import refresh_from_games
 from shared.services.realtime import Resource, resource_generation
 from shared.tests.encounter_writer_case import EncounterWriterCase
 from src import schemas
@@ -46,6 +52,7 @@ from src.services.encounter.game_correction import game_correction_service
 from src.services.encounter.games import GameResultIn, encounter_game_service
 from src.services.encounter.map_report import ClaimResultIn, map_report_service
 from src.services.encounter.service import encounter_service
+from src.services.notifications.reminders import run_reminders
 
 #: ``players.user.name`` is globally unique, so the extra players a second
 #: encounter needs are tagged per test.
@@ -746,12 +753,10 @@ class SeriesReportTests(ResultFlowCase):
 
 
 class DisputeNotificationTests(ResultFlowCase):
-    """A real disagreement through the public flow reaches the inbox.
-
-    The two disputes (per-game and series, both through ``dispute_review.notify_dispute``)
-    validate their payloads against the ``extra="forbid"`` notification schemas,
-    so a field the schema does not know is a ValidationError that rolls the
-    whole claim back. Driving the claim itself is what proves the wiring.
+    """A real disagreement through the public flow reaches the inbox: a disputed
+    map's captains at once, the organizers only when the captains have not
+    settled it two minutes later. Nothing but the rows carries the deadline, so
+    every tick here is as good as one after a restart or on another replica.
     """
 
     async def asyncSetUp(self) -> None:
@@ -797,78 +802,197 @@ class DisputeNotificationTests(ResultFlowCase):
             )
             return list(rows)
 
-    async def test_disagreeing_game_claims_tell_both_captains_and_page_the_organizer(self) -> None:
+    async def tick(self, at: datetime) -> None:
+        """The reminders tick of one replica, at ``at``."""
+        await run_reminders(self.Session, now=at)
+
+    async def file_claim(self, user: int, *, winner: int, winner_score: int = 3) -> dict:
+        """Captain ``user`` says seat ``winner`` won the open game."""
         async with self.Session() as s:
-            game = await self.open_game(s, 1)
-            first, second = await self.seats(s)
-        for claimant, other, user in ((first, second, 0), (second, first, 1)):
-            async with self.Session() as s:
-                await map_report_service.submit_game_claim(
-                    s,
-                    game.id,
-                    claimant_team_id=claimant.id,
-                    reporter_user_id=self.users[user],
-                    results=self.claim(claimant.id, other.id),
-                    basis_version=0,
-                    actor_auth_user_id=self.captain_auth[user],
+            seats = await self.seats(s)
+            return await map_report_service.submit_game_claim(
+                s,
+                self.game_id,
+                claimant_team_id=seats[user].id,
+                reporter_user_id=self.users[user],
+                results=self.claim(seats[winner].id, seats[1 - winner].id, winner_score),
+                basis_version=0,
+                actor_auth_user_id=self.captain_auth[user],
+            )
+
+    async def dispute_game(self) -> datetime:
+        """Two captains who each claim the win; returns when the dispute began."""
+        async with self.Session() as s:
+            self.game_id = (await self.open_game(s, 1)).id
+        await self.file_claim(0, winner=0)
+        self.assertTrue((await self.file_claim(1, winner=1))["disputed"])
+        async with self.Session() as s:
+            began = await s.scalar(
+                sa.select(EncounterRoomEvent.created_at).where(
+                    EncounterRoomEvent.encounter_id == self.ids["e"], EncounterRoomEvent.action == "game_disputed"
                 )
+            )
+        assert began is not None
+        return began
+
+    async def report_series(self, user: int, *, winner: int) -> None:
+        """Captain ``user`` reports a 2:1 for seat ``winner``."""
+        async with self.Session() as s:
+            seats = await self.seats(s)
+            encounter = await self.encounter(s)
+            await captain_service.submit_team_report(
+                s,
+                self.ids["e"],
+                encounter_team_id=seats[user].id,
+                reporter_user_id=self.users[user],
+                games_played=3,
+                results=[
+                    ReportResultIn(
+                        encounter_team_id=seat.id,
+                        score=2.0 if index == winner else 1.0,
+                        placement=1 if index == winner else 2,
+                        wins=2 if index == winner else 1,
+                    )
+                    for index, seat in enumerate(seats)
+                ],
+                closeness=5,
+                basis_version=encounter.result_version,
+                actor_auth_user_id=self.captain_auth[user],
+            )
+
+    async def dispute_series(self) -> datetime:
+        async with self.Session() as s:
+            first, second = await self.seats(s)
+            await self.play(s, 1, first.id, second.id)
+            await self.open_game(s, 2)
+        await self.report_series(0, winner=0)
+        await self.report_series(1, winner=1)
+        async with self.Session() as s:
+            self.assertEqual(enums.EncounterResultStatus.DISPUTED, (await self.encounter(s)).result_status)
+            began = await s.scalar(
+                sa.select(EncounterResultAudit.created_at).where(
+                    EncounterResultAudit.encounter_id == self.ids["e"],
+                    EncounterResultAudit.to_result_status == enums.EncounterResultStatus.DISPUTED,
+                )
+            )
+        assert began is not None
+        return began
+
+    async def assert_paged(self, times: int) -> None:
+        review = await self.notifications("encounter.dispute_review")
+        self.assertEqual([self.organizer_auth] * times, [row.recipient_auth_user_id for row in review])
+
+    async def test_a_disputed_game_tells_the_captains_at_once_and_the_organizer_after_two_minutes(self) -> None:
+        began = await self.dispute_game()
 
         disputed = await self.notifications("encounter.report_disputed")
         self.assertEqual(sorted(self.captain_auth), sorted(row.recipient_auth_user_id for row in disputed))
         self.assertEqual(
-            {"encounter_id": self.ids["e"], "tournament_id": self.ids["t"], "game_id": game.id, "position": 1},
+            {"encounter_id": self.ids["e"], "tournament_id": self.ids["t"], "game_id": self.game_id, "position": 1},
             # The game has no map picked, so the row carries none.
             disputed[0].payload_json,
         )
+        await self.tick(began + timedelta(seconds=119))
+        await self.assert_paged(0)
+
+        await self.tick(began + timedelta(seconds=120))
+        await self.assert_paged(1)
         review = await self.notifications("encounter.dispute_review")
-        self.assertEqual([self.organizer_auth], [row.recipient_auth_user_id for row in review])
-        self.assertEqual(f"game:{game.id}", review[0].dedupe_key)
+        self.assertEqual(f"game:{self.game_id}", review[0].dedupe_key)
         self.assertEqual(
             {
                 "encounter_id": self.ids["e"],
                 "tournament_id": self.ids["t"],
-                "game_id": game.id,
+                "game_id": self.game_id,
                 "position": 1,
                 "team_names": ["T0", "T1"],
             },
             review[0].payload_json,
         )
 
-    async def test_disagreeing_series_reports_page_the_organizer(self) -> None:
+    async def test_replicas_and_later_ticks_page_once(self) -> None:
+        began = await self.dispute_game()
+        due = began + timedelta(minutes=2)
+
+        await asyncio.gather(*(self.tick(due) for _ in range(3)))
+        await self.tick(due + timedelta(minutes=1))
+
+        await self.assert_paged(1)
+
+    async def test_captains_who_agree_in_time_page_nobody(self) -> None:
+        began = await self.dispute_game()
+        self.assertTrue((await self.file_claim(1, winner=0))["resolved"])
+
+        await self.tick(began + timedelta(minutes=3))
+
+        await self.assert_paged(0)
+
+    async def test_another_wrong_score_neither_moves_the_deadline_nor_pages_twice(self) -> None:
+        began = await self.dispute_game()
+        # The dispute is almost two minutes old when the captain gets it wrong again.
+        aged = began - timedelta(seconds=110)
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(EncounterRoomEvent)
+                .where(EncounterRoomEvent.encounter_id == self.ids["e"], EncounterRoomEvent.action == "game_disputed")
+                .values(created_at=aged)
+            )
+            await s.commit()
+        self.assertTrue((await self.file_claim(1, winner=1, winner_score=2))["disputed"])
+
+        await self.tick(aged + timedelta(minutes=2))
+        await self.assert_paged(1)
+
+        self.assertTrue((await self.file_claim(1, winner=1, winner_score=4))["disputed"])
+        await self.tick(aged + timedelta(minutes=6))
+        await self.assert_paged(1)
+
+    async def test_an_organizer_who_decides_in_time_leaves_nobody_to_page(self) -> None:
+        began = await self.dispute_game()
         async with self.Session() as s:
             first, second = await self.seats(s)
-            await self.play(s, 1, first.id, second.id)
-            await self.open_game(s, 2)
-        for reporter, user, wins in ((first, 0, (2.0, 1.0)), (second, 1, (1.0, 2.0))):
-            async with self.Session() as s:
-                encounter = await self.encounter(s)
-                await captain_service.submit_team_report(
-                    s,
-                    self.ids["e"],
-                    encounter_team_id=reporter.id,
-                    reporter_user_id=self.users[user],
-                    games_played=3,
-                    results=[
-                        ReportResultIn(
-                            encounter_team_id=first.id,
-                            score=wins[0],
-                            placement=1 if wins[0] > wins[1] else 2,
-                            wins=int(wins[0]),
-                        ),
-                        ReportResultIn(
-                            encounter_team_id=second.id,
-                            score=wins[1],
-                            placement=2 if wins[0] > wins[1] else 1,
-                            wins=int(wins[1]),
-                        ),
-                    ],
-                    closeness=5,
-                    basis_version=encounter.result_version,
-                    actor_auth_user_id=self.captain_auth[user],
-                )
+            await game_correction_service.correct_game(
+                s,
+                self.ids["e"],
+                game_id=self.game_id,
+                results=self.win(first.id, second.id),
+                reason="saw the screenshot",
+                actor_user_id=self.users[0],
+                audit=AsyncMock(),
+            )
 
+        await self.tick(began + timedelta(minutes=3))
+
+        await self.assert_paged(0)
+
+    async def test_a_cancelled_game_pages_nobody(self) -> None:
+        began = await self.dispute_game()
+        async with self.Session() as s:
+            await encounter_game_service.cancel_games(
+                s,
+                await self.encounter(s),
+                [await s.get_one(EncounterGame, self.game_id)],
+                actor_user_id=self.users[0],
+                reason="replayed",
+            )
+            await s.commit()
+
+        await self.tick(began + timedelta(minutes=3))
+
+        await self.assert_paged(0)
+
+    async def test_a_disputed_series_pages_the_organizer_after_two_minutes_once(self) -> None:
+        began = await self.dispute_series()
+        await self.tick(began + timedelta(seconds=119))
+        await self.assert_paged(0)
+
+        # The same contradiction filed again: a new journal row, not a new dispute.
+        await self.report_series(1, winner=1)
+        await self.tick(began + timedelta(minutes=2))
+        await self.tick(began + timedelta(minutes=5))
+
+        await self.assert_paged(1)
         review = await self.notifications("encounter.dispute_review")
-        self.assertEqual([self.organizer_auth], [row.recipient_auth_user_id for row in review])
         self.assertEqual(f"series:{self.ids['e']}", review[0].dedupe_key)
         self.assertEqual(
             {
@@ -879,6 +1003,114 @@ class DisputeNotificationTests(ResultFlowCase):
             },
             review[0].payload_json,
         )
+
+    async def test_a_series_the_captains_settle_or_an_organizer_reopens_pages_nobody(self) -> None:
+        began = await self.dispute_series()
+        async with self.Session() as s:
+            await captain_service.reopen_encounter_result(
+                s, self.ids["e"], actor_user_id=self.users[0], reason="replay the last map"
+            )
+        await self.tick(began + timedelta(minutes=3))
+        await self.assert_paged(0)
+
+        # One captain files again: the two reports still differ, and that is a new dispute; then they agree.
+        await self.report_series(0, winner=0)
+        await self.report_series(1, winner=0)
+        async with self.Session() as s:
+            self.assertEqual(enums.EncounterResultStatus.CONFIRMED, (await self.encounter(s)).result_status)
+        await self.tick(began + timedelta(minutes=30))
+        await self.assert_paged(0)
+
+    async def test_a_captain_change_neither_tells_an_organizer_twice_nor_silences_one(self) -> None:
+        # Both the captain who was told and the one who replaces them also organize.
+        async with self.Session() as s:
+            role_id = await s.scalar(sa.select(user_roles.c.role_id).where(user_roles.c.user_id == self.organizer_auth))
+            await s.execute(sa.insert(user_roles).values(user_id=self.captain_auth[0], role_id=role_id))
+            (await s.get_one(User, self.users[2])).auth_user_id = self.organizer_auth
+            await s.commit()
+        began = await self.dispute_game()
+        async with self.Session() as s:
+            (await s.get_one(Team, self.ids["team0"])).captain_id = self.users[2]
+            await s.commit()
+
+        await self.tick(began + timedelta(minutes=2))
+
+        await self.assert_paged(1)
+
+    async def reseat_first_slot(self) -> None:
+        """What a bracket correction does to a match it had filled: another team takes slot 1."""
+        async with self.Session() as s:
+            encounter = await self.encounter(s)
+            await participants.vacate_slot(s, encounter, slot=1)
+            await participants.place_team(
+                s, encounter, slot=1, team_id=self.ids["team2"], name="T2", seed=None, members=[]
+            )
+            await refresh_from_games(
+                s,
+                encounter,
+                action=enums.EncounterResultAuditAction.CASCADE_RESET,
+                audit_source="system",
+                actor_user_id=None,
+            )
+            await s.commit()
+
+    async def test_a_game_disputed_by_a_replaced_line_up_pages_nobody(self) -> None:
+        began = await self.dispute_game()
+        await self.reseat_first_slot()
+
+        await self.tick(began + timedelta(minutes=3))
+
+        await self.assert_paged(0)
+
+    async def test_a_series_disputed_by_a_replaced_line_up_waits_for_the_new_ones_reports(self) -> None:
+        began = await self.dispute_series()
+        await self.reseat_first_slot()
+        async with self.Session() as s:
+            self.assertEqual(enums.EncounterResultStatus.DISPUTED, (await self.encounter(s)).result_status)
+        await self.tick(began + timedelta(minutes=3))
+        await self.assert_paged(0)
+
+        # The new team reports; the other report is still about the team that left.
+        await self.report_series(0, winner=0)
+        await self.tick(began + timedelta(minutes=10))
+        await self.assert_paged(0)
+
+        await self.report_series(1, winner=1)
+        await self.tick(began + timedelta(minutes=10))
+        await self.assert_paged(1)
+
+    async def test_captains_of_a_new_line_up_get_their_own_two_minutes(self) -> None:
+        await self.dispute_after_a_reseat(timedelta(minutes=5))
+
+    async def test_a_new_line_ups_dispute_is_news_however_old_the_first_one_is(self) -> None:
+        await self.dispute_after_a_reseat(timedelta(days=2))
+
+    async def dispute_after_a_reseat(self, age: timedelta) -> None:
+        await self.dispute_series()
+        await self.reseat_first_slot()
+        await self.report_series(0, winner=0)
+        # All of that was ``age`` ago; only now does the other captain re-file, about the new team.
+        async with self.Session() as s:
+            for model in (EncounterTeam, EncounterTeamReport, EncounterRoomEvent, EncounterResultAudit):
+                await s.execute(
+                    sa.update(model)
+                    .where(model.encounter_id == self.ids["e"])
+                    .values(created_at=model.created_at - age)
+                )
+            await s.commit()
+        await self.report_series(1, winner=1)
+        async with self.Session() as s:
+            began = await s.scalar(
+                sa.select(sa.func.max(EncounterRoomEvent.created_at)).where(
+                    EncounterRoomEvent.encounter_id == self.ids["e"], EncounterRoomEvent.action == "series_reported"
+                )
+            )
+        assert began is not None
+
+        await self.tick(began + timedelta(seconds=119))
+        await self.assert_paged(0)
+        await self.tick(began + timedelta(minutes=2))
+        await self.assert_paged(1)
 
 
 class AdminResultTests(ResultFlowCase):
@@ -926,6 +1158,73 @@ class AdminResultTests(ResultFlowCase):
             audit = await captain_service.get_result_audit(s, self.ids["e"])
             self.assertEqual("admin", audit[0]["source"])
             self.assertEqual("forfeit on the second map", audit[0]["reason"])
+
+    async def test_a_result_stated_whole_keeps_a_position_for_every_map_nobody_entered(self) -> None:
+        async with self.Session() as s:
+            first, second = await self.seats(s)
+            await self.play(s, 1, second.id, first.id)
+            await self.open_game(s, 2)
+
+        async def decide() -> list[tuple[int, str, int | None, int]]:
+            async with self.Session() as s:
+                await captain_service.set_encounter_result(
+                    s,
+                    self.ids["e"],
+                    results=[
+                        ReportResultIn(encounter_team_id=first.id, score=2.0, placement=1),
+                        ReportResultIn(encounter_team_id=second.id, score=1.0, placement=2),
+                    ],
+                    reason="the captains left",
+                    actor_user_id=self.users[0],
+                )
+            async with self.Session() as s:
+                games = await encounter_game_service.list_games(s, self.ids["e"], include_cancelled=True)
+                lines = await encounter_game_service.lines_by_game(s, games)
+                return [(game.position, str(game.state.value), game.map_id, len(lines[game.id])) for game in games]
+
+        # Three maps were played; the room's own second position is one of the two unnamed ones.
+        expected = [(1, "confirmed", None, 2), (2, "cancelled", None, 2), (2, "cancelled", None, 2)]
+        self.assertEqual(expected, await decide())
+        async with self.Session() as s:
+            await captain_service.reopen_encounter_result(
+                s, self.ids["e"], actor_user_id=self.users[0], reason="wrong button"
+            )
+        self.assertEqual(expected, await decide(), "stated again, it needs no more of them")
+
+    async def test_a_position_of_a_replaced_line_up_is_not_the_new_ones(self) -> None:
+        async with self.Session() as s:
+            first, second = await self.seats(s)
+            await self.open_game(s, 1)
+            second = await s.get_one(EncounterTeam, second.id)
+            second.active = False
+            await s.flush()
+            successor = EncounterTeam(
+                encounter_id=second.encounter_id,
+                tournament_id=second.tournament_id,
+                slot=second.slot,
+                name="Successor",
+                active=True,
+            )
+            s.add(successor)
+            await s.commit()
+        async with self.Session() as s:
+            await captain_service.set_encounter_result(
+                s,
+                self.ids["e"],
+                results=[
+                    ReportResultIn(encounter_team_id=first.id, score=1.0, placement=1),
+                    ReportResultIn(encounter_team_id=successor.id, score=0.0, placement=2),
+                ],
+                reason="the captains left",
+                actor_user_id=self.users[0],
+            )
+        async with self.Session() as s:
+            games = await encounter_game_service.list_games(s, self.ids["e"], include_cancelled=True)
+            lines = await encounter_game_service.lines_by_game(s, games)
+        self.assertEqual(
+            [{first.id, second.id}, {first.id, successor.id}],
+            [{line.encounter_team_id for line in lines[game.id]} for game in sorted(games, key=lambda game: game.id)],
+        )
 
 
 class LobbyResultTests(ResultFlowCase):

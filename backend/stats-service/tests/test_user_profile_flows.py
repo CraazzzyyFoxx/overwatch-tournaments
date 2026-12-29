@@ -333,7 +333,7 @@ class UserProfileFlowsTests(IsolatedAsyncioTestCase):
         reintroducing the per-history encounter/match query that made this
         endpoint's payload exceed 1 MB for veteran players (see
         gateway/internal/respcache maxBodyBytes)."""
-        session = SimpleNamespace()
+        session = SimpleNamespace(scalars=AsyncMock(return_value=[3]))
         user = SimpleNamespace(id=42)
         player = SimpleNamespace(
             id=91,
@@ -359,6 +359,7 @@ class UserProfileFlowsTests(IsolatedAsyncioTestCase):
                 workspace_id=5,
                 discipline="overwatch",
                 division_grid_version=None,
+                is_finished=True,
             ),
         )
 

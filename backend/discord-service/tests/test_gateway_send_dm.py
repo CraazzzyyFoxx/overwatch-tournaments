@@ -50,7 +50,7 @@ def _bot(*, user=None, fetched=None, fetch_error: Exception | None = None) -> Ma
 
 def _user(send: AsyncMock | None = None) -> MagicMock:
     sent = MagicMock(id=9001, channel=MagicMock(id=777))
-    return MagicMock(send=send or AsyncMock(return_value=sent))
+    return MagicMock(create_dm=AsyncMock(), send=send or AsyncMock(return_value=sent))
 
 
 def _handler(bot: MagicMock, rows: FakeMessages, *, render=None, maker=None):

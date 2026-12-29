@@ -13,6 +13,7 @@ import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { DraftRoomSkeleton } from "@/components/draft/DraftRoomSkeleton";
 import { RoomChat } from "@/components/chat/RoomChat";
+import type { WorkspaceAvatarSource } from "@/components/workspace/WorkspaceAvatar";
 import { shouldShowInitialDraftSkeleton } from "@/components/draft/draft-loading-state";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -41,6 +42,8 @@ export type DraftOwner = {
   href: string;
   /** The tournament's own mark, beside the room's title. */
   logoUrl?: string | null;
+  /** The community behind it: its mark stands in for an owner without one. */
+  community?: WorkspaceAvatarSource;
   /** The owner's own grid when it pins one (a tournament's version); null reads the game's workspace grid. */
   divisionGrid: DivisionGrid | null;
   /** Whoever runs this draft: a tournament's `team.create` holder, a mix's host or co-host. */

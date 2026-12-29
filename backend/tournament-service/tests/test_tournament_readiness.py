@@ -169,6 +169,39 @@ def test_readiness_counts(rpc, seeded):
     assert r.achievements_status == "not_configured"
 
 
+def test_readiness_says_whether_the_bot_has_a_log_channel_to_read(db, rpc, seeded):
+    ws_id, tournament_id = seeded
+    identity = _identity(ws_id, [{"resource": "tournament", "action": "read"}])
+
+    channel = models.TournamentDiscordChannel(tournament_id=tournament_id, channel_id=tournament_id, is_active=False)
+
+    async def run() -> list[bool | None]:
+        async def answer() -> bool | None:
+            return (await rpc.call(TOPIC, {"id": tournament_id, "identity": identity}))["data"]["log_channel_set"]
+
+        answers = [await answer()]
+        db.add(channel)
+        db.commit()
+        answers.append(await answer())
+        channel.is_active = True
+        db.commit()
+        answers.append(await answer())
+        # Lobbies produce no logs, so a tournament of them alone needs no channel; one still without stages may.
+        lobbies = sa.update(Stage).where(Stage.tournament_id == tournament_id)
+        db.execute(lobbies.values(stage_type=enums.StageType.FFA_LEAGUE))
+        db.commit()
+        answers.append(await answer())
+        db.execute(sa.delete(Stage).where(Stage.tournament_id == tournament_id))
+        db.commit()
+        answers.append(await answer())
+        # Nobody sends the logs of a game the bot does not read: there is nothing to ask for.
+        db.execute(sa.update(Tournament).where(Tournament.id == tournament_id).values(discipline="deadlock"))
+        db.commit()
+        return [*answers, await answer()]
+
+    assert asyncio.run(run()) == [False, False, True, None, True, None]
+
+
 def test_readiness_masks_fields_without_team_read(rpc, seeded):
     ws_id, tournament_id = seeded
     resp = rpc.call_sync(

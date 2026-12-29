@@ -7,7 +7,7 @@ from typing import Any
 from loguru import logger
 from prometheus_client import Counter, Gauge
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import case, delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.messaging.config import EXCHANGES_BY_NAME
@@ -34,7 +34,8 @@ OUTBOX_DEAD_TOTAL = Counter(
 )
 OUTBOX_OLDEST_PENDING_AGE_SECONDS = Gauge(
     "outbox_oldest_pending_age_seconds",
-    "Age of the oldest pending or failed event_outbox row (0 when none), as of this process's latest drain tick.",
+    "Age of the oldest pending or failed event_outbox row (0 when none; one scheduled for later counts from then), "
+    "as of this process's latest drain tick.",
 )
 
 
@@ -206,7 +207,9 @@ async def publish_pending_outbox_events(
     # ``discord_message`` row, a cache key that is simply dropped again, a
     # version fence) — a new consumer must be too.
     # Table-wide, not this batch's: a failing row backs off out of every batch, and a broker outage fails them all.
-    pending = select(func.min(EventOutbox.created_at)).where(EventOutbox.status.in_(PENDING_STATUSES))
+    # A row no publish has failed yet is late only since it fell due: its producer may have asked for a later moment.
+    late_since = case((EventOutbox.status == "failed", EventOutbox.created_at), else_=EventOutbox.next_attempt_at)
+    pending = select(func.min(late_since)).where(EventOutbox.status.in_(PENDING_STATUSES))
     oldest = await session.scalar(pending)
     OUTBOX_OLDEST_PENDING_AGE_SECONDS.set(max((now - oldest).total_seconds(), 0) if oldest is not None else 0)
     rows = list(await session.scalars(due))

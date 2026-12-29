@@ -161,6 +161,9 @@ def test_a_tie_is_broken_by_the_uploaders_known_offset_and_waits_without_it(inge
         long_ago = day - timedelta(days=180)
         await confirm(env, case.game_id, long_ago - timedelta(hours=20, minutes=-30))
         await confirm(env, rematch, long_ago + LASTS + timedelta(minutes=3))
+        async with db(env) as session:
+            await session.execute(sa.delete(models.StatsMatch).where(models.StatsMatch.ingest_job_id == known))
+            await session.commit()
         past = await upload(env, case, "tie-past", uploader=uploader, started=long_ago)
         assert await process_job(env, past) == Status.AWAITING_LINK
         await confirm(env, other_map, long_ago + timedelta(days=20) + LASTS)
