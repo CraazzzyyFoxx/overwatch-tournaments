@@ -373,9 +373,6 @@ class UserMergeService:
                 )
             )
             await session.flush()
-            context.target.name = desired_name
-            context.target.avatar_url = desired_avatar_url
-            await session.flush()
             stats_audit_ids = []
             for scopes, before, mapping in stats_captures:
                 after = await capture_stats_evidence(session, scopes=scopes, identity_map=mapping)
@@ -392,6 +389,9 @@ class UserMergeService:
                 )
                 stats_audit_ids.append(stats_audit.id)
             await self._delete_source_user_row(session, context.source.id)
+            # Names are unique: the source's is free only now.
+            context.target.name = desired_name
+            context.target.avatar_url = desired_avatar_url
             await session.flush()
 
             snapshot = preview.model_dump(mode="json")

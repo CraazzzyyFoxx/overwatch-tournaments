@@ -51,6 +51,20 @@ groups:
             ops/backup/mirror.sh on the monitoring host has not finished in 50+ hours: dumps and
             uploads exist at Timeweb only. Check that host's crontab and the script's log.
 
+      - alert: BackupRestoreFailed
+        # One pushed sample a day, hence the lookback. 50 hours = one miss plus slack.
+        expr: |
+          time() - max(max_over_time(owt_backup_restore_last_success_timestamp_seconds[7d])) > 50 * 3600
+          or absent_over_time(owt_backup_restore_last_success_timestamp_seconds[7d])
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The nightly test restore has not succeeded for over two days"
+          description: >-
+            ops/backup/restore-check.sh on the monitoring host could not restore the newest dump, or found it empty
+            or stale. Until it passes, no backup is proven to work. Check the script's log there.
+
       - alert: BackupRunFailed
         expr: max(owt_backup_last_status) == 0 or max(owt_backup_hourly_last_status) == 0
         for: 5m
