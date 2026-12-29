@@ -171,6 +171,8 @@ class FlowNodeService:
         await self.sync_tournament_status(session, node.tournament_id)
         if kind == FlowNodeKind.FORMATION and target == _S.COMPLETED:
             await lifecycle_notifier.on_formation_completed(session, tournament, node)
+        if kind == FlowNodeKind.STAGE and target == _S.READY:
+            await lifecycle_notifier.on_stage_seated(session, tournament)
         # A last stage that finished the tournament is already covered by the finish's own run.
         if kind == FlowNodeKind.STAGE and target == _S.COMPLETED and not tournament.is_finished:
             await enqueue_achievement_evaluation(session, tournament, [], reason="stage_completed")

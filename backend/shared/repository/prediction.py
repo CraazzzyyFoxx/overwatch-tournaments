@@ -31,16 +31,26 @@ class PredictionRepository(BaseRepository[models.Prediction]):
             )
 
     async def replace(
-        self, session: AsyncSession, *, tournament_id: int, auth_user_id: int, team_ids: Sequence[int]
+        self,
+        session: AsyncSession,
+        *,
+        tournament_id: int,
+        auth_user_id: int,
+        round_number: int,
+        team_ids: Sequence[int],
     ) -> None:
-        """Replace the account's whole prediction, under ``lock``; ``team_ids`` in place order."""
+        """Replace the account's whole prediction of ``round_number``, under ``lock``; ``team_ids`` in place order."""
         await session.execute(
             sa.delete(models.Prediction).where(
-                models.Prediction.tournament_id == tournament_id, models.Prediction.auth_user_id == auth_user_id
+                models.Prediction.tournament_id == tournament_id,
+                models.Prediction.auth_user_id == auth_user_id,
+                models.Prediction.round == round_number,
             )
         )
         session.add_all(
-            models.Prediction(tournament_id=tournament_id, auth_user_id=auth_user_id, place=place, team_id=team_id)
+            models.Prediction(
+                tournament_id=tournament_id, auth_user_id=auth_user_id, round=round_number, place=place, team_id=team_id
+            )
             for place, team_id in enumerate(team_ids, start=1)
         )
         await session.flush()

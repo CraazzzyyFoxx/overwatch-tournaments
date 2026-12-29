@@ -1,9 +1,9 @@
 """Lifecycle facts a competitor is waiting to hear: registration opened, the
-check-in started, their next match is ready to play, predictions opened, what a
-prediction earned and who won.
+check-in started, their next match is ready to play, predictions opened (for the
+tournament, then for its playoff), what a prediction earned and who won.
 
 Called inline from the mutations that produce those facts (``FlowNodeService.transition`` into a registration node's
-``open`` / ``check_in``, a completed formation, the finish, encounter
+``open`` / ``check_in``, a completed formation, a seated stage, the finish, encounter
 create/update, bracket advancement), inside
 the caller's transaction and before its ``commit()`` -- the same shape as every
 other ``notify()`` producer in this service. Nothing here commits, and nothing
@@ -245,17 +245,32 @@ class LifecycleNotifier:
         if tournament.is_hidden:
             return
         await self._left_in_reserve(session, tournament, formation)
-        if not tournament.discord_broadcasts_enabled:
+        await self._predictions_opened(session, tournament)
+
+    async def on_stage_seated(self, session: AsyncSession, tournament: models.Tournament) -> None:
+        """Post that the podium may be predicted a second time, if this was the last stage of the playoff to be seated."""
+        await self._predictions_opened(session, tournament, playoff=True)
+
+    async def _predictions_opened(
+        self, session: AsyncSession, tournament: models.Tournament, *, playoff: bool = False
+    ) -> None:
+        if tournament.is_hidden or not tournament.discord_broadcasts_enabled:
             return
-        teams = await prediction_service.open_team_count(session, tournament.id)
+        teams = await prediction_service.open_team_count(session, tournament.id, 2 if playoff else 1)
         if teams is None:
             return
         await broadcast(
             session,
             kind="predictions.opened",
-            payload={"tournament_id": tournament.id, "tournament_name": tournament.name, "teams": teams},
+            payload={
+                "tournament_id": tournament.id,
+                "tournament_name": tournament.name,
+                "teams": teams,
+                "playoff": playoff or None,
+            },
             workspace_id=tournament.workspace_id,
-            dedupe_key=f"tournament:{tournament.id}",
+            # One post each per tournament: a playoff seated again is not news.
+            dedupe_key=f"tournament:{tournament.id}{':playoff' if playoff else ''}",
         )
 
     async def _left_in_reserve(

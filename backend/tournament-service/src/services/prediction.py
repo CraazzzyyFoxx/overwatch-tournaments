@@ -5,26 +5,31 @@ from ``tournament.participant_result``, both on every read: a corrected result m
 
 A pick counts only while its team is one of the predicted ones, so a second formation empties the predictions made on
 the first one's teams.
+
+There are two predictions, apart from each other: the first is open until the first match, the second between the group
+and the playoff, for half the points at most.
 """
 
 from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
-from typing import NamedTuple
+from collections.abc import Collection, Sequence
+from typing import Any, NamedTuple
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.core import http_status as status
 from shared.core.enums import EncounterStatus, FlowNodeKind, FlowNodeStatus, FlowUnit, TournamentStatus
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.flow_state import FINAL_STATUSES, PURE_KINDS
 from shared.core.pagination import Paginated
 from shared.disciplines import DISCIPLINES
-from shared.domain.flow.validate import resolve_units
+from shared.domain.flow.validate import FlowEdgeSpec, FlowNodeSpec, resolve_units
 from shared.repository import PredictionRepository
 from shared.schemas.identity import PersonDisplayRead
 from shared.services.encounter.participants import all_seats_ready
@@ -37,15 +42,20 @@ from src.schemas.prediction import (
     PredictionPick,
     PredictionShare,
     PredictionState,
+    SecondPredictions,
+    SecondPredictionState,
     TournamentPredictionRow,
     TournamentPredictions,
     WorkspacePredictionRow,
 )
+from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
 
 __all__ = ("PredictionService", "Settled", "predicted_team", "prediction_service")
 
 _EXACT_POINTS = {1: 5, 2: 3, 3: 2}
 _MISPLACED_POINTS = 1
+#: The second prediction, made knowing who is in the playoff, pays for the exact place alone.
+_SECOND_EXACT_POINTS = {1: 2, 2: 1, 3: 1}
 _EMAIL = re.compile(r"[^\s@]@[^\s@]+\.[^\s@]")
 
 
@@ -56,22 +66,33 @@ class Settled(NamedTuple):
 
 
 class _Standing(NamedTuple):
+    """The first prediction's, and what the second one's is read from."""
+
     state: PredictionState
     team_ids: list[int]
+    is_finished: bool
+    #: The formation the teams come from.
+    formation: int | None
+    #: Whether anybody made a second prediction.
+    has_second: bool
 
-    @property
-    def places(self) -> int:
-        return min(len(_EXACT_POINTS), len(self.team_ids))
+
+class _SecondStanding(NamedTuple):
+    state: SecondPredictionState
+    #: The teams of the playoff.
+    team_ids: list[int]
 
 
-def predicted_team() -> sa.ColumnElement[bool]:
-    """``Team`` is one of its tournament's predicted teams: the output of the formation completed last. Without
-    formations every team is tournament-wide, which the same output includes."""
+def _places(team_ids: Collection[int]) -> int:
+    return min(len(_EXACT_POINTS), len(team_ids))
+
+
+def _last_formation(tournament_id: sa.SQLColumnExpression[int] | int) -> sa.ScalarSelect[int]:
     node = models.FlowNode
-    last_formation = (
+    return (
         sa.select(node.id)
         .where(
-            node.tournament_id == models.Team.tournament_id,
+            node.tournament_id == tournament_id,
             node.kind == FlowNodeKind.FORMATION,
             node.status == FlowNodeStatus.COMPLETED,
         )
@@ -80,7 +101,67 @@ def predicted_team() -> sa.ColumnElement[bool]:
         .correlate(models.Team)
         .scalar_subquery()
     )
-    return formation_teams(last_formation)
+
+
+def predicted_team() -> sa.ColumnElement[bool]:
+    """``Team`` is one of its tournament's predicted teams: the output of the formation completed last. Without
+    formations every team is tournament-wide, which the same output includes."""
+    return formation_teams(_last_formation(models.Team.tournament_id))
+
+
+def _playoff_team() -> sa.ColumnElement[bool]:
+    """``Team`` is seated in an elimination stage of its tournament: a second prediction names only these."""
+    seat, item, stage = models.StageItemInput, models.StageItem, models.Stage
+    return (
+        sa.exists()
+        .where(
+            seat.team_id == models.Team.id,
+            item.id == seat.stage_item_id,
+            stage.id == item.stage_id,
+            stage.tournament_id == models.Team.tournament_id,
+            stage.stage_type.in_(BRACKET_STAGE_TYPES),
+        )
+        .correlate(models.Team)
+    )
+
+
+def _first_playoff(nodes: Sequence[FlowNodeSpec], edges: Sequence[FlowEdgeSpec], formation: int | None) -> list[int]:
+    """The stages of the playoff that follows the group of ``formation``'s teams; empty without one.
+
+    They are the elimination stages wired to a Swiss or a round robin, straight or through filters and the like; one
+    that only follows another of them is a later playoff. One fed by the group and by another of them (a play-in)
+    leaves none: that playoff starts before all its teams are known.
+    """
+    by_id = {node.id: node for node in nodes}
+    sources: defaultdict[int, list[int]] = defaultdict(list)
+    for edge in edges:
+        sources[edge.target_node_id].append(edge.source_node_id)
+
+    def above(node_id: int, *, past_stages: bool) -> set[int]:
+        found: set[int] = set()
+        queue = [node_id]
+        while queue:
+            new = [source for source in sources[queue.pop()] if source not in found]
+            found.update(new)
+            queue += [source for source in new if past_stages or by_id[source].kind in PURE_KINDS]
+        return found
+
+    playoffs: dict[int, set[int]] = {}
+    for node in nodes:
+        if node.stage_type in BRACKET_STAGE_TYPES and any(
+            by_id[source].stage_type in GROUPED_GENERATION_STAGE_TYPES for source in above(node.id, past_stages=False)
+        ):
+            before = above(node.id, past_stages=True)
+            formations = {source for source in before if by_id[source].kind == FlowNodeKind.FORMATION}
+            if not formations or formation in formations:
+                playoffs[node.id] = before
+    if any(above(node_id, past_stages=False) & playoffs.keys() for node_id in playoffs):
+        return []
+    return [
+        stage_id
+        for node_id, before in playoffs.items()
+        if not before & playoffs.keys() and (stage_id := by_id[node_id].stage_id) is not None
+    ]
 
 
 def _match_started() -> sa.ColumnElement[bool]:
@@ -120,17 +201,19 @@ def _picks(scope: sa.ColumnElement[bool], *, scored: bool) -> sa.CTE:
     leaves ``points`` NULL and reads no results."""
     pick = models.Prediction
     query = (
-        sa.select(pick.tournament_id, pick.auth_user_id, pick.place, pick.team_id)
+        sa.select(pick.tournament_id, pick.auth_user_id, pick.round, pick.place, pick.team_id)
         .join(models.Tournament, models.Tournament.id == pick.tournament_id)
         .join(models.Team, models.Team.id == pick.team_id)
-        .where(scope, predicted_team())
+        .where(scope, predicted_team(), sa.or_(pick.round == 1, _playoff_team()))
     )
     if not scored:
         return query.add_columns(sa.cast(sa.null(), sa.Integer).label("points")).cte("picks")
     final = _final_places(scope)
+    first = pick.round == 1
     points = sa.case(
-        (final.c.place == pick.place, sa.case(_EXACT_POINTS, value=pick.place)),
-        (final.c.place <= len(_EXACT_POINTS), _MISPLACED_POINTS),
+        (sa.and_(first, final.c.place == pick.place), sa.case(_EXACT_POINTS, value=pick.place)),
+        (sa.and_(first, final.c.place <= len(_EXACT_POINTS)), _MISPLACED_POINTS),
+        (final.c.place == pick.place, sa.case(_SECOND_EXACT_POINTS, value=pick.place)),
         else_=0,
     )
     return (
@@ -151,8 +234,10 @@ def _ranked(picks: sa.CTE) -> sa.Subquery:
             picks.c.auth_user_id,
             points.label("points"),
             sa.func.rank().over(order_by=points.desc()).label("rank"),
+            sa.func.count().over().label("people"),
             sa.func.count(picks.c.tournament_id.distinct()).label("tournaments"),
-            sa.func.count().filter(picks.c.champion).label("champions"),
+            # Once per tournament, though both predictions may name the champion.
+            sa.func.count(picks.c.tournament_id.distinct()).filter(picks.c.champion).label("champions"),
         )
         .group_by(picks.c.auth_user_id)
         .subquery("ranked")
@@ -180,44 +265,68 @@ class PredictionService:
         self.repo = repo
 
     async def read(self, session: AsyncSession, tournament_id: int, viewer_id: int | None) -> TournamentPredictions:
-        state, team_ids = standing = await self._standing(session, tournament_id)
-        if state == "unavailable":
-            return TournamentPredictions(state=state, places=0, team_ids=[], total=0, mine=None, shares=[])
-        picks = _picks(models.Tournament.id == tournament_id, scored=state == "finished")
-        # The empty grouping set is everybody: its count is the number of people, sent whoever asks.
-        count = sa.func.count(picks.c.auth_user_id.distinct()).label("count")
-        rows = (
-            await session.execute(
-                sa.select(picks.c.place, picks.c.team_id, count)
-                .group_by(sa.func.grouping_sets(sa.tuple_(picks.c.place, picks.c.team_id), sa.tuple_()))
-                .order_by(picks.c.place.asc().nulls_first(), count.desc(), picks.c.team_id)
+        first = await self._standing(session, tournament_id)
+        if first.state == "unavailable":
+            return TournamentPredictions(
+                state=first.state, places=0, team_ids=[], total=0, mine=None, shares=[], second=None
             )
-        ).all()
-        mine = None
-        if viewer_id is not None:
-            mine = await self._mine(session, picks, viewer_id, finished=state == "finished")
-        shares = [PredictionShare(place=place, team_id=team_id, count=n) for place, team_id, n in rows[1:]]
+        second = await self._second_standing(session, tournament_id, first)
+        finished = first.state == "finished"
+        picks = _picks(models.Tournament.id == tournament_id, scored=finished)
+        # The grouping set of the round alone is everybody: its count is the number of people, sent whoever asks.
+        count = sa.func.count(picks.c.auth_user_id.distinct()).label("count")
+        totals: dict[int, int] = {}
+        shares: defaultdict[int, list[PredictionShare]] = defaultdict(list)
+        for number, place, team_id, people in await session.execute(
+            sa.select(picks.c.round, picks.c.place, picks.c.team_id, count)
+            .group_by(picks.c.round, sa.func.grouping_sets(sa.tuple_(picks.c.place, picks.c.team_id), sa.tuple_()))
+            .order_by(picks.c.round, picks.c.place.asc().nulls_first(), count.desc(), picks.c.team_id)
+        ):
+            if place is None:
+                totals[number] = people
+            else:
+                shares[number].append(PredictionShare(place=place, team_id=team_id, count=people))
+        mine = {} if viewer_id is None else await self._mine(session, picks, viewer_id, finished=finished)
+
+        def summary(number: int, team_ids: list[int], *, hidden: bool) -> dict[str, Any]:
+            return {
+                "places": _places(team_ids),
+                "team_ids": team_ids,
+                "total": totals.get(number, 0),
+                "mine": mine.get(number),
+                "shares": None if hidden and number not in mine else shares[number],
+            }
+
         return TournamentPredictions(
-            state=state,
-            places=standing.places,
-            team_ids=team_ids,
-            total=rows[0].count,
-            mine=mine,
-            shares=shares if state != "open" or mine is not None else None,
+            state=first.state,
+            **summary(1, first.team_ids, hidden=first.state == "open"),
+            second=second
+            and SecondPredictions(
+                state=second.state, **summary(2, second.team_ids, hidden=second.state in ("expected", "open"))
+            ),
         )
 
-    async def save(self, session: AsyncSession, tournament_id: int, auth_user_id: int, team_ids: Sequence[int]) -> None:
-        """Replace the account's prediction while the predictions are open. Commits.
+    async def save(
+        self,
+        session: AsyncSession,
+        tournament_id: int,
+        auth_user_id: int,
+        team_ids: Sequence[int],
+        round_number: int = 1,
+    ) -> None:
+        """Replace the account's prediction of ``round_number`` while it is open. Commits.
 
         No match, formation or tournament row is locked: a save must never hold up a result or a readiness write, and
         one that lands in the instant a match starts knows no more than one made just before it.
         """
         await self.repo.lock(session, tournament_id=tournament_id, auth_user_id=auth_user_id)
-        standing = await self._standing(session, tournament_id)
-        if standing.state != "open":
+        first = await self._standing(session, tournament_id)
+        standing = first if round_number == 1 else await self._second_standing(session, tournament_id, first)
+        if standing is None or standing.state != "open":
             raise _conflict()
+        places = _places(standing.team_ids)
         if (
-            len(team_ids) != standing.places
+            len(team_ids) != places
             or len(set(team_ids)) != len(team_ids)
             or not set(team_ids) <= set(standing.team_ids)
         ):
@@ -226,27 +335,36 @@ class PredictionService:
                 detail=[
                     ApiExc(
                         code="invalid_prediction",
-                        msg=f"Pick {standing.places} different teams of this tournament",
+                        msg=f"Pick {places} different teams of this {'tournament' if round_number == 1 else 'playoff'}",
                         field="team_ids",
                     )
                 ],
             )
-        await self.repo.replace(session, tournament_id=tournament_id, auth_user_id=auth_user_id, team_ids=team_ids)
+        await self.repo.replace(
+            session,
+            tournament_id=tournament_id,
+            auth_user_id=auth_user_id,
+            round_number=round_number,
+            team_ids=team_ids,
+        )
         await session.commit()
 
     async def leaderboard(
         self, session: AsyncSession, tournament_id: int, params: PredictionLeaderboardQueryParams
     ) -> Paginated[TournamentPredictionRow]:
-        state, _team_ids = await self._standing(session, tournament_id)
-        if state in ("unavailable", "open"):
+        first = await self._standing(session, tournament_id)
+        if first.state in ("unavailable", "open"):
             return Paginated(page=params.page, per_page=params.per_page, total=0, results=[])
-        finished = state == "finished"
+        finished = first.state == "finished"
+        second = None if finished else await self._second_standing(session, tournament_id, first)
+        # Until the second prediction closes nobody sees another's, nor that they made one.
+        shown = (1, 2) if finished or (second is not None and second.state == "closed") else (1,)
         picks = _picks(models.Tournament.id == tournament_id, scored=finished)
         if finished:
             ranked = _ranked(picks)
             query = sa.select(ranked.c.auth_user_id, ranked.c.rank, ranked.c.points)
         else:
-            query = sa.select(picks.c.auth_user_id, sa.null(), sa.null()).distinct()
+            query = sa.select(picks.c.auth_user_id, sa.null(), sa.null()).where(picks.c.round.in_(shown)).distinct()
         totals = {user_id: (rank, points) for user_id, rank, points in await session.execute(query)}
         discipline, workspace_id = (
             await session.execute(
@@ -262,13 +380,13 @@ class PredictionService:
             key=lambda user_id: (totals[user_id][0] or 0, people[user_id].name.casefold(), user_id),
         )
         page = order[(params.page - 1) * params.per_page :][: params.per_page]
-        chosen: defaultdict[int, list[PredictionPick]] = defaultdict(list)
-        for user_id, place, team_id, points in await session.execute(
-            sa.select(picks.c.auth_user_id, picks.c.place, picks.c.team_id, picks.c.points)
-            .where(picks.c.auth_user_id.in_(page))
+        chosen: defaultdict[tuple[int, int], list[PredictionPick]] = defaultdict(list)
+        for user_id, number, place, team_id, points in await session.execute(
+            sa.select(picks.c.auth_user_id, picks.c.round, picks.c.place, picks.c.team_id, picks.c.points)
+            .where(picks.c.auth_user_id.in_(page), picks.c.round.in_(shown))
             .order_by(picks.c.place)
         ):
-            chosen[user_id].append(PredictionPick(place=place, team_id=team_id, points=points))
+            chosen[user_id, number].append(PredictionPick(place=place, team_id=team_id, points=points))
         return Paginated(
             page=params.page,
             per_page=params.per_page,
@@ -278,7 +396,8 @@ class PredictionService:
                     rank=totals[user_id][0],
                     person=people[user_id],
                     points=totals[user_id][1],
-                    picks=chosen[user_id],
+                    picks=chosen[user_id, 1],
+                    second_picks=chosen[user_id, 2],
                 )
                 for user_id in page
             ],
@@ -327,15 +446,15 @@ class PredictionService:
             ],
         )
 
-    async def open_team_count(self, session: AsyncSession, tournament_id: int) -> int | None:
-        """How many teams may be predicted, or ``None`` while the predictions are not open."""
-        state, team_ids = await self._standing(session, tournament_id)
-        return len(team_ids) if state == "open" else None
+    async def open_team_count(self, session: AsyncSession, tournament_id: int, round_number: int = 1) -> int | None:
+        """How many teams may be predicted, or ``None`` while the prediction of ``round_number`` is not open."""
+        first = await self._standing(session, tournament_id)
+        standing = first if round_number == 1 else await self._second_standing(session, tournament_id, first)
+        return len(standing.team_ids) if standing is not None and standing.state == "open" else None
 
     async def settled(self, session: AsyncSession, tournament_id: int) -> list[Settled]:
         """What everybody earned, once the final places are known; empty before that."""
-        state, _team_ids = await self._standing(session, tournament_id)
-        if state != "finished":
+        if (await self._standing(session, tournament_id)).state != "finished":
             return []
         ranked = _ranked(_picks(models.Tournament.id == tournament_id, scored=True))
         rows = await session.execute(sa.select(ranked.c.auth_user_id, ranked.c.points, ranked.c.rank))
@@ -377,6 +496,10 @@ class PredictionService:
                     .scalar_subquery()
                     .label("board"),
                     sa.exists().where(models.Prediction.tournament_id == tournament_id).label("predicted"),
+                    sa.exists()
+                    .where(models.Prediction.tournament_id == tournament_id, models.Prediction.round == 2)
+                    .label("has_second"),
+                    _last_formation(tournament_id).label("formation"),
                     sa.exists(sa.select(_final_places(this).c.team_id)).label("placed"),
                     sa.case((tournament.is_finished, sa.false()), else_=started).label("started"),
                 ).where(this)
@@ -389,10 +512,85 @@ class PredictionService:
             or (fact.archived and not fact.predicted)
             or (fact.board is not None and await self._ranks_players(session, tournament_id, fact.board))
         ):
-            return _Standing("unavailable", fact.team_ids)
-        if fact.is_finished:
-            return _Standing("finished" if fact.placed else "closed", fact.team_ids)
-        return _Standing("closed" if fact.started else "open", fact.team_ids)
+            state: PredictionState = "unavailable"
+        elif fact.is_finished:
+            state = "finished" if fact.placed else "closed"
+        else:
+            state = "closed" if fact.started else "open"
+        return _Standing(state, fact.team_ids, fact.is_finished, fact.formation, fact.has_second)
+
+    async def _second_standing(
+        self, session: AsyncSession, tournament_id: int, first: _Standing
+    ) -> _SecondStanding | None:
+        """Where the second prediction stands, or ``None``: the first one is still open, there is no playoff after a
+        group, or the time for it has passed and nobody made one."""
+        if first.state in ("unavailable", "open") or (first.is_finished and not first.has_second):
+            return None
+        # Imported here: the flow service loads the lifecycle notifier, which loads this module.
+        from src.services.flow.service import load_flow_specs  # noqa: PLC0415
+
+        stage_ids = _first_playoff(*await load_flow_specs(session, tournament_id), first.formation)
+        if not stage_ids:
+            return None
+        team, seat, item = models.Team, models.StageItemInput, models.StageItem
+        edge, result = models.FlowEdge, models.FlowNodeResult
+        playoff, source, position = models.FlowNode, aliased(models.FlowNode), models.BracketEncounter
+        seats = sa.select(seat.team_id).join(item, item.id == seat.stage_item_id)
+        teams = sa.select(team.id).where(team.id.in_(seats.where(item.stage_id.in_(stage_ids))), predicted_team())
+        seated = (
+            sa.select(sa.func.count(seat.team_id))
+            .join(item, item.id == seat.stage_item_id)
+            .where(item.stage_id == playoff.stage_id)
+            .correlate(playoff)
+            .scalar_subquery()
+        )
+        sent = (
+            sa.select(sa.func.count(result.team_id))
+            .join(edge, sa.and_(edge.source_node_id == result.node_id, edge.source_port == result.port))
+            .where(edge.target_node_id == playoff.id)
+            .correlate(playoff)
+            .scalar_subquery()
+        )
+        undecided = sa.or_(
+            # The seats are taken from the group when the stage leaves the draft.
+            playoff.status.not_in((FlowNodeStatus.READY, FlowNodeStatus.LIVE)),
+            # A correction reopened the group.
+            sa.exists()
+            .where(
+                edge.target_node_id == playoff.id,
+                source.id == edge.source_node_id,
+                source.status.not_in(FINAL_STATUSES),
+            )
+            .correlate(playoff),
+            # A seat somebody cleared. An empty one beside every team the group sent is a bye.
+            sa.and_(
+                sa.exists(seats.where(item.stage_id == playoff.stage_id, seat.team_id.is_(None)).correlate(playoff)),
+                seated < sent,
+            ),
+        )
+        fact = (
+            await session.execute(
+                sa.select(
+                    sa.func.array(teams.order_by(team.id).scalar_subquery()).label("team_ids"),
+                    sa.exists().where(playoff.stage_id.in_(stage_ids), undecided).label("undecided"),
+                    sa.exists()
+                    .select_from(models.Encounter)
+                    .where(
+                        models.Encounter.id.in_(
+                            sa.select(position.encounter_id).where(position.stage_id.in_(stage_ids))
+                        ),
+                        _match_started(),
+                    )
+                    .label("started"),
+                )
+            )
+        ).one()
+        if first.is_finished or fact.started:
+            state: SecondPredictionState = "finished" if first.state == "finished" else "closed"
+            return _SecondStanding(state, fact.team_ids) if first.has_second else None
+        if fact.undecided or len(fact.team_ids) < 2:
+            return _SecondStanding("expected", [])
+        return _SecondStanding("open", fact.team_ids)
 
     @staticmethod
     async def _ranks_players(session: AsyncSession, tournament_id: int, board: int) -> bool:
@@ -403,25 +601,28 @@ class PredictionService:
         return resolve_units(*await load_flow_specs(session, tournament_id)).get(board) == FlowUnit.PLAYERS
 
     @staticmethod
-    async def _mine(session: AsyncSession, picks: sa.CTE, viewer_id: int, *, finished: bool) -> MyPrediction | None:
+    async def _mine(session: AsyncSession, picks: sa.CTE, viewer_id: int, *, finished: bool) -> dict[int, MyPrediction]:
+        """The viewer's predictions by round."""
         query = (
-            sa.select(picks.c.place, picks.c.team_id, picks.c.points)
+            sa.select(picks.c.round, picks.c.place, picks.c.team_id, picks.c.points)
             .where(picks.c.auth_user_id == viewer_id)
             .order_by(picks.c.place)
         )
         if finished:
             ranked = _ranked(picks)
-            query = query.add_columns(ranked.c.points.label("total"), ranked.c.rank).join(
+            query = query.add_columns(ranked.c.points.label("total"), ranked.c.rank, ranked.c.people).join(
                 ranked, ranked.c.auth_user_id == picks.c.auth_user_id
             )
-        rows = (await session.execute(query)).all()
-        if not rows:
-            return None
-        return MyPrediction(
-            picks=[PredictionPick(place=row.place, team_id=row.team_id, points=row.points) for row in rows],
-            points=rows[0].total if finished else None,
-            rank=rows[0].rank if finished else None,
-        )
+        mine: dict[int, MyPrediction] = {}
+        for row in await session.execute(query):
+            own = mine.setdefault(
+                row.round,
+                MyPrediction(picks=[], points=row.total, rank=row.rank, people=row.people)
+                if finished
+                else MyPrediction(picks=[], points=None, rank=None, people=None),
+            )
+            own.picks.append(PredictionPick(place=row.place, team_id=row.team_id, points=row.points))
+        return mine
 
     @staticmethod
     async def _people(

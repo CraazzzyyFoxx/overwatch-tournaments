@@ -1,0 +1,43 @@
+"""Let an account make a second podium prediction for a tournament, between the group and the playoff.
+
+Revision ID: predict02
+Revises: factdrop01
+
+``round`` joins both unique keys. A row written without it is a first prediction, so the previous release keeps
+working beside this one.
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+
+revision: str = "predict02"
+down_revision: str | Sequence[str] | None = "factdrop01"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def _unique_keys(*key: str) -> None:
+    for name, last in (("uq_prediction_user_place", "place"), ("uq_prediction_user_team", "team_id")):
+        op.drop_constraint(name, "prediction", schema="tournament", type_="unique")
+        op.create_unique_constraint(name, "prediction", [*key, last], schema="tournament")
+
+
+def upgrade() -> None:
+    # The table is locked while its two keys are rebuilt over a few hundred rows; fail fast rather than queue behind.
+    op.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
+    op.add_column(
+        "prediction",
+        sa.Column("round", sa.SmallInteger(), server_default=sa.text("1"), nullable=False),
+        schema="tournament",
+    )
+    _unique_keys("tournament_id", "auth_user_id", "round")
+
+
+def downgrade() -> None:
+    """The narrower keys hold one prediction per account: the second ones go."""
+    op.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
+    op.execute("DELETE FROM tournament.prediction WHERE round <> 1")
+    _unique_keys("tournament_id", "auth_user_id")
+    op.drop_column("prediction", "round", schema="tournament")

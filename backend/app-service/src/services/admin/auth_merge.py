@@ -367,8 +367,10 @@ def _build_plan(
             rows = [row for row in rows if row["notification_id"] not in repeated_ids]
         if table is models.Prediction.__table__:
             # A prediction is its places together: the survivor's wins whole, so two people's picks never mix.
-            predicted = {row["tournament_id"] for row in rows if row[owner] == survivor_id}
-            outdone = [row for row in rows if row[owner] == donor_id and row["tournament_id"] in predicted]
+            predicted = {(row["tournament_id"], row["round"]) for row in rows if row[owner] == survivor_id}
+            outdone = [
+                row for row in rows if row[owner] == donor_id and (row["tournament_id"], row["round"]) in predicted
+            ]
             plan.deletes.extend((table, row) for row in outdone)
             changed_rows = len(outdone)
             rows = [row for row in rows if row not in outdone]
