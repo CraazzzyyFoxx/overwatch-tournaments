@@ -26,6 +26,8 @@ export function FeedSeatsSection({ stage }: Readonly<{ stage: Stage }>) {
     queryFn: () => adminService.getStageFeedSeats(stage.id)
   });
   const { data } = query;
+  // A filter fed by several stages: the wiring is told in words by the rule above.
+  if (data?.status === null) return null;
 
   const list = (seats: StageFeedSeats["seats"], start: number, labelledBy?: string) => (
     <ol start={start} aria-labelledby={labelledBy} className="list-decimal gap-x-6 text-caption tabular-nums @md:columns-2">
@@ -54,8 +56,13 @@ export function FeedSeatsSection({ stage }: Readonly<{ stage: Stage }>) {
     const lower = seats.filter((seat) => seat.lower);
     body = (
       <>
-        <div role="status" className="pb-3 text-caption last:pb-0">
-          {count != null && places != null && count !== places ? (
+        {query.isError ? (
+          <div className="pb-3">
+            <LoadErrorNote title={t("refreshError")} error={query.error} onRetry={() => void query.refetch()} />
+          </div>
+        ) : null}
+        <div role="status" className="py-3 text-caption first:pt-0 last:pb-0 empty:hidden">
+          {query.isError ? null : count != null && places != null && count !== places ? (
             <p className="flex items-start gap-1.5 text-warning">
               <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
               <span className="min-w-0">{t("mismatch", { count, places })}</span>
@@ -83,7 +90,7 @@ export function FeedSeatsSection({ stage }: Readonly<{ stage: Stage }>) {
   }
 
   return (
-    <SettingGroup id="stage-feed-seats" title={t("title")} description={data ? t(`status.${data.status}`) : undefined}>
+    <SettingGroup id="stage-feed-seats" title={t("title")} description={data?.status && !query.isError ? t(`status.${data.status}`) : undefined}>
       {body}
     </SettingGroup>
   );

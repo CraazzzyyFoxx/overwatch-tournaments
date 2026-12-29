@@ -1,6 +1,7 @@
 """The stage hooks of ``FlowNodeService``: seat the inputs, start, revert to draft (spec §5.3)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +47,7 @@ class StageLifecycleMixin(StageServiceBase):
                 ],
             )
         inputs = [inp for item in stage.items for inp in item.inputs]
-        manual = self._manual_seats(stage)
+        manual = self._manual_seats(stage.items)
         if manual:
             await self._seat_around_manual(session, stage, rows, inputs, manual)
         elif any(inp.team_id for inp in inputs) and await self._count_stage_encounters(session, stage.id):
@@ -91,7 +92,9 @@ class StageLifecycleMixin(StageServiceBase):
                     ApiExc(code="seed_not_in_input", msg=f"Teams {outside} are seeded but not in this stage's input")
                 ],
             )
-        assignments, missing = await self._plan_around_manual(session, stage, rows, manual)
+        seated = {inp.team_id for inp in manual}
+        plan = await self._plan_for(session, stage, [row for row in rows if row.team_id not in seated])
+        assignments, missing = self._plan_around_manual(plan, stage.items, manual)
         if missing:
             raise ApiHTTPException(
                 status_code=409,
@@ -111,31 +114,27 @@ class StageLifecycleMixin(StageServiceBase):
                 await self.stage_item_input_repo.delete(session, inp)
 
     @staticmethod
-    def _manual_seats(stage: models.Stage) -> list[models.StageItemInput]:
+    def _manual_seats(items: Sequence[Any]) -> list[models.StageItemInput]:
         """The seats an admin wrote: a seating keeps them."""
         return [
             inp
-            for item in stage.items
+            for item in items
             for inp in item.inputs
             if inp.seat_source == "manual" and inp.input_type == enums.StageItemInputType.FINAL and inp.team_id
         ]
 
-    async def _plan_around_manual(
-        self,
-        session: AsyncSession,
-        stage: models.Stage,
-        rows: Sequence[models.FlowNodeResult],
-        manual: Sequence[models.StageItemInput],
+    @staticmethod
+    def _plan_around_manual(
+        plan: Mapping[int, Sequence[SeatSource]], items: Sequence[Any], manual: Sequence[models.StageItemInput]
     ) -> tuple[list[tuple[models.StageItemInput, SeatSource]], list[int]]:
-        """Which free slot takes which input team the admin's seats left out, and the teams no slot is left for.
+        """Which free slot takes which input team the admin's seats left out (``plan``), and the teams no slot is left
+        for.
 
         A free slot is an ``EMPTY`` one or the slot of a ``flow`` seat (which the replan takes over). The plan fills
         each item's own free slots first, the overflow goes to any free slot.
         """
         kept = set(manual)
-        seated = {inp.team_id for inp in manual}
-        plan = await self._plan_for(session, stage, [row for row in rows if row.team_id not in seated])
-        free = {item.id: [inp for inp in item.inputs if inp not in kept] for item in stage.items}
+        free = {item.id: [inp for inp in item.inputs if inp not in kept] for item in items}
         assignments: list[tuple[models.StageItemInput, SeatSource]] = []
         overflow: list[SeatSource] = []
         for item_id, seats in plan.items():

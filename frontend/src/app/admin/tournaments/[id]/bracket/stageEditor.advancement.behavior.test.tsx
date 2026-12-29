@@ -176,6 +176,7 @@ const seatsBlock = () => document.getElementById("stage-feed-seats");
 
 let container: HTMLDivElement;
 let root: Root;
+let client: QueryClient;
 
 async function settle(times = 12) {
   for (let index = 0; index < times; index += 1) {
@@ -194,10 +195,11 @@ async function mount(flow: FlowRead) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={client}>
           <DescribedErrors>
             <BracketTabPage />
           </DescribedErrors>
@@ -330,6 +332,56 @@ describe("Stage editor · who makes the playoffs", () => {
     const [upper, lower] = seatsBlock()!.querySelectorAll("ol");
     expect([upper.start, lower.start]).toEqual([1, 3]);
     expect(document.getElementById(lower.getAttribute("aria-labelledby")!)!.textContent).toBe("Lower bracket");
+  });
+
+  it("shows a rule this screen cannot edit", async () => {
+    const perGroup = read(
+      [
+        node(1, "stage", "Groups"),
+        node(3, "filter", "Top", { mode: "per_item_top", n: 2, per_item: { 100: 3 } }),
+        node(2, "stage", "Playoff")
+      ],
+      [edge(10, 1, "ranking", 3, "ranking"), edge(11, 3, "passed", 2, "participants")]
+    );
+    getStageFeedSeats.mockResolvedValue(feedSeats({ places: 5 }));
+    await mount(perGroup);
+
+    expect(labelled("Rule")).toBeNull();
+    expect(seatsBlock()!.querySelector('[role="status"]')!.textContent).toContain("the bracket has 5 places");
+  });
+
+  it("is gone when the server names no single stage behind the filter", async () => {
+    getStageFeedSeats.mockResolvedValue({ status: null, count: null, places: null, seats: [] });
+    await mount(read(
+      [node(4, "merge", "Both"), node(3, "filter", "Top", { mode: "top", n: 2 }), node(2, "stage", "Playoff")],
+      [edge(10, 4, "merged", 3, "ranking"), edge(11, 3, "passed", 2, "participants")]
+    ));
+
+    expect(getStageFeedSeats).toHaveBeenCalled();
+    expect(seatsBlock()).toBeNull();
+  });
+
+  it("raises no alarm while the number is unknown", async () => {
+    getStageFeedSeats.mockResolvedValue(feedSeats({ count: null, places: null, seats: [seat("Alpha")] }));
+    await mount(filtered);
+
+    expect(seatsBlock()!.querySelector('[role="status"]')!.textContent).toBe(
+      "How many teams get through is not known yet."
+    );
+  });
+
+  it("does not pass an old answer for the current one when a refresh fails", async () => {
+    getStageFeedSeats.mockResolvedValue(feedSeats({ places: 8 }));
+    await mount(filtered);
+    getStageFeedSeats.mockRejectedValue(new Error("No connection"));
+
+    await act(async () => client.invalidateQueries({ queryKey: ["admin", "tournament", 84, "standings"] }));
+    await settle();
+
+    expect(seatsBlock()!.textContent).toContain(en.adminBracket.feedSeats.refreshError);
+    expect(seatsBlock()!.textContent).toContain("Alpha");
+    expect(seatsBlock()!.textContent).not.toContain("the bracket has 8 places");
+    expect(seatsBlock()!.textContent).not.toContain(en.adminBracket.feedSeats.status.tentative);
   });
 
   it("is absent when no earlier stage feeds the bracket", async () => {

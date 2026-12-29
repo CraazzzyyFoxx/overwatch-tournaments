@@ -8275,7 +8275,7 @@ export interface paths {
         };
         /**
          * Preview who a stage takes in
-         * @description Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has. Empty for any other stage.
+         * @description Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has, each null while it is not certain. A null `status` and no seats for any other stage.
          *
          *     RPC subject: `rpc.tournament.stage_feed_seats`
          */

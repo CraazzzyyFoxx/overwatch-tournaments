@@ -104,6 +104,12 @@ export function classifyStageFeed(graph: Graph, stageNodeId: number): StageFeed 
   return formation ? { kind: "formed", formation, inner: classifyInput(graph, formation.id) } : classifyInput(graph, stageNodeId);
 }
 
+/** Whether one earlier stage may feed this one straight or through one filter, editable here or not: `feed-seats` knows. */
+export function mayTakeFromStage(feed: StageFeed | null): boolean {
+  if (feed?.kind === "complex") return feed.sources.length === 1 && feed.sources[0].kind === "filter";
+  return feed?.kind === "direct" || feed?.kind === "filter";
+}
+
 /** The rule and source an editable feed currently has; through a formation, those of the formation's input. */
 export function choiceOfFeed(feed: StageFeed, fallback: FeedRule): FeedChoice | null {
   if (feed.kind === "formed") return feed.inner.kind === "none" ? null : choiceOfFeed(feed.inner, fallback);

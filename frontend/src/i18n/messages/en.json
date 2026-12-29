@@ -11726,7 +11726,8 @@
       "countUnknown": "How many teams get through is not known yet.",
       "mismatch": "The rule lets {count, plural, one {# team} other {# teams}} through, but the bracket has {places, plural, one {# place} other {# places}}. Fix the number or the bracket.",
       "free": "Place is free",
-      "loadError": "Could not load who makes the playoffs"
+      "loadError": "Could not load who makes the playoffs",
+      "refreshError": "Could not refresh. The list below may be out of date."
     },
     "changes": {
       "name": "Name",
