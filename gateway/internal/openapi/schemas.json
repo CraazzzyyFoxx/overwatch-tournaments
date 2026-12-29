@@ -12682,6 +12682,10 @@
       "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.",
       "summary": "Delete a stage's matches"
     },
+    "rpc.tournament.stage_feed_seats": {
+      "description": "Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has. Empty for any other stage.",
+      "summary": "Preview who a stage takes in"
+    },
     "rpc.tournament.stage_generate": {
       "description": "Permission: workspace `stage.update` on the stage's workspace. Enqueues a bracket-generation job (202 Accepted) for the stage.",
       "response": {

@@ -765,6 +765,10 @@ DOCS: dict[str, dict] = {
         "summary": "Preview stage bracket",
         "description": "Permission: workspace `stage.read` on the stage's workspace. Returns the bracket a stage would generate — the real generator's pairings, seed order, advancement edges and per-round best-of, with skeleton-local ids because nothing is written; wired teams appear by name, an unseeded playoff is projected from the preceding group stage.",
     },
+    "rpc.tournament.stage_feed_seats": {
+        "summary": "Preview who a stage takes in",
+        "description": "Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has. Empty for any other stage.",
+    },
     "rpc.tournament.stage_bracket_preview_public": {
         "summary": "Preview stage bracket (public)",
         "description": "Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist, and a stage of another tournament is a 404. The same read-only skeleton as the admin bracket preview, for drawing an elimination stage whose matches are not generated yet.",

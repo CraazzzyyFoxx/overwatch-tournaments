@@ -11715,6 +11715,19 @@
         "formation": "Team formation"
       }
     },
+    "feedSeats": {
+      "title": "Who makes the playoffs",
+      "status": {
+        "tentative": "By the previous stage's table right now. Places lock when that stage ends.",
+        "tied": "The previous stage is over, but teams are tied at the cut-off. Resolve the tie in its table.",
+        "final": "The previous stage is over, these places are final."
+      },
+      "count": "The rule lets {count, plural, one {# team} other {# teams}} through.",
+      "countUnknown": "How many teams get through is not known yet.",
+      "mismatch": "The rule lets {count, plural, one {# team} other {# teams}} through, but the bracket has {places, plural, one {# place} other {# places}}. Fix the number or the bracket.",
+      "free": "Place is free",
+      "loadError": "Could not load who makes the playoffs"
+    },
     "changes": {
       "name": "Name",
       "advancement": "Who advances",

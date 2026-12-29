@@ -69,6 +69,7 @@ import { StageItemsSection } from "./StageItemsSection";
 import { BestOfSection } from "./stage-settings/BestOfSection";
 import { ScoringSection } from "./stage-settings/ScoringSection";
 import { GeneralSection } from "./stage-settings/GeneralSection";
+import { FeedSeatsSection } from "./stage-settings/FeedSeatsSection";
 import { SeedingSection } from "./stage-settings/SeedingSection";
 import { SwissSection } from "./stage-settings/SwissSection";
 import { TiebreakersSection } from "./stage-settings/TiebreakersSection";
@@ -528,6 +529,9 @@ export function StageEditor({
             >
               <AdvancementRows stage={stage} stageType={form.stageType} advancement={advancement} />
             </GeneralSection>
+            {isBracket && (advancement.feed?.kind === "direct" || advancement.feed?.kind === "filter") ? (
+              <FeedSeatsSection stage={stage} />
+            ) : null}
             <SeedingSection form={form} onChange={patchForm} />
             {isFfaForm ? <FfaScoringSection form={form} onChange={patchForm} saveError={saveError} /> : null}
             {/* Under the advance count it checks, over the Points part's bye. */}
