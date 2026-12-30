@@ -65,6 +65,7 @@ async def _cmd_infer(args: argparse.Namespace) -> int:
             int(args.tournament),
             workspace_id=args.workspace_id,
             model_kinds=_parse_model_kinds(args.models),
+            refreeze=True,
         )
     print(json.dumps(summary, indent=2))
     return 0

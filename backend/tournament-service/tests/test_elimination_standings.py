@@ -11,12 +11,12 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from shared.core import enums
+from shared.domain.bracket import engine
+from shared.domain.bracket.types import AdvancementEdge, BracketSkeleton, Pairing
 from shared.models.encounter import Encounter
 from shared.models.tournament import Standing
 from shared.services.encounter import participants
 from shared.services.encounter.result import reopen
-from src.domain.bracket import engine
-from src.domain.bracket.types import AdvancementEdge, BracketSkeleton, Pairing
 from src.services.bracket import advancement
 from src.services.encounter.service import encounter_service
 from src.services.standings.service import standings_service

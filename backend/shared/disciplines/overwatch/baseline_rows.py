@@ -1,4 +1,4 @@
-"""Pure, DB-free ``impact_v2`` baseline aggregation (design §4).
+"""Pure, DB-free ``impact_v3`` baseline aggregation (design §4).
 
 ``build_baseline_rows`` turns segment-0 hero stints of many matches into baseline row dicts plus the badge threshold.
 No ``AsyncSession``, ``await`` or ``asyncio`` — see ``backend/ARCHITECTURE.md``'s "domain/ boundary". Loading the

@@ -235,6 +235,15 @@ describe("a live tournament's server render", () => {
 });
 
 describe("a finished tournament's server render", () => {
+  // The page can be kept by a browser or a proxy; the read behind it is withheld while predictions are open.
+  it.each(["live", "completed"] as const)("never reads the title odds of a %s one", async (status) => {
+    vi.spyOn(tournamentService, "getPublicOverview").mockResolvedValue({ ...tournament, status });
+    const getOdds = vi.spyOn(tournamentService, "getOdds");
+
+    await serverHtml();
+    expect(getOdds).not.toHaveBeenCalled();
+  });
+
   it("names the community in the header", async () => {
     expect(headerOf(await serverHtml())).toContain('href="/workspace/anak"');
   });

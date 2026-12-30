@@ -45,12 +45,13 @@ hero_queries = HeroQueries.of(OW)
 
 GOLDEN = Path(__file__).parent / "fixtures" / "stats_reader_parity.json"
 #: The stats the frozen capture requested and the proof still compares: the readers' ``count / len(stats)`` ranked
-#: population divides by the request, so the MVP stats (``shared.testing.stats_parity.MVP_STATS``, spelled out because
-#: the frozen capture imports this module) are not requested.
+#: population divides by the request, so the stats it never knew (``shared.testing.stats_parity.MVP_STATS``, spelled out
+#: because the frozen capture imports this module) are not requested.
 ALL_STATS = [
     stat
     for stat in enums.LogStatsName
-    if stat.value not in {"impact_points", "impact_rank", "overperformance_score", "overperformance_badge"}
+    if stat.value
+    not in {"impact_points", "impact_rank", "overperformance_score", "overperformance_badge", "fight_swing"}
     and not stat.value.startswith("contrib_")
 ]
 DAMAGE = RoleRef(dimension="player_role", role="damage")

@@ -1,7 +1,7 @@
 -- Anak Tournaments — PostgreSQL DDL compiled from SQLAlchemy metadata.
 -- Open in any SQL editor (DataGrip, DBeaver, VS Code).
 -- Runtime mappings only, not a complete physical-database dump.
--- Tables: 191
+-- Tables: 198
 -- Source of truth is backend/shared/models. Regenerate: python scripts/export_db_schema.py
 
 CREATE SCHEMA IF NOT EXISTS achievements;
@@ -37,10 +37,10 @@ CREATE TYPE ck_ingest_job_raw_status AS ENUM ('available', 'missing', 'conflict'
 CREATE TYPE ck_ingest_job_status AS ENUM ('pending', 'processing', 'awaiting_link', 'done', 'failed');
 CREATE TYPE ck_match_fetch_status AS ENUM ('pending', 'done', 'failed');
 CREATE TYPE ck_match_search_status AS ENUM ('pending', 'found', 'not_found', 'stopped');
+CREATE TYPE tournament.stagetype AS ENUM ('round_robin', 'single_elimination', 'double_elimination', 'swiss', 'ffa_league', 'individual_swiss');
 CREATE TYPE tournament.pickbanmode AS ENUM ('pool', 'slots', 'progressive');
 CREATE TYPE tournament.pickbanfirstpickrule AS ENUM ('higher_seed');
 CREATE TYPE tournament.pickbanrotation AS ENUM ('fixed', 'alternate', 'result_winner_first', 'result_loser_first', 'result_loser_choice');
-CREATE TYPE tournament.stagetype AS ENUM ('round_robin', 'single_elimination', 'double_elimination', 'swiss', 'ffa_league', 'individual_swiss');
 CREATE TYPE tournament.stageitemtype AS ENUM ('group', 'bracket_upper', 'bracket_lower', 'single_bracket');
 CREATE TYPE tournament.stageiteminputtype AS ENUM ('final', 'empty');
 CREATE TYPE tournament.tournamentstatus AS ENUM ('announcement', 'live', 'completed', 'archived');
@@ -404,6 +404,8 @@ CREATE TABLE analytics.standings_distribution (
 	prob_top3 FLOAT DEFAULT '0' NOT NULL,
 	prob_top8 FLOAT DEFAULT '0' NOT NULL,
 	position_histogram JSON NOT NULL,
+	strength FLOAT,
+	strength_sd FLOAT,
 	PRIMARY KEY (id),
 	CONSTRAINT uq_analytics_standings_distribution UNIQUE (tournament_id, team_id, algorithm_id),
 	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
@@ -416,6 +418,18 @@ CREATE INDEX ix_analytics_standings_distribution_algorithm_id ON analytics.stand
 CREATE INDEX ix_analytics_standings_distribution_team_id ON analytics.standings_distribution (team_id);
 
 CREATE INDEX ix_analytics_standings_distribution_tournament_id ON analytics.standings_distribution (tournament_id);
+
+CREATE TABLE analytics.tournament_odds (
+	tournament_id BIGINT NOT NULL,
+	generation BIGINT NOT NULL,
+	status VARCHAR(16) NOT NULL,
+	teams JSONB DEFAULT '[]'::jsonb NOT NULL,
+	start JSONB,
+	computed_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	PRIMARY KEY (tournament_id),
+	CONSTRAINT ck_tournament_odds_status CHECK (status IN ('ready', 'waiting', 'unsupported', 'failed')),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
+);
 
 CREATE TABLE auth.api_key (
 	id BIGSERIAL NOT NULL,
@@ -2654,6 +2668,7 @@ CREATE TABLE registration.registration_entry (
 	registration_node_id BIGINT NOT NULL,
 	registration_id BIGINT NOT NULL,
 	status VARCHAR(32) DEFAULT 'pending' NOT NULL,
+	status_reason TEXT,
 	checked_in BOOLEAN DEFAULT 'false' NOT NULL,
 	checked_in_at TIMESTAMP WITH TIME ZONE,
 	checked_in_by BIGINT,
@@ -2969,6 +2984,7 @@ CREATE TABLE stats.ingest_job (
 	hint_tournament_id BIGINT,
 	hint_encounter_id BIGINT,
 	hint_encounter_game_id BIGINT,
+	lobby_encounter_id INTEGER,
 	started_at TIMESTAMP WITH TIME ZONE,
 	finished_at TIMESTAMP WITH TIME ZONE,
 	PRIMARY KEY (id),
@@ -3245,12 +3261,145 @@ CREATE TABLE stats.stat_def (
 	CONSTRAINT fk_stat_def_discipline FOREIGN KEY(discipline) REFERENCES catalog.discipline (code)
 );
 
+CREATE TABLE stream.cast_asset (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	workspace_id BIGINT NOT NULL,
+	kind VARCHAR(8) NOT NULL,
+	name VARCHAR(200) NOT NULL,
+	key VARCHAR(300) NOT NULL,
+	content_type VARCHAR(64) NOT NULL,
+	size_bytes INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	CONSTRAINT ck_stream_cast_asset_kind CHECK (kind IN ('image', 'video', 'font')),
+	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_stream_cast_asset_workspace_id ON stream.cast_asset (workspace_id);
+
+CREATE TABLE stream.cast_match (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	workspace_id BIGINT NOT NULL,
+	tournament_id BIGINT NOT NULL,
+	encounter_id BIGINT NOT NULL,
+	started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	ended_at TIMESTAMP WITH TIME ZONE,
+	broadcast_started_at TIMESTAMP WITH TIME ZONE,
+	PRIMARY KEY (id),
+	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE,
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
+	FOREIGN KEY(encounter_id) REFERENCES encounter.encounter (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_stream_cast_match_encounter_id ON stream.cast_match (encounter_id);
+
+CREATE INDEX ix_stream_cast_match_tournament_started ON stream.cast_match (tournament_id, started_at);
+
+CREATE INDEX ix_stream_cast_match_workspace_id ON stream.cast_match (workspace_id);
+
+CREATE UNIQUE INDEX uq_stream_cast_match_on_air ON stream.cast_match (workspace_id) WHERE ended_at IS NULL;
+
+CREATE TABLE stream.cast_moment (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	workspace_id BIGINT NOT NULL,
+	encounter_id BIGINT NOT NULL,
+	at TIMESTAMP WITH TIME ZONE NOT NULL,
+	kind VARCHAR(8) NOT NULL,
+	player VARCHAR(64),
+	kills INTEGER,
+	streak VARCHAR(200),
+	PRIMARY KEY (id),
+	CONSTRAINT ck_stream_cast_moment_kind CHECK (kind IN ('caster', 'kills')),
+	CONSTRAINT uq_stream_cast_moment_streak UNIQUE (encounter_id, streak),
+	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE,
+	FOREIGN KEY(encounter_id) REFERENCES encounter.encounter (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_stream_cast_moment_encounter_at ON stream.cast_moment (encounter_id, at);
+
+CREATE INDEX ix_stream_cast_moment_workspace_id ON stream.cast_moment (workspace_id);
+
+CREATE TABLE stream.cast_state (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	workspace_id BIGINT NOT NULL,
+	tournament_id BIGINT,
+	encounter_id BIGINT,
+	next_encounter_id BIGINT,
+	scene VARCHAR(16),
+	scene_command INTEGER DEFAULT '0' NOT NULL,
+	scene_at TIMESTAMP WITH TIME ZONE,
+	pause_until TIMESTAMP WITH TIME ZONE,
+	swapped BOOLEAN DEFAULT 'false' NOT NULL,
+	marks JSONB DEFAULT '{}'::jsonb NOT NULL,
+	lobby VARCHAR(8),
+	next_lobby VARCHAR(8),
+	wait_until TIMESTAMP WITH TIME ZONE,
+	invite_tag VARCHAR(64),
+	caster_hosts BOOLEAN DEFAULT 'false' NOT NULL,
+	banner JSONB,
+	casters JSONB DEFAULT '[]'::jsonb NOT NULL,
+	live_logs JSONB DEFAULT '{}'::jsonb NOT NULL,
+	replay_command INTEGER DEFAULT '0' NOT NULL,
+	revision INTEGER DEFAULT '0' NOT NULL,
+	PRIMARY KEY (id),
+	CONSTRAINT ck_stream_cast_state_lobby CHECK (lobby IN ('joined', 'released')),
+	CONSTRAINT ck_stream_cast_state_next_lobby CHECK (next_lobby IN ('joined', 'released')),
+	UNIQUE (workspace_id),
+	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE,
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE SET NULL,
+	FOREIGN KEY(encounter_id) REFERENCES encounter.encounter (id) ON DELETE SET NULL,
+	FOREIGN KEY(next_encounter_id) REFERENCES encounter.encounter (id) ON DELETE SET NULL
+);
+
+CREATE INDEX ix_stream_cast_state_encounter_id ON stream.cast_state (encounter_id);
+
+CREATE INDEX ix_stream_cast_state_next_encounter_id ON stream.cast_state (next_encounter_id);
+
+CREATE INDEX ix_stream_cast_state_tournament_id ON stream.cast_state (tournament_id);
+
+CREATE TABLE stream.cast_style (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	workspace_id BIGINT NOT NULL,
+	name VARCHAR(80) NOT NULL,
+	document JSONB NOT NULL,
+	revision INTEGER DEFAULT '1' NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_stream_cast_style_workspace_id ON stream.cast_style (workspace_id);
+
+CREATE TABLE stream.cast_tournament_style (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	tournament_id BIGINT NOT NULL,
+	style_id BIGINT,
+	theme VARCHAR(16),
+	PRIMARY KEY (id),
+	CONSTRAINT ck_stream_cast_tournament_style_one_look CHECK (theme IS NULL OR style_id IS NULL),
+	UNIQUE (tournament_id),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
+	FOREIGN KEY(style_id) REFERENCES stream.cast_style (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_stream_cast_tournament_style_style_id ON stream.cast_tournament_style (style_id);
+
 CREATE TABLE stream.session (
 	id BIGSERIAL NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE,
 	tournament_id BIGINT NOT NULL,
-	user_id BIGINT NOT NULL,
+	user_id BIGINT,
 	channel VARCHAR(64) NOT NULL,
 	broadcaster_id VARCHAR(32) NOT NULL,
 	stream_id VARCHAR(32) NOT NULL,
@@ -3575,6 +3724,7 @@ CREATE TABLE tournament.flow_node (
 	position_y FLOAT DEFAULT '0' NOT NULL,
 	started_at TIMESTAMP WITH TIME ZONE,
 	completed_at TIMESTAMP WITH TIME ZONE,
+	reopened_at TIMESTAMP WITH TIME ZONE,
 	PRIMARY KEY (id),
 	CONSTRAINT ck_flow_node_kind CHECK (kind IN ('registration', 'formation', 'stage', 'filter', 'merge', 'split', 'aggregate', 'leaderboard')),
 	CONSTRAINT ck_flow_node_stage_id CHECK ((kind = 'stage') = (stage_id IS NOT NULL)),
@@ -3657,6 +3807,7 @@ CREATE TABLE tournament.pick_ban_config (
 	stage_id BIGINT,
 	round INTEGER,
 	third_place BOOLEAN DEFAULT false NOT NULL,
+	stage_type tournament.stagetype,
 	mode tournament.pickbanmode DEFAULT 'pool' NOT NULL,
 	first_pick_rule tournament.pickbanfirstpickrule DEFAULT 'higher_seed' NOT NULL,
 	first_ban_rotation tournament.pickbanrotation DEFAULT 'fixed' NOT NULL,

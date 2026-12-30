@@ -185,7 +185,7 @@ class _Fixture:
                 " id INTEGER PRIMARY KEY, tournament_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,"
                 " status TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}', stage_id INTEGER,"
                 " position_x REAL NOT NULL DEFAULT 0, position_y REAL NOT NULL DEFAULT 0,"
-                " started_at TIMESTAMP, completed_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)"
+                " started_at TIMESTAMP, completed_at TIMESTAMP, reopened_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)"
             )
             create_sqlite_tables(conn, tables)
         self.session = Session(self.engine)

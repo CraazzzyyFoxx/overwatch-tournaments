@@ -2,8 +2,7 @@
 
 Subpackages:
 
-- ``features`` — feature-frame loading, the feature cache and opponent-strength
-  snapshots.
+- ``features`` — feature-frame loading and the feature cache.
 - ``models`` — artifact storage and anomaly-threshold tuning.
 - ``training`` — orchestrator + time-series splits + artifact registry.
 - ``inference`` — runner that loads active artifacts and writes predictions.
@@ -11,4 +10,4 @@ Subpackages:
 
 # Bump on any change to feature-frame semantics so the file/disk feature cache
 # is invalidated.
-FEATURE_VERSION = "v1.6"
+FEATURE_VERSION = "v1.7"

@@ -81,11 +81,21 @@ def test_artifact_registration_activation_and_reads_use_catalog_roles(db_session
 
         db_session.expire_all()
         active = await registry_service.load_active_artifact(
-            db_session, discipline=OW, algorithm_id=algorithm_id, model_kind="performance", role_id=tank_id
+            db_session,
+            discipline=OW,
+            algorithm_id=algorithm_id,
+            model_kind="performance",
+            model_version="t2",
+            role_id=tank_id,
         )
         assert active.id == current_id and active.role == "tank"
         active_all = await registry_service.load_active_artifact(
-            db_session, discipline=OW, algorithm_id=algorithm_id, model_kind="performance", role_id=None
+            db_session,
+            discipline=OW,
+            algorithm_id=algorithm_id,
+            model_kind="performance",
+            model_version="t2",
+            role_id=None,
         )
         assert active_all.id == replacement_id and active_all.role is None
         rows = await flows_service.list_artifacts(db_session, model_kind="performance", active_only=True)
@@ -139,7 +149,12 @@ def test_another_algorithm_sharing_a_kind_is_never_registered_or_loaded(db_sessi
         assert shadow_id not in loaded_ids and mine_id in loaded_ids
         assert (
             await registry_service.load_active_artifact(
-                db_session, discipline=OW, algorithm_id=foreign_id, model_kind="performance", role_id=tank_id
+                db_session,
+                discipline=OW,
+                algorithm_id=foreign_id,
+                model_kind="performance",
+                model_version="foreign-1",
+                role_id=tank_id,
             )
             is None
         )
@@ -174,7 +189,12 @@ def test_another_games_support_role_cannot_replace_or_shadow_overwatch_support(d
             await _register(db_session, declared_id, "performance", lol_support_id, "support-2")
         assert (
             await registry_service.load_active_artifact(
-                db_session, discipline=OW, algorithm_id=declared_id, model_kind="performance", role_id=lol_support_id
+                db_session,
+                discipline=OW,
+                algorithm_id=declared_id,
+                model_kind="performance",
+                model_version="support-1",
+                role_id=lol_support_id,
             )
             is None
         )
@@ -224,9 +244,21 @@ def test_role_less_standby_artifacts_and_historical_versions(db_session: AsyncSe
         assert not (await registry_service.artifacts.get(db_session, v1_id)).is_active
         assert not (await registry_service.artifacts.get(db_session, standby_id)).is_active
         active = await registry_service.load_active_artifact(
-            db_session, discipline=OW, algorithm_id=algorithm_id, model_kind="shift", role_id=None
+            db_session, discipline=OW, algorithm_id=algorithm_id, model_kind="shift", model_version="h2", role_id=None
         )
         assert active.id == v2_id
+        # The active row of another version is none: the code that asks cannot open its file.
+        assert (
+            await registry_service.load_active_artifact(
+                db_session,
+                discipline=OW,
+                algorithm_id=algorithm_id,
+                model_kind="shift",
+                model_version="h3",
+                role_id=None,
+            )
+            is None
+        )
         loaded_ids = {
             row.id
             for row in await registry_service.load_active_artifacts(
@@ -237,7 +269,12 @@ def test_role_less_standby_artifacts_and_historical_versions(db_session: AsyncSe
         # A role-less shift model is not role-masked: it never answers a role lookup.
         assert (
             await registry_service.load_active_artifact(
-                db_session, discipline=OW, algorithm_id=algorithm_id, model_kind="shift", role_id=tank_id
+                db_session,
+                discipline=OW,
+                algorithm_id=algorithm_id,
+                model_kind="shift",
+                model_version="h2",
+                role_id=tank_id,
             )
             is None
         )

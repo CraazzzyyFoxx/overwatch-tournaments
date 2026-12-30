@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from shared.core import enums
+from shared.domain.flow.compute import ResultRow, compute_filter
 from shared.domain.flow.config import FilterNodeConfig
-from src.domain.flow.compute import ResultRow, compute_filter
-from src.domain.stage.seeds import SeatSource, SeedRanking, apply_seed_ranking, plan_seats
+from shared.domain.stage.seeds import SeatSource, SeedRanking, apply_seed_ranking, plan_seats
 
 UB = SimpleNamespace(id=200, type=enums.StageItemType.BRACKET_UPPER, order=0)
 LB = SimpleNamespace(id=201, type=enums.StageItemType.BRACKET_LOWER, order=1)

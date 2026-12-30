@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared import models
@@ -11,6 +12,7 @@ from shared.core.enums import FlowNodeStatus as S
 from shared.core.errors import ApiHTTPException, BaseAPIException
 from shared.services.encounter.result import reopen
 from src import schemas
+from src.services.admin.encounter import encounter_service as admin_encounters
 from src.services.admin.stage import stage_service
 from src.services.challonge.sync.structure import ChallongeStructureService
 from src.services.encounter.flows import flows_service as encounter_flows
@@ -199,6 +201,87 @@ class StageNodeTests(FlowCase):
         await self.move(node_id, S.READY, S.LIVE, S.COMPLETED)
         await self.sync()  # the rule says "not complete": the worker never moves a node back
         self.assertEqual("completed", await self.node_status(node_id))
+
+    async def test_a_stage_taken_back_by_hand_stays_open_until_one_of_its_matches_changes(self) -> None:
+        stage_id, node_id = await self.seated_stage()
+        await self.move(node_id, S.READY, S.LIVE)
+        await self.set_encounters(stage_id, completed=True)
+        await self.sync()
+
+        # Everything is played, so the rule still says "complete"; the organizer is about to extend or correct it.
+        await self.move(node_id, S.LIVE)
+        await self.sync()  # the job the move itself asked for
+        self.assertEqual("live", await self.node_status(node_id))
+        async with self.Session() as s:
+            await stage_service.update_stage(s, stage_id, schemas.StageUpdate(best_of={"default": 5}))
+        await self.sync()
+        self.assertEqual("live", await self.node_status(node_id))
+
+        await self.set_encounters(stage_id, completed=True)  # a corrected result
+        await self.sync()
+        self.assertEqual("completed", await self.node_status(node_id))
+        # The next one completes by the rule again, and closing by hand needs no match.
+        await self.move(node_id, S.LIVE, S.COMPLETED)
+        await self.sync()
+        self.assertEqual("completed", await self.node_status(node_id))
+
+    async def test_the_last_unfinished_match_leaving_a_stage_taken_back_lets_it_complete(self) -> None:
+        """No match that stays has changed since, so the hold would never end."""
+
+        async def delete(s: AsyncSession, encounter_id: int) -> None:
+            await admin_encounters.delete_encounter(s, encounter_id, actor_user_id=None)
+
+        async def move(s: AsyncSession, encounter_id: int) -> None:
+            data = schemas.EncounterUpdate(stage_id=other_id, stage_item_id=None)
+            await admin_encounters.update_encounter(s, encounter_id, data)
+
+        async def delete_group(s: AsyncSession, encounter_id: int) -> None:
+            position = await s.get_one(models.BracketEncounter, encounter_id)
+            await stage_service.delete_stage_item(s, position.stage_item_id)
+
+        other_id, _ = await self.stage(name="Other", order=9)
+        for leave in (delete, move, delete_group):
+            with self.subTest(leave.__name__):
+                stage_id, node_id = await self.seated_stage()
+                await self.move(node_id, S.READY, S.LIVE)
+                await self.set_encounters(stage_id, completed=True)
+                async with self.Session() as s:
+                    group = models.StageItem(stage_id=stage_id, name="B", type=enums.StageItemType.GROUP, order=1)
+                    s.add(group)
+                    await s.flush()
+                    unfinished = (await self.encounters(stage_id))[-1]
+                    await s.execute(
+                        sa.update(models.Encounter)
+                        .where(models.Encounter.id == unfinished)
+                        .values(status=enums.EncounterStatus.OPEN, result_status="none", result_source=None)
+                    )
+                    (await s.get_one(models.BracketEncounter, unfinished)).stage_item_id = group.id
+                    await s.commit()
+                await self.move(node_id, S.COMPLETED, S.LIVE)
+                await self.sync()
+                self.assertEqual("live", await self.node_status(node_id))
+
+                async with self.Session() as s:
+                    await leave(s, unfinished)
+                    await s.commit()
+                await self.sync()
+                self.assertEqual("completed", await self.node_status(node_id))
+
+    async def test_deleting_an_empty_group_does_not_complete_a_stage_taken_back(self) -> None:
+        """The matches a person took the stage back for are all still there."""
+        stage_id, node_id = await self.seated_stage()
+        await self.move(node_id, S.READY, S.LIVE)
+        await self.set_encounters(stage_id, completed=True)
+        async with self.Session() as s:
+            group = models.StageItem(stage_id=stage_id, name="B", type=enums.StageItemType.GROUP, order=1)
+            s.add(group)
+            await s.commit()
+        await self.move(node_id, S.COMPLETED, S.LIVE)
+        async with self.Session() as s:
+            await stage_service.delete_stage_item(s, group.id)
+            await s.commit()
+        await self.sync()
+        self.assertEqual("live", await self.node_status(node_id))
 
     async def test_reopening_an_encounter_of_a_completed_stage_moves_its_node_to_live_on_the_next_job(self) -> None:
         stage_id, node_id = await self.seated_stage()

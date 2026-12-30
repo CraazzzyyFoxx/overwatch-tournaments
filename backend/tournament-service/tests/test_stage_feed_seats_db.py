@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from shared.core import enums
 from shared.core.enums import FlowNodeStatus
+from shared.domain.bracket import placeholder_bracket, skeleton_to_template
 from shared.models.encounter import EncounterTeam
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.encounter_link import EncounterLink
@@ -16,7 +17,6 @@ from shared.models.tournament.flow import FlowEdge, FlowNode
 from shared.models.tournament.stage import Stage, StageItem, StageItemInput
 from shared.models.tournament.standings import Standing
 from shared.models.tournament.team import Team
-from src.domain.bracket import placeholder_bracket, skeleton_to_template
 from src.services.admin.stage import stage_service
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service

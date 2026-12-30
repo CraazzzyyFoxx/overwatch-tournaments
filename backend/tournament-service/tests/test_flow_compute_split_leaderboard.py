@@ -3,8 +3,8 @@
 import pytest
 from pydantic import ValidationError
 
+from shared.domain.flow.compute import ResultRow, compute_leaderboard, compute_split
 from shared.domain.flow.config import LeaderboardNodeConfig, LeaderboardPin, SplitNodeConfig
-from src.domain.flow.compute import ResultRow, compute_leaderboard, compute_split
 
 ROWS = [ResultRow(workspace_member_id=None, team_id=t) for t in (1, 2, 3, 4, 5, 6, 7)]
 

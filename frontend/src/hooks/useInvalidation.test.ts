@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -162,5 +162,37 @@ describe("useInvalidation", () => {
 
     expect(queryClient.getQueryState(["teams", 42])?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(["standings", 42])?.isInvalidated).toBe(true);
+  });
+
+  /**
+   * The first read left the server before predictions opened: `invalidateQueries` alone would join it and show the odds
+   * it brings.
+   */
+  it.each(["event", "subscribe"])("starts a first read of the odds over on %s", async (moment) => {
+    vi.mocked(queryClient.invalidateQueries).mockRestore();
+    const answers = new Map<string, ((value: string) => void)[]>();
+    const watch = (name: string) => {
+      const waiting: ((value: string) => void)[] = [];
+      answers.set(name, waiting);
+      return new QueryObserver(queryClient, {
+        queryKey: ["tournament", 42, name],
+        queryFn: () => new Promise<string>((resolve) => waiting.push(resolve))
+      }).subscribe(() => undefined);
+    };
+    const stop = [watch("odds"), watch("predictions")];
+    render({ scopeKind: "tournament", scopeId: 42 });
+
+    if (moment === "event") fireEvent("tournament:42:invalidation", ["tournament.flow"]);
+    else act(() => subscriptions.get("tournament:42:invalidation")?.onSubscribed?.());
+    await act(() => vi.advanceTimersByTimeAsync(FLUSH_MS));
+    for (const waiting of answers.values()) {
+      waiting.forEach((resolve, read) => resolve(read === 0 ? "before" : "after"));
+    }
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(queryClient.getQueryData(["tournament", 42, "odds"])).toBe("after");
+    // Everything else keeps its one request.
+    expect(answers.get("predictions")).toHaveLength(1);
+    stop.forEach((unsubscribe) => unsubscribe());
   });
 });

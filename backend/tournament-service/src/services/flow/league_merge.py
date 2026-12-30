@@ -231,6 +231,7 @@ TOURNAMENT_FKS: dict[str, Rule] = {
     "analytics.player_shift.tournament_id": _rule("move"),
     "analytics.shifts.tournament_id": _rule("move"),
     "analytics.standings_distribution.tournament_id": _rule("move"),
+    "analytics.tournament_odds.tournament_id": _rule("drop"),  # computed from the merged tournament again
     "balancer.balance.tournament_id": _rule("move"),
     "balancer.tournament_config.tournament_id": _rule("move"),
     "draft.session.tournament_id": _rule("move"),

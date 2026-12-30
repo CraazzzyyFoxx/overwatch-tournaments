@@ -50,6 +50,7 @@ describe("realtime resource registry", () => {
       ["tournament", 42],
       ["tournament", 42, "flow"],
       ["tournament", 42, "predictions"],
+      ["tournament", 42, "odds"],
       ["admin", "tournament", 42],
       ["admin", "tournament", 42, "flow"],
     ]);
@@ -60,6 +61,17 @@ describe("realtime resource registry", () => {
     expect(keys).toContainEqual(["ffa", 42]);
     // A deleted stage takes its rules with it.
     expect(keys).toContainEqual(tournamentQueryKeys.pickBanRules(42));
+  });
+
+  // Numbers left on the page after a prediction opens would be a hint.
+  it("stales the title odds with everything that opens or closes a prediction", () => {
+    for (const [resource, build] of Object.entries(RESOURCE_QUERY_KEYS)) {
+      const keys = build(42, {});
+      if (keys.some((key) => key[2] === "predictions")) {
+        expect(keys, resource).toContainEqual(tournamentQueryKeys.odds(42));
+      }
+    }
+    expect(resourceQueryKeys(["tournament.odds"], 42)).toEqual([tournamentQueryKeys.odds(42)]);
   });
 
   // Flow lifecycle publishes `structure`, a confirmed or corrected result `standings`.

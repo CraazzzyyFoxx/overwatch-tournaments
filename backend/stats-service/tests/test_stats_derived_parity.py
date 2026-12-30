@@ -1,11 +1,11 @@
-"""Backfill and baseline persistence with real database mutations (``impact_v2``).
+"""Backfill and baseline persistence with real database mutations (``impact_v3``).
 
 The frozen-P3 golden (``fixtures/stats_derived_parity.json``) proves equality with the LEGACY implementation, which
-cannot produce ``impact_v2`` values. What it still pins -- and what is compared here, exactly -- is everything the
+cannot produce ``impact_v3`` values. What it still pins -- and what is compared here, exactly -- is everything the
 impact formula never touches: the raw and character facts, the kill-feed event counts, the fight assignments, the
 audit evidence and the score resolution. The MVP outputs (``performance*``, ``impact_*``, ``overperformance_*``,
-``contrib_*``) are filtered out of both sides; their numbers are covered by ``test_overwatch_impact_scoring.py`` and by
-the derive/backfill agreement test ``test_ow_derive_parity.py``.
+``contrib_*``) and ``fight_swing`` are filtered out of both sides; their numbers are covered by
+``test_overwatch_impact_scoring.py`` and by the derive/backfill agreement test ``test_ow_derive_parity.py``.
 """
 
 from __future__ import annotations
@@ -54,9 +54,10 @@ IMPACT_CODES = frozenset(
     }
 )
 #: Codes the backfill rewrites at every non-character segment.
-DERIVED_CODES = EVENT_CODES | IMPACT_CODES
-#: Never compared with the legacy golden: the v1 numbers cannot be reproduced, the removed MVP is gone.
-MVP_CODES = IMPACT_CODES | {"performance", "performance_points"}
+DERIVED_CODES = EVENT_CODES | IMPACT_CODES | {"fight_swing"}
+#: Never compared with the legacy golden: the v1 numbers cannot be reproduced, the removed MVP is gone, and the golden
+#: predates the decisive kills.
+MVP_CODES = IMPACT_CODES | {"performance", "performance_points", "fight_swing"}
 #: What the frozen golden still pins of a match outcome.
 RETAINED = ("kills_before", "kills_first", "kills_second", "first_result", "second_result")
 
@@ -206,8 +207,9 @@ def _preserved_facts(rows: list[dict]) -> list[dict]:
 
 
 def _assert_derived_coverage(before: list[dict], after: list[dict]) -> None:
-    """Every hero-less player/segment group receives exactly the four event counts, and the impact facts are
-    internally consistent: a rank for every point, contributions and badge at segment 0 only, no duplicate."""
+    """Every hero-less player/segment group receives exactly the four event counts, the decisive kills of a segment add
+    up to 0, and the impact facts are internally consistent: a rank for every point, contributions and badge at segment
+    0 only, no duplicate."""
     groups = {
         (row["match_id"], row["user_id"], row["team_id"], row["round"])
         for row in _raw(before)
@@ -218,10 +220,15 @@ def _assert_derived_coverage(before: list[dict], after: list[dict]) -> None:
     assert len(keys) == len(set(keys)), "backfill duplicated a derived player/segment fact"
     events: dict[tuple, set[str]] = {}
     impact: dict[tuple, set[str]] = {}
+    swing: dict[int, float] = defaultdict(float)
     for row in derived:
+        if row["stat_code"] == "fight_swing":
+            swing[row["round"]] += row["value"]
+            continue
         key = (row["match_id"], row["user_id"], row["team_id"], row["round"])
         (events if row["stat_code"] in EVENT_CODES else impact).setdefault(key, set()).add(row["stat_code"])
     assert events == dict.fromkeys(groups, EVENT_CODES), "backfill omitted a player/segment or event count"
+    assert all(abs(total) < 1e-9 for total in swing.values())
     assert set(impact) <= groups
     for key, codes in impact.items():
         assert {"impact_points", "impact_rank"} <= codes, key
@@ -572,7 +579,7 @@ async def _scores(session: AsyncSession, ids: dict[str, int]) -> dict:
 
 
 async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict:
-    """Seed hand-built ``impact_v2`` baselines through the production recompute, then backfill the fixture matches."""
+    """Seed hand-built ``impact_v3`` baselines through the production recompute, then backfill the fixture matches."""
     await baseline_module.baseline_service.invalidate_cache(discipline="overwatch")
     recomputed = await seed_synthetic_baselines(session, ids)
     assert await baseline_module.baseline_service.get_active(session, discipline="overwatch") is not None
@@ -837,6 +844,40 @@ def test_native_backfill_preserves_the_frozen_outputs_without_overwriting_charac
             await engine.dispose()
 
     asyncio.run(compare())
+
+
+def test_the_full_backfill_reaches_a_match_bound_to_no_game(stats_parity_database):
+    url, ids = stats_parity_database
+
+    async def run() -> None:
+        engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with factory() as session:
+                await seed_synthetic_baselines(session, ids)
+                await session.execute(
+                    sa.update(models.StatsMatch)
+                    .where(models.StatsMatch.id == ids["match"])
+                    .values(encounter_game_id=None)
+                )
+                await session.commit()
+                expected = await session.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(models.StatsMatch)
+                    .join(models.Encounter, models.Encounter.id == models.StatsMatch.encounter_id)
+                    .where(models.Encounter.tournament_id == ids["tournament"])
+                )
+            summary = await BackfillService().backfill_all(factory, tournament_id=ids["tournament"])
+            assert (summary["total"], summary["failed"]) == (expected, 0)
+            async with factory() as session:
+                rescored = {row["stat_code"] for row in await _facts(session, [ids["match"]])}
+                untouched = {row["stat_code"] for row in await _facts(session, [ids["match_other"]])}
+            assert "contrib_eliminations" in rescored and "contrib_eliminations" not in untouched
+        finally:
+            await baseline_module.baseline_service.invalidate_cache(discipline="overwatch")
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 def test_baseline_inputs_load_a_bounded_window_with_the_documented_shape(stats_parity_database):

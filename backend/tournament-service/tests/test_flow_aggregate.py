@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from shared.domain.flow.compute import ResultRow, participant_id
 from shared.domain.flow.config import AggregateNodeConfig
 from src.domain.flow.aggregate import AggregateInput, Seat, compute_aggregate
-from src.domain.flow.compute import ResultRow, participant_id
 
 
 def p(member, score=None, **metrics):

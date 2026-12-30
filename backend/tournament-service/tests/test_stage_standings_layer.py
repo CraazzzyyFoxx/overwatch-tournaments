@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.domain.stage_ranking import Seat, StageEncounter
 from shared.models.encounter import Encounter, EncounterTeam, EncounterTeamMember, EncounterTeamMemberRole, ScoringRule
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.user import User
@@ -43,6 +44,7 @@ from shared.models.tournament.tournament import Tournament
 from shared.repository.roles import CatalogRoleRepository
 from shared.services.encounter.participants import active_teams, place_team, vacate_slot
 from shared.services.encounter.result import apply_result, hold_result
+from shared.services.stage_encounters import load_stage_encounters
 from shared.testing import create_test_async_engine
 from shared.testing.db import ensure_test_postgres
 from src import schemas
@@ -51,7 +53,7 @@ from src.services.challonge import sync as challonge_sync
 from src.services.challonge.sync import upsert as sync_upsert
 from src.services.flow.engine import flow_engine
 from src.services.scrim.service import _free_slot, scrim_service
-from src.services.standings.service import Seat, StageEncounter, standings_service
+from src.services.standings.service import standings_service
 from tests._encounter_layer import move_stage
 
 _TAG = itertools.count()
@@ -454,7 +456,7 @@ class StandingsTests(StageLayerCase):
         )
 
     async def test_a_group_ranks_by_place_and_sums_score_differential(self) -> None:
-        from src.services.standings.service import prepare_teams_for_groups
+        from shared.domain.stage_ranking import prepare_teams_for_groups
 
         ranked = prepare_teams_for_groups(
             [self._duel(1, 1, 10, 20), self._duel(2, 1, 10, 30, scores=(2, 1))],
@@ -469,7 +471,7 @@ class StandingsTests(StageLayerCase):
         self.assertEqual(-2, by_id[20].score_differential)
 
     async def test_a_drawn_duel_pays_both_sides_the_draw(self) -> None:
-        from src.services.standings.service import prepare_teams_for_groups
+        from shared.domain.stage_ranking import prepare_teams_for_groups
 
         drawn = StageEncounter(
             id=1,
@@ -485,7 +487,7 @@ class StandingsTests(StageLayerCase):
 
     async def test_a_lobby_in_a_group_pays_the_place_and_skips_the_differential(self) -> None:
         """N > 2 has no score differential, so it contributes none (plan §5)."""
-        from src.services.standings.service import prepare_teams_for_groups
+        from shared.domain.stage_ranking import prepare_teams_for_groups
 
         lobby = StageEncounter(
             id=1,
@@ -535,7 +537,7 @@ class StandingsTests(StageLayerCase):
             )
             await s.commit()
         async with self.Session() as s:
-            flat = await standings_service.load_stage_encounters(s, stage.id)
+            flat = await load_stage_encounters(s, stage.id)
         self.assertEqual(1, len(flat))
         self.assertTrue(flat[0].completed)
         self.assertEqual(seats[0].team_id, flat[0].winner())

@@ -283,7 +283,9 @@ class TournamentCopyService:
                 stage_id=None if row.stage_id is None else stage_ids[row.stage_id],
                 status=FlowNodeStatus.DRAFT if row.kind in LIFECYCLE_KINDS else FlowNodeStatus.PENDING,
                 config=_node_config(row, item_ids),
-                **_values(row, "tournament_id", "stage_id", "status", "config", "started_at", "completed_at"),
+                **_values(
+                    row, "tournament_id", "stage_id", "status", "config", "started_at", "completed_at", "reopened_at"
+                ),
             )
             for row in await session.scalars(sa.select(node).where(node.tournament_id == source_id).order_by(node.id))
         }

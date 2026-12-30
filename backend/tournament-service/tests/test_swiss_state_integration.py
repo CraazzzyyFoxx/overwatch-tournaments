@@ -29,6 +29,7 @@ from shared.core import enums  # noqa: E402
 from shared.models.encounter import ScoringRule  # noqa: E402
 from shared.models.tenancy.workspace import Workspace  # noqa: E402
 from shared.models.tournament import Stage, StageItem, Standing, SwissStoppedScope, Team, Tournament  # noqa: E402
+from shared.services.stage_encounters import bye_rounds_by_scope  # noqa: E402
 from src.services.bracket import swiss_state  # noqa: E402
 from src.services.standings.flows import StandingsFlowsService, flows_service  # noqa: E402
 
@@ -97,7 +98,7 @@ def test_a_round_takes_its_byes_with_it_and_leaves_other_scopes_alone(db_session
             return (
                 seeded,
                 await swiss_state.swiss_bye_team_ids(db_session, seeded.stage_id, seeded.a),
-                await swiss_state.bye_rounds_by_scope(db_session, [seeded.stage_id]),
+                await bye_rounds_by_scope(db_session, [seeded.stage_id]),
             )
         finally:
             await _drop(db_session, seeded)
@@ -137,7 +138,7 @@ def test_a_deleted_team_takes_its_byes_with_it(db_session) -> None:
             await db_session.commit()
             await db_session.execute(sa.delete(Team).where(Team.id == seeded.teams[0]))
             await db_session.commit()
-            return await swiss_state.bye_rounds_by_scope(db_session, [seeded.stage_id])
+            return await bye_rounds_by_scope(db_session, [seeded.stage_id])
         finally:
             await _drop(db_session, seeded)
 

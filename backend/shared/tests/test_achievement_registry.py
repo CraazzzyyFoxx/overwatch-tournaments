@@ -181,7 +181,7 @@ def test_importing_the_registry_loads_no_game_or_analytics_code() -> None:
         import shared.disciplines
         import shared.domain.achievements.registry
         shared.disciplines.discipline("overwatch").achievement_conditions()
-        loaded = sorted(m for m in sys.modules if m.split(".")[0] in {"pandas", "numpy", "sklearn", "torch", "xgboost", "src"})
+        loaded = sorted(m for m in sys.modules if m.split(".")[0] in {"pandas", "numpy", "sklearn", "torch", "scipy", "src"})
         analytics = sorted(m for m in sys.modules if m.startswith("shared.disciplines.overwatch.analytics"))
         assert loaded == [] and analytics == [], (loaded, analytics)
         """

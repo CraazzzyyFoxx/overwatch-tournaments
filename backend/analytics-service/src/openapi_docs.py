@@ -15,7 +15,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.get_analytics": {
         "summary": "Tournament analytics",
-        "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
+        "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else; until a series of the tournament is finished `predicted_place` and `placement_delta` are null for everyone else too.",
     },
     "rpc.analytics.get_streaks": {
         "summary": "Player streaks",
@@ -27,7 +27,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.standings": {
         "summary": "Standings distribution",
-        "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id.",
+        "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id. Empty until a series of the tournament is finished, unless the caller also holds `analytics.update` in the tournament's workspace.",
     },
     "rpc.analytics.match_quality": {
         "summary": "Match quality",
@@ -35,7 +35,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.player_anomalies": {
         "summary": "Player anomalies",
-        "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+        "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind. For `kind=underrated` (the chance that the rank is set too low) `score` is the estimate before the organizer's answer.",
     },
     "rpc.analytics.feedback_list": {
         "summary": "List anomaly feedback",
@@ -67,7 +67,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.feedback_submit": {
         "summary": "Submit anomaly feedback",
-        "description": "Permission: global `analytics.update`. Upserts a reviewer verdict/note for a player anomaly and returns the saved row.",
+        "description": 'Permission: `analytics.update` in the tournament\'s workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers "raise the rank" and `dismissed` "the rank is right": the answer moves the estimate shown by later reads and never changes a rank.',
     },
     "rpc.analytics.create_job": {
         "summary": "Create analytics job",

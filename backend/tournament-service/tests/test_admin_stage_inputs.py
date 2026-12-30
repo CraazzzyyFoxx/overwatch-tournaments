@@ -253,6 +253,8 @@ class UpdateStageTests(IsolatedAsyncioTestCase):
             id=1,
             tournament_id=99,
             stage_type=enums.StageType.SWISS,
+            order=1,
+            max_rounds=5,
             items=[],
             node=SimpleNamespace(name=""),
         )

@@ -30,7 +30,7 @@ from src.services.draft_guards import has_unfinished_draft_on_node
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
 from src.services.notifications.lifecycle import lifecycle_notifier
-from src.services.tournament.events import publish_tournament_invalidation
+from src.services.tournament.events import enqueue_tournament_recalculation, publish_tournament_invalidation
 
 __all__ = ("FlowChangePlan", "FlowService", "flow_service", "load_flow_specs")
 
@@ -444,6 +444,8 @@ class FlowService:
         await flow_engine.recompute(session, tournament_id)
         await flow_node_service.sync_tournament_status(session, tournament_id)
         await lifecycle_notifier.on_playoff_known(session, tournament)
+        # The graph decides who plays on, so whatever is computed from the tournament's state is stale.
+        await enqueue_tournament_recalculation(session, tournament_id)
         await publish_tournament_invalidation(
             session, tournament_id, (Resource.TOURNAMENT_FLOW, Resource.TOURNAMENT_STRUCTURE)
         )

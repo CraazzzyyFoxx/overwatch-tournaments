@@ -15,12 +15,12 @@ sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "tournament-service"))
 
 
-from src.services.standings import service  # noqa: E402
+from shared.domain import stage_ranking  # noqa: E402
 from tests._stage_regulation import stage_regulation  # noqa: E402
 
 
-def _team(team_id: int, **fields) -> service.RankedStageTeam:
-    team = service.RankedStageTeam(team_id=team_id)
+def _team(team_id: int, **fields) -> stage_ranking.RankedStageTeam:
+    team = stage_ranking.RankedStageTeam(team_id=team_id)
     for name, value in fields.items():
         setattr(team, name, value)
     return team
@@ -29,7 +29,7 @@ def _team(team_id: int, **fields) -> service.RankedStageTeam:
 def _stage(tiebreak_order: list | None) -> SimpleNamespace:
     return SimpleNamespace(
         **stage_regulation(tiebreak_order=tiebreak_order),
-        stage_type=service.StageType.SWISS,
+        stage_type=stage_ranking.StageType.SWISS,
     )
 
 
@@ -39,7 +39,7 @@ class NormalizeTiebreakOrderTests(TestCase):
         # order an organizer stored is their call, not the engine's.
         self.assertEqual(
             ["match_wins", "points"],
-            service.normalize_tiebreak_order(["match_wins", "points"]),
+            stage_ranking.normalize_tiebreak_order(["match_wins", "points"]),
         )
 
     def test_the_retired_manual_override_step_is_dropped_as_unknown(self) -> None:
@@ -47,7 +47,7 @@ class NormalizeTiebreakOrderTests(TestCase):
         # still names the old step must not keep a metric that scores nothing.
         self.assertEqual(
             ["points", "buchholz"],
-            service.normalize_tiebreak_order(["points", "manual_override", "buchholz"]),
+            stage_ranking.normalize_tiebreak_order(["points", "manual_override", "buchholz"]),
         )
 
     def test_unknown_metrics_are_dropped(self) -> None:
@@ -55,29 +55,29 @@ class NormalizeTiebreakOrderTests(TestCase):
         # tiebreaker that fired and separated nobody.
         self.assertEqual(
             ["points", "buchholz"],
-            service.normalize_tiebreak_order(["points", "elo", "buchholz", 7, None]),
+            stage_ranking.normalize_tiebreak_order(["points", "elo", "buchholz", 7, None]),
         )
 
     def test_duplicates_collapse_to_the_first_occurrence(self) -> None:
         self.assertEqual(
             ["buchholz", "head_to_head", "points"],
-            service.normalize_tiebreak_order(["buchholz", "head_to_head", "buchholz", "points"]),
+            stage_ranking.normalize_tiebreak_order(["buchholz", "head_to_head", "buchholz", "points"]),
         )
 
     def test_stage_with_garbage_order_falls_back_to_its_preset(self) -> None:
         # A list of nothing usable is not "an empty order", it is "unconfigured".
-        self.assertEqual(service._tiebreak_order(_stage([])), service._tiebreak_order(_stage(None)))
-        self.assertIn("median_buchholz", service._tiebreak_order(_stage([1, 2])))
-        self.assertIn("median_buchholz", service._tiebreak_order(_stage(["manual_override"])))
+        self.assertEqual(stage_ranking._tiebreak_order(_stage([])), stage_ranking._tiebreak_order(_stage(None)))
+        self.assertIn("median_buchholz", stage_ranking._tiebreak_order(_stage([1, 2])))
+        self.assertIn("median_buchholz", stage_ranking._tiebreak_order(_stage(["manual_override"])))
 
 
 class DeterministicOrderTests(TestCase):
     def test_fully_equal_teams_do_not_depend_on_input_order(self) -> None:
-        first = service._sort_ranked_teams(
+        first = stage_ranking._sort_ranked_teams(
             [_team(9, points=3.0), _team(2, points=3.0), _team(5, points=3.0)],
             tiebreak_order=["points"],
         )
-        second = service._sort_ranked_teams(
+        second = stage_ranking._sort_ranked_teams(
             [_team(5, points=3.0), _team(9, points=3.0), _team(2, points=3.0)],
             tiebreak_order=["points"],
         )
@@ -88,9 +88,9 @@ class DeterministicOrderTests(TestCase):
 class TieGroupTests(TestCase):
     ORDER = ["points", "match_wins"]
 
-    def _ranked(self, teams: list[service.RankedStageTeam]):
-        ordered = service._sort_ranked_teams(teams, tiebreak_order=self.ORDER)
-        service.assign_tie_groups(ordered, tiebreak_order=self.ORDER)
+    def _ranked(self, teams: list[stage_ranking.RankedStageTeam]):
+        ordered = stage_ranking._sort_ranked_teams(teams, tiebreak_order=self.ORDER)
+        stage_ranking.assign_tie_groups(ordered, tiebreak_order=self.ORDER)
         return ordered
 
     def test_equal_teams_share_their_head_position_and_others_stay_none(self) -> None:
@@ -112,8 +112,8 @@ class TieGroupTests(TestCase):
         # This is what "disable a tiebreaker" does: the metric is simply absent
         # from the stage's order, so teams it used to separate now tie.
         teams = [_team(1, points=3.0, wins=2), _team(2, points=3.0, wins=1)]
-        ordered = service._sort_ranked_teams(teams, tiebreak_order=["points"])
-        service.assign_tie_groups(ordered, tiebreak_order=["points"])
+        ordered = stage_ranking._sort_ranked_teams(teams, tiebreak_order=["points"])
+        stage_ranking.assign_tie_groups(ordered, tiebreak_order=["points"])
         self.assertEqual([1, 1], [team.tie_group for team in ordered])
 
     def test_two_separate_clusters_get_separate_heads(self) -> None:
@@ -134,28 +134,28 @@ class FfaTiebreakTests(TestCase):
     ORDER = ["points", "ffa_last_placement"]
 
     def test_ffa_metrics_are_known_and_garbage_is_still_dropped(self) -> None:
-        self.assertEqual(["ffa_game_wins"], service.normalize_tiebreak_order(["ffa_game_wins", "bogus"]))
+        self.assertEqual(["ffa_game_wins"], stage_ranking.normalize_tiebreak_order(["ffa_game_wins", "bogus"]))
 
     def test_every_built_in_ffa_metric_survives_normalization(self) -> None:
         metrics = ["ffa_game_wins", "ffa_best_placement", "ffa_last_placement"]
-        self.assertEqual(metrics, service.normalize_tiebreak_order(metrics))
+        self.assertEqual(metrics, stage_ranking.normalize_tiebreak_order(metrics))
 
     def test_a_column_metric_survives_only_while_its_column_exists(self) -> None:
         # The order is stored as text; deleting a column must not leave a
         # tiebreaker that scores every team 0 -- indistinguishable from one
         # that fired and separated nobody.
         order = ["points", "ffa_stat:kills"]
-        self.assertEqual(order, service.normalize_tiebreak_order(order, ffa_columns=["kills", "deaths"]))
-        self.assertEqual(["points"], service.normalize_tiebreak_order(order, ffa_columns=["deaths"]))
-        self.assertEqual(["points"], service.normalize_tiebreak_order(order))
+        self.assertEqual(order, stage_ranking.normalize_tiebreak_order(order, ffa_columns=["kills", "deaths"]))
+        self.assertEqual(["points"], stage_ranking.normalize_tiebreak_order(order, ffa_columns=["deaths"]))
+        self.assertEqual(["points"], stage_ranking.normalize_tiebreak_order(order))
 
     def test_the_retired_ffa_score_metric_is_dropped(self) -> None:
-        self.assertEqual([], service.normalize_tiebreak_order(["ffa_score"], ffa_columns=["score"]))
+        self.assertEqual([], stage_ranking.normalize_tiebreak_order(["ffa_score"], ffa_columns=["score"]))
 
     def test_a_better_last_placement_breaks_a_points_tie(self) -> None:
         # Lower place is better, and the sort is descending -- the metric must
         # invert, or first place would rank below last.
-        ordered = service._sort_ranked_teams(
+        ordered = stage_ranking._sort_ranked_teams(
             [_team(1, points=6.0, ffa_last_placement=4), _team(2, points=6.0, ffa_last_placement=1)],
             tiebreak_order=self.ORDER,
         )
@@ -164,7 +164,7 @@ class FfaTiebreakTests(TestCase):
     def test_a_team_with_no_games_ranks_below_every_real_place(self) -> None:
         # `None` is "never played", not "placed 0th": a team the lobby has not
         # seen yet must not win the tiebreak against a team that did play.
-        ordered = service._sort_ranked_teams(
+        ordered = stage_ranking._sort_ranked_teams(
             [
                 _team(1, points=0.0, ffa_last_placement=None),
                 _team(2, points=0.0, ffa_last_placement=9),
@@ -175,11 +175,11 @@ class FfaTiebreakTests(TestCase):
         self.assertEqual([3, 2, 1], [team.team_id for team in ordered])
 
     def test_a_column_sum_and_game_wins_rank_higher_first(self) -> None:
-        by_kills = service._sort_ranked_teams(
+        by_kills = stage_ranking._sort_ranked_teams(
             [_team(1, ffa_stats={"kills": 12.0}), _team(2, ffa_stats={"kills": 30.0})],
             tiebreak_order=["ffa_stat:kills"],
         )
-        by_wins = service._sort_ranked_teams(
+        by_wins = stage_ranking._sort_ranked_teams(
             [_team(1, wins=0), _team(2, wins=3)],
             tiebreak_order=["ffa_game_wins"],
         )
@@ -187,7 +187,7 @@ class FfaTiebreakTests(TestCase):
         self.assertEqual([2, 1], [team.team_id for team in by_wins])
 
     def test_a_team_with_no_value_for_the_column_ranks_last_on_it(self) -> None:
-        ordered = service._sort_ranked_teams(
+        ordered = stage_ranking._sort_ranked_teams(
             [_team(1, ffa_stats={}), _team(2, ffa_stats={"kills": 1.0})],
             tiebreak_order=["ffa_stat:kills"],
         )
@@ -199,12 +199,12 @@ class FfaTiebreakTests(TestCase):
                 ffa_columns=[{"key": "kills", "label": "K"}, {"key": "deaths", "label": "D", "better": "lower"}],
                 ffa_formula="kills * 2 - deaths",
             ),
-            stage_type=service.StageType.FFA_LEAGUE,
+            stage_type=stage_ranking.StageType.FFA_LEAGUE,
         )
-        self.assertEqual("ffa_default", service._rule_profile(stage))
+        self.assertEqual("ffa_default", stage_ranking._rule_profile(stage))
         self.assertEqual(
             ["points", "ffa_game_wins", "ffa_stat:kills", "ffa_last_placement"],
-            service._tiebreak_order(stage),
+            stage_ranking._tiebreak_order(stage),
         )
 
 
@@ -217,33 +217,33 @@ class ApplyPinsTests(TestCase):
 
     def test_no_pins_leave_the_table_as_ranked(self) -> None:
         ranked = [(1, 1), (2, 2), (3, 3), (4, 3), (5, 0)]
-        self.assertEqual([(t, p, False) for t, p in ranked], service.apply_pins(ranked, {}))
+        self.assertEqual([(t, p, False) for t, p in ranked], stage_ranking.apply_pins(ranked, {}))
 
     def test_a_pinned_team_takes_its_place_and_the_rest_close_up_around_it(self) -> None:
-        placed = service.apply_pins(self._table(1, 2, 3, 4, 5, 6), {5: 2})
+        placed = stage_ranking.apply_pins(self._table(1, 2, 3, 4, 5, 6), {5: 2})
         self.assertEqual([1, 5, 2, 3, 4, 6], [team_id for team_id, _, _ in placed])
         self.assertEqual([1, 2, 3, 4, 5, 6], [position for _, position, _ in placed])
         self.assertEqual([5], [team_id for team_id, _, pinned in placed if pinned])
 
     def test_the_pin_holds_whatever_the_results_say_next(self) -> None:
         # Same pin, the engine now ranks the pinned team last: it stays second.
-        placed = service.apply_pins(self._table(2, 1, 6, 3, 4, 5), {5: 2})
+        placed = stage_ranking.apply_pins(self._table(2, 1, 6, 3, 4, 5), {5: 2})
         self.assertEqual([2, 5, 1, 6, 3, 4], [team_id for team_id, _, _ in placed])
 
     def test_pins_of_teams_outside_the_table_are_ignored(self) -> None:
-        placed = service.apply_pins(self._table(1, 2, 3), {99: 1})
+        placed = stage_ranking.apply_pins(self._table(1, 2, 3), {99: 1})
         self.assertEqual([(1, 1, False), (2, 2, False), (3, 3, False)], placed)
 
     def test_a_table_that_shrank_under_its_pins_keeps_them_in_order_inside_it(self) -> None:
         # Pinned 4th and 5th, but only four teams are left: both stay in the
         # table, the later pin last, the earlier one right above it.
-        placed = service.apply_pins(self._table(1, 2, 3, 4), {3: 4, 4: 5})
+        placed = stage_ranking.apply_pins(self._table(1, 2, 3, 4), {3: 4, 4: 5})
         self.assertEqual([(1, 1, False), (2, 2, False), (3, 3, True), (4, 4, True)], placed)
 
     def test_unpinned_teams_that_shared_a_playoff_place_keep_sharing_it(self) -> None:
         # No third-place match: 3-3, and four teams share 5th.
         ranked = [(1, 1), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5), (7, 5), (8, 5)]
-        placed = service.apply_pins(ranked, {4: 3})
+        placed = stage_ranking.apply_pins(ranked, {4: 3})
         self.assertEqual(
             [(1, 1), (2, 2), (4, 3), (3, 4), (5, 5), (6, 5), (7, 5), (8, 5)],
             [(team_id, position) for team_id, position, _ in placed],
@@ -251,24 +251,24 @@ class ApplyPinsTests(TestCase):
 
     def test_a_pin_splits_a_shared_place_it_lands_in(self) -> None:
         ranked = [(1, 1), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5), (7, 5), (8, 5)]
-        placed = service.apply_pins(ranked, {5: 5})
+        placed = stage_ranking.apply_pins(ranked, {5: 5})
         self.assertEqual([5, 6, 6, 6], [position for _, position, _ in placed[4:]])
 
     def test_an_unplayed_team_stays_unranked_unless_pinned(self) -> None:
         ranked = [(1, 1), (2, 2), (3, 0), (4, 0)]
-        placed = service.apply_pins(ranked, {4: 3})
+        placed = stage_ranking.apply_pins(ranked, {4: 3})
         self.assertEqual([(1, 1, False), (2, 2, False), (4, 3, True), (3, 0, False)], placed)
 
     def test_a_bracket_mid_way_keeps_the_places_above_its_first_ranked_one_for_the_teams_still_alive(self) -> None:
         # Semis played, final not: the semi losers share 3rd, the finalists have no place yet.
         ranked = [(1, 3), (2, 3), (3, 0), (4, 0)]
-        self.assertEqual([(t, p, False) for t, p in ranked], service.apply_pins(ranked, {}))
+        self.assertEqual([(t, p, False) for t, p in ranked], stage_ranking.apply_pins(ranked, {}))
         self.assertEqual(
-            [(2, 3, False), (1, 4, True), (3, 0, False), (4, 0, False)], service.apply_pins(ranked, {1: 4})
+            [(2, 3, False), (1, 4, True), (3, 0, False), (4, 0, False)], stage_ranking.apply_pins(ranked, {1: 4})
         )
         # A finalist pinned last leaves one team alive above the semi losers.
         self.assertEqual(
-            [(1, 2, False), (2, 2, False), (3, 4, True), (4, 0, False)], service.apply_pins(ranked, {3: 4})
+            [(1, 2, False), (2, 2, False), (3, 4, True), (4, 0, False)], stage_ranking.apply_pins(ranked, {3: 4})
         )
 
 
@@ -277,8 +277,8 @@ class PinnedTieGroupTests(TestCase):
 
     def test_a_pinned_team_is_never_tied_and_splits_the_run_around_it(self) -> None:
         teams = [_team(1, points=3.0), _team(2, points=3.0), _team(3, points=3.0), _team(4, points=1.0)]
-        ordered, pinned = service._pin_group_table(
-            service._sort_ranked_teams(teams, tiebreak_order=self.ORDER), {3: 2}, tiebreak_order=self.ORDER
+        ordered, pinned = stage_ranking._pin_group_table(
+            stage_ranking._sort_ranked_teams(teams, tiebreak_order=self.ORDER), {3: 2}, tiebreak_order=self.ORDER
         )
         self.assertEqual([1, 3, 2, 4], [team.team_id for team in ordered])
         self.assertEqual({3}, pinned)
@@ -286,8 +286,8 @@ class PinnedTieGroupTests(TestCase):
 
     def test_pinning_one_team_of_a_tie_leaves_the_others_tied(self) -> None:
         teams = [_team(1, points=3.0), _team(2, points=3.0), _team(3, points=3.0)]
-        ordered, _ = service._pin_group_table(
-            service._sort_ranked_teams(teams, tiebreak_order=self.ORDER), {1: 3}, tiebreak_order=self.ORDER
+        ordered, _ = stage_ranking._pin_group_table(
+            stage_ranking._sort_ranked_teams(teams, tiebreak_order=self.ORDER), {1: 3}, tiebreak_order=self.ORDER
         )
         self.assertEqual([2, 3, 1], [team.team_id for team in ordered])
         self.assertEqual([1, 1, None], [team.tie_group for team in ordered])

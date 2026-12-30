@@ -38,6 +38,7 @@ export enum LogStatsName {
   FirstDeaths = "first_deaths",
   UltimateKills = "ultimate_kills",
   SupportKills = "support_kills",
+  FightSwing = "fight_swing",
 
   OverperformanceBadge = "overperformance_badge",
 
@@ -62,6 +63,7 @@ export enum LogStatsName {
   ContribFirstDeaths = "contrib_first_deaths",
   ContribUltimateKills = "contrib_ultimate_kills",
   ContribSupportKills = "contrib_support_kills",
+  ContribFightSwing = "contrib_fight_swing",
 
   KD = "kd",
   KDA = "kda",

@@ -6,9 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic_core import PydanticCustomError
 
 from shared.core import enums
+from shared.domain.bracket import BracketTemplate
 from shared.domain.encounter_scoring import DEFAULT_COLUMN_KEY, FFA_MAX_COLUMNS, FFA_MAX_LOBBY_SIZE
 from shared.domain.ffa_formula import FORMULA_MAX_LENGTH, RESERVED_NAMES, FfaFormulaError, compile_formula
-from src.domain.bracket import BracketTemplate
 from src.schemas.base import BaseRead
 
 __all__ = (

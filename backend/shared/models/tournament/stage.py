@@ -136,7 +136,7 @@ class Stage(db.TimeStampIntegerMixin):
     de_grand_final_type: Mapped[str] = mapped_column(String(16), default="no_reset", server_default="no_reset")
     #: Add a third-place match when generating an elimination bracket.
     third_place_match: Mapped[bool] = mapped_column(Boolean(), default=False, server_default="false")
-    #: How a bracket orders its seeds (``src.domain.stage.seeds.SeedRanking``).
+    #: How a bracket orders its seeds (``shared.domain.stage.seeds.SeedRanking``).
     seed_ranking: Mapped[str] = mapped_column(String(16), default="slot", server_default="slot")
     #: Series length of an encounter in a round with no ``round_best_of`` row.
     best_of_default: Mapped[int] = mapped_column(Integer(), default=3, server_default="3")
@@ -148,7 +148,7 @@ class Stage(db.TimeStampIntegerMixin):
     best_of_swiss_eliminate: Mapped[int | None] = mapped_column(Integer(), nullable=True)
     #: The Challonge group this stage mirrors (Challonge sync's only link to it).
     challonge_group_id: Mapped[int | None] = mapped_column(BigInteger(), nullable=True)
-    # A custom bracket drawn in the admin editor (tournament-service ``src.domain.bracket.template``);
+    # A custom bracket drawn in the admin editor (``shared.domain.bracket.template``);
     # NULL = the format's generator draws it.
     bracket_template: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     #: ``individual_swiss`` only (``enums.StagePairingMode``); NULL for every other type.
