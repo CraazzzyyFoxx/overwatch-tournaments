@@ -72,7 +72,17 @@ const CLOSED: TournamentPredictions = {
     { place: 1, team_id: 2, count: 1 },
     { place: 1, team_id: 1, count: 3 },
     { place: 2, team_id: 2, count: 4 }
-  ]
+  ],
+  second: null
+};
+/** The second prediction before anybody made one. */
+const SECOND = {
+  state: "open" as const,
+  places: 2,
+  team_ids: [1, 2],
+  total: 0,
+  mine: null,
+  shares: null
 };
 
 let container: HTMLDivElement;
@@ -94,6 +104,13 @@ async function render(tournament = TOURNAMENT, client = newClient()) {
   );
   await settle();
   await settle();
+}
+
+/** The page opened anew. */
+async function reload() {
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await render();
 }
 
 /** What each step says: who stands on it, their share and how many people that is. */
@@ -148,6 +165,7 @@ describe("TournamentPredictionsPage", () => {
       mine: {
         points: null,
         rank: null,
+        people: null,
         picks: [
           { place: 1, team_id: 3, points: null },
           { place: 2, team_id: 1, points: null }
@@ -175,7 +193,8 @@ describe("TournamentPredictionsPage", () => {
           picks: [
             { place: 1, team_id: 1, points: null },
             { place: 2, team_id: 2, points: null }
-          ]
+          ],
+          second_picks: []
         }
       ])
     );
@@ -188,6 +207,52 @@ describe("TournamentPredictionsPage", () => {
     );
     expect(container.querySelector(".lucide-crown")).toBeNull();
     expect(people("Tournament predictions")).toEqual(["ann1Alpha2Beta"]);
+  });
+
+  it("says that predictions open again before the playoff, with or without a first one", async () => {
+    const second = { ...SECOND, state: "expected" as const, places: 0, team_ids: [] };
+    getPredictions.mockResolvedValue({ ...CLOSED, second });
+    getPredictionLeaderboard.mockResolvedValue(page([]));
+    await render();
+    expect(container.textContent).toMatch(/Predictions will open again.*Predicted podium/);
+
+    getPredictions.mockResolvedValue({ ...CLOSED, total: 0, shares: [], second });
+    await reload();
+    expect(container.textContent).toMatch(/No predictions.*Predictions will open again/);
+  });
+
+  it("offers the second prediction above the first one's votes, or alone", async () => {
+    getPredictions.mockResolvedValue({ ...CLOSED, second: SECOND });
+    getPredictionLeaderboard.mockResolvedValue(page([]));
+    await render();
+    expect(container.textContent).toMatch(
+      /The playoff teams are known.*Sign in to predict.*Predicted podium/
+    );
+
+    getPredictions.mockResolvedValue({ ...CLOSED, total: 0, shares: [], second: SECOND });
+    await reload();
+    expect(container.textContent).toContain("Sign in to predict");
+    expect(container.textContent).not.toContain("Predicted podium");
+  });
+
+  it("lists both predictions of a person once the second is closed", async () => {
+    getPredictions.mockResolvedValue({
+      ...CLOSED,
+      second: { ...SECOND, state: "closed", total: 1 }
+    });
+    getPredictionLeaderboard.mockResolvedValue(
+      page([
+        {
+          rank: null,
+          person: person("ann"),
+          points: null,
+          picks: [{ place: 1, team_id: 1, points: null }],
+          second_picks: [{ place: 1, team_id: 2, points: null }]
+        }
+      ])
+    );
+    await render();
+    expect(people("Tournament predictions")).toEqual(["ann1AlphaSecond prediction1Beta"]);
   });
 
   it("puts no share on a step nobody stands on", async () => {

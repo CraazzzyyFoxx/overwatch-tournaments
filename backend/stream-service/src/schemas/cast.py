@@ -21,8 +21,10 @@ __all__ = (
     "CastControlRead",
     "CastCrewRead",
     "CastInviteRead",
+    "CastLiveKill",
     "CastLiveKills",
     "CastLiveReport",
+    "CastLiveState",
     "CastLobbyPlayerRead",
     "CastLobbyWrite",
     "CastMark",
@@ -32,6 +34,10 @@ __all__ = (
     "CastObsReport",
     "CastStateRead",
     "CastUpdate",
+    "LiveMatchKill",
+    "LiveMatchRead",
+    "LiveMatchSide",
+    "LiveMatchState",
 )
 
 
@@ -299,6 +305,37 @@ class CastLiveKills(BaseModel):
         return self
 
 
+class CastLiveKill(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Match time, in seconds.
+    at: float = Field(ge=0, le=36000)
+    player: Annotated[_Line, Field(max_length=64)]
+    victim: Annotated[_Line, Field(max_length=64)]
+
+
+_Count = Annotated[int, Field(ge=0, le=999)]
+
+
+class CastLiveState(BaseModel):
+    """Where the map stands. Pairs are ``team`` of the report, then ``opponents``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Match time of the log's last row, in seconds.
+    time: float = Field(ge=0, le=36000)
+    #: 0 before the first one.
+    round: _Count
+    finished: bool
+    score: tuple[_Count, _Count]
+    #: Without those of one's own team.
+    kills: tuple[_Count, _Count]
+    #: Players with a full ultimate.
+    ready: list[Annotated[_Line, Field(max_length=64)]] = Field(max_length=24)
+    #: The last kills, the newest one last.
+    feed: list[CastLiveKill] = Field(max_length=8)
+
+
 class CastLiveReport(BaseModel):
     """What the log of the map in play has just told, sent by a browser on the PC that made the game lobby.
 
@@ -311,16 +348,62 @@ class CastLiveReport(BaseModel):
     log: Annotated[_Line, Field(max_length=120)]
     #: The map as the game names it. It says which map of the series this is; without it the server goes by the order.
     map: Annotated[_Line, Field(max_length=64)] | None
-    #: Everybody on the side the report is about: the killer's team, or the winners.
+    #: Everybody on the side the report is about: the killer's team, the winners, or the first team of the log.
     team: list[Annotated[_Line, Field(max_length=64)]] = Field(min_length=1, max_length=12)
     #: Everybody on the other side: a log of these two teams against each other is of this match.
     opponents: list[Annotated[_Line, Field(max_length=64)]] = Field(min_length=1, max_length=12)
     kills: CastLiveKills | None = None
     #: The map is over and ``team`` has won it. A draw is not reported: a mark cannot say it.
     won: bool = False
+    #: Where the map stands: for the match page, after the delay, whether or not the match is on air.
+    state: CastLiveState | None = None
 
     @model_validator(mode="after")
     def _one_event(self) -> CastLiveReport:
-        if (self.kills is not None) == self.won:
-            raise ValueError("A report tells either kills or a win")
+        if [self.kills is not None, self.won, self.state is not None].count(True) != 1:
+            raise ValueError("A report tells either kills, a win or a state")
         return self
+
+
+class LiveMatchSide(BaseModel):
+    #: Tournament team id (``EncounterTeam.team_id``).
+    team_id: int
+    score: int
+    #: Without those of one's own team; 0 on both sides when the log has no kills.
+    kills: int
+    #: Players with a full ultimate, as the site names them.
+    ready: list[str]
+
+
+class LiveMatchKill(BaseModel):
+    #: Match time, in seconds.
+    at: float
+    #: The killer's team.
+    team_id: int
+    player: str
+    victim: str
+
+
+class LiveMatchState(BaseModel):
+    """A map in play, as the match page shows it."""
+
+    #: Catalog name; ``None`` when the site knows no such map.
+    map: str | None
+    #: Match time of the report, in seconds.
+    time: float
+    #: 0 before the first one.
+    round: int
+    finished: bool
+    #: Both teams, in the order of the log.
+    sides: list[LiveMatchSide]
+    #: The last kills, the newest one last.
+    feed: list[LiveMatchKill]
+
+
+class LiveMatchRead(BaseModel):
+    #: How late the state is shown, to everybody.
+    delay_s: int
+    #: Seconds between the shown report and the delay: how long the lobby had been silent by then.
+    silent_s: int | None
+    #: ``None`` while nobody has told anything, or not long enough ago.
+    state: LiveMatchState | None

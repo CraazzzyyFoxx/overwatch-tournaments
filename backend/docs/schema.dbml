@@ -3431,11 +3431,12 @@ Table tournament.prediction {
   updated_at timestamptz
   tournament_id bigint [not null]
   auth_user_id bigint [not null]
+  round smallint [not null, default: 1]
   place smallint [not null]
   team_id bigint [not null]
   indexes {
-    (tournament_id, auth_user_id, place) [unique, name: "uq_prediction_user_place"]
-    (tournament_id, auth_user_id, team_id) [unique, name: "uq_prediction_user_team"]
+    (tournament_id, auth_user_id, round, place) [unique, name: "uq_prediction_user_place"]
+    (tournament_id, auth_user_id, round, team_id) [unique, name: "uq_prediction_user_team"]
     (auth_user_id) [name: "ix_prediction_auth_user_id"]
     (team_id) [name: "ix_prediction_team_id"]
   }

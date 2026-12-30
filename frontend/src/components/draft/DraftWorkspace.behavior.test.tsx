@@ -142,11 +142,13 @@ function board(overrides: Partial<DraftBoard> = {}, session: Partial<DraftBoard[
 }
 
 const noop = () => {};
+const autopick = vi.fn();
+const lifecycle = vi.fn();
 const mutations = {
   makePick: { mutate: noop, isPending: false },
-  autopick: { mutate: noop, isPending: false },
+  autopick: { mutate: autopick, isPending: false },
   override: { mutate: noop, isPending: false },
-  lifecycle: { mutate: noop, isPending: false },
+  lifecycle: { mutate: lifecycle, isPending: false },
   editPlayerRole: { mutate: noop, isPending: false },
   extendClock: { mutate: noop, isPending: false }
 } as unknown as DraftMutations;
@@ -290,6 +292,99 @@ describe("DraftWorkspace seats", () => {
     expect(html).toContain("Cup #41");
     expect(html).toContain('shell.viewers:{"count":3}');
     expect(html).toContain("shell.pickTime:");
+  });
+});
+
+describe("an organizer's confirmation", () => {
+  const taken = (pick: DraftPick, by: number): DraftPick => ({ ...pick, status: "completed", picked_player_id: by });
+  const second: DraftPick = { ...onClockPick, id: 2, overall_no: 2, pick_in_round: 2, draft_team_id: 11 };
+  const third: DraftPick = { ...second, id: 3, overall_no: 3 };
+  const afterOne = board({ picks: [taken(onClockPick, 50), second, { ...third, status: "upcoming" }], current_pick: second });
+  const afterTwo = board({ picks: [taken(onClockPick, 50), taken(second, 51), third], current_pick: third });
+
+  /** Mounts the organizer's room; `show` moves the board on under whatever stands open. */
+  function mount(snapshot: DraftBoard) {
+    autopick.mockReset();
+    lifecycle.mockReset();
+    document.body.innerHTML = "";
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const show = (next: DraftBoard) => act(() => root.render(room(admin, next)));
+    show(snapshot);
+    return { show, unmount: () => act(() => root.unmount()) };
+  }
+  const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]")!;
+  const named = (root: ParentNode, name: string) =>
+    [...root.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((node) => (node.getAttribute("aria-label") ?? node.textContent)?.startsWith(name))!;
+  const press = (node: HTMLElement) => act(() => node.click());
+  const openMenu = () => act(() => { named(document, "admin.more").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+
+  test("the autopick is for the team it was opened on, and takes no later turn", () => {
+    const { show, unmount } = mount(board());
+    openMenu();
+    press(named(document, "shell.admin.autopickNow"));
+    expect(dialog().textContent).toContain('admin.autopickTitle:{"team":"Team 10"}');
+
+    show(afterOne);
+    expect(dialog().textContent).toContain('picked:{"pick":1,"team":"Team 10","player":"P50"}');
+    press(named(dialog(), "island.close"));
+    expect(autopick).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("the autopick follows its own pick through an extension", () => {
+    const { show, unmount } = mount(board());
+    openMenu();
+    press(named(document, "shell.admin.autopickNow"));
+    const extended = { ...onClockPick, version: 3 };
+    show(board({ picks: [extended], current_pick: extended }));
+    press(named(dialog(), "shell.admin.autopickNow"));
+    expect(autopick).toHaveBeenCalledWith({ pickId: 1, teamId: 10, version: 3 }, expect.anything());
+    unmount();
+  });
+
+  test("a rollback names its pick to the server, and undoes no newer one", () => {
+    const { show, unmount } = mount(afterOne);
+    press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
+    press(named(dialog(), "shell.admin.rollbackPick"));
+    expect(lifecycle).toHaveBeenCalledWith({ sessionId: 1, action: "rollback", pick: taken(onClockPick, 50) }, expect.anything());
+
+    lifecycle.mockReset();
+    press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
+    show(afterTwo);
+    expect(dialog().textContent).toContain('picked:{"pick":2,"team":"Team 11","player":"P51"}');
+    press(named(dialog(), "island.close"));
+    expect(lifecycle).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("a rollback leaves the player another organizer had the captain take instead", () => {
+    const { show, unmount } = mount(afterOne);
+    press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
+    show(board({ picks: [taken(onClockPick, 51), second], current_pick: second }));
+    expect(dialog().textContent).toContain('picked:{"pick":1,"team":"Team 10","player":"P51"}');
+    press(named(dialog(), "island.close"));
+    expect(lifecycle).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("the autopick is not for another team that got the same pick", () => {
+    const { show, unmount } = mount(board());
+    openMenu();
+    press(named(document, "shell.admin.autopickNow"));
+    const reseated = { ...onClockPick, draft_team_id: 11 };
+    show(board({ picks: [reseated], current_pick: reseated }));
+    press(named(dialog(), "island.close"));
+    expect(autopick).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("a pause keeps the autopick back and says why", () => {
+    const { unmount } = mount(board({}, { status: "paused" }));
+    openMenu();
+    const item = named(document, "shell.admin.autopickNow");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.textContent).toContain("shell.banner.pausedAdmin");
+    unmount();
   });
 });
 

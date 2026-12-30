@@ -90,8 +90,12 @@ the split, for ~4 rating points of team-total gap). `src/domain/balancer/mix_rul
 against the format, matched by `preset_code` (an edited format whose size no longer fits gets no
 lanes). Each option stores `annotations.lane_matchup = {rule, teams}` with the spec it was scored
 with, plus `statistics.mix_balancer_rules`. A host's seat swap re-scores that frozen spec through
-`balancer_native.evaluate_mix_rules`. A new rule is a `RuleSpec` variant, a `MixRules` field and a
-branch in `resolve_mix_rules`.
+`balancer_native.evaluate_mix_rules`, which seats the lanes afresh by rating. Swapping two teammates
+of different lanes instead trades their lanes and adds `manual: true` to the annotation: from then
+on the call passes the stored lanes as `groups`, the engine scores them as given, and a swap between
+teams trades the two places in the lanes. If the engine cannot score hand-set lanes, the swap is
+refused (422) instead of dropping them. A new balance replaces the document, the mark with it.
+A new rule is a `RuleSpec` variant, a `MixRules` field and a branch in `resolve_mix_rules`.
 
 ### Role ontology and team-format checks
 
@@ -246,7 +250,9 @@ Every finalizing write is an optimistic compare-and-set: the update is condition
 `status = 'on_clock'` and the caller's `expected_version`, so exactly one writer's `rowcount` is 1
 and everyone else gets a 409 (`pick_already_resolved`). This is what makes the clock safe to race
 against a human — an expired autopick that loses to a manual pick landing in the same instant is a
-no-op, not a double pick.
+no-op, not a double pick. A lifecycle move (pause, resume, rollback, cancel) locks the session's picks before it
+reads the board, so it waits out a pick in flight. A rollback with `expected_pick_id` and
+`expected_player_id` answers 409 (`rollback_not_last_pick`) when the last pick is no longer that one.
 
 A reconnecting client re-reads the board snapshot and replays durable draft events from its cursor;
 nothing about the clock is client state, so a client that was offline across a deadline sees the

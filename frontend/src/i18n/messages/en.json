@@ -1253,6 +1253,7 @@
       "queuedDescription": "{count} files queued for processing",
       "partial": "Some logs could not be uploaded",
       "partialDescription": "{uploaded} queued, {failed} failed. Failed files remain selected.",
+      "missingEvents": "{missing, select, kills {The log has no kills: switch them on in the lobby settings} ultimates {The log has no ultimates: switch them on in the lobby settings} other {The log has no kills or ultimates: switch them on in the lobby settings}}",
       "tabs": {
         "label": "Upload mode",
         "manual": "Manual",
@@ -1580,7 +1581,6 @@
       "pauseCompact": "PAUSE",
       "paused": "paused",
       "autoCompact": "AUTO",
-      "autopicking": "autopicking…",
       "remaining": "{seconds, plural, one {# second} other {# seconds}} left to pick",
       "idle": "Pick clock is not running",
       "overtime": "Overtime"
@@ -4009,7 +4009,6 @@
       "closedOnSave": "Predictions are closed: the first match has started.",
       "teamsError": "Could not load every team's name",
       "myTitle": "My prediction",
-      "maxPoints": "{places, plural, =2 {of 8} other {of 10}}",
       "place": "Place",
       "total": "{count, plural, one {# prediction} other {# predictions}}",
       "share": "picked by {share}",
@@ -4031,6 +4030,15 @@
       "moreTeams": "{count, plural, one {# more team} other {# more teams}}",
       "points": "{count, plural, one {<n>#</n> point} other {<n>#</n> points}}",
       "record": "{tournaments, plural, one {# tournament} other {# tournaments}}{champions, plural, =0 {} one { · # champion guessed} other { · # champions guessed}}",
+      "second": {
+        "pickTitle": "Second prediction",
+        "myTitle": "My second prediction",
+        "intro": "The playoff teams are known, and a second prediction is open until the first playoff match. The exact place gives {places, plural, =2 {2 and 1 points} other {2, 1 and 1 points}}, a wrong place gives nothing. Your first prediction stays as it is.",
+        "nameNotice": "Your nickname and prediction will show in the public table once the first playoff match starts.",
+        "closedOnSave": "The second prediction is closed.",
+        "points": "Points for both predictions",
+        "expected": "Predictions will open again before the playoff, once its teams are known."
+      },
       "table": {
         "label": "Tournament predictions",
         "allTimeLabel": "All-time predictions",
@@ -5114,7 +5122,19 @@
         "pregame": "Pre-game"
       },
       "mapsUnplayed": "{count, plural, one {# more map} other {# more maps}} not played",
-      "mapsUnnumbered": "Maps without a number: their logs carry none"
+      "mapsUnnumbered": "Maps without a number: their logs carry none",
+      "live": {
+        "title": "Map in play",
+        "round": "round {n}",
+        "ready": "Ultimate ready: {players}",
+        "kills": "Kills",
+        "chance": "Chance by kills",
+        "feed": "Last kills",
+        "killed": "<b>{player}</b> killed {victim}",
+        "delay": "Shown {delay} late, so that it is of no help to the players.",
+        "silent": "No news from the lobby. This is the last we know.",
+        "finished": "The map is over."
+      }
     },
     "history": {
       "participation": "Participation #{id}",
@@ -7821,7 +7841,7 @@
       "confirm": {
         "autopick": {
           "title": "Run admin autopick",
-          "description": "The server picks the highest-ranked safe option on the current captain's behalf and closes the pick at once. The captain cannot undo it."
+          "description": "The server picks the highest-ranked safe option for {team} and closes the pick at once. The captain cannot undo it."
         },
         "rollback": {
           "title": "Roll back the last pick",
@@ -7981,11 +8001,15 @@
       "pause": "Pause",
       "resume": "Resume",
       "addSeconds": "+{seconds}s",
-      "autopickTitle": "Autopick this turn?",
+      "autopickTitle": "Autopick for {team}?",
       "autopickDescription": "The server picks the best remaining fit for the team on the clock and the draft moves on.",
       "rollbackTitle": "Roll the last pick back?",
-      "rollbackDescription": "The last completed pick returns to the pool and that team goes back on the clock.",
+      "rollbackDescription": "The last completed pick returns to the pool, that team goes back on the clock, and the draft is paused.",
       "infeasible": "Not feasible. Fix roles.",
+      "movedOn": {
+        "picked": "Pick {pick} is already made: {team} took {player}.",
+        "other": "The board has already changed."
+      },
       "done": {
         "pause": "The draft is paused.",
         "resume": "The draft is running again.",
@@ -8918,6 +8942,7 @@
     "role_rank_required": "A new role needs a rank above zero. Enter one.",
     "role_shortage": "The pool does not have enough players for every required role. Add players or roles first.",
     "roles_not_in_workspace": "One of the selected roles is not in this workspace. Refresh the page and select the roles again.",
+    "rollback_not_last_pick": "Another pick is the last one now, so nothing was rolled back. Look at the draft board and try again.",
     "round_maps_short": "Map {round} has too few options left: {have}, and it needs {needed}. Add maps in Maps and bans, then reset the session.",
     "ruleset_invalid": "The map or ban rules have a mistake, so they cannot be played. Correct them in Maps and bans.",
     "saved_view_exists": "You already have a saved view with this name.",
@@ -11749,6 +11774,20 @@
         "formation": "Team formation"
       }
     },
+    "feedSeats": {
+      "title": "Who makes the playoffs",
+      "status": {
+        "tentative": "By the previous stage's table right now. Places lock when that stage ends.",
+        "tied": "The previous stage is over, but teams are tied at the cut-off. Resolve the tie in its table.",
+        "final": "The previous stage is over, these places are final."
+      },
+      "count": "The rule lets {count, plural, one {# team} other {# teams}} through.",
+      "countUnknown": "How many teams get through is not known yet.",
+      "mismatch": "The rule lets {count, plural, one {# team} other {# teams}} through, but the bracket has {places, plural, one {# place} other {# places}}. Fix the number or the bracket.",
+      "free": "Place is free",
+      "loadError": "Could not load who makes the playoffs",
+      "refreshError": "Could not refresh. The list below may be out of date."
+    },
     "changes": {
       "name": "Name",
       "advancement": "Who advances",
@@ -12503,7 +12542,7 @@
     "povStreams": {
       "title": "Participant streams",
       "delay": "POV stream delay, seconds",
-      "delayHint": "Shifts the timestamps in participants’ past broadcasts. Set it to the delay the tournament rules require of POV streams."
+      "delayHint": "Shifts the timestamps in participants’ past broadcasts. Set it to the delay the tournament rules require of POV streams. If it is longer than two minutes, the match page also shows the map in play that late."
     },
     "rules": {
       "hint": "Markdown, shown to everyone on the tournament's Rules tab. The tab appears only once this is not empty. Clearing it unpublishes the document. Write sections as <code>##</code> headings (<code>###</code> for subsections): two or more of them give the public page a table of contents. Bold text on its own line does not.",
@@ -12643,6 +12682,7 @@
       "retryProcessed": "{count, plural, one {# log queued or reparsed} other {# logs queued or reparsed}}",
       "reparseLog": "Reparse log",
       "awaitingLinkHint": "Waiting for a game. Bind it to one to publish its statistics.",
+      "lobbyMatch": "The lobby code was copied for match #{id}",
       "mixJob": "Mix: {name}",
       "pickTournament": "Pick a tournament",
       "searchTournament": "Search tournament",

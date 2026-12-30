@@ -27,7 +27,7 @@ import { rosterRoleForPlayer } from "@/lib/draft/workspace-model";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsRoles, type LadderedOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
-import type { DraftAutopickPreview, DraftBoard, DraftPlayer, DraftRole } from "@/types/draft.types";
+import type { DraftAutopickPreview, DraftBoard, DraftPick, DraftPlayer, DraftRole } from "@/types/draft.types";
 import type { RealtimeConnectionState } from "@/types/realtime.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 import { getPlayerSlug } from "@/lib/player";
@@ -37,6 +37,7 @@ import { CareerStats, CareerTables } from "./island/PlayerCareer";
 import { PlayerNote, RegistrationAnswers } from "./island/RegistrationSection";
 import { RoleTiles } from "./island/RoleTiles";
 import { actionBorder, clockColor, isMyTurnFor } from "./PickPill";
+import { sameTurn, useMovedOn } from "./useMovedOn";
 
 interface PickIslandProps {
   board: DraftBoard;
@@ -280,6 +281,7 @@ function IslandFooter({
   mutations,
   autopickPreview,
   queue,
+  onClose,
   onPicked,
   myTurn,
   onAnnounce,
@@ -300,6 +302,24 @@ function IslandFooter({
   const dimension = board.session.roster_shape.dimension;
   const pickPending = mutations.makePick.isPending;
   const overridePending = mutations.override.isPending;
+
+  // An override is about the pick this player's card was opened on, and so is the reason typed for it.
+  const [held, setHeld] = useState<{ playerId: number; pick: DraftPick } | null>(null);
+  const movedOnFrom = useMovedOn(board);
+  const holds = held?.playerId === player.id;
+  if (overrideMode && board.session.allow_admin_override && current && !holds) {
+    if (held && !sameTurn(held.pick, current)) setNote("");
+    setHeld({ playerId: player.id, pick: current });
+  } else if (!overrideMode && held && sameTurn(held.pick, current)) {
+    // A captain who runs the draft went back to preparing their own pick.
+    setHeld(null);
+    setNote("");
+  }
+  // The answer to the override itself moves the board too.
+  const movedOn = holds && !overridePending ? movedOnFrom("turn", held.pick) : null;
+  const overriding = overrideMode || movedOn != null;
+  const canOverride = board.session.allow_admin_override && movedOn == null;
+  const paused = board.session.status === "paused";
 
   const actionLabel = (kind: "pick" | "override") =>
     !chosen
@@ -331,9 +351,9 @@ function IslandFooter({
 
   const applyOverride = () => {
     const reason = note.trim();
-    if (!current || !chosen || reason.length === 0 || overridePending) return;
+    if (!current || !chosen || reason.length === 0 || overridePending || !canOverride || paused) return;
     mutations.override.mutate(
-      { pickId: current.id, playerId: player.id, version: current.version, role: chosen.role, dimension, note: reason },
+      { pickId: current.id, teamId: current.draft_team_id, playerId: player.id, version: current.version, role: chosen.role, dimension, note: reason },
       {
         onSuccess: () => {
           const message = t("overrideSuccess", { player: displayName });
@@ -348,7 +368,7 @@ function IslandFooter({
   };
 
   let hint: string | null = null;
-  if (!overrideMode && gating.myTeamId != null) {
+  if (!overriding && gating.myTeamId != null) {
     const previewName = autopickPreview
       ? (board.players.find((entry) => entry.id === autopickPreview.player_id)?.display.name ?? null)
       : null;
@@ -367,8 +387,10 @@ function IslandFooter({
 
   return (
     <div className="border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-4 pb-3.5 pt-3">
-      {overrideMode && (
-        <p className="mb-2 text-label text-[color:var(--aqt-amber)]">{t("island.hint.override", { captain: captainTag })}</p>
+      {overriding && (
+        <p role="status" className="mb-2 text-label text-[color:var(--aqt-amber)]">
+          {movedOn ?? (paused && canOverride ? t("shell.banner.pausedAdmin") : t("island.hint.override", { captain: captainTag }))}
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-3.5 sm:flex-nowrap">
         {/* Beside the pool the stage above already holds the clock. */}
@@ -381,7 +403,7 @@ function IslandFooter({
           </span>
         )}
 
-        {overrideMode && board.session.allow_admin_override && (
+        {overriding && canOverride && (
           // The reason is the audit trail for taking a pick from a captain: required.
           <Input
             value={note}
@@ -396,7 +418,7 @@ function IslandFooter({
 
         {/* Only the seat whose confirm the connection blocks hears about it:
             a spectator's pick is nobody's to make. */}
-        {!isConnected && !overrideMode && myTurn ? (
+        {!isConnected && !overriding && myTurn ? (
           <p className="flex min-w-0 flex-1 items-center gap-2 text-caption text-[color:var(--aqt-warm)]">
             <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
             <span className="line-clamp-2">{t("waitingFreshData")}</span>
@@ -409,12 +431,16 @@ function IslandFooter({
           </p>
         ) : null}
 
-        {overrideMode ? (
-          board.session.allow_admin_override && (
+        {movedOn != null ? (
+          <Button variant="outline" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={onClose}>
+            {t("island.close")}
+          </Button>
+        ) : overrideMode ? (
+          canOverride && (
             <Button
               variant="outline"
               className="min-h-11 w-full shrink-0 sm:w-auto"
-              disabled={!chosen || note.trim().length === 0 || overridePending}
+              disabled={!chosen || note.trim().length === 0 || overridePending || paused}
               onClick={applyOverride}
             >
               {overridePending && (

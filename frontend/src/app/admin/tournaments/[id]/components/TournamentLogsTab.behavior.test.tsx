@@ -98,6 +98,7 @@ function record(id: number, overrides: Partial<LogProcessingRecord> = {}): LogPr
     tournament_name: "OWT 78",
     attached_encounter_id: null,
     attached_encounter_name: null,
+    lobby_encounter_id: null,
     custom_game_id: null,
     custom_game_name: null,
     attached_encounter_game_id: null,
@@ -304,6 +305,26 @@ describe("TournamentLogsTab", () => {
     expect(options).toContain("Queued4");
     expect(scope.textContent).toContain("128 logs");
     expect(getLogStats).toHaveBeenCalledWith(78);
+  });
+
+  it("names the match the lobby code was copied for, unless the log is attached to it", async () => {
+    getLogHistory.mockResolvedValue({
+      items: [
+        record(1, { attached_encounter_id: 6662, attached_encounter_name: "Home vs Away", lobby_encounter_id: 812 }),
+        record(2, { status: "awaiting_link", lobby_encounter_id: 8053 }),
+        record(3, { attached_encounter_id: 77, attached_encounter_name: "Same vs Same", lobby_encounter_id: 77 }),
+        record(4, { attached_encounter_id: 78, attached_encounter_name: "No vs Number" })
+      ],
+      total: 4
+    });
+    const scope = await mount();
+
+    const lines = Array.from(scope.querySelectorAll<HTMLAnchorElement>('a[href^="/encounters/"]'));
+    expect(lines.map((line) => [line.getAttribute("href"), line.textContent])).toEqual([
+      ["/encounters/812", "The lobby code was copied for match #812"],
+      ["/encounters/8053", "The lobby code was copied for match #8053"]
+    ]);
+    expect(scope.textContent?.match(/lobby code/g)).toHaveLength(2);
   });
 
   it("asks the server for the first page, filters included", async () => {
@@ -659,6 +680,26 @@ describe("TournamentLogsTab", () => {
     );
     expect(scope.textContent).toContain("Waiting for a game");
     expect(scope.textContent).not.toContain("Processed");
+  });
+
+  it("names what a processed log lacks and stays silent about the rest", async () => {
+    getLogHistory.mockResolvedValue({
+      items: [
+        record(1, { missing_events: ["kills"] }),
+        record(2, { missing_events: ["ultimates"] }),
+        record(3, { missing_events: ["kills", "ultimates"] }),
+        record(4, { missing_events: [] }),
+        record(5)
+      ],
+      total: 5
+    });
+    const scope = await mount();
+
+    const text = scope.textContent!;
+    expect(text.split("switch them on in the lobby settings")).toHaveLength(4);
+    expect(text).toContain("The log has no kills: switch");
+    expect(text).toContain("The log has no ultimates: switch");
+    expect(text).toContain("The log has no kills or ultimates: switch");
   });
 
   it("explains a historical observation as non-replaceable and offers no bind", async () => {

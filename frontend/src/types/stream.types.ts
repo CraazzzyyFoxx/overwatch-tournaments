@@ -137,6 +137,39 @@ export interface EncounterVods {
   vods: (OfficialVod | StreamVod)[];
 }
 
+/** A map in play, as the match page shows it. */
+export interface EncounterLiveState {
+  /** Catalog name; `null` when the site knows no such map. */
+  map: string | null;
+  /** Match time of the report, in seconds. */
+  time: number;
+  /** 0 before the first one. */
+  round: number;
+  finished: boolean;
+  /** Both teams, in the order of the log. */
+  sides: {
+    /** `EncounterTeam.team_id`. */
+    team_id: number;
+    score: number;
+    /** 0 on both sides when the log has no kills. */
+    kills: number;
+    /** Players with a full ultimate. */
+    ready: string[];
+  }[];
+  /** The last 8 kills, the newest one last; `team_id` is the killer's. */
+  feed: { at: number; team_id: number; player: string; victim: string }[];
+}
+
+/** Body of an encounter's live read. */
+export interface EncounterLive {
+  /** How late the state is shown, to everybody. */
+  delay_s: number;
+  /** How long the lobby had been silent by then. */
+  silent_s: number | null;
+  /** `null` while nobody has told anything, or not long enough ago. */
+  state: EncounterLiveState | null;
+}
+
 /** Mirrors `TOURNAMENT_LINK_KINDS` in `backend/shared/models/tournament/link.py`. */
 export type TournamentLinkKind =
   | "discord"

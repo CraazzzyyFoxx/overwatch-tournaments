@@ -19,9 +19,12 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 // dnd-kit resolves its own React copy under pnpm, so a seat renders inertly here.
+const useDroppable = vi.hoisted(() =>
+  vi.fn((_: { disabled?: boolean }) => ({ setNodeRef: () => {}, isOver: false }))
+);
 vi.mock("@dnd-kit/core", () => ({
   useDraggable: () => ({ listeners: {}, setNodeRef: () => {}, isDragging: false }),
-  useDroppable: () => ({ setNodeRef: () => {}, isOver: false })
+  useDroppable
 }));
 
 function seat(overrides: Partial<PickupSeat> = {}): PickupSeat {
@@ -56,7 +59,15 @@ async function mount(node: ReactNode) {
 const mountPreview = (value: PickupSeat) => mount(<SeatDragPreview seat={value} owner={OW_OWNER} />);
 const mountRow = (value: PickupSeat) =>
   mount(
-    <SeatRow seat={value} owner={OW_OWNER} teamIndex={0} canDrag activeDrag={null} onMakeCaptain={() => {}} />
+    <SeatRow
+      seat={value}
+      owner={OW_OWNER}
+      teamIndex={0}
+      lane={null}
+      canDrag
+      activeDrag={null}
+      onMakeCaptain={() => {}}
+    />
   );
 
 beforeEach(() => {
@@ -74,6 +85,16 @@ describe("SeatRow", () => {
 
     const same = await mountRow(seat({ rating: 3900.4, openRating: 3900 }));
     expect(title(same)).toBe("");
+  });
+
+  it("stops taking the dragged seat once the lineup freezes mid-drag", async () => {
+    const dragged = { uuid: "9", role: "tank", teamIndex: 1, lane: null, seat: seat({ uuid: "9" }) };
+    for (const canDrag of [true, false]) {
+      await mount(
+        <SeatRow seat={seat()} owner={OW_OWNER} teamIndex={0} lane={null} canDrag={canDrag} activeDrag={dragged} />
+      );
+      expect(useDroppable.mock.lastCall?.[0].disabled).toBe(!canDrag);
+    }
   });
 
   it("offers no crown to the captain who already wears it", async () => {

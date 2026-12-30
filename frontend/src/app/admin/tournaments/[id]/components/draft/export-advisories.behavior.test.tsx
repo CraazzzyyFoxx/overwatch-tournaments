@@ -13,10 +13,10 @@ import { LifecycleControls } from "./LifecycleControls";
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: () => "Today" }) }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn(), apiError: vi.fn() } }));
-vi.mock("@/services/draft.service", () => ({ default: { listSessions: vi.fn(), lifecycle: vi.fn(), exportDraft: vi.fn() } }));
+vi.mock("@/services/draft.service", () => ({ default: { listSessions: vi.fn(), lifecycle: vi.fn(), exportDraft: vi.fn(), autopick: vi.fn() } }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/ConfirmDialog", () => ({
-  ConfirmDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
-    open ? <button onClick={onConfirm}>Confirm export</button> : null
+  ConfirmDialog: ({ open, onConfirm, intent }: { open: boolean; onConfirm: () => void; intent: { description: string } }) =>
+    open ? <><p>{intent.description}</p><button onClick={onConfirm}>Confirm export</button></> : null
 }));
 
 const session = { id: 7, status: "completed", format: "snake", rounds: 4, created_at: null } as DraftSession;
@@ -84,7 +84,7 @@ describe("draft export advisories", () => {
   it.each(["history", "controls"])("shows skipped names and format warnings from %s", async (surface) => {
     await mount(surface === "history"
       ? <DraftHistoryPanel tournamentId={5} />
-      : <LifecycleControls tournamentId={5} board={{ session, current_pick: null, picks: [] } as unknown as DraftBoard} />);
+      : <LifecycleControls tournamentId={5} board={{ session, current_pick: null, picks: [], teams: [] } as unknown as DraftBoard} />);
     await click("actions.export");
     if (surface === "controls") await click("Confirm export");
     await vi.waitFor(() => expect(notify.warning).toHaveBeenCalled());
@@ -117,6 +117,39 @@ describe("draft history row actions", () => {
     const remove = menuItems().find((item) => item.textContent?.startsWith("history.delete"));
     expect(remove?.hasAttribute("data-disabled")).toBe(true);
     expect(remove?.textContent).toContain("history.cancelFirst");
+  });
+});
+
+describe("control room rollback", () => {
+  const made = (id: number) => ({ id, overall_no: id, draft_team_id: 1, status: "completed", picked_player_id: id });
+  const board = (...picks: ReturnType<typeof made>[]) =>
+    ({ session: { ...session, status: "live" }, current_pick: null, picks, teams: [], players: [] }) as unknown as DraftBoard;
+
+  it("is for the pick it was opened on, and does nothing once a newer one is made", async () => {
+    vi.mocked(draftService.lifecycle).mockResolvedValue(session);
+    await mount(<LifecycleControls tournamentId={5} board={board(made(1))} />);
+    await click("actions.rollback");
+    await mount(<LifecycleControls tournamentId={5} board={board(made(1), made(2))} />);
+    await click("Confirm export");
+    expect(draftService.lifecycle).not.toHaveBeenCalled();
+
+    await click("actions.rollback");
+    await click("Confirm export");
+    expect(draftService.lifecycle).toHaveBeenCalledWith(7, "rollback", { expected_pick_id: 2, expected_player_id: 2 });
+  });
+});
+
+describe("control room autopick", () => {
+  it("open when the pause comes, says so and does nothing", async () => {
+    const pick = { id: 1, overall_no: 1, draft_team_id: 1, status: "on_clock", picked_player_id: null, version: 1 };
+    const board = (status: string) =>
+      ({ session: { ...session, status }, current_pick: pick, picks: [pick], teams: [], players: [] }) as unknown as DraftBoard;
+    await mount(<LifecycleControls tournamentId={5} board={board("live")} />);
+    await click("actions.autopick");
+    await mount(<LifecycleControls tournamentId={5} board={board("paused")} />);
+    expect(container.textContent).toContain("pausedAdmin");
+    await click("Confirm export");
+    expect(draftService.autopick).not.toHaveBeenCalled();
   });
 });
 

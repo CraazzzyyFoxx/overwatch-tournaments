@@ -89,7 +89,13 @@ def test_processing_result_uses_committed_native_status_and_job_error(monkeypatc
         monkeypatch.setattr(ingest, "publish_match_log_result", result)
         await ingest.process_ingest_message(
             "overwatch",
-            {"ingest_job_id": 66, "correlation_id": "original-upload", "channel_id": 7001, "message_id": 7002},
+            {
+                "ingest_job_id": 66,
+                "correlation_id": "original-upload",
+                "channel_id": 7001,
+                "message_id": 7002,
+                "missing_events": ["kills"],
+            },
             MESSAGE,
             broker=BROKER,
             logger=logger,
@@ -99,6 +105,7 @@ def test_processing_result_uses_committed_native_status_and_job_error(monkeypatc
         assert result.await_args.kwargs["ingest_job_id"] == 66
         assert result.await_args.kwargs["correlation_id"] == "original-upload"
         assert result.await_args.kwargs["error_message"] == "native-job-error"
+        assert result.await_args.kwargs["missing_events"] == ["kills"]
         assert (result.await_args.kwargs["channel_id"], result.await_args.kwargs["message_id"]) == (7001, 7002)
 
     asyncio.run(run())

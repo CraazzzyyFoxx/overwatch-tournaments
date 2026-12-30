@@ -171,6 +171,22 @@ export interface CastUpdate {
   moment?: { encounter_id: number };
 }
 
+/** Where the map in play stands. Pairs are `team`, then `opponents`. */
+export interface CastLiveState {
+  /** Match time of the log's last row, in seconds. */
+  time: number;
+  /** 0 before the first one. */
+  round: number;
+  finished: boolean;
+  score: [number, number];
+  /** Without those of one's own team. */
+  kills: [number, number];
+  /** Players with a full ultimate. */
+  ready: string[];
+  /** The last 8 kills, the newest one last. */
+  feed: { at: number; player: string; victim: string }[];
+}
+
 /**
  * What the log of the map in play has just told, sent by the browser on the PC
  * that made the game lobby. Names are as the game writes them: a BattleTag
@@ -181,7 +197,7 @@ export type CastLiveReport = {
   log: string;
   /** The map as the game names it: it says which map of the series this is. */
   map: string | null;
-  /** Everybody on the side the report is about: the killer's team, or the winners. */
+  /** Everybody on the side the report is about: the killer's team, the winners, or the first team of the log. */
   team: string[];
   /** Everybody on the other side. */
   opponents: string[];
@@ -197,9 +213,12 @@ export type CastLiveReport = {
         seconds: number;
       };
       won?: false;
+      state?: undefined;
     }
   /** The map is over. A draw is not reported: a mark cannot say it. */
-  | { won: true; kills?: undefined }
+  | { won: true; kills?: undefined; state?: undefined }
+  /** For the match page, which shows it later: the only report of a match that is not on air. */
+  | { state: CastLiveState; kills?: undefined; won?: undefined }
 );
 
 /** `cast` on the tournament's streams block: what the site marks as on air. */

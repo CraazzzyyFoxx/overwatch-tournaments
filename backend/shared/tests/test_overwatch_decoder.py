@@ -287,6 +287,47 @@ def test_a_round_knows_when_its_play_began_by_the_logs_own_clock():
     assert ingest.decode(log(row("offensive_assist", 50, "Home", "A", "Ana")), CTX).segments[0].attrs == {}
 
 
+def test_our_own_lobby_rows_change_nothing_and_warn_about_nothing():
+    def at(clock: str, kind: str, t: float, *data: object) -> str:
+        return row(kind, t, *data, stamp=f"[{clock}] ")
+
+    def state(clock: str, t: float, round_: int) -> str:
+        return at(
+            clock, "owt_state", t, round_, 61, 74, "A", "(1.5", " 2", " -3.25)", 200, 40, "B", "(4", " 5", " 6)", 0, 0
+        )
+
+    rows = [
+        at("00:00:00", "match_start", 0, "Ilios", "Control", "Home", "Away"),
+        at("00:00:00", "owt_match", 0, "1.0", 812),
+        at("00:00:01", "player_joined", 0, "A", "Home"),
+        at("00:00:01", "player_joined", 0, "B", "Away"),
+        at("00:00:49", "round_start", 0, 1),
+        at("00:01:29", "offensive_assist", 10, "Home", "A", "Ana"),
+        at("00:01:39", "owt_pairs", 20, 1, "A", 0, *[0] * 12),
+        at("00:02:39", "owt_score", 80, 1, 1, 0),
+        at("00:02:59", "round_end", 100, 1, 0, 1, 0),
+        at("00:03:10", "round_start", 100, 2, 0),
+        at("00:03:50", "offensive_assist", 110, "Home", "A", "Ana"),
+        at("00:04:00", "owt_load", 120, 2, 1, 81, 97),
+        # Written 120 s late: the first is of round 1, the others would put round 2's clock off.
+        state("00:04:54", 95, 1),
+        state("00:05:55", 115, 2),
+        state("00:06:00", 120, 2),
+        state("00:06:05", 125, 2),
+        at("00:07:00", "match_end", 300, "x", 1, 0),
+    ]
+    messages: list[str] = []
+    sink = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        doc = ingest.decode("\n".join(rows).encode(), CTX)
+    finally:
+        logger.remove(sink)
+
+    assert messages == []
+    assert doc == ingest.decode("\n".join(line for line in rows if ",owt_" not in line).encode(), CTX)
+    assert [segment.attrs for segment in doc.segments] == [{"clock_s": 79.0}, {"clock_s": 120.0}]
+
+
 def test_events_after_the_match_end_are_kept_as_p4_kept_them():
     doc = ingest.decode(log(row("offensive_assist", 500, "Home", "A", "Ana")), CTX)
     assert doc.duration_s == 100.0
