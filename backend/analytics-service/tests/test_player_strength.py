@@ -89,3 +89,13 @@ def test_an_unscored_map_lowers_the_coverage_only() -> None:
     for nothing in (pd.DataFrame(), _maps(*unscored)):
         empty = ow.player_strength(nothing, {})
         assert empty.empty and {"player_id", "role", "raw_value", "contributions"} <= set(empty.columns)
+
+
+def test_a_flex_field_without_any_role_is_rated_as_one_cohort() -> None:
+    # Production tournament 84: nobody holds a rated role, and here no hero has a class either.
+    result = ow.player_strength(_maps((1, 1, 1, 5.0, 600), (1, 2, 1, 1.0, 600)).assign(role=None), {})
+
+    assert result["role"].isna().all()
+    rated = ow.attach_local_performance(result.assign(impact_score=ow.impact_score_within_role(result), division=None))
+    assert ow.stabilize_small_cohort_impact(rated)["impact_score"].is_monotonic_decreasing
+    assert rated["local_reference_n"].tolist() == [1, 1]

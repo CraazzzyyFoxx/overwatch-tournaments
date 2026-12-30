@@ -123,23 +123,9 @@ async def _build_tournament_feature_frame_uncached(
     workspace_ids: typing.Sequence[int] | None = None,
     look_back: int = 10,
 ) -> pd.DataFrame:
-    """Convenience wrapper used by the Performance v2 inference runner."""
-    exports = analytics_exports(discipline)
-    df = await exports.extract_tournament_features(
+    return await analytics_exports(discipline).extract_tournament_features(
         session,
         [tournament_id],
         workspace_id=workspace_id,
         workspace_ids=workspace_ids,
     )
-    if df.empty:
-        return df
-
-    matches = await build_match_features_with_strength(
-        session,
-        tournament_id,
-        discipline=discipline,
-        workspace_id=workspace_id,
-        workspace_ids=workspace_ids,
-        look_back=look_back,
-    )
-    return exports.attach_tournament_strength(df, matches)
