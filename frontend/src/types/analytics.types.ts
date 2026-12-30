@@ -95,8 +95,8 @@ export interface PerformanceV2 {
   player_id: number;
   algorithm_id: number;
   impact_score: number; // 0-100 percentile within (tournament, role)
-  raw_value: number; // predicted residual contribution (-1..1)
-  confidence: number; // 0-1
+  raw_value: number; // strength: impact points per map above others with the same result
+  confidence: number; // 0-1: the precision of the strength
   log_coverage: number; // 0-1
   local_mean: number;
   local_std: number;

@@ -14,6 +14,7 @@ from shared.repository.stats_queries import player_lines, stat_value
 from shared.services.workspace_scope import workspace_filter
 
 from .mvp_dominance import compute_mvp_dominance
+from .roles import load_played_roles
 
 __all__ = ("load_player_signal_profile",)
 
@@ -25,7 +26,11 @@ async def load_player_signal_profile(
     history_depth: int = 5,
     workspace_id: int | None = None,
 ) -> pd.DataFrame:
-    """Return current-tournament player rows plus recent personal histories."""
+    """Return current-tournament player rows plus recent personal histories.
+
+    A ``*_history`` is the member's results in the earlier tournaments of the window in the same played role, one per
+    tournament and oldest first, then the row's own current value.
+    """
     base_query = (
         sa.select(
             models.AnalyticsPerformance.player_id.label("player_id"),
@@ -62,6 +67,32 @@ async def load_player_signal_profile(
     if base_df.empty:
         return base_df
 
+    # The window is the evaluated tournament plus the ``history_depth`` tournaments before it in the same scope, by
+    # the chronology key of ``shared.core.chrono``: ids are global and not chronological. Like the id range it
+    # replaces, it counts every tournament of the scope, hidden ones included.
+    evaluated_key = (
+        await session.execute(sa.select(*tournament_chrono_key()).where(models.Tournament.id == tournament_id))
+    ).one()
+    window_ids = (
+        await session.scalars(
+            sa.select(models.Tournament.id)
+            .where(
+                sa.tuple_(*tournament_chrono_key()) <= sa.tuple_(*evaluated_key),
+                models.Tournament.discipline == "overwatch",
+                *workspace_filter(workspace_id),
+            )
+            .order_by(*(c.desc() for c in tournament_chrono_key()))
+            .limit(history_depth + 1)
+        )
+    ).all()
+    # The role they played, not the one on the roster, is the cohort and the history key.
+    played_roles = await load_played_roles(session, window_ids)
+
+    def played_role(frame: pd.DataFrame) -> list[str | None]:
+        return [played_roles.get(player, role) for player, role in zip(frame["player_id"], frame["role"], strict=True)]
+
+    base_df["role"] = played_role(base_df)
+
     user_ids = [int(u) for u in base_df["user_id"].unique().tolist() if u is not None]
     lines = player_lines(discipline="overwatch")
 
@@ -95,7 +126,7 @@ async def load_player_signal_profile(
         base_df["weapon_accuracy"] = 0.0
         base_df["final_blows_p10"] = 0.0
 
-    # Raw match-log MVP dominance (separate from expectation-adjusted impact):
+    # Raw match-log MVP dominance (separate from result-adjusted impact):
     # catches a consistent scoreboard-topper that impact under-credits.
     dominance_df = await compute_mvp_dominance(session, tournament_id)
     if not dominance_df.empty:
@@ -104,32 +135,16 @@ async def load_player_signal_profile(
         base_df["mvp_dominance"] = float("nan")
         base_df["mvp_matches"] = 0
 
-    # The window is the evaluated tournament plus the ``history_depth`` tournaments before it in the same scope, by
-    # the chronology key of ``shared.core.chrono``: ids are global and not chronological. Like the id range it
-    # replaces, it counts every tournament of the scope, hidden ones included.
-    evaluated_key = (
-        await session.execute(sa.select(*tournament_chrono_key()).where(models.Tournament.id == tournament_id))
-    ).one()
-    window_ids = (
-        await session.scalars(
-            sa.select(models.Tournament.id)
-            .where(
-                sa.tuple_(*tournament_chrono_key()) <= sa.tuple_(*evaluated_key),
-                models.Tournament.discipline == "overwatch",
-                *workspace_filter(workspace_id),
-            )
-            .order_by(*(c.desc() for c in tournament_chrono_key()))
-            .limit(history_depth + 1)
-        )
-    ).all()
     history_query = (
         sa.select(
+            models.AnalyticsPerformance.player_id.label("player_id"),
             models.WorkspaceMember.player_id.label("user_id"),
             models.Player.role.label("role"),
             models.AnalyticsPerformance.tournament_id.label("tournament_id"),
             models.AnalyticsPerformance.raw_value.label("raw_value"),
             models.AnalyticsPerformance.local_residual.label("local_residual"),
             models.AnalyticsPerformance.local_zscore.label("local_zscore"),
+            models.AnalyticsPerformance.confidence.label("confidence"),
         )
         .select_from(models.AnalyticsPerformance)
         .join(models.Player, models.Player.id == models.AnalyticsPerformance.player_id)
@@ -143,32 +158,28 @@ async def load_player_signal_profile(
             models.Tournament.discipline == "overwatch",
             models.AnalyticsAlgorithm.name == PERFORMANCE_MODEL.algorithm_name,
             models.AnalyticsPerformance.tournament_id.in_(window_ids),
+            # The current value is each slot's own: another slot of the member in this tournament is not its past.
+            models.AnalyticsPerformance.tournament_id != tournament_id,
             models.WorkspaceMember.player_id.in_(user_ids),
             *workspace_filter(workspace_id),
         )
-        .order_by(models.WorkspaceMember.player_id, models.Player.role, *tournament_chrono_key())
+        .order_by(models.WorkspaceMember.player_id, *tournament_chrono_key(), models.AnalyticsPerformance.player_id)
     )
     history_df = pd.DataFrame((await session.execute(history_query)).mappings().all())
-    histories: dict[tuple[int, str], dict[str, list[float]]] = {}
+    keys = ("raw_value", "local_residual", "local_zscore")
+    prior: dict[tuple[int, str], pd.DataFrame] = {}
     if not history_df.empty:
-        for (uid, role), grp in history_df.groupby(["user_id", "role"]):
-            histories[(int(uid), str(role))] = {
-                "raw_value_history": [float(v) for v in grp["raw_value"].tolist() if v is not None],
-                "local_residual_history": [float(v) for v in grp["local_residual"].tolist() if v is not None],
-                "local_zscore_history": [float(v) for v in grp["local_zscore"].tolist() if v is not None],
-            }
+        history_df["role"] = played_role(history_df)
+        # Two slots in one earlier tournament are one result there: the one over the most maps (highest precision).
+        best = history_df.groupby(["user_id", "role", "tournament_id"])["confidence"].idxmax()
+        for (uid, role), grp in history_df.loc[sorted(best)].groupby(["user_id", "role"]):
+            prior[(int(uid), str(role))] = grp
 
     def _history(row: pd.Series, key: str) -> list[float]:
-        return histories.get((int(row["user_id"]), str(row["role"])), {}).get(
-            key,
-            [float(row[key.replace("_history", "")])],
-        )
+        earlier = prior.get((int(row["user_id"]), str(row["role"])))
+        return [*([] if earlier is None else map(float, earlier[key])), float(row[key])]
 
-    for key in (
-        "raw_value_history",
-        "local_residual_history",
-        "local_zscore_history",
-    ):
-        base_df[key] = base_df.apply(lambda row, key=key: _history(row, key), axis=1)
+    for key in keys:
+        base_df[f"{key}_history"] = base_df.apply(lambda row, key=key: _history(row, key), axis=1)
 
     return base_df

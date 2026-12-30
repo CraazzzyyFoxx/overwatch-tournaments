@@ -33,11 +33,11 @@ None of this is final. The figures are computed when the tournament completes, a
 
 A player card carries up to three main figures:
 
-- **Impact** — how much better or worse the player did than expected for the match-up, scored 0 to 100 within their role. Only viewers allowed to read the v2 model see it.
+- **Strength** — how the player did on their maps compared with everyone in the tournament who had the same result, 0 to 100 among those who played the same role, whatever role they registered for. Winning alone adds nothing to it. The percentage beside it is its precision: few maps, low precision. Only viewers allowed to read the v2 model see it.
 - **Confidence** — the chance the shown forecast is right: for a climb or drop, that the player belongs at least that many divisions higher or lower; for a hold, that they belong in their current division. On a small sample it is low, and that is normal.
 - **Predicted move** — **Climb**, **Drop** or **Hold**. Climb and Drop appear only when the model is at least 80% sure the player belongs in a higher or lower division, and the size is the largest move it is that sure of; otherwise the player holds.
 
-The **Why the model says this** block expands into the detail: which of their numbers pushed the score up, and which pulled it down.
+The **Why the model says this** block expands into the detail: the stats that put the player above everyone with the same map result, and the ones that put them below.
 
 ## Manual shift
 
@@ -67,7 +67,7 @@ Once you have reviewed a flag you can close it: **Confirm — true positive** or
 
 A finished tournament recomputes on its own when it gets new logs or an encounter result is corrected. The run starts 10–15 minutes after the last change, so that a whole batch of logs is counted at once. A log you attached to an encounter by hand counts as new too.
 
-The **Organizer tools** panel above the standings is collapsed by default and only visible to people allowed to change analytics. **Run analytics** recomputes the tournament: ratings, place forecasts, player impact and match quality.
+The **Organizer tools** panel above the standings is collapsed by default and only visible to people allowed to change analytics. **Run analytics** recomputes the tournament: ratings, place forecasts, player strength and match quality.
 
 While a run is in progress its state and stages are shown under the button, and the button itself is unavailable.
 

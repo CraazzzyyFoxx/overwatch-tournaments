@@ -3,7 +3,7 @@
 Each ``MLModelArtifact`` row carries the storage URI of a serialised model on
 disk plus metadata (training cutoff, metrics, feature importance). The
 inference runner queries this table with ``is_active=True`` to discover the
-boosters to load.
+models to load.
 
 An artifact belongs to the discipline whose analytics module declares its algorithm name and kind
 (``AnalyticsExports.MODELS``); a role artifact also sits on a rated role of that same discipline. Every registration and
@@ -44,13 +44,6 @@ class ModelRegistryService:
         """Upsert an ``AnalyticsAlgorithm`` row by ``name``."""
         return await self.algorithms.ensure(session, name)
 
-    async def rated_roles(
-        self, session: AsyncSession, *, discipline: str, active_only: bool = True
-    ) -> dict[str, models.CatalogRole]:
-        """The discipline's module roles on its rated dimension, in display order (never a workspace sub-role)."""
-        rows = await self.roles.rated_rows(session, discipline=discipline, workspace_id=None)
-        return {code: row for code, row in rows.items() if row.active or not active_only}
-
     async def _owns(self, session: AsyncSession, *, discipline: str, algorithm_id: int, model_kind: str) -> bool:
         """Whether ``discipline``'s module declares this algorithm for this kind (``UnsupportedAnalytics`` if none)."""
         declaration = analytics_exports(discipline).MODELS.get(model_kind)
@@ -60,10 +53,9 @@ class ModelRegistryService:
         return algorithm is not None and algorithm.name == declaration.algorithm_name
 
     async def _rated_role(self, session: AsyncSession, *, discipline: str, role_id: int) -> models.CatalogRole | None:
-        for row in (await self.rated_roles(session, discipline=discipline, active_only=False)).values():
-            if row.id == role_id:
-                return row
-        return None
+        """The role ``role_id`` on the discipline's rated dimension, retired or not (never a workspace sub-role)."""
+        rows = await self.roles.rated_rows(session, discipline=discipline, workspace_id=None)
+        return next((row for row in rows.values() if row.id == role_id), None)
 
     async def register_artifact(
         self,

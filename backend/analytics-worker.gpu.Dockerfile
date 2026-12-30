@@ -13,9 +13,8 @@ ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy
 ARG APP_PATH=analytics
 
-# LightGBM's CUDA build requires the full CUDA toolkit. For the worker image we
-# build the OpenCL GPU variant, which works with NVIDIA GPUs through the driver
-# exposed by Docker's NVIDIA runtime. XGBoost uses its CUDA-enabled Linux wheel.
+# XGBoost uses its CUDA-enabled Linux wheel, which works through the driver
+# exposed by Docker's NVIDIA runtime and links against libgomp1.
 RUN set -eux; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
     for attempt in 1 2 3; do \
@@ -23,14 +22,8 @@ RUN set -eux; \
             && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
                 build-essential \
                 ca-certificates \
-                cmake \
                 git \
-                libboost-filesystem-dev \
-                libboost-system-dev \
-                libgomp1 \
-                ocl-icd-libopencl1 \
-                ocl-icd-opencl-dev \
-                opencl-headers; then \
+                libgomp1; then \
             break; \
         fi; \
         if [ "${attempt}" -eq 3 ]; then \
@@ -65,16 +58,6 @@ ARG XGBOOST_VERSION=3.4.1
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install "xgboost==${XGBOOST_VERSION}"
-
-ARG LIGHTGBM_VERSION=4.7.0
-
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install \
-        --force-reinstall \
-        --no-deps \
-        --no-binary lightgbm \
-        --config-settings=cmake.define.USE_GPU=ON \
-        "lightgbm==${LIGHTGBM_VERSION}"
 
 ENV PYTHONPATH=/app/analytics-service:/app
 

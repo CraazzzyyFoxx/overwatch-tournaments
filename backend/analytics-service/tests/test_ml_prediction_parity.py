@@ -1,14 +1,14 @@
-"""Frozen D96 evidence the P4 feature oracle does not carry: quantile execution, standings/shift prediction frames
-and the predictions of real fitted fixture estimators.
+"""Frozen D96 evidence the P4 feature oracle does not carry: standings/shift prediction frames and the predictions of
+real fitted fixture estimators.
 
 ``fixtures/ml_prediction_parity.json`` was captured ONCE under the pre-move P5 analytics code (``fixtures/ml_pre_move``
 holds the provenance and the estimator state bundles); it is never regenerated from the code under test. The fixture
-estimators are real small LightGBM / XGBoost / scikit-learn objects whose learned state is loaded from
+estimators are real small XGBoost / scikit-learn objects whose learned state is loaded from
 ``*.state.joblib`` (library objects and plain fields only -- no custom class); the model wrappers are rebuilt around
 that state without calling ``fit``.
 
-Everything compares bit-for-bit except the cells later fixes changed on purpose, by explicit path in ``_assert_equal``:
-the reseeded pre-encounter OpenSkill mu and the rescaled Performance confidence.
+Everything compares bit-for-bit except the cells later changes replaced on purpose, by explicit path in
+``_assert_equal``.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import joblib
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
+import pytest
 import sqlalchemy as sa
 import xgboost as xgb
 from sklearn.calibration import CalibratedClassifierCV
@@ -36,10 +36,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from shared.disciplines.overwatch import analytics as ow_analytics
-from shared.division_grid import DEFAULT_GRID, canonical_division_number
-from shared.domain.analytics import align_features
+from shared.division_grid import DEFAULT_GRID
 from src.core import config
-from src.services.ml.features.aggregations import build_match_features_with_strength
 from src.services.ml.features.shift_features import build_shift_feature_frame
 from src.services.ml.features.standings_features import (
     build_standings_forecast_frame,
@@ -48,27 +46,16 @@ from src.services.ml.features.standings_features import (
 from src.services.ml.inference.match_quality_runner import _match_scores
 from tests.ow_analytics import exports
 from tests.ow_analytics import module as ow_module
-from tests.test_stats_feature_parity import PRE_FIX_COARSE_FEATURES, _frame, native_analytics_reader  # noqa: F401
+from tests.test_stats_feature_parity import _frame, native_analytics_reader  # noqa: F401
 
-ROLE_KPIS = ow_module("features.role_kpis").ROLE_KPIS
 STANDINGS_FEATURE_ORDER = ow_module("models.standings_v2").STANDINGS_FEATURE_ORDER
 SHIFT_BLEND_COLUMNS = ow_module("models.shift_v2").SHIFT_BLEND_COLUMNS
-COARSE_FEATURES = PRE_FIX_COARSE_FEATURES  # the order the golden and every pre-fix artifact carry
 MVP_MIN_MATCHES = ow_module("features.mvp_dominance").MVP_MIN_MATCHES
 
 # The concrete Overwatch code, reached through the registry; the three builders are the service's own.
 _ow = SimpleNamespace(
-    PerformanceModelV2=ow_analytics.PerformanceModelV2,
-    ConstantClassifier=ow_analytics._ConstantClassifier,
     WinProbabilityModel=ow_analytics.WinProbabilityModel,
     ShiftModelV2=ow_analytics.ShiftModelV2,
-    align_features=align_features,
-    build_target=ow_module("models.performance_v2").build_target,
-    aggregate_to_tournament=exports.aggregate_to_tournament,
-    impact_score_within_role=exports.impact_score_within_role,
-    stabilize_small_cohort_impact=exports.stabilize_small_cohort_impact,
-    attach_local_performance=exports.attach_local_performance,
-    features_for_role=exports.features_for_role,
     feature_matrix=ow_module("models.standings_v2")._feature_matrix,
     simulate_standings=exports.simulate_standings,
     train_shift_v2=exports.train_shift_v2,
@@ -77,7 +64,6 @@ _ow = SimpleNamespace(
     detect_trolls=exports.detect_trolls,
     detect_sandbags=exports.detect_sandbags,
     detect_throws=exports.detect_throws,
-    build_match_features=build_match_features_with_strength,
     build_shift_frame=build_shift_feature_frame,
     build_forecast_frame=build_standings_forecast_frame,
     build_training_frame=build_standings_training_frame,
@@ -87,7 +73,6 @@ _ow = SimpleNamespace(
 FIXTURES = Path(__file__).parent / "fixtures"
 GOLDEN = FIXTURES / "ml_prediction_parity.json"
 STATE = FIXTURES / "ml_pre_move"
-ROLES = ("tank", "damage", "support")
 CASES = (
     ("primary", "tournament", "workspace"),
     ("secondary", "tournament_other", "workspace_other"),
@@ -121,11 +106,33 @@ def synthetic_frame(seed: int, n: int, columns: typing.Iterable[str]) -> pd.Data
     return frame[list(frame.columns[::-1])]
 
 
+#: Inputs of a model that is gone. No model reads them, but the seeded frame draws its columns in name order: without
+#: them every later column would hold other numbers than the frozen ones.
+_FROZEN_INPUT_COLUMNS = (
+    "all_damage_p10",
+    "away_score",
+    "critical_hit_accuracy",
+    "damage_blocked_p10",
+    "damage_taken_p10",
+    "deaths_p10",
+    "defensive_assists_p10",
+    "eliminations_p10",
+    "final_blows_p10",
+    "healing_p10",
+    "hero_damage_p10",
+    "home_score",
+    "objective_kills_p10",
+    "offensive_assists_p10",
+    "self_healing_p10",
+    "solo_kills_p10",
+    "ult_economy",
+    "weapon_accuracy",
+)
+
+
 def _every_column() -> list[str]:
     columns: dict[str, None] = {}
-    for kpis in ROLE_KPIS.values():
-        columns.update(dict.fromkeys(kpis))
-    columns.update(dict.fromkeys(COARSE_FEATURES))
+    columns.update(dict.fromkeys(_FROZEN_INPUT_COLUMNS))
     columns.update(dict.fromkeys(STANDINGS_FEATURE_ORDER))
     columns.update(dict.fromkeys(SHIFT_BLEND_COLUMNS))
     return list(columns)
@@ -175,18 +182,13 @@ def _no_fit(*_a, **_k):
 @contextlib.contextmanager
 def _fit_forbidden() -> typing.Iterator[None]:
     with contextlib.ExitStack() as stack:
-        for target in (lgb.LGBMRegressor, xgb.XGBClassifier, CalibratedClassifierCV, LogisticRegression, Pipeline):
+        for target in (xgb.XGBClassifier, CalibratedClassifierCV, LogisticRegression, Pipeline):
             stack.enter_context(patch.object(target, "fit", _no_fit))
         yield
 
 
 def load_fixture_models() -> dict[str, typing.Any]:
     models: dict[str, typing.Any] = {}
-    for role in ROLES:
-        state = _fixture_state(f"performance_{role}")
-        kind, payload = state.pop("baseline")
-        baseline = _ow.ConstantClassifier(prior=payload) if kind == "constant" else payload
-        models[f"performance_{role}"] = _ow.PerformanceModelV2(baseline=baseline, **state)
     models["standings"] = _ow.WinProbabilityModel(**_fixture_state("standings"))
     for name in ("shift_default", "shift_tuned", "shift_old_missing"):
         model = object.__new__(_ow.ShiftModelV2)
@@ -198,74 +200,6 @@ def load_fixture_models() -> dict[str, typing.Any]:
 # ---------------------------------------------------------------------------
 # Output collection
 # ---------------------------------------------------------------------------
-
-
-def _role_frame(frame: pd.DataFrame, role: str) -> pd.DataFrame:
-    return frame.loc[frame["role"].str.lower() == role]
-
-
-def _quantile_execution(frame: pd.DataFrame) -> dict:
-    """Real main/quantile/coarse dispatch with probe boosters that return numbers."""
-    out = {}
-    for role in sorted(frame["role"].str.lower().unique()):
-        role_frame = _role_frame(frame, role)
-        cases = {}
-        for label, coarse_enabled in (("with_coarse", True), ("without_coarse", False)):
-            main, q10, q90, coarse = _Probe(0.0), _Probe(-0.2), _Probe(0.2), _Probe(0.05)
-            model = _ow.PerformanceModelV2(
-                role=role,
-                booster=main,
-                booster_q10=q10,
-                booster_q90=q90,
-                feature_order=list(_ow.features_for_role(role)),
-                coarse_booster=coarse if coarse_enabled else None,
-                coarse_feature_order=list(COARSE_FEATURES) if coarse_enabled else [],
-                shift_range=2.0,
-            )
-            predicted = model.predict_match(role_frame)
-            cases[label] = {
-                "main": main.inputs,
-                "q10": q10.inputs,
-                "q90": q90.inputs,
-                "coarse": coarse.inputs,
-                "predict_match": _frame(predicted),
-                "predict": _frame(model.predict(role_frame).to_frame("y_hat")),
-            }
-        out[role] = cases
-    return out
-
-
-def _fitted_performance(models: dict, frame: pd.DataFrame) -> dict:
-    """Fitted-model predictions + the runner's tournament roll-up and local/impact post-processing."""
-    out: dict[str, typing.Any] = {"per_role": {}}
-    y_hat = pd.Series(index=frame.index, dtype=float)
-    y_q10 = pd.Series(index=frame.index, dtype=float)
-    y_q90 = pd.Series(index=frame.index, dtype=float)
-    for role in ROLES:
-        model = models[f"performance_{role}"]
-        mask = frame["role"].str.lower() == role
-        if not mask.any():
-            continue
-        predicted = model.predict_match(frame[mask])
-        out["per_role"][role] = _frame(predicted)
-        y_hat.loc[mask], y_q10.loc[mask], y_q90.loc[mask] = predicted["y_hat"], predicted["y_q10"], predicted["y_q90"]
-    per_player = _ow.aggregate_to_tournament(frame, y_hat, y_q10, y_q90)
-    out["aggregate"] = _frame(per_player)
-    if per_player.empty:
-        return out
-    per_player["impact_score"] = _ow.impact_score_within_role(per_player)
-    ranks = frame.groupby("player_id", dropna=False)["rank"].first().to_dict()
-    per_player["division"] = per_player["player_id"].map(
-        lambda player_id: (
-            None
-            if pd.isna(rank := ranks.get(player_id))
-            else canonical_division_number(DEFAULT_GRID, int(rank), DEFAULT_GRID)
-        )
-    )
-    per_player = _ow.attach_local_performance(per_player)
-    out["local"] = _frame(per_player)
-    out["stabilized"] = _frame(_ow.stabilize_small_cohort_impact(per_player))
-    return out
 
 
 def _matchups(frame: pd.DataFrame, p_home: np.ndarray) -> pd.DataFrame:
@@ -323,30 +257,20 @@ def _legacy_equivalent(frame: pd.DataFrame) -> pd.DataFrame:
 def _shift_outputs(models: dict, frame: pd.DataFrame) -> dict:
     out: dict[str, typing.Any] = {"frame": _frame(frame)}
     legacy = _legacy_equivalent(frame)
-    for name in ("shift_default", "shift_tuned", "shift_old_missing"):
-        model = models[name]
-        out[name] = {
-            "confidence": _frame(model.predict_with_uncertainty(legacy)),
-            "predict": _frame(model.predict(legacy).to_frame()),
-        }
+    # The defaults when the receipt was taken: ``shift_old_missing`` stores no scales of its own.
+    with patch.multiple(_ow.ShiftModelV2, indiv_scale_top=0.2, indiv_scale_bottom=0.8):
+        for name in ("shift_default", "shift_tuned", "shift_old_missing"):
+            model = models[name]
+            out[name] = {
+                "confidence": _frame(model.predict_with_uncertainty(legacy)),
+                "predict": _frame(model.predict(legacy).to_frame()),
+            }
     return out
 
 
 def _synthetic_outputs(models: dict) -> dict:
     frame = evaluation_frame()
-    out: dict[str, typing.Any] = {"input": _frame(frame), "quantile_execution": _quantile_execution(frame)}
-    out["fitted_performance"] = _fitted_performance(models, frame)
-    role_frame = _role_frame(frame, "damage")
-    baselines = {}
-    for role in ROLES:
-        baseline = models[f"performance_{role}"].baseline
-        baselines[role] = baseline.predict_proba(
-            frame[["team_avg_mu", "opp_avg_mu", "mu_gap"]].fillna(0.0).to_numpy()
-        ).tolist()
-    out["baselines"] = baselines
-    out["aligned_main"] = {
-        role: _frame(_ow.align_features(frame, models[f"performance_{role}"].feature_order)) for role in ROLES
-    }
+    out: dict[str, typing.Any] = {"input": _frame(frame)}
     out["standings_fitted"] = _standings_outputs(
         models, frame.assign(home_team_id=range(12), away_team_id=range(1, 13))
     )
@@ -372,7 +296,7 @@ def _synthetic_outputs(models: dict) -> dict:
         "metrics": trained.metrics,
         "feature_importance": trained.feature_importance,
     }
-    out["role_frame_rows"] = len(role_frame)
+    out["role_frame_rows"] = int((frame["role"].str.lower() == "damage").sum())
     out["anomalies"] = _anomaly_outputs()
     return out
 
@@ -381,8 +305,7 @@ def _value_dict(values: dict) -> dict:
     return {key: (list(value) if isinstance(value, list) else value) for key, value in values.items()}
 
 
-def _anomaly_outputs() -> dict:
-    rng = np.random.default_rng(77)
+def _anomaly_profile(rng: np.random.Generator) -> pd.DataFrame:
     n = 16
     profile = pd.DataFrame(
         {
@@ -403,6 +326,12 @@ def _anomaly_outputs() -> dict:
     profile["local_zscore_history"] = [
         [float(v) for v in rng.normal(loc=0.4 if i % 3 else -1.0, size=3 + i % 2).round(3)] for i in range(n)
     ]
+    return profile
+
+
+def _anomaly_outputs() -> dict:
+    rng = np.random.default_rng(77)
+    profile = _anomaly_profile(rng)
     rounds = []
     for player, drop in ((200, True), (201, False), (202, True)):
         for encounter in (1, 2):
@@ -418,7 +347,7 @@ def _anomaly_outputs() -> dict:
             strong_local_z_threshold=settings.smurf_strong_local_z,
             mvp_dominance_threshold=settings.smurf_mvp_dominance,
         ),
-        "trolls": _ow.detect_trolls(profile),
+        "trolls": _ow.detect_trolls(profile, z_threshold=-1.35),  # the default when the receipt was taken
         "sandbags": _ow.detect_sandbags(profile),
         "throws": _ow.detect_throws(residuals),
     }
@@ -430,12 +359,7 @@ async def _database_outputs(session: AsyncSession, ids: dict[str, int], models: 
     with patch.object(config.settings, "analytics_feature_cache_enabled", False):
         for case, tournament, workspace in CASES:
             tid, wid = ids[tournament], ids[workspace]
-            enriched = await _ow.build_match_features(session, tid, discipline="overwatch", workspace_id=wid)
-            entry: dict[str, typing.Any] = {"enriched": _frame(enriched)}
-            if not enriched.empty:
-                replayed = _with_frozen(enriched, _golden()["database"][case]["enriched"], _MU_REDUCTION_COLUMNS)
-                entry["quantile_execution"] = _quantile_execution(replayed)
-                entry["fitted_performance"] = _fitted_performance(models, replayed)
+            entry: dict[str, typing.Any] = {}
             forecast = await _ow.build_forecast_frame(session, tid, discipline="overwatch", workspace_id=wid)
             entry["forecast"] = _standings_outputs(models, forecast)
             training = await _ow.build_training_frame(session, [tid], discipline="overwatch", workspace_id=wid)
@@ -478,13 +402,9 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int], models: di
 # ---------------------------------------------------------------------------
 
 
-# The pre-encounter mu replay now starts from the seed ratings, not the post-replay ones (an outcome leak), and the v1
-# Linear history was redesigned (restart at a division change, map weights): those live cells of the database enriched
-# and shift frames are not comparable to the frozen ones. The models are replayed on the frozen values
-# (``_with_frozen``), so everything they compute from a database frame still compares bit-for-bit.
-_MU_REDUCTION_COLUMNS = frozenset(
-    {"team_avg_mu", "team_max_mu", "team_min_mu", "opp_avg_mu", "opp_max_mu", "opp_min_mu", "mu_gap"}
-)
+# The v1 Linear history was redesigned (restart at a division change, map weights): those live cells of the shift frame are
+# not comparable to the frozen ones. The models are replayed on the frozen values (``_with_frozen``), so everything they
+# compute from a database frame still compares bit-for-bit.
 _LINEAR_REDESIGNED = frozenset(
     {
         "linear_stable_shift",
@@ -494,12 +414,34 @@ _LINEAR_REDESIGNED = frozenset(
         "linear_sample_matches",
     }
 )
-# The shift frame's heuristic v1 confidences were replaced by posterior sds.
-_SHIFT_FRAME_REMOVED = {"linear_confidence", "confidence_v1"}
+_RATES = (
+    "eliminations", "final_blows", "deaths", "all_damage", "barrier_damage", "hero_damage", "healing",
+    "healing_received", "self_healing", "damage_taken", "damage_blocked", "defensive_assists", "offensive_assists",
+    "ults_earned", "ults_used", "multikills", "solo_kills", "objective_kills", "environmental_kills",
+    "environmental_deaths", "critical_hits", "shots_fired", "shots_hit", "shots_missed", "damage_delta",
+)  # fmt: skip
+# The shift frame's heuristic v1 confidences were replaced by posterior sds; the per-10-minute rates, accuracies, scores
+# and mu columns fed a model that is gone.
+_SHIFT_FRAME_REMOVED = {
+    "linear_confidence",
+    "confidence_v1",
+    *(f"{stat}_p10" for stat in _RATES),
+    "weapon_accuracy",
+    "critical_hit_accuracy",
+    "scoped_accuracy",
+    "scoped_critical_hit_accuracy",
+    "ult_economy",
+    "kd",
+    "kda",
+    "won",
+    "home_score",
+    "away_score",
+    "hero_time_played_total",
+    "team_avg_mu",
+    "opp_avg_mu",
+    "mu_gap",
+}
 _SHIFT_FRAME_ADDED = {"linear_shift_sd", "os_shift_sd"}
-# Performance confidence is rescaled to the target's own band (spread / 2, was / 4) and is 0 for a coarse-fallback
-# match, which no longer carries the fake ``y_hat -/+ 0.25`` quantile band.
-_COARSE_BAND = {"y_q10": -0.25, "y_q90": 0.25}
 
 
 @functools.cache
@@ -518,14 +460,9 @@ def _is_frame(value: typing.Any) -> bool:
 
 
 def _changed_columns(path: tuple) -> frozenset[str]:
-    """Cells of a database frame that later fixes changed on purpose (see ``_MU_REDUCTION_COLUMNS``)."""
-    if not path or path[0] != "database":
-        return frozenset()
-    names = [part for part in path if isinstance(part, str)]
-    if names[-1] == "enriched":
-        return _MU_REDUCTION_COLUMNS
-    if names[-2:] == ["shift", "frame"]:
-        return _MU_REDUCTION_COLUMNS | _LINEAR_REDESIGNED
+    """Cells of a database frame that later fixes changed on purpose."""
+    if path[:1] == ("database",) and path[-2:] == ("shift", "frame"):
+        return _LINEAR_REDESIGNED
     return frozenset()
 
 
@@ -570,16 +507,11 @@ def _assert_equal(actual: typing.Any, expected: typing.Any, path: tuple = ()) ->
         for key in expected.keys() - {"rows"}:
             _assert_equal(actual[key], expected[key], (*path, key))
         assert len(actual["rows"]) == len(expected["rows"]), path
-        performance = "quantile_execution" in path or "fitted_performance" in path
         for number, (row, old_row) in enumerate(zip(actual["rows"], expected["rows"], strict=True)):
             assert len(row) == len(old_row) == len(expected["columns"]), path
             for column, value, old_value in zip(expected["columns"], row, old_row, strict=True):
                 cell = (*path, "rows", number, column)
-                if column in changed or (performance and column == "confidence"):
-                    continue
-                if performance and column in _COARSE_BAND and value is None and old_value is not None:
-                    old_y_hat = old_row[expected["columns"].index("y_hat")]
-                    assert old_value == old_y_hat + _COARSE_BAND[column], cell
+                if column in changed:
                     continue
                 _assert_equal(value, old_value, cell)
     elif isinstance(expected, dict):
@@ -630,9 +562,6 @@ async def _ml_prediction_parity(native_analytics_reader) -> None:  # noqa: F811
 def test_fixture_set_is_complete_and_old_shift_state_lacks_later_fields() -> None:
     """A shift state pickled before the tuning fields existed must load and degrade to the class defaults."""
     assert set(load_fixture_models()) == {
-        "performance_tank",
-        "performance_damage",
-        "performance_support",
         "standings",
         "shift_default",
         "shift_tuned",
@@ -642,9 +571,32 @@ def test_fixture_set_is_complete_and_old_shift_state_lacks_later_fields() -> Non
     assert "indiv_scale_top" not in state and "clamp_top_grid_ref" not in state
 
 
+def test_the_live_defaults_differ_from_the_receipts_only_where_intended() -> None:
+    """The receipts replay the defaults of their day; these are today's."""
+    profile = _anomaly_profile(np.random.default_rng(77))
+    flagged = {flag["player_id"] for flag in _ow.detect_trolls(profile)}
+    then = {flag["player_id"] for flag in _golden()["synthetic"]["anomalies"]["trolls"]}
+    # A mean of -1.41 over the last three tournaments no longer makes player 100 a troll.
+    assert then - flagged == {100} and flagged <= then and 110 in flagged
+
+    # An artifact from before the scales existed: 0.1 divisions per sd at the top of the ladder, 0.4 at the bottom.
+    model = load_fixture_models()["shift_old_missing"]
+    ladder = pd.DataFrame(
+        {
+            "linear_stable_shift": 0.0,
+            "os_shift": 0.0,
+            "performance_v2_local_zscore": 1.0,
+            "tournaments_played": 3,
+            "is_newcomer": False,
+            "current_div": [DEFAULT_GRID.min_division, DEFAULT_GRID.max_division],
+        }
+    )
+    assert model.predict(ladder).tolist() == pytest.approx([0.1, 0.4])
+
+
 def test_foreign_discipline_rows_do_not_change_overwatch_outputs(stats_parity_database) -> None:
-    """A same-workspace LoL tournament with a same-code ``damage`` descendant role must leave every Overwatch frame,
-    quantile input and prediction exactly as frozen."""
+    """A same-workspace LoL tournament with a same-code ``damage`` descendant role must leave every Overwatch frame and
+    prediction exactly as frozen."""
     from shared.testing.stats_parity import seed_native_sentinel
 
     url, ids = stats_parity_database

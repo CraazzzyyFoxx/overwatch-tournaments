@@ -470,7 +470,9 @@ moves the workers' share by itself; for the gateway and the frontend nginx is to
 (`nginx/live/`). The old copies then finish what they started and stop. WebSockets reconnect to the new
 gateway. If a copy never gets ready, the release stops there with the old copies serving: fix and deploy
 again, or deploy the previous tag; services already on that tag are skipped. discord-worker,
-stats-worker and analytics-worker run in one copy each and restart in place.
+stats-worker and analytics-worker run in one copy each and restart in place. `ANALYTICS_WORKER_REPLICAS=0` in the host's
+`.env` makes a release leave analytics-worker stopped, for one whose analytics are recomputed by hand first
+([`runbook-shift-recompute.md`](../backend/analytics-service/docs/runbook-shift-recompute.md)).
 
 Old and new code therefore work side by side for a few minutes, so migrations, RPC payloads and events
 must be additive. A release that cannot be needs a maintenance window: set `DEPLOY_FREEZE=true`, push the

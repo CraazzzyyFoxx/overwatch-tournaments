@@ -8,7 +8,7 @@ importable by services that never run analytics. What a discipline's analytics p
 from __future__ import annotations
 
 import typing
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 if typing.TYPE_CHECKING:
@@ -21,16 +21,16 @@ __all__ = (
     "PERFORMANCE_MODEL",
     "SHIFT_MODEL",
     "STANDINGS_MODEL",
+    "TRAINED_KINDS",
     "MLModel",
     "MLTrainDevice",
     "ModelDeclaration",
-    "PerformanceModel",
-    "PerformanceTrainingResult",
     "ShiftModel",
     "ShiftTrainingResult",
     "StandingsModel",
     "StandingsTrainingResult",
     "align_features",
+    "require_trained_kinds",
 )
 
 MLTrainDevice = typing.Literal["cpu", "cuda", "gpu"]
@@ -45,7 +45,9 @@ class ModelDeclaration:
     model_version: str
 
 
-PERFORMANCE_MODEL = ModelDeclaration("Performance ML v2", "performance", "2.0.0")
+#: Player strength. The name and the kind are storage keys no screen shows: they date from the trained model strength
+#: replaced. Computed from the match logs at inference time, nothing is serialized under this declaration.
+PERFORMANCE_MODEL = ModelDeclaration("Performance ML v2", "performance", "3.0.0")
 SHIFT_MODEL = ModelDeclaration("OpenSkill + ML", "shift", "2.0.0")
 STANDINGS_MODEL = ModelDeclaration("Standings MC v2", "standings", "2.2.0")
 #: Computed deterministically at inference time: nothing is serialized under this declaration.
@@ -53,6 +55,16 @@ MATCH_QUALITY_MODEL = ModelDeclaration("Match Quality v1", "match_quality", "1.0
 
 #: The inference kinds one run dispatches by default (``player_anomalies`` has no artifact of its own).
 INFERENCE_KINDS: tuple[str, ...] = ("performance", "player_anomalies", "shift", "standings", "match_quality")
+
+
+#: The model kinds a training run fits. The other declarations are computed at inference time.
+TRAINED_KINDS: tuple[str, ...] = ("shift", "standings")
+
+
+def require_trained_kinds(kinds: Iterable[str]) -> None:
+    """``ValueError`` when a training names a kind nothing is fitted for, instead of a run that succeeds without it."""
+    if refused := sorted(set(kinds) - set(TRAINED_KINDS)):
+        raise ValueError(f"{', '.join(refused)} cannot be trained; the trained models are {', '.join(TRAINED_KINDS)}")
 
 
 @typing.runtime_checkable
@@ -71,7 +83,7 @@ class MLModel(typing.Protocol):
 def align_features(df: pd.DataFrame, feature_order: Sequence[str]) -> pd.DataFrame:
     """Reorder/fill ``df`` to match ``feature_order`` exactly.
 
-    Missing columns are inserted as ``NaN`` (LightGBM and XGBoost handle this natively); extra columns are silently
+    Missing columns are inserted as ``NaN`` (XGBoost handles this natively); extra columns are silently
     dropped. The index is preserved so the caller can re-align predictions to the original rows.
     """
     import pandas as pd
@@ -85,26 +97,12 @@ def align_features(df: pd.DataFrame, feature_order: Sequence[str]) -> pd.DataFra
     return out
 
 
-class PerformanceModel(MLModel, typing.Protocol):
-    role: str
-    booster: typing.Any
-
-    def predict_match(self, df: pd.DataFrame) -> pd.DataFrame: ...
-
-
 class ShiftModel(MLModel, typing.Protocol):
     def predict_with_uncertainty(self, df: pd.DataFrame) -> pd.DataFrame: ...
 
 
 class StandingsModel(MLModel, typing.Protocol):
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray: ...
-
-
-class PerformanceTrainingResult(typing.Protocol):
-    role: str
-    model: PerformanceModel
-    metrics: dict[str, float]
-    feature_importance: dict[str, float]
 
 
 class StandingsTrainingResult(typing.Protocol):

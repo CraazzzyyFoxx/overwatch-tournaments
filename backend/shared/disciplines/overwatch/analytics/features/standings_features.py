@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.services.workspace_scope import workspace_scope_filter
 
-from .role_kpis import ROLES
+from .roles import ROLES
 
 __all__ = (
     "standings_forecast_frame",
@@ -161,7 +161,7 @@ def standings_forecast_frame(
     forecasting them, and ``placement_delta`` — which the analytics summary
     reads as over/underperformance — would be structurally squashed toward zero.
     It is the same leak the model already refuses at the feature level, where
-    ``STANDINGS_FEATURE_ORDER`` excludes same-tournament Performance v2.
+    ``STANDINGS_FEATURE_ORDER`` excludes same-tournament player strength.
 
     **An unplayed bracket has no schedule at all.** Before the first match there
     is nothing to simulate, yet the field is fully known and worth forecasting.
@@ -236,7 +236,7 @@ def standings_training_frame(
 
     # Coerce numeric columns from object → float64. PostgreSQL returns
     # ``AVG(...)`` / ``STDDEV_SAMP(...)`` as ``Decimal`` which pandas keeps as
-    # ``object`` dtype. XGBoost / LightGBM both reject ``object`` columns.
+    # ``object`` dtype. XGBoost rejects ``object`` columns.
     numeric_cols = (
         "home_avg_rank",
         "away_avg_rank",

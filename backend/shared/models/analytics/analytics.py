@@ -146,12 +146,12 @@ class MLModelArtifact(db.TimeStampIntegerMixin):
 
 
 class AnalyticsPerformance(db.TimeStampIntegerMixin):
-    """Per-player-per-tournament performance v2 prediction.
+    """A player's strength in one tournament, with its precision (``confidence``).
 
-    Replaces the primitive average of per-match PerformancePoints.
     ``impact_score`` is the 0-100 percentile within (tournament, role) cohort.
-    ``raw_value`` is the predicted residual (observed_win - baseline_win_prob).
-    Full SHAP lives in ``contributions``; ``top_features`` is the UI top-5 slice.
+    ``raw_value`` is the impact per map above everyone with the same map result, shrunk by the maps played.
+    ``contributions`` holds the stats of the impact, treated the same way: reasons, which need not add up to it.
+    ``top_features`` is the UI top-5 slice.
     """
 
     __tablename__ = "performance"
@@ -371,7 +371,7 @@ class AnalyticsJob(db.TimeStampIntegerMixin):
     #   * ``algorithms`` is polymorphic by ``kind``: for ``kind='compute'`` it
     #     holds v1 algorithm NAMES (soft refs to ``analytics.algorithms.name``),
     #     but for ``kind='train_ml'`` it holds MODEL KINDS
-    #     (['performance','shift','standings'] — see the runner + AnalyticsJobCreate
+    #     (['shift','standings'] — see the runner + AnalyticsJobCreate
     #     schema), which are not rows in ``analytics.algorithms`` at all. A
     #     ``job_algorithm`` FK table would silently drop every train_ml value.
     #   * ``training_workspace_ids`` is a clean workspace-id array, but it is an

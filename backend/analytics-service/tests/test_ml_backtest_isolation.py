@@ -73,11 +73,6 @@ def test_backtest_leaves_registry_model_files_and_analytics_rows_untouched(stats
                 patch.object(config.settings, "analytics_models_dir", str(production_dir)),
                 patch.object(config.settings, "analytics_feature_cache_enabled", False),
                 patch.object(orchestrator, "save_artifact", record_save),
-                patch.object(
-                    exports,
-                    "train_performance_v2",
-                    lambda df, *, role, val_df=None, devices: trained(fixtures[f"performance_{role}"]),
-                ),
                 patch.object(exports, "train_shift_v2", lambda df, **kwargs: trained(fixtures["shift_default"])),
                 patch.object(exports, "train_standings_v2", lambda df, **kwargs: trained(fixtures["standings"])),
             ):

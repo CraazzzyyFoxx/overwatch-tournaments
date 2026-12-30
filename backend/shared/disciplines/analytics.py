@@ -20,7 +20,6 @@ if typing.TYPE_CHECKING:
     from shared.domain.analytics import (
         MLTrainDevice,
         ModelDeclaration,
-        PerformanceTrainingResult,
         ShiftTrainingResult,
         StandingsTrainingResult,
     )
@@ -80,6 +79,8 @@ class AnalyticsExports(typing.Protocol):
     # --- Enrichment --------------------------------------------------------------------------------------------
     async def compute_mvp_dominance(self, session: AsyncSession, tournament_id: int) -> pd.DataFrame: ...
 
+    async def load_played_roles(self, session: AsyncSession, tournament_ids: Sequence[int]) -> dict[int, str]: ...
+
     async def load_player_signal_profile(
         self,
         session: AsyncSession,
@@ -116,11 +117,7 @@ class AnalyticsExports(typing.Protocol):
         rating_key: Callable[[Player], str],
     ) -> pd.DataFrame: ...
 
-    # --- Frame assembly (pure; the service supplies the already-loaded cache/history/OpenSkill frames) ---------------
-    def attach_encounter_strength(self, matches: pd.DataFrame, snapshots: pd.DataFrame) -> pd.DataFrame: ...
-
-    def attach_tournament_strength(self, tournament_features: pd.DataFrame, matches: pd.DataFrame) -> pd.DataFrame: ...
-
+    # --- Frame assembly (pure; the service supplies the already-loaded history/OpenSkill frames) ---------------
     async def load_player_rank_history(
         self,
         session: AsyncSession,
@@ -177,17 +174,6 @@ class AnalyticsExports(typing.Protocol):
     ) -> pd.DataFrame: ...
 
     # --- Models ------------------------------------------------------------------------------------------------
-    def features_for_role(self, role: str) -> list[str]: ...
-
-    def train_performance_v2(
-        self,
-        df: pd.DataFrame,
-        *,
-        role: str,
-        val_df: pd.DataFrame | None = None,
-        devices: Sequence[MLTrainDevice],
-    ) -> PerformanceTrainingResult: ...
-
     def train_standings_v2(
         self,
         df: pd.DataFrame,
@@ -213,9 +199,7 @@ class AnalyticsExports(typing.Protocol):
         clamp_top_grid_ref: float,
     ) -> ShiftTrainingResult: ...
 
-    def aggregate_to_tournament(
-        self, match_df: pd.DataFrame, y_hat: pd.Series, y_q10: pd.Series, y_q90: pd.Series
-    ) -> pd.DataFrame: ...
+    def player_strength(self, maps: pd.DataFrame, roles: Mapping[int, str]) -> pd.DataFrame: ...
 
     def impact_score_within_role(self, per_player: pd.DataFrame) -> pd.Series: ...
 
@@ -277,7 +261,7 @@ class AnalyticsExports(typing.Protocol):
         df: pd.DataFrame,
         *,
         window: int = 3,
-        z_threshold: float = -1.35,
+        z_threshold: float = -1.5,
         single_tournament_z_threshold: float = -1.9,
         single_tournament_impact_threshold: float = 18.0,
     ) -> list[dict[str, typing.Any]]: ...

@@ -17,9 +17,10 @@ import {
   standingsRank,
 } from "@/disciplines/overwatch/analytics/analytics.helpers";
 
-/** A player enriched with the 0–100 v2 impact; `null` when the viewer may not read a v2 row for them. */
+/** A player enriched with the 0–100 strength and its 0–1 precision; `null` when the viewer may not read a v2 row for them. */
 export interface PlayerVM extends PlayerAnalytics {
   impact: number | null;
+  precision: number | null;
 }
 
 /** A team with VM players plus the count of flagged players (watch flags). */
@@ -51,10 +52,11 @@ export function useAnalyticsViewModel(
     if (!analytics) return null;
 
     const teams: TeamVM[] = analytics.teams.map((team) => {
-      const players = team.players.map<PlayerVM>((player) => ({
-        ...player,
-        impact: resolveImpact(perfByPlayer?.get(player.id), canReadV2),
-      }));
+      const players = team.players.map<PlayerVM>((player) => {
+        const strength = perfByPlayer?.get(player.id);
+        const impact = resolveImpact(strength, canReadV2);
+        return { ...player, impact, precision: impact === null ? null : (strength?.confidence ?? null) };
+      });
       const flagCount = players.reduce(
         (total, player) => total + (player.anomalies.length > 0 ? 1 : 0),
         0,
