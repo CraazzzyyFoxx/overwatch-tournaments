@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * User achievements
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's earned (and optionally locked) achievements, scoped by tournament or without-tournament and workspace, and optionally to one game's rules (`discipline`; unknown code 404 discipline_not_installed); rejects combining tournament_id with without_tournament=true. `tournaments` and `matches` (where each was earned) are filled only when `entities` names them; otherwise they are empty and not read.
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's earned (and optionally locked) achievements, scoped by tournament or without-tournament and workspace, and optionally to one game's rules (`discipline`; unknown code 404 discipline_not_installed); rejects combining tournament_id with without_tournament=true. `tournaments` and `matches` (where each was earned) are filled only when `entities` names them; otherwise they are empty and not read.
          *
          *     RPC subject: `rpc.stats.achievements.user`
          */
@@ -3543,7 +3543,7 @@ export interface paths {
         };
         /**
          * Character playtime shares
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.
+         * @description Permission: public; no authentication required, though a hidden tournament, or with `user_id` a hidden workspace, 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.
          *
          *     RPC subject: `rpc.stats.statistics.character_playtime`
          */
@@ -4709,7 +4709,7 @@ export interface paths {
         };
         /**
          * User characters
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by.
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by. `best_all`, everyone's best game, is null when it was played in a tournament the public may not see.
          *
          *     RPC subject: `rpc.stats.users.characters`
          */
@@ -4731,7 +4731,7 @@ export interface paths {
         };
         /**
          * Compare users
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a head-to-head comparison between the given user and others, resolved against the `workspace_id` workspace's division grid and tournaments, or across every workspace with `workspace_id=all` (the default), where `div_min`/`div_max` are canonical numbers on the game's native ladder (a 422 `division_grid_required` for a game without one).
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a head-to-head comparison between the given user and others, resolved against the `workspace_id` workspace's division grid and tournaments, or across every workspace with `workspace_id=all` (the default), where `div_min`/`div_max` are canonical numbers on the game's native ladder (a 422 `division_grid_required` for a game without one).
          *
          *     RPC subject: `rpc.stats.users.compare`
          */
@@ -4753,7 +4753,7 @@ export interface paths {
         };
         /**
          * Compare user characters
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a per-character head-to-head comparison for the given user against others in the required `discipline`, resolved against the `workspace_id` workspace's division grid and tournaments, or across every workspace with `workspace_id=all` (the default; `div_min`/`div_max` then on the game's native ladder, a 422 `division_grid_required` without one). A character or map id of another game is a 404; a `stats` code the game does not declare as a character stat is a 422 `stat_not_declared`.
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a per-character head-to-head comparison for the given user against others in the required `discipline`, resolved against the `workspace_id` workspace's division grid and tournaments, or across every workspace with `workspace_id=all` (the default; `div_min`/`div_max` then on the game's native ladder, a 422 `division_grid_required` without one). A character or map id of another game is a 404; a `stats` code the game does not declare as a character stat is a 422 `stat_not_declared`.
          *
          *     RPC subject: `rpc.stats.users.compare_characters`
          */
@@ -4797,7 +4797,7 @@ export interface paths {
         };
         /**
          * User draft card
-         * @description Permission: public; no authentication required. Returns the draft room's player card for a user in the required `discipline`: career record, per-role and per-character map records, MVP maps and the last five tournaments, scoped to the workspace.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the draft room's player card for a user in the required `discipline`: career record, per-role and per-character map records, MVP maps and the last five tournaments, scoped to the workspace.
          *
          *     RPC subject: `rpc.stats.users.draft_card`
          */
@@ -4819,7 +4819,7 @@ export interface paths {
         };
         /**
          * User encounters
-         * @description Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.
          *
          *     RPC subject: `rpc.stats.users.encounters`
          */
@@ -4841,7 +4841,7 @@ export interface paths {
         };
         /**
          * User maps
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's paginated, sortable per-map record (win/loss/draw/winrate), optionally workspace-scoped. `mode_id` counts only the matches played in that mode (the match's own mode, not the map's catalog parent).
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable per-map record (win/loss/draw/winrate), optionally workspace-scoped. `mode_id` counts only the matches played in that mode (the match's own mode, not the map's catalog parent).
          *
          *     RPC subject: `rpc.stats.users.maps`
          */
@@ -4863,7 +4863,7 @@ export interface paths {
         };
         /**
          * User maps summary
-         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns aggregate totals for a player's per-map record, optionally workspace-scoped; `mode_id` filters by the match's own mode as in the per-map list.
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns aggregate totals for a player's per-map record, optionally workspace-scoped; `mode_id` filters by the match's own mode as in the per-map list.
          *
          *     RPC subject: `rpc.stats.users.maps_summary`
          */
@@ -4885,7 +4885,7 @@ export interface paths {
         };
         /**
          * User matches summary
-         * @description Permission: public; no authentication required. Returns aggregate match totals for a player, optionally workspace-scoped.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns aggregate match totals for a player, optionally workspace-scoped.
          *
          *     RPC subject: `rpc.stats.users.matches_summary`
          */
@@ -4929,7 +4929,7 @@ export interface paths {
         };
         /**
          * User profile
-         * @description Permission: public; no authentication required. Returns a player's profile resolved against the workspace context. With `discipline` it is that game's profile (its tournaments, roles and characters on that game's division grid) and `games` is empty. Without it the header aggregates span every game, `roles`/`character_statistics` are empty, `most_played_character` is null, and `games` lists one summary per game played (`discipline`, that game's `roles` without their grid version, `tournaments_count`, `tournaments_won`), most tournaments first, ties in installed order. Every `tournaments[]` entry carries its `discipline`; only `roles[]` carry a `division_grid_version`.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's profile resolved against the workspace context; `workspace_id=all` leaves out the tournaments of hidden workspaces for everyone, here and in every read about one player. With `discipline` it is that game's profile (its tournaments, roles and characters on that game's division grid) and `games` is empty. Without it the header aggregates span every game, `roles`/`character_statistics` are empty, `most_played_character` is null, and `games` lists one summary per game played (`discipline`, that game's `roles` without their grid version, `tournaments_count`, `tournaments_won`), most tournaments first, ties in installed order. Every `tournaments[]` entry carries its `discipline`; only `roles[]` carry a `division_grid_version`.
          *
          *     RPC subject: `rpc.stats.users.get_profile`
          */
@@ -4973,7 +4973,7 @@ export interface paths {
         };
         /**
          * User rivals
-         * @description Permission: public; no authentication required. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.
          *
          *     RPC subject: `rpc.stats.users.rivals`
          */
@@ -4995,7 +4995,7 @@ export interface paths {
         };
         /**
          * User best teammates
-         * @description Permission: public; no authentication required. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.
          *
          *     RPC subject: `rpc.stats.users.teammates`
          */
@@ -5017,7 +5017,7 @@ export interface paths {
         };
         /**
          * User tournaments
-         * @description Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.
+         * @description Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.
          *
          *     RPC subject: `rpc.stats.users.tournaments`
          */

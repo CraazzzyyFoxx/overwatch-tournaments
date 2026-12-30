@@ -1,4 +1,3 @@
-import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -131,7 +130,7 @@ class HeroService:
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:character_playtime:v1:{discipline}:{workspace_id}:{params.user_id}:{params.tournament_id}"
+            "backend:character_playtime:v2:{discipline}:{workspace_id}:{params.user_id}:{params.tournament_id}"
             ":{params.page}:{params.per_page}:{params.only_count}"
         ),
         lock=True,
@@ -143,16 +142,18 @@ class HeroService:
         *,
         discipline: str,
         workspace_id: int | None = None,
-        tournament_ids: sa.Select[tuple[int]] | None = None,
     ) -> pagination.Paginated[schemas.CharacterPlaytime]:
-        """One game's character playtime shares — delegates to `CatalogEntityRepository.playtime`."""
+        """One game's character playtime shares — delegates to `CatalogEntityRepository.playtime`.
+
+        The profile and the public statistics read share these entries: a caller that names a user gates
+        ``workspace_id`` first.
+        """
         user_id: int | None = None if params.user_id == "all" else params.user_id
         characters = await CatalogEntityRepository("character", discipline=discipline).playtime(
             session,
             user_id=user_id,
             tournament_id=params.tournament_id,
             workspace_id=workspace_id,
-            tournament_ids=tournament_ids,
         )
         characters = sorted(characters, key=lambda row: float(row[1]), reverse=True)
         total = len(characters)

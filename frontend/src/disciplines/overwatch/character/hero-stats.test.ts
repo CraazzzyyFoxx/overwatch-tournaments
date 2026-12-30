@@ -105,6 +105,16 @@ describe("a hero's stat rows", () => {
     expect(row(rows, LogStatsName.WeaponAccuracy)).toMatchObject({ best: null, record: null, holdsRecord: false });
   });
 
+  it("keep a row whose record is withheld (set in a hidden community), without a record", () => {
+    const rows = statRows(hero(20, [stat(LogStatsName.Eliminations, 12, 10, { best: game(44), best_all: null })]));
+    expect(row(rows, LogStatsName.Eliminations)).toMatchObject({
+      average: 10,
+      best: { value: 44 },
+      record: null,
+      holdsRecord: false
+    });
+  });
+
   it("give a stat read once per match no career total", () => {
     const rows = statRows(
       hero(20, [stat(LogStatsName.KD, 2.5, 2.4, { overall: 384 }), stat(LogStatsName.Eliminations, 12, 10, { overall: 1982 })])

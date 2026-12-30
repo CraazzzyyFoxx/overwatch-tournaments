@@ -16,7 +16,11 @@ from shared.repository.participant_result import is_member_tournament_row
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import tournament_effective_version_id_expr
-from shared.services.tournament.visibility import community_scope, community_tournament_ids_subquery
+from shared.services.tournament.visibility import (
+    community_scope,
+    community_tournament_ids_subquery,
+    visible_tournaments_predicate,
+)
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
 
@@ -648,15 +652,16 @@ class UserProfileQueries(DisciplineQueries):
         return [(enums.LogStatsName(code), *values) for code, *values in result.all()]
 
     def _read_hero_global_stats_query(self, stats: list[enums.LogStatsName] | None) -> sa.Select:
-        """Global OW records from the native MV; workspace reads use scoped facts."""
-        mv = mv_entity_global_stats
+        """Global OW records from the native MV; workspace reads use scoped facts. The view spans every tournament, so
+        the metadata of a record set in one an anonymous viewer may not see is NULL."""
+        mv, encounter, tournament = mv_entity_global_stats, models.Encounter, models.Tournament
         query = (
             sa.select(
                 models.StatDef.code,
                 mv.c.entity_id,
                 mv.c.best_value,
                 mv.c["avg"],
-                mv.c["metadata"],
+                sa.case((tournament.id.is_not(None), mv.c["metadata"])).label("metadata"),
             )
             .select_from(mv)
             .join(
@@ -665,6 +670,10 @@ class UserProfileQueries(DisciplineQueries):
                     models.StatDef.id == mv.c.stat_id,
                     models.StatDef.discipline == mv.c.discipline,
                 ),
+            )
+            .outerjoin(encounter, encounter.id == sa.cast(mv.c["metadata"]["encounter_id"].astext, sa.BigInteger))
+            .outerjoin(
+                tournament, sa.and_(tournament.id == encounter.tournament_id, visible_tournaments_predicate(None))
             )
             .where(mv.c.discipline == self.discipline)
         )
@@ -676,8 +685,9 @@ class UserProfileQueries(DisciplineQueries):
         self,
         session: AsyncSession,
         stats: list[enums.LogStatsName] | None = None,
-    ) -> typing.Sequence[tuple[enums.LogStatsName, int, float, float, dict]]:
-        """Best value (+ metadata) and global per-10min average for every (hero, stat).
+    ) -> typing.Sequence[tuple[enums.LogStatsName, int, float, float | None, dict | None]]:
+        """Best value (+ metadata, ``None`` for a record nobody may be told the source of) and global per-10min average
+        for every (hero, stat).
 
         An unpopulated native MV is an operational error, not an empty result.
         ``stats=None`` reads every OW stat; a non-empty list narrows the view scan.
@@ -782,12 +792,14 @@ class UserProfileQueries(DisciplineQueries):
         teammates_query = (
             sa.select(
                 teammate_encounters.c.teammate_id.label("user_id"),
-                (
+                # 0 without a decided map, as the maps and roles of a profile read it.
+                sa.func.coalesce(
                     sa.func.sum(teammate_encounters.c.won_score)
                     / sa.func.nullif(
                         sa.func.sum(teammate_encounters.c.won_score + teammate_encounters.c.lost_score),
                         0,
-                    )
+                    ),
+                    0,
                 ).label("winrate"),
                 sa.func.count(sa.distinct(teammate_encounters.c.tournament_id)).label("tournaments"),
                 sa.func.count().over().label("total"),

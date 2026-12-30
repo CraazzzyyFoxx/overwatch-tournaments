@@ -24,8 +24,10 @@ from shared.models.achievements.achievement import AchievementEvaluationResult, 
 from shared.services.realtime import Resource, resource_generation
 from shared.services.user_cache import invalidate_after_commit
 from shared.testing import create_test_async_engine, ensure_test_postgres
+from shared.testing.facts import put_facts
 from src.core import db
 from src.rpc import achievement_reads
+from src.rpc import statistics as statistics_rpc
 from src.rpc import users as users_rpc
 from tests.conftest import RpcHarness, build_query
 from tests.encounter_seed import add_observed_game, seed_encounter, seed_scoring_rule
@@ -60,11 +62,16 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         self.connection = await self.engine.connect()
         self.transaction = await self.connection.begin()
         self.session = self._open()
-        for target, name in ((users_rpc, "_SF"), (achievement_reads, "_SF"), (db, "olap_session_maker")):
+        for target, name in (
+            (users_rpc, "_SF"),
+            (achievement_reads, "_SF"),
+            (statistics_rpc, "_SF"),
+            (db, "olap_session_maker"),
+        ):
             patcher = patch.object(target, name, self._open)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.rpc = RpcHarness().register(users_rpc, achievement_reads)
+        self.rpc = RpcHarness().register(users_rpc, achievement_reads, statistics_rpc)
         await self._seed()
 
     async def asyncTearDown(self) -> None:
@@ -101,29 +108,11 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         self, name: str, entities: dict[str, int], *, placement: int, is_hidden: bool = False
     ) -> tuple[int, int]:
         workspace = await self._add(models.Workspace(slug=name, name=name, is_hidden=is_hidden))
-        tournament = await self._add(
-            models.Tournament(
-                workspace_id=workspace.id,
-                discipline=OW,
-                name=name,
-                slug=name,
-                status=enums.TournamentStatus.COMPLETED,
-                is_finished=True,
-            )
-        )
-        teams = [
-            await self._add(models.Team(tournament_id=tournament.id, name=f"{name} {side}", balancer_name=side))
-            for side in ("won", "lost")
-        ]
         members = {}
         for key, slot in (("player", 1), ("mate", 1), ("rival", 2)):
             member = await self._add(models.WorkspaceMember(workspace_id=workspace.id, player_id=self.users[key]))
             members[key] = (member.id, slot)
-            await self._add(
-                models.Player(
-                    name=key, tournament_id=tournament.id, team_id=teams[slot - 1].id, workspace_member_id=member.id
-                )
-            )
+        tournament, teams, encounter = await self._duel(workspace.id, name, list(members.values()))
         player = members["player"][0]
         await self._add(
             models.ParticipantResult(
@@ -133,10 +122,6 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
                 placement=placement,
                 field_size=8,
             )
-        )
-        rule_id = await seed_scoring_rule(self.session, workspace.id)
-        encounter = await seed_encounter(
-            self.session, tournament, rule_id, [(teams[0], 2), (teams[1], 1)], name=f"{name} final"
         )
         await self.session.run_sync(
             lambda sync: add_observed_game(
@@ -208,6 +193,47 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
                     )
                 )
         return workspace.id, tournament.id
+
+    async def _duel(
+        self, workspace_id: int, name: str, members: list[tuple[int, int]], preset: str = "wins"
+    ) -> tuple[models.Tournament, list[models.Team], models.Encounter]:
+        """A finished tournament of one 2-1 duel; ``members`` are ``(member id, slot)``. Its maps are undecided under
+        a ``points`` preset: the score counts points."""
+        tournament = await self._add(
+            models.Tournament(
+                workspace_id=workspace_id,
+                discipline=OW,
+                name=name,
+                slug=name,
+                status=enums.TournamentStatus.COMPLETED,
+                is_finished=True,
+            )
+        )
+        teams = [
+            await self._add(models.Team(tournament_id=tournament.id, name=f"{name} {side}", balancer_name=side))
+            for side in ("won", "lost")
+        ]
+        for member, slot in members:
+            await self._add(
+                models.Player(
+                    name=name, tournament_id=tournament.id, team_id=teams[slot - 1].id, workspace_member_id=member
+                )
+            )
+        rule_id = await seed_scoring_rule(self.session, workspace_id, preset)
+        encounter = await seed_encounter(
+            self.session, tournament, rule_id, [(teams[0], 2), (teams[1], 1)], name=f"{name} final"
+        )
+        return tournament, teams, encounter
+
+    async def _playtime(self, scope: object, user: str, identity: dict | None = None) -> dict:
+        """The public statistics read of one user's character shares, under the profile's cache key."""
+        data: dict[str, Any] = {
+            "discipline": OW,
+            "query": build_query({"workspace_id": scope, "user_id": self.users[user]}),
+        }
+        return await self.rpc.call(
+            "rpc.stats.statistics.character_playtime", data | ({} if identity is None else {"identity": identity})
+        )
 
     async def _read(self, name: str, scope: object, identity: dict | None = None, **params: Any) -> dict:
         query = {"discipline": OW, "workspace_id": scope, "target_user_id": self.users["rival"]}
@@ -330,6 +356,129 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         # One tournament is gated by itself, whatever the scope beside it.
         characters = await self._read("users.characters", "all", member, tournament_id=self.hidden_tournament)
         self.assertEqual([row["games"] for row in characters["data"]["results"]], [1])
+
+    async def test_the_public_playtime_read_and_the_profile_share_one_policy_in_either_order(self) -> None:
+        member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
+
+        async def profile(user: str) -> int:
+            data = {
+                "id": self.users[user],
+                "query": build_query({"discipline": OW, "workspace_id": self.hidden}),
+                "identity": member,
+            }
+            return (await self.rpc.call("rpc.stats.users.get_profile", data))["data"]["characters_count"]
+
+        # Two players, for two cold caches.
+        self.assertEqual(await profile("player"), 1)
+        self.assertEqual((await self._playtime(self.hidden, "player")).get("error", {}).get("code"), "not_found")
+
+        self.assertEqual((await self._playtime(self.hidden, "mate")).get("error", {}).get("code"), "not_found")
+        self.assertEqual((await self._playtime(self.hidden, "mate", member))["data"]["total"], 1)
+        self.assertEqual(await profile("mate"), 1)
+
+    async def test_a_character_keeps_only_what_the_public_may_see(self) -> None:
+        async def observe(tournament_id: int, *values: tuple[Stat, float]) -> None:
+            line = (
+                await self.session.execute(
+                    sa.select(models.StatsMatchLine)
+                    .join(models.StatsMatch, models.StatsMatch.id == models.StatsMatchLine.match_id)
+                    .join(models.Encounter, models.Encounter.id == models.StatsMatch.encounter_id)
+                    .join(
+                        models.WorkspaceMember, models.WorkspaceMember.id == models.StatsMatchLine.workspace_member_id
+                    )
+                    .where(
+                        models.Encounter.tournament_id == tournament_id,
+                        models.WorkspaceMember.player_id == self.users["player"],
+                        models.StatsMatchLine.entity_id.is_not(None),
+                    )
+                )
+            ).scalar_one()
+            stat_ids = dict(
+                (
+                    await self.session.execute(
+                        sa.select(models.StatDef.code, models.StatDef.id).where(models.StatDef.discipline == OW)
+                    )
+                ).all()
+            )
+            facts = [
+                {
+                    "match_id": line.match_id,
+                    "encounter_team_id": line.encounter_team_id,
+                    "workspace_member_id": line.workspace_member_id,
+                    "entity_id": line.entity_id,
+                    "stat_id": stat_ids[stat.value],
+                    "value": value,
+                }
+                for stat, value in values
+            ]
+            await self.session.run_sync(put_facts, facts)
+
+        public_tournament = await self.session.scalar(
+            sa.select(models.Tournament.id).where(models.Tournament.workspace_id == self.public)
+        )
+        # Eliminations only in the hidden tournament; the healing record is the hidden one's, the damage one is not.
+        await observe(public_tournament, (Stat.HealingDealt, 10), (Stat.HeroDamageDealt, 90))
+        await observe(
+            self.hidden_tournament, (Stat.HealingDealt, 80), (Stat.HeroDamageDealt, 20), (Stat.Eliminations, 7)
+        )
+        await self.session.execute(sa.text("REFRESH MATERIALIZED VIEW stats.mv_entity_global_stats"))
+        await self.session.commit()
+
+        async def records() -> dict[str, str | None]:
+            response = await self._read("users.characters", "all")
+            assert response["ok"], response
+            self.characters = json.dumps(response["data"])
+            [character] = response["data"]["results"]
+            averages = {row["name"]: row["avg_10_all"] for row in character["stats"]}
+            self.assertEqual((averages["healing_dealt"], averages["hero_damage_dealt"]), (45, 55))
+            return {
+                row["name"]: row["best_all"] and row["best_all"]["tournament_name"]
+                for row in character["stats"]
+                if row["name"] != Stat.HeroTimePlayed
+            }
+
+        self.assertEqual(await records(), {"healing_dealt": None, "hero_damage_dealt": f"open-{self.tag}"})
+        self.assertNotIn(self.secret, self.characters)
+
+        await self.session.execute(
+            sa.update(models.Workspace).where(models.Workspace.id == self.hidden).values(is_hidden=False)
+        )
+        await self.session.commit()
+        await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_DETAIL))
+        self.assertEqual(
+            await records(),
+            {"healing_dealt": self.secret, "hero_damage_dealt": f"open-{self.tag}", "eliminations": self.secret},
+        )
+
+    async def test_a_character_without_match_lengths_has_no_average(self) -> None:
+        await self.session.execute(
+            sa.update(models.StatsMatch).where(models.StatsMatch.workspace_id == self.public).values(duration_s=None)
+        )
+        await self.session.commit()
+        [character] = (await self._read("users.characters", "all"))["data"]["results"]
+        self.assertEqual([(row["overall"], row["avg_10"]) for row in character["stats"]], [(600, 0)])
+
+    async def test_teammates_whose_decided_maps_are_all_hidden_have_a_zero_winrate(self) -> None:
+        members: dict[int, list[tuple[int, int]]] = {}
+        for key in ("first", "second"):
+            user = await self._add(models.User(name=f"zz{self.tag}-{key}"))
+            self.users[key] = user.id
+            for workspace in (self.public, self.hidden):
+                member = await self._add(models.WorkspaceMember(workspace_id=workspace, player_id=user.id))
+                members.setdefault(workspace, []).append((member.id, 1))
+        for name in ("one", "two"):
+            await self._duel(self.public, f"{name}-{self.tag}", members[self.public], preset="points")
+        await self._duel(self.hidden, f"{self.secret}-two", members[self.hidden])
+        await self.session.commit()
+
+        data = {
+            "id": self.users["first"],
+            "query": build_query({"discipline": OW, "workspace_id": "all", "sort": "winrate"}),
+        }
+        [teammate] = (await self.rpc.call("rpc.stats.users.teammates", data))["data"]["results"]
+        self.assertEqual(
+            (teammate["user"]["id"], teammate["tournaments"], teammate["winrate"]), (self.users["second"], 2, 0)
+        )
 
     async def test_one_tournament_of_the_hidden_community_is_not_found_by_outsiders(self) -> None:
         for name in ("users.tournament", "users.tournament_encounters", "users.tournament_leaderboard"):

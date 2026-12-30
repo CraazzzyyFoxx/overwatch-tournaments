@@ -257,7 +257,7 @@ DOCS: dict[str, dict] = {
     # ── public reads: statistics, /users/* and achievements ───────────────────
     "rpc.stats.statistics.character_playtime": {
         "summary": "Character playtime shares",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.",
+        "description": "Permission: public; no authentication required, though a hidden tournament, or with `user_id` a hidden workspace, 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.",
     },
     "rpc.stats.statistics.character_leaderboard": {
         "summary": "Character leaderboard",
@@ -433,7 +433,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.characters": {
         "summary": "User characters",
-        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by.",
+        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by. `best_all`, everyone's best game, is null when it was played in a tournament the public may not see.",
     },
     "rpc.stats.users.teammates": {
         "summary": "User best teammates",

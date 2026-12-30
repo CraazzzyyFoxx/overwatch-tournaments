@@ -37,7 +37,6 @@ from shared.services.division_grid.resolution import (
 )
 from shared.services.person_display import load_person_displays
 from shared.services.realtime import Resource, resource_generation
-from shared.services.tournament.visibility import community_tournament_ids_subquery
 from shared.services.user_cache import (
     COMPARE_GENERATIONS,
     tournament_generations,
@@ -1265,7 +1264,6 @@ class UserService(DisciplineQueries):
                 schemas.CharacterPlaytimePaginationParams(user_id=user.id, sort="playtime", order="desc"),
                 discipline=self.discipline,
                 workspace_id=workspace_id,
-                tournament_ids=community_tournament_ids_subquery(workspace_id),
             )
 
         teams, played = await self._played_tournaments(session, user.id, workspace_id)
@@ -2113,7 +2111,9 @@ class UserService(DisciplineQueries):
         own_display = (
             await load_person_displays(session, [user.id], discipline=self.discipline, workspace_id=workspace_id)
         )[user.id]
-        record_holders = await self._record_holder_displays(session, {meta["username"] for *_, meta in all_stats})
+        record_holders = await self._record_holder_displays(
+            session, {meta["username"] for *_, meta in all_stats if meta is not None}
+        )
 
         stats_by_hero: dict[int, dict[enums.LogStatsName, schemas.CharacterStat]] = {}
         cache_hero: dict[int, schemas.CatalogEntityRead] = {}
@@ -2136,7 +2136,8 @@ class UserService(DisciplineQueries):
                     tournament_name=best_meta["tournament_name"],
                     display=own_display,
                 ),
-                avg_10=round(value_avg_10, 2),
+                # None: the logs give no match length.
+                avg_10=round(value_avg_10 or 0, 2),
                 best_all=None,
                 avg_10_all=0,
             )
@@ -2144,8 +2145,12 @@ class UserService(DisciplineQueries):
         for name, hero_id, value_best, value_avg_10, best_meta in all_stats:
             if requested_stats and name not in requested_stats:
                 continue
-            if hero_id in stats_by_hero:
-                stats_by_hero[hero_id][name].best_all = schemas.CharacterStatBest(
+            stat = stats_by_hero.get(hero_id, {}).get(name)
+            if stat is None:
+                continue
+            stat.avg_10_all = round(value_avg_10 or 0, 2)
+            if best_meta is not None:
+                stat.best_all = schemas.CharacterStatBest(
                     encounter_id=best_meta["encounter_id"],
                     map_name=best_meta["map_name"],
                     value=round(value_best, 2),
@@ -2154,7 +2159,6 @@ class UserService(DisciplineQueries):
                     display=record_holders.get(best_meta["username"])
                     or PersonDisplayRead.build(canonical=best_meta["username"]),
                 )
-                stats_by_hero[hero_id][name].avg_10_all = round(value_avg_10, 2)
 
         records = {
             hero.id: (games, won, lost, drawn)
