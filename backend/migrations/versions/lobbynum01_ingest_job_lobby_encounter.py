@@ -23,4 +23,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
     op.drop_column("ingest_job", "lobby_encounter_id", schema="stats")
