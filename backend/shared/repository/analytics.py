@@ -8,8 +8,10 @@ extraction, inference materialization) stay in analytics-service.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -228,6 +230,34 @@ class AnalyticsStandingsDistributionRepository(BaseRepository[models.AnalyticsSt
         return result.scalars().all()
 
 
+class AnalyticsTournamentOddsRepository:
+    async def get(self, session: AsyncSession, tournament_id: int) -> models.AnalyticsTournamentOdds | None:
+        return await session.get(models.AnalyticsTournamentOdds, tournament_id, populate_existing=True)
+
+    async def upsert(self, session: AsyncSession, row: dict[str, Any]) -> bool:
+        """Store ``row`` unless a newer generation is there; ``start`` only when the row carries one.
+
+        Returns whether the row was written.
+        """
+        odds = models.AnalyticsTournamentOdds
+        statement = pg_insert(odds).values(**row)
+        new = statement.excluded
+        written = await session.scalar(
+            statement.on_conflict_do_update(
+                index_elements=[odds.tournament_id],
+                set_={
+                    "generation": new.generation,
+                    "status": new.status,
+                    "teams": new.teams,
+                    "start": sa.func.coalesce(new.start, odds.start),
+                    "computed_at": new.computed_at,
+                },
+                where=odds.generation <= new.generation,
+            ).returning(odds.tournament_id)
+        )
+        return written is not None
+
+
 class AnalyticsMatchQualityRepository(BaseRepository[models.AnalyticsMatchQuality]):
     def __init__(self) -> None:
         super().__init__(models.AnalyticsMatchQuality)
@@ -415,5 +445,6 @@ __all__ = (
     "AnalyticsPlayerRepository",
     "AnalyticsShiftRepository",
     "AnalyticsStandingsDistributionRepository",
+    "AnalyticsTournamentOddsRepository",
     "MLModelArtifactRepository",
 )

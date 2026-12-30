@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`predict02`** (222 revisions in `backend/migrations/versions/`).
+Alembic head: **`odds01`** (223 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3301,6 +3301,12 @@ through the encounter.
 per `(tournament, team, algorithm)` with mean, median, p10/p90, top-1/3/8 probabilities and the
 full histogram. A scalar "predicted place" is the rounded mean, derived at read time; the older
 scalar predictions table was dropped rather than kept in sync.
+It is written before the first series and then frozen, with the team strengths it was drawn from.
+
+`tournament_odds` holds one row per tournament: every team's title chance and likely places on the real
+bracket, played out again after each confirmed series. `generation` names the standings
+recalculation it was computed from, so an older run never replaces a newer one, and `start` keeps the
+chances from before the first series.
 
 `player_anomaly` flags a suspicious performance and `anomaly_feedback` records the reviewer's
 verdict, unique per `(tournament, player, kind)` — a reviewed anomaly stays reviewed instead of
@@ -3447,6 +3453,16 @@ erDiagram
         float prob_top3
         float prob_top8
         json position_histogram
+        float strength "nullable"
+        float strength_sd "nullable"
+    }
+    ANALYTICS_TOURNAMENT_ODDS {
+        bigint tournament_id PK,FK
+        bigint generation
+        varchar(16) status
+        jsonb teams
+        jsonb start "nullable"
+        timestamptz computed_at
     }
 
     ANALYTICS_ALGORITHMS ||--o{ ANALYTICS_MATCH_QUALITY : "algorithm_id"
@@ -3475,6 +3491,7 @@ erDiagram
     TOURNAMENT_TOURNAMENT ||--o{ ANALYTICS_PLAYER_SHIFT : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ ANALYTICS_SHIFTS : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ ANALYTICS_STANDINGS_DISTRIBUTION : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o| ANALYTICS_TOURNAMENT_ODDS : "tournament_id"
 ```
 
 Composite unique keys:

@@ -1,9 +1,11 @@
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -14,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy import text as sa_text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.core import db
@@ -32,6 +35,7 @@ __all__ = (
     "AnalyticsAlgorithm",
     "AnalyticsShift",
     "AnalyticsStandingsDistribution",
+    "AnalyticsTournamentOdds",
     "MLModelArtifact",
 )
 
@@ -222,6 +226,37 @@ class AnalyticsStandingsDistribution(db.TimeStampIntegerMixin):
     prob_top3: Mapped[float] = mapped_column(Float(), nullable=False, server_default="0", default=0.0)
     prob_top8: Mapped[float] = mapped_column(Float(), nullable=False, server_default="0", default=0.0)
     position_histogram: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    #: The team's strength before the tournament and its sd, on the win model's scale; the live odds start from them.
+    #: NULL on forecasts written before the columns existed.
+    strength: Mapped[float | None] = mapped_column(Float(), nullable=True)
+    strength_sd: Mapped[float | None] = mapped_column(Float(), nullable=True)
+
+
+class AnalyticsTournamentOdds(db.Base):
+    """Title and place odds of a tournament's teams, computed again after every confirmed series.
+
+    ``generation`` is the ``tournament.recalculation_state.completed_generation`` the odds were computed from: the row is
+    stale once that moves on, and an older run never replaces a newer one.
+    """
+
+    __tablename__ = "tournament_odds"
+    __table_args__ = (
+        CheckConstraint("status IN ('ready', 'waiting', 'unsupported', 'failed')", name="ck_tournament_odds_status"),
+        {"schema": "analytics"},
+    )
+
+    tournament_id: Mapped[int] = mapped_column(
+        BigInteger(), ForeignKey(Tournament.id, ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    generation: Mapped[int] = mapped_column(BigInteger(), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: ``[{team_id, title, place_low, place_high, place}]``; empty unless ``ready``.
+    teams: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), nullable=False, server_default=sa_text("'[]'::jsonb"))
+    #: ``{team_id: title}`` before the first series; written while no series is finished, then frozen.
+    start: Mapped[dict[str, float] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        db.DateTime(timezone=True), nullable=False, server_default=sa_text("now()")
+    )
 
 
 class AnalyticsMatchQuality(db.TimeStampIntegerMixin):
