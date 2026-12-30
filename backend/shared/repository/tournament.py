@@ -572,11 +572,11 @@ class EncounterRepository(BaseRepository[models.Encounter]):
             )
         )
 
-    async def delete_for_stage_item(self, session: AsyncSession, stage_item_id: int) -> None:
+    async def delete_for_stage_item(self, session: AsyncSession, stage_item_id: int) -> int:
         """Statement delete — see ``delete_for_stage``, scoped to one stage item
-        (group/bracket lane) instead of the whole stage.
+        (group/bracket lane) instead of the whole stage. Returns how many it deleted.
         """
-        await session.execute(
+        result = await session.execute(
             sa.delete(models.Encounter).where(
                 models.Encounter.id.in_(
                     sa.select(models.BracketEncounter.encounter_id).where(
@@ -585,6 +585,7 @@ class EncounterRepository(BaseRepository[models.Encounter]):
                 )
             )
         )
+        return result.rowcount
 
 
 class StandingRepository(BaseRepository[models.Standing]):

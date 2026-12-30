@@ -267,6 +267,22 @@ class StageNodeTests(FlowCase):
                 await self.sync()
                 self.assertEqual("completed", await self.node_status(node_id))
 
+    async def test_deleting_an_empty_group_does_not_complete_a_stage_taken_back(self) -> None:
+        """The matches a person took the stage back for are all still there."""
+        stage_id, node_id = await self.seated_stage()
+        await self.move(node_id, S.READY, S.LIVE)
+        await self.set_encounters(stage_id, completed=True)
+        async with self.Session() as s:
+            group = models.StageItem(stage_id=stage_id, name="B", type=enums.StageItemType.GROUP, order=1)
+            s.add(group)
+            await s.commit()
+        await self.move(node_id, S.COMPLETED, S.LIVE)
+        async with self.Session() as s:
+            await stage_service.delete_stage_item(s, group.id)
+            await s.commit()
+        await self.sync()
+        self.assertEqual("live", await self.node_status(node_id))
+
     async def test_reopening_an_encounter_of_a_completed_stage_moves_its_node_to_live_on_the_next_job(self) -> None:
         stage_id, node_id = await self.seated_stage()
         await self.move(node_id, S.READY, S.LIVE)
