@@ -326,6 +326,20 @@ describe("overtime", () => {
     expect(next.current_pick!.version).toBe(5);
   });
 
+  it("a pause carries what is left of the clock, an extension adds to it and a resume drops it", () => {
+    const paused = applyDraftEvent(makeBoard(), ev("draft.paused", { pick_id: 1, clock_remaining_ms: 20_000 }));
+    expect(paused.current_pick!.clock_remaining_ms).toBe(20_000);
+
+    const extended = applyDraftEvent(
+      paused,
+      ev("draft.clock_extended", { pick_id: 1, clock_expires_at: null, clock_remaining_ms: 50_000, pick_version: 5 })
+    );
+    expect(extended.current_pick!.clock_remaining_ms).toBe(50_000);
+
+    const resumed = applyDraftEvent(extended, ev("draft.resumed", { pick_id: 1, clock_expires_at: "2026-06-05T00:02:00Z" }));
+    expect(resumed.current_pick!.clock_remaining_ms).toBeNull();
+  });
+
   it("a pick going on the clock starts on its main clock", () => {
     // A rollback can put a pick that already ran into overtime back on the
     // clock; carrying the old marker over would render a fresh pick as expired.

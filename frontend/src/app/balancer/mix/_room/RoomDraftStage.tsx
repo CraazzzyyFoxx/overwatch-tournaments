@@ -84,7 +84,7 @@ export function RoomDraftStage({
   const paused = status === "paused";
   const myPick = gating.isMyPick;
   useTurnAlert(myPick, tDraft("yourPickTitle"), String(current?.id ?? ""));
-  const countdown = usePickCountdown(status === "live" ? current : null, paused);
+  const countdown = usePickCountdown(status === "live" || paused ? current : null, paused);
 
   const positions = [...board.teams].sort((left, right) => left.draft_position - right.draft_position);
   const teamIndex = (teamId: number) => positions.findIndex((team) => team.id === teamId);

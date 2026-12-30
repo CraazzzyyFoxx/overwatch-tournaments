@@ -1573,7 +1573,6 @@
       "pauseCompact": "PAUSE",
       "paused": "paused",
       "autoCompact": "AUTO",
-      "autopicking": "autopicking…",
       "remaining": "{seconds, plural, one {# second} other {# seconds}} left to pick",
       "idle": "Pick clock is not running",
       "overtime": "Overtime"
@@ -7814,7 +7813,7 @@
       "confirm": {
         "autopick": {
           "title": "Run admin autopick",
-          "description": "The server picks the highest-ranked safe option on the current captain's behalf and closes the pick at once. The captain cannot undo it."
+          "description": "The server picks the highest-ranked safe option for {team} and closes the pick at once. The captain cannot undo it."
         },
         "rollback": {
           "title": "Roll back the last pick",
@@ -7974,11 +7973,15 @@
       "pause": "Pause",
       "resume": "Resume",
       "addSeconds": "+{seconds}s",
-      "autopickTitle": "Autopick this turn?",
+      "autopickTitle": "Autopick for {team}?",
       "autopickDescription": "The server picks the best remaining fit for the team on the clock and the draft moves on.",
       "rollbackTitle": "Roll the last pick back?",
-      "rollbackDescription": "The last completed pick returns to the pool and that team goes back on the clock.",
+      "rollbackDescription": "The last completed pick returns to the pool, that team goes back on the clock, and the draft is paused.",
       "infeasible": "Not feasible. Fix roles.",
+      "movedOn": {
+        "picked": "Pick {pick} is already made: {team} took {player}.",
+        "other": "The board has already changed."
+      },
       "done": {
         "pause": "The draft is paused.",
         "resume": "The draft is running again.",
@@ -8911,6 +8914,7 @@
     "role_rank_required": "A new role needs a rank above zero. Enter one.",
     "role_shortage": "The pool does not have enough players for every required role. Add players or roles first.",
     "roles_not_in_workspace": "One of the selected roles is not in this workspace. Refresh the page and select the roles again.",
+    "rollback_not_last_pick": "Another pick is the last one now, so nothing was rolled back. Look at the draft board and try again.",
     "round_maps_short": "Map {round} has too few options left: {have}, and it needs {needed}. Add maps in Maps and bans, then reset the session.",
     "ruleset_invalid": "The map or ban rules have a mistake, so they cannot be played. Correct them in Maps and bans.",
     "saved_view_exists": "You already have a saved view with this name.",
