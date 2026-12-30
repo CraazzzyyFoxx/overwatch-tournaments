@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -38,6 +39,7 @@ export function useLogColumns({
 }>): ColumnDef<LogProcessingRecord>[] {
   const t = useTranslations("adminTournament.logs");
   const tx = useTranslations("adminTournament.logsExtra");
+  const tl = useTranslations("accountSettings.logDirectory");
   const refusal = useTranslations("adminErrors") as unknown as (code: LogOperationErrorCode) => string;
   const format = useFormatter();
   return useMemo<ColumnDef<LogProcessingRecord>[]>(
@@ -79,13 +81,19 @@ export function useLogColumns({
               <p className="truncate">{tx("mixJob", { name: row.original.custom_game_name })}</p>
             ) : null}
             <p className="truncate">{row.original.attached_encounter_name}</p>
+            {row.original.lobby_encounter_id != null &&
+            row.original.lobby_encounter_id !== row.original.attached_encounter_id ? (
+              <Link href={`/encounters/${row.original.lobby_encounter_id}`} className="block underline underline-offset-4">
+                {tx("lobbyMatch", { id: row.original.lobby_encounter_id })}
+              </Link>
+            ) : null}
           </div>
         )
       },
       {
         // Pill only for the states that want attention (failed, awaiting a link,
         // processing); queued is a muted word, processed is nothing. Below it,
-        // at most one line: why nothing can be done, or what is awaited.
+        // at most one line: why nothing can be done, what is awaited, or what the log lacks.
         id: "status",
         header: t("status"),
         accessorFn: (record) => t(STATUS_META[record.status].key),
@@ -101,6 +109,8 @@ export function useLogColumns({
             tx(retryRefusal)
           ) : record.status === "awaiting_link" ? (
             tx("awaitingLinkHint")
+          ) : record.missing_events?.length ? (
+            tl("missingEvents", { missing: record.missing_events.join("_") })
           ) : null;
           return (
             <div className="max-w-[22rem] space-y-1">
@@ -202,6 +212,6 @@ export function useLogColumns({
         { rowLabel: (record) => getLogFileName(record.filename) }
       )
     ],
-    [noEncounters, onRetry, onAttach, format, t, tx, refusal]
+    [noEncounters, onRetry, onAttach, format, t, tx, tl, refusal]
   );
 }

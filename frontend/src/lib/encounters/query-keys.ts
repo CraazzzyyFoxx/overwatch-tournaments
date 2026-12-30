@@ -23,6 +23,8 @@ export const encounterQueryKeys = {
   detailRoot: () => ["encounter"] as const,
   /** The past broadcasts that cover the encounter (`/streams/encounter/{id}/vods`). */
   vods: (encounterId: KeyPart) => ["encounter", encounterId, "vods"] as const,
+  /** The map in play, as late as the server shows it (`/streams/encounter/{id}/live`). */
+  live: (encounterId: KeyPart) => ["encounter", encounterId, "live"] as const,
   /** One game's index and its tournament picker (§2.6): `discipline` sits right after the workspace axis. */
   list: (workspaceId: KeyPart, discipline: KeyPart, page: KeyPart, filters: unknown, query: KeyPart) =>
     ["encounters-list", workspaceId, discipline, page, filters, query] as const,

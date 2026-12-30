@@ -13,6 +13,7 @@ import (
 	"net/textproto"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 )
@@ -209,4 +210,19 @@ func TestCastAssetUploadBodyLimit(t *testing.T) {
 	if w.Code != http.StatusBadRequest || c.body != nil {
 		t.Fatalf("an oversized body was not refused: code=%d relayed=%v", w.Code, c.body != nil)
 	}
+}
+
+// stream-service takes a report that falls behind for a late one only for 60
+// seconds (LIVE_LATE_S). The deadline is what drops a report still queued after
+// the browser has given up on it, so it must be well below that.
+func TestLiveReportExpiresBeforeItCountsAsAReplay(t *testing.T) {
+	for _, r := range CastAdminRoutes {
+		if r.Queue == "rpc.stream.cast_live" {
+			if r.Timeout <= 0 || r.Timeout > 30*time.Second {
+				t.Errorf("cast_live timeout = %v, want at most 30s", r.Timeout)
+			}
+			return
+		}
+	}
+	t.Fatal("no cast_live route")
 }

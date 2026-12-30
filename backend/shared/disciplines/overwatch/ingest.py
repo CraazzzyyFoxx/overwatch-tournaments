@@ -107,7 +107,8 @@ class _Log:
                 logger.warning(f"Skipping malformed row in {self.label}: {line}")
                 continue
             raw_event_type = row_parts[1].strip()
-            if raw_event_type.lower() == "meta":
+            # Our own script's rows stay out of LogEventType: a known row written late would shift _round_clocks.
+            if raw_event_type.lower() == "meta" or raw_event_type.startswith("owt_"):
                 continue
             event_type = _LOG_EVENT_TYPE_BY_VALUE.get(raw_event_type)
             if event_type is None:

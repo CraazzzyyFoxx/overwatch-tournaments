@@ -319,6 +319,7 @@ async def create_job(
     *,
     external_id: str | None = None,
     hint: dict[str, int] | None = None,
+    lobby_encounter_id: int | None = None,
 ) -> int:
     """A pending canonical job exactly as ``submit_document`` leaves it (raw bytes, envelope, job row), committed."""
     document = copy.deepcopy(document or case.document)
@@ -348,6 +349,7 @@ async def create_job(
         hint_tournament_id=hints.tournament_id if hints else None,
         hint_encounter_id=hints.encounter_id if hints else None,
         hint_encounter_game_id=hints.encounter_game_id if hints else None,
+        lobby_encounter_id=lobby_encounter_id,
     )
     job_id = job.id
     await session.commit()

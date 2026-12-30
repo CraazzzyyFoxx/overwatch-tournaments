@@ -33,7 +33,7 @@ def register(broker: Any, logger: Any) -> None:
             user, tournament_id = _identity(data), _require_id(data)
             body = PredictionWrite.model_validate(_payload(data))
             await ensure_tournament_viewable(session, user, tournament_id)
-            await prediction_service.save(session, tournament_id, user.id, body.team_ids)
+            await prediction_service.save(session, tournament_id, user.id, body.team_ids, body.round)
             return await prediction_service.read(session, tournament_id, user.id)
 
         return await _read(logger, op)

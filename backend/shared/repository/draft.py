@@ -336,6 +336,19 @@ class DraftPickRepository(BaseRepository[models.DraftPick]):
     async def delete_by_session(self, session: AsyncSession, session_id: int) -> None:
         await session.execute(sa.delete(self.model).where(self.model.session_id == session_id))
 
+    async def lock_by_session(self, session: AsyncSession, session_id: int) -> None:
+        """Row-lock and re-read every pick of the session, in pick order.
+
+        Waits out a pick in flight: ``finalize_if_on_clock`` holds its row until it commits.
+        """
+        await session.scalars(
+            self.select()
+            .where(self.model.session_id == session_id)
+            .order_by(self.model.overall_no.asc())
+            .with_for_update(of=self.model)
+            .execution_options(populate_existing=True)
+        )
+
     async def last_resolved(self, session: AsyncSession, session_id: int) -> models.DraftPick | None:
         """The most recent pick that resolved: completed, autopicked or skipped."""
         return await session.scalar(

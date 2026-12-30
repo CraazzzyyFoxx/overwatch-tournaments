@@ -25,6 +25,7 @@ from shared.repository import (
 )
 from src.domain.stage.seeds import SeatSource, SeedRanking, plan_seats
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
+from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import (
     STRUCTURE_RESOURCES,
     enqueue_tournament_recalculation,
@@ -37,6 +38,37 @@ _DEFAULT_NAMES = {
     enums.StageItemType.BRACKET_LOWER: "Lower bracket",
     enums.StageItemType.GROUP: "Group A",
 }
+
+
+def _upper_first(items: Sequence[models.StageItem]) -> list[models.StageItem]:
+    return sorted(items, key=lambda it: (it.type == enums.StageItemType.BRACKET_LOWER, it.order, it.id))
+
+
+def _elimination_layout(
+    kind: enums.StageType, items: Sequence[models.StageItem]
+) -> tuple[list[tuple[models.StageItem | None, enums.StageItemType]], list[models.StageItem]]:
+    """An elimination stage's fixed branches in order, each with the item that becomes it (``None``: a new one), and
+    the items whose seats go into the first branch: all but the lower starters a double elimination already has."""
+    lower_type = enums.StageItemType.BRACKET_LOWER
+    items = _upper_first(items)
+    primary = next((it for it in items if it.type != lower_type), None)
+    if kind != enums.StageType.DOUBLE_ELIMINATION:
+        return [(primary, enums.StageItemType.SINGLE_BRACKET)], items
+    lower = next((it for it in items if it.type == lower_type), None)
+    return [(primary, enums.StageItemType.BRACKET_UPPER), (lower, lower_type)], [it for it in items if it is not lower]
+
+
+def _seat_sources(rows: Sequence[models.FlowNodeResult]) -> list[SeatSource]:
+    return [
+        SeatSource(
+            row.id,
+            cast(int, row.team_id),
+            row.stage_item_id,
+            row.item_rank,
+            lower=(row.breakdown or {}).get("bracket") == "lower",
+        )
+        for row in rows
+    ]
 
 
 class StageServiceBase:
@@ -62,6 +94,12 @@ class StageServiceBase:
         self.tournament_repo = tournament_repo
         self.pick_ban_config_repo = pick_ban_config_repo
         self.result_repo = result_repo
+
+    async def _seats_changed(self, session: AsyncSession, tournament_id: int) -> None:
+        """A seat or the bracket may be the last thing the second prediction waited for; the job this write requests
+        may run after the first match."""
+        await session.flush()
+        await lifecycle_notifier.on_playoff_known(session, await session.get_one(models.Tournament, tournament_id))
 
     async def _publish_structure_changed(self, session: AsyncSession, tournament_id: int) -> None:
         """Announce that this tournament's set of page sections moved.
@@ -136,20 +174,17 @@ class StageServiceBase:
                 ),
             )
 
-        lower_type = enums.StageItemType.BRACKET_LOWER
-        items = sorted(stage.items, key=lambda it: (it.type == lower_type, it.order, it.id))
-        primary = next((it for it in items if it.type != lower_type), None)
-        lower = next((it for it in items if it.type == lower_type), None)
-        if kind == enums.StageType.DOUBLE_ELIMINATION:
-            layout = [(primary, enums.StageItemType.BRACKET_UPPER), (lower, lower_type)]
-        elif kind == enums.StageType.SINGLE_ELIMINATION:
-            layout = [(primary, enums.StageItemType.SINGLE_BRACKET)]
-        else:
+        # A repair keeps existing lower starters. A format change packs every old seat into the first branch, in the
+        # order the items have now: the loop below renumbers them.
+        layout, merge = _elimination_layout(kind, stage.items)
+        if previous is not None:
+            merge = _upper_first(stage.items)
+        if kind not in BRACKET_STAGE_TYPES:
             layout = [(None, enums.StageItemType.GROUP)]
 
         if (
             previous is None
-            and len(layout) == len(items)
+            and len(layout) == len(stage.items)
             and all(
                 item is not None and item.type == item_type and item.order == order
                 for order, (item, item_type) in enumerate(layout)
@@ -166,8 +201,6 @@ class StageServiceBase:
             item.order = order
             branches.append(item)
 
-        # A repair keeps existing lower starters. A format change packs every old seat into the first branch.
-        merge = items if previous is not None or lower not in branches else [it for it in items if it is not lower]
         seats = [seat for it in merge for seat in it.inputs]
         for seat in seats:
             seat.stage_item = branches[0]
@@ -238,16 +271,7 @@ class StageServiceBase:
     ) -> dict[int, list[SeatSource]]:
         """Stage item id -> the input rows seated in it, in slot order (spec §5.3, plan Decisions 1-3)."""
         double = stage.stage_type == enums.StageType.DOUBLE_ELIMINATION
-        sources = [
-            SeatSource(
-                row.id,
-                cast(int, row.team_id),
-                row.stage_item_id,
-                row.item_rank,
-                lower=(row.breakdown or {}).get("bracket") == "lower",
-            )
-            for row in rows
-        ]
+        sources = _seat_sources(rows)
         # Only previews generated before fixed layouts can still have matches but no lower item.
         lower = enums.StageItemType.BRACKET_LOWER
         if double and any(one.lower for one in sources) and not any(item.type == lower for item in stage.items):
@@ -260,6 +284,12 @@ class StageServiceBase:
                 )
             )
             await session.flush()
+        return await self._plan_over(session, stage, sources, stage.items)
+
+    async def _plan_over(
+        self, session: AsyncSession, stage: models.Stage, sources: Sequence[SeatSource], target_items: Sequence[Any]
+    ) -> dict[int, list[SeatSource]]:
+        """``plan_seats`` by the stage's settings over ``target_items``; writes nothing."""
         source_item_ids = {one.stage_item_id for one in sources if one.stage_item_id is not None}
         item_orders = await session.execute(
             select(models.StageItem.id, models.StageItem.order).where(models.StageItem.id.in_(source_item_ids))
@@ -268,8 +298,8 @@ class StageServiceBase:
         return plan_seats(
             sources,
             ranking=SeedRanking(stage.seed_ranking),
-            target_items=stage.items,
-            double_elimination=double,
+            target_items=target_items,
+            double_elimination=stage.stage_type == enums.StageType.DOUBLE_ELIMINATION,
             arrange_groups=stage.bracket_template is None,
             source_item_order=source_item_order,
             rng_seed=stage.id,

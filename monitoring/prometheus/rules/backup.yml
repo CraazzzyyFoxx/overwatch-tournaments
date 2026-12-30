@@ -93,6 +93,110 @@ groups:
             This run uploaded {{ $value | humanize1024 }}B, under half the 14-day median.
             Confirm the right database is dumped and pg_dump is not aborting.
 
+  # The WAL stream to this host (ops/backup/wal.sh): production's exporter reports the slot, the script pushes the rest.
+  # Not installed means no slot and nothing pushed, so no expression below has a series. Once a base was pushed, the
+  # two records keep its time by reading themselves, longer than Prometheus keeps the sample: silence grows old and fires.
+  # A new stream pushes 0, never: the bases of the one before do not restore it. Uninstalling deletes the records
+  # (docs/backup-rustfs.md).
+  - name: wal-stream
+    interval: 5m
+    rules:
+      - record: owt_wal:base_last_success_timestamp_seconds
+        expr: |
+          max(last_over_time(owt_wal_base_last_success_timestamp_seconds[7d]))
+          or last_over_time(owt_wal:base_last_success_timestamp_seconds[14d])
+      - record: owt_wal:restore_last_success_timestamp_seconds
+        expr: |
+          max(last_over_time(owt_wal_restore_last_success_timestamp_seconds[7d]))
+          or last_over_time(owt_wal:restore_last_success_timestamp_seconds[14d])
+
+      - alert: BackupWalStreamBehind
+        # The receiver confirms every write, so a healthy slot holds kilobytes. The third case: installed, but no slot.
+        expr: |
+          pg_replication_slots_active{slot_name="wal_home"} == 0
+          or pg_replication_slots_pg_wal_lsn_diff{slot_name="wal_home"} > 64 * 1024 * 1024
+          or (
+            absent(pg_replication_slots_active{slot_name="wal_home"})
+            and on () pg_up == 1
+            and on () owt_wal:base_last_success_timestamp_seconds
+          )
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The WAL of the database does not reach the monitoring host"
+          description: >-
+            Losing the database now would cost everything since the stream stopped, or since the last hourly dump.
+            On the monitoring host: journalctl -u owt-wal -n 50. The last line names the step to take.
+
+      - alert: BackupWalSlotNearLimit
+        # Half of max_slot_wal_keep_size, 8 GB. Past it production drops the WAL to save its own disk.
+        expr: |
+          pg_replication_slot_safe_wal_size_bytes{slot_name="wal_home"} < 4 * 1024 * 1024 * 1024
+          or pg_replication_slot_wal_status{slot_name="wal_home", wal_status="lost"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Production is about to drop WAL the monitoring host has not received, or has done so"
+          description: >-
+            Get the stream running (journalctl -u owt-wal there) before 8 GB are full. If the slot is lost already,
+            systemctl restart owt-wal makes a new one and takes a new base; the bases before it end at the gap.
+
+      - alert: BackupWalBaseNever
+        # The slot is the first thing installed, and the service takes a base at once: minutes, not hours. A slot that is
+        # gone again is remembered for a week.
+        expr: |
+          max(last_over_time(pg_replication_slots_active{slot_name="wal_home"}[7d]))
+          unless owt_wal:base_last_success_timestamp_seconds
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The WAL stream was installed hours ago and has not a single base backup"
+          description: >-
+            Without a base the streamed WAL restores nothing: count on the dumps only. On the monitoring host:
+            journalctl -u owt-wal shows why wal.sh base failed.
+
+      - alert: BackupWalBaseMissing
+        # Nightly; 50 hours = one miss plus slack.
+        expr: time() - owt_wal:base_last_success_timestamp_seconds > 50 * 3600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The WAL stream has no base backup of the last two days"
+          description: >-
+            ops/backup/wal.sh base on the monitoring host has not finished in 50+ hours: a restore replays all WAL since
+            the last base. Check that host's crontab and the script's log. Or the stream has just started over and its
+            first base failed: until there is one, only the dumps restore the present. journalctl -u owt-wal says why.
+
+      - alert: BackupWalRestoreFailed
+        # Nightly; 50 hours = one miss plus slack. The second case: there is a base, but no restore ever worked.
+        expr: |
+          time() - owt_wal:restore_last_success_timestamp_seconds > 50 * 3600
+          or (owt_wal:base_last_success_timestamp_seconds unless owt_wal:restore_last_success_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last base with the streamed WAL has not been restored for over two days"
+          description: >-
+            ops/backup/wal.sh check on the monitoring host failed, found that WAL is missing, or could not delete what is
+            old. Until it passes, count on the dumps only, and that disk fills. Check the script's log there.
+
+      - alert: BackupWalDiskLow
+        # Pushed when a base starts, so also in the nights when the check fails and nothing is deleted: 2 GB a day.
+        expr: last_over_time(owt_wal_disk_free_bytes[50h]) < 10 * 1024 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The monitoring host has {{ $value | humanize1024 }}B left for the WAL stream"
+          description: >-
+            Full, it stops the stream, the bases and the mirror of the dumps. If BackupWalRestoreFailed fires as well,
+            fix that first: nothing old is deleted until the check passes. Otherwise see what else fills the disk.
+
   # Log archive: textfile owt_logship.prom, written by the host's nightly log upload. Rotated logs stay on the
   # host for 14 days and the upload is idempotent, so one missed night loses nothing; a
   # silent week does, which is what this catches.

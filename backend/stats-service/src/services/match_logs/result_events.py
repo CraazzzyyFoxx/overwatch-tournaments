@@ -4,6 +4,7 @@ The result names the Discord message it answers (``channel_id``/``message_id``) 
 so whichever discord-service replica consumes it reacts on that message: there is no in-process waiter to find.
 """
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from loguru import logger as default_logger
@@ -24,6 +25,7 @@ async def publish_match_log_result(
     error_message: str | None = None,
     channel_id: int | None = None,
     message_id: int | None = None,
+    missing_events: Sequence[str] = (),
     logger: Any = default_logger,
 ) -> None:
     """Send a single match-log result to the bot.
@@ -40,6 +42,7 @@ async def publish_match_log_result(
         error_message=error_message,
         channel_id=channel_id,
         message_id=message_id,
+        missing_events=list(missing_events),
         source_service="stats-service",
     )
     try:

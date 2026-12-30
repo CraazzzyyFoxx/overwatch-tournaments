@@ -489,6 +489,20 @@ _ANSWER_EMOJI = {"accepted": "ok", "declined": "error"}
 #: ``encounter.soon`` has no 15 minutes to promise either.
 _NEXT_MATCH_HEADINGS = {"ru": "Следующий матч", "en": "Next match"}
 
+#: ``predictions.opened`` for the second prediction, made between the group and the playoff.
+_PLAYOFF_PREDICTIONS = {
+    "ru": (
+        "Второй прогноз открыт",
+        "Участники плей-офф **{tournament_name}** известны. Угадайте призёров ещё раз, пока не начался первый матч "
+        "плей-офф.",
+    ),
+    "en": (
+        "Second prediction opened",
+        "The playoff teams of **{tournament_name}** are known. Predict the top teams once more before the first "
+        "playoff match starts.",
+    ),
+}
+
 #: Link captions, one per destination. ``encounter.scheduled`` names its own
 #: three: the room the readers play in, and the public match page.
 _LINK_LABELS: dict[str, dict[str, str]] = {
@@ -882,6 +896,8 @@ def render_discord(
         kind == "encounter.soon" and payload.get("delayed")
     ):
         heading = _NEXT_MATCH_HEADINGS[locale]
+    if kind == "predictions.opened" and payload.get("playoff"):
+        heading, sentence = _PLAYOFF_PREDICTIONS[locale]
     if kind == "team_invite.answered":
         answer = str(payload.get("answer"))
         badge = _ANSWER_EMOJI.get(answer, badge)
