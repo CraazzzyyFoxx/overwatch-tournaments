@@ -54,6 +54,18 @@ class Field:
         await self.add(self.tournament, self.rule)
         return self
 
+    async def recalculated(self) -> None:
+        """The standings job finishes: the tournament is one generation further."""
+        state = await self.session.get(models.TournamentRecalculationState, self.tournament.id)
+        if state is None:
+            state = models.TournamentRecalculationState(
+                tournament_id=self.tournament.id, requested_generation=0, completed_generation=0
+            )
+            self.session.add(state)
+        state.requested_generation += 1
+        state.completed_generation += 1
+        await self.session.flush()
+
     async def team(self, *ranks: int | None, people: list[models.User] | None = None) -> int:
         """A team of new players with these ranks, or of ``people``."""
         name = uuid.uuid4().hex

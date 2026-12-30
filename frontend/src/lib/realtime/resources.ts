@@ -28,6 +28,7 @@ export type RealtimeResource =
   | "tournament.teams"
   | "tournament.structure"
   | "tournament.flow"
+  | "tournament.odds"
   | "tournament.registrations"
   | "tournament.registration_form"
   | "tournament.streams"
@@ -132,6 +133,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).tournament,
     adminQueryKeys.tournamentFlow(id),
   ],
+  "tournament.odds": (id) => [tournamentQueryKeys.odds(id)],
   "tournament.registrations": (id, ctx) => [
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
     getTournamentWorkspaceQueryKeys(id).tournament,
