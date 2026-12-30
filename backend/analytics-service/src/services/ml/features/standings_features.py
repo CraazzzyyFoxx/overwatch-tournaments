@@ -1,6 +1,7 @@
 """The teams of a tournament as the win model reads them, and the pairs it is asked about.
 
-A team is its mean rank and the Elo of its people from every earlier tournament of the game, whatever community held it.
+A team is its mean rank and the Elo of its people from every tournament of the game that was over before its own started,
+whatever community held it.
 The analytics module owns the reads and the replay; this file decides which tournaments are history.
 """
 
@@ -8,44 +9,44 @@ from __future__ import annotations
 
 import itertools
 import typing
+from datetime import date
 
 import pandas as pd
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import tournament_chrono_key
+from shared.core.chrono import chrono_days
 from src.core.analytics_exports import analytics_exports
 
 __all__ = ("build_forecast_frame", "build_series_frame", "build_team_priors")
 
 
-async def _history(session: AsyncSession, tournament_ids: typing.Collection[int], *, discipline: str) -> pd.Series:
-    """``tournament id -> start`` of every tournament that counts, first to last, up to the last of ``tournament_ids``.
+async def _history(
+    session: AsyncSession, tournament_ids: typing.Collection[int], *, discipline: str
+) -> dict[int, tuple[date, date]]:
+    """``tournament -> its first and last day``: of every one that was over before the last of ``tournament_ids`` started,
+    and of those themselves.
 
-    Hidden tournaments and tournaments of hidden workspaces do not count.
+    Only finished tournaments count: an open one may have results to come, whatever its dates say. Hidden tournaments and
+    tournaments of hidden workspaces do not.
     """
-    start, end, tid = tournament_chrono_key()
-    last = (
-        sa.select(start.label("start"), end.label("end"), tid.label("id"))
-        .where(tid.in_(tournament_ids))
-        .order_by(start.desc(), end.desc(), tid.desc())
-        .limit(1)
-        .subquery()
-    )
+    tournament, workspace = models.Tournament, models.Workspace
+    counts = sa.and_(tournament.is_finished.is_(True), tournament.is_hidden.is_(False), workspace.is_hidden.is_(False))
     rows = await session.execute(
-        sa.select(tid, start)
-        .join(models.Workspace, models.Workspace.id == models.Tournament.workspace_id)
-        .join(last, sa.tuple_(start, end, tid) <= sa.tuple_(last.c.start, last.c.end, last.c.id))
-        .where(
-            models.Tournament.discipline == discipline,
-            models.Tournament.is_hidden.is_(False),
-            models.Workspace.is_hidden.is_(False),
+        sa.select(
+            tournament.id, tournament.start_date, tournament.end_date, tournament.created_at, counts.label("counts")
         )
-        .order_by(start, end, tid)
+        .join(workspace, workspace.id == tournament.workspace_id)
+        .where(tournament.discipline == discipline, sa.or_(counts, tournament.id.in_(tournament_ids)))
     )
-    history = dict(rows.all())
-    return pd.Series(list(history.values()), index=list(history), dtype="datetime64[ns, UTC]")
+    days = {row.id: (chrono_days(row), row.counts) for row in rows}
+    start = max((days[target][0][0] for target in tournament_ids if target in days), default=date.min)
+    return {
+        tournament_id: (first, last)
+        for tournament_id, ((first, last), counted) in days.items()
+        if counted and (last < start or tournament_id in tournament_ids)
+    }
 
 
 async def build_team_priors(
@@ -61,8 +62,9 @@ async def build_team_priors(
     """
     exports = analytics_exports(discipline)
     teams = await exports.team_rank_stats(session, [tournament_id], workspace_id=workspace_id)
-    earlier = [t for t in (await _history(session, [tournament_id], discipline=discipline)).index if t != tournament_id]
-    series = await exports.load_series(session, earlier)
+    earlier = await _history(session, [tournament_id], discipline=discipline)
+    earlier.pop(tournament_id, None)
+    series = await exports.load_series(session, list(earlier))
     elo = exports.replay_elo(series, await exports.load_rosters(session, [*earlier, tournament_id]), earlier)
     return teams.assign(elo=teams["team_id"].map(elo))[["team_id", "rank", "elo"]]
 
@@ -93,14 +95,15 @@ async def build_series_frame(
         return pd.DataFrame()
     exports = analytics_exports(discipline)
     history = await _history(session, tournament_ids, discipline=discipline)
-    order = list(history.index)
-    series = await exports.load_series(session, order)
-    elo = exports.replay_elo(series, await exports.load_rosters(session, order), order)
+    series = await exports.load_series(session, list(history))
+    elo = exports.replay_elo(series, await exports.load_rosters(session, list(history)), history)
     ranks = await exports.team_rank_stats(session, tournament_ids)
     fields = ranks.assign(elo=ranks["team_id"].map(elo)).groupby("tournament_id")
     wanted = series[series["tournament_id"].isin(set(tournament_ids))]
     frames = [
-        exports.pair_features(rows, fields.get_group(tournament_id)).assign(started_at=history[tournament_id])
+        exports.pair_features(rows, fields.get_group(tournament_id)).assign(
+            started_at=pd.Timestamp(history[tournament_id][0], tz="UTC")
+        )
         for tournament_id, rows in wanted.groupby("tournament_id", sort=False)
         if tournament_id in fields.groups
     ]

@@ -15,45 +15,36 @@ import pandas as pd
 __all__ = ("simulate_standings",)
 
 
-def _round_robin_standings(
-    team_ids: typing.Sequence[int],
-    matches: typing.Sequence[tuple[int, int, float]],
-    rng: np.random.Generator,
-) -> dict[int, int]:
-    """Return ``{team_id: position}`` from a list of ``(home, away, p_home)`` matchups.
+#: How many matches are drawn at once: tens of megabytes, whatever the field.
+_BATCH = 2_000_000
 
-    Sampling: each match is decided by ``rng.random() < p_home``. Standings are
-    ranked by descending wins, then by a **map differential** that mirrors real
-    Overwatch tie-breaking instead of a pure coin flip. Since we only model the
-    encounter winner (not the map score), the winner's map margin is sampled
-    1 or 2 with the probability of a 2-map ("clean sweep") win rising with the
-    **winner's own** win probability (``2·p_win − 1``): an expected win tends to
-    be dominant, while a fluke upset stays a narrow 1-map win (``2·p_win − 1 ≤ 0``
-    ⇒ always margin 1). So a team that wins its matches more convincingly edges
-    ahead of an equal-win team; a random shuffle still breaks exact
-    ``(wins, map_diff)`` ties fairly.
+
+def _play(
+    home: np.ndarray, away: np.ndarray, p_home: np.ndarray, n_teams: int, n_iter: int, rng: np.random.Generator
+) -> np.ndarray:
+    """The place of every team, ``n_iter`` x teams; a match is ``home[i]`` against ``away[i]``.
+
+    More wins first, then the map differential, then a lot. Only the winner of a match is modelled, so its margin is
+    drawn too: two maps with chance ``2 * p_win - 1``, else one. An expected win tends to be a sweep and an upset is
+    always narrow, so of two teams with equal wins the one that wins more convincingly is ahead.
     """
-    wins = dict.fromkeys(team_ids, 0)
-    map_diff: dict[int, int] = dict.fromkeys(team_ids, 0)
-    for home, away, p_home in matches:
-        if home not in wins or away not in wins:
-            continue
-        if rng.random() < p_home:
-            winner, loser, p_win = home, away, p_home
-        else:
-            winner, loser, p_win = away, home, 1.0 - p_home
-        # Margin reflects the winner's dominance, not the matchup's a-priori
-        # spread — so an upset win is recorded as narrow, not a 2-0 sweep.
-        margin = 2 if rng.random() < (2.0 * p_win - 1.0) else 1
-        wins[winner] += 1
-        map_diff[winner] += margin
-        map_diff[loser] -= margin
-    # Sort: more wins → better position; map differential breaks win ties; a
-    # shuffle only decides exact (wins, map_diff) ties.
-    keys = list(wins.keys())
-    rng.shuffle(keys)
-    sorted_teams = sorted(keys, key=lambda tid: (-wins[tid], -map_diff[tid]))
-    return {tid: idx + 1 for idx, tid in enumerate(sorted_teams)}
+    positions = np.empty((n_iter, n_teams), dtype=np.int16)
+    most = int(np.bincount(np.concatenate([home, away]), minlength=n_teams).max())
+    win = 4 * most + 1  # outweighs any map differential
+    teams = np.zeros((2, len(home), n_teams), dtype=np.float32)
+    teams[0, np.arange(len(home)), home] = teams[1, np.arange(len(away)), away] = 1
+    step = max(1, _BATCH // len(home))
+    for start in range(0, n_iter, step):
+        shape = (min(step, n_iter - start), len(home))
+        home_won = rng.random(shape) < p_home
+        margin = 1 + (rng.random(shape) < 2 * np.where(home_won, p_home, 1 - p_home) - 1)
+        margin = np.where(home_won, margin, -margin)
+        for_home = (win * home_won + margin).astype(np.float32)
+        for_away = (win * ~home_won - margin).astype(np.float32)
+        score = (for_home @ teams[0] + for_away @ teams[1]).astype(float)
+        order = np.argsort(rng.random(score.shape) - score, axis=1)
+        np.put_along_axis(positions[start : start + shape[0]], order, np.arange(1, n_teams + 1), axis=1)
+    return positions
 
 
 def simulate_standings(
@@ -90,16 +81,16 @@ def simulate_standings(
             }
         )
 
-    triples = [(int(row.home_team_id), int(row.away_team_id), float(row.p_home_wins)) for row in matchups.itertuples()]
-
-    n_teams = len(team_ids)
-    positions = np.zeros((n_iter, n_teams), dtype=np.int16)
     team_index = {tid: idx for idx, tid in enumerate(team_ids)}
-
-    for i in range(n_iter):
-        standing = _round_robin_standings(team_ids, triples, rng)
-        for tid, pos in standing.items():
-            positions[i, team_index[tid]] = pos
+    known = matchups[matchups["home_team_id"].isin(team_index) & matchups["away_team_id"].isin(team_index)]
+    positions = _play(
+        known["home_team_id"].map(team_index).to_numpy(int),
+        known["away_team_id"].map(team_index).to_numpy(int),
+        known["p_home_wins"].to_numpy(float),
+        len(team_ids),
+        n_iter,
+        rng,
+    )
 
     rows: list[dict[str, typing.Any]] = []
     for tid in team_ids:

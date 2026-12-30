@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -87,18 +89,35 @@ def _series(*rows: tuple[int, int, int, int, int]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["tournament_id", "home_team_id", "away_team_id", "home_maps", "away_maps"])
 
 
+def _days(**periods: tuple[int, int]) -> dict[int, tuple[date, date]]:
+    """``t1=(1, 2)``: tournament 1 is played on the 1st and the 2nd."""
+    return {int(name[1:]): (date(2034, 1, first), date(2034, 1, last)) for name, (first, last) in periods.items()}
+
+
 def test_a_teams_elo_knows_only_earlier_tournaments() -> None:
     first, second, third = (1, 11, 12, 2, 0), (2, 21, 22, 2, 1), (3, 31, 32, 0, 2)
-    elo = replay_elo(_series(first, second, third), ROSTERS, [1, 2, 3])
+    days = _days(t1=(1, 1), t2=(2, 2), t3=(3, 3))
+    elo = replay_elo(_series(first, second, third), ROSTERS, days)
     assert elo[11] == elo[12] == 0.0
     # Both second teams mix a winner and a loser of the first tournament.
     assert elo[21] == elo[22] == 0.0
     assert elo[31] > 0 > elo[32]
 
-    corrected = replay_elo(_series(first, (2, 21, 22, 0, 2), (3, 31, 32, 2, 0)), ROSTERS, [1, 2, 3])
+    corrected = replay_elo(_series(first, (2, 21, 22, 0, 2), (3, 31, 32, 2, 0)), ROSTERS, days)
     assert {team: corrected[team] for team in (11, 12, 21, 22)} == {team: elo[team] for team in (11, 12, 21, 22)}
     # Its people were split between the two sides of the second tournament, so the third pair is untouched as well.
     assert corrected[31] == pytest.approx(elo[31])
-    # A tournament outside the order is not replayed, and the field about to start reads the ratings after the last one.
-    assert replay_elo(_series(first, second), ROSTERS, [1]) == pytest.approx(replay_elo(_series(first), ROSTERS, [1]))
-    assert replay_elo(_series(first), ROSTERS, [1])[31] == pytest.approx(elo[31])
+    # A tournament without a period is not replayed, and the field about to start reads the ratings after the last one.
+    alone = _days(t1=(1, 1))
+    assert replay_elo(_series(first, second), ROSTERS, alone) == pytest.approx(
+        replay_elo(_series(first), ROSTERS, alone)
+    )
+    assert replay_elo(_series(first), ROSTERS, alone)[31] == pytest.approx(elo[31])
+
+
+@pytest.mark.parametrize(("last", "known"), [(1, True), (2, True), (3, False), (10, False)])
+def test_a_tournament_still_running_when_another_starts_is_not_its_past(last: int, known: bool) -> None:
+    """The third tournament starts on the 3rd: results of the same day or later were not known to anybody."""
+    series = _series((1, 11, 12, 2, 0), (3, 31, 32, 0, 2))
+    elo = replay_elo(series, ROSTERS, _days(t1=(1, last), t3=(3, 3)))
+    assert (elo[31] > 0) is known

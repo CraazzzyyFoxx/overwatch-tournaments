@@ -5,11 +5,13 @@ played, later Swiss rounds are paired and later stages seated by the engines tha
 (``shared.domain.bracket``, ``.stage``, ``.stage_ranking``, ``.flow``). A series is its maps, each won with the chance the two
 strengths give.
 
-Only the result of a *finished* series is ever read. :func:`refusal` says when there is no honest answer.
+Only the result of a *finished* series is ever read. What cannot be known yet has no odds: :func:`refusal` and
+:class:`NoOdds` say why.
 """
 
 from __future__ import annotations
 
+import math
 import random
 import time
 from collections import Counter, defaultdict
@@ -17,7 +19,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import groupby
 from types import SimpleNamespace
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -68,9 +70,9 @@ from shared.domain.stage_ranking import (
 )
 from shared.domain.tournament_utils import sort_bracket_matches
 
-__all__ = ("OddsLink", "OddsPlan", "OddsStage", "refusal", "simulate", "summarize")
+__all__ = ("NoOdds", "OddsLink", "OddsPlan", "OddsStage", "refusal", "simulate", "summarize")
 
-#: A run out of time still answers with this many simulations.
+#: Fewer simulations than this are no answer.
 MIN_SIMS = 200
 
 #: One table of a stage: its item, ``None`` for a bracket or a stage without groups.
@@ -100,6 +102,8 @@ class OddsStage:
     pins: Mapping[Scope, Mapping[int, int]] = field(default_factory=dict)
     #: Every match is a duel won by maps: two seats, no points per game.
     duels: bool = True
+    #: Its seats came with an import and stay as they are.
+    imported: bool = False
 
     @property
     def closed(self) -> bool:
@@ -117,17 +121,27 @@ class OddsPlan:
     #: The teams of every completed formation node, in its output order.
     formations: Mapping[int, Sequence[int]] = field(default_factory=dict)
 
-    @property
-    def started(self) -> bool:
-        return any(encounter.completed for one in self.stages for encounter in one.encounters)
+
+class NoOdds(ValueError):
+    """There is no honest answer; ``status`` is the one to store."""
+
+    status: str
 
 
-class _Waiting(ValueError):
+class _Waiting(NoOdds):
     """The plan does not say yet who plays."""
 
+    status = "waiting"
 
-class _Unsupported(ValueError):
+
+class _Unsupported(NoOdds):
     """The bracket is not one this module can play out."""
+
+    status = "unsupported"
+
+
+class _OutOfTime(NoOdds):
+    status = "failed"
 
 
 # --- One elimination bracket ---------------------------------------------------------------------------------
@@ -208,15 +222,25 @@ def _reset_slot(stage: Any, round_number: int, feeders: Iterable[tuple[int, int,
     return next((slot - 1 for source, position, slot in feeders if source < 0 and position == 1), None)
 
 
-def _drawn_bracket(one: OddsStage) -> tuple[_Match, ...]:
-    """The bracket the stage's encounters form. Raises when an open match has a seat nobody can fill."""
+def _drawn_bracket(one: OddsStage, seeds: Sequence[int] | None = None) -> tuple[_Match, ...]:
+    """The bracket the stage's encounters form. Raises when an open match has a seat nobody can fill.
+
+    ``seeds``: the seated teams are only the holders of these seeds.
+    """
     encounters = {e.id: e for e in one.encounters if len(e.seats) == 2 or not e.completed}
     incoming: defaultdict[int, dict[int, OddsLink]] = defaultdict(dict)
     for link in one.links:
         incoming[link.target_id][link.target_slot] = link
+    # Matches the lower bracket's champion plays in: the one the upper bracket's plays in too is the Grand Final.
+    finals = {
+        link.target_id
+        for link in one.links
+        if link.source_position == 1 and link.source_id in encounters and encounters[link.source_id].round < 0
+    }
     for target_id, seats in list(incoming.items()):
         sources = [link.source_id for link in seats.values()]
-        if len(sources) == 2 and sources[0] == sources[1] and sources[0] in encounters:
+        # Both teams of a Grand Final meet again only in a second one (both of a two-team opener meet in the first).
+        if len(sources) == 2 and sources[0] == sources[1] and sources[0] in finals and encounters[sources[0]].round > 0:
             if encounters[sources[0]].completed:
                 continue
             # A second Grand Final left over from a result that was taken back: whether it is played is open again.
@@ -233,7 +257,11 @@ def _drawn_bracket(one: OddsStage) -> tuple[_Match, ...]:
         origins: list[_Origin] = []
         for slot in (1, 2):
             link = incoming[encounter.id].get(slot)
-            if slot in seated:
+            if slot in seated and seeds is not None:
+                if seated[slot] not in seeds:
+                    raise _Waiting(f"encounter {encounter.id} seats a team that is no seed")
+                origins.append((_SEED, seeds.index(seated[slot])))
+            elif slot in seated:
                 origins.append((_TEAM, seated[slot]))
             elif link is not None and link.source_id in encounters and link.source_position in (1, 2):
                 origins.append((link.source_id, link.source_position - 1))
@@ -267,6 +295,8 @@ def _planned_bracket(one: OddsStage, upper: int, lower: int) -> tuple[_Match, ..
 
     A preview drawn before the teams are known keeps its series lengths: seeding fills it instead of replacing it.
     """
+    if upper + lower < 2:
+        raise _Waiting("too few teams for a bracket")
     stage = one.stage
     if stage.bracket_template is not None:
         template = BracketTemplate.model_validate(stage.bracket_template)
@@ -280,6 +310,8 @@ def _planned_bracket(one: OddsStage, upper: int, lower: int) -> tuple[_Match, ..
             lower_bracket_team_ids=placeholder_seeds(lower, offset=upper),
             third_place_match=stage.third_place_match,
         )
+    if not skeleton.pairings:
+        raise _Waiting("too few teams for the upper bracket")
     if any(pairing.slot_count != 2 for pairing in skeleton.pairings):
         raise _Unsupported("a match of the custom bracket seats more than two teams")
     third = skeleton.third_place_ids
@@ -329,7 +361,7 @@ class _Table:
 
     rows: list[tuple[Scope, int, RankedStageTeam]]
     pinned: set[int]
-    #: Rows that share a tie group are not placed yet (:meth:`_Game._toss`).
+    #: The order inside a tie group is not settled (:meth:`_Game._toss`).
     tied: bool = False
 
 
@@ -348,8 +380,9 @@ class _Scope:
 class _Game:
     """Everything one simulation needs, worked out once per plan."""
 
-    def __init__(self, plan: OddsPlan) -> None:
+    def __init__(self, plan: OddsPlan, deadline: float) -> None:
         self.plan = plan
+        self.deadline = deadline
         self.team_ids = [team.id for team in plan.teams]
         self.teams = {team.id: team for team in plan.teams}
         self.nodes = {node.id: node for node in plan.nodes}
@@ -373,16 +406,24 @@ class _Game:
         )
         self.sink = _sink(plan)
         self.waits = {one.stage.id for one in self.stages if not self._is_seated(one)}
-        #: Stages whose table decides who plays in a stage that waits: a tie there is still to be broken.
+        #: Stages whose table decides who goes on: a tie across a cut there is still to be broken.
         self.deciding = {
             self.nodes[node_id].stage_id
-            for stage_id in self.waits
-            for node_id in self._upstream(self.node_of[stage_id])
+            for target in [*(self.node_of[stage_id] for stage_id in self.waits), *([self.sink] if self.sink else [])]
+            for node_id in self._upstream(target)
         }
+        #: How many teams each stage that waits gets, by group or half.
+        self.sizes: dict[int, dict[Scope, int]] = {}
+        #: Team -> the cuts that put only a part of its tie group through, and on which side of them it is.
+        self.cuts: defaultdict[int, tuple[Any, ...]] = defaultdict(tuple)
         self.brackets: dict[tuple[int, int, int] | int, tuple[_Match, ...]] = {}
         self.settled: dict[int, _Table] = {}
         self.odds: dict[int, float] = {}
         self.rng = random.Random()
+
+    def check_time(self) -> None:
+        if time.monotonic() > self.deadline:
+            raise _OutOfTime("the time is up")
 
     # Who is seated ----------------------------------------------------------------------------------------
 
@@ -399,7 +440,8 @@ class _Game:
 
     def _is_seated(self, one: OddsStage) -> bool:
         """Whether the stage's teams are known; ``False`` when its flow input will seat it. Raises when neither."""
-        if one.closed or any(encounter.seats for encounter in one.encounters):
+        drawn = any(encounter.seats for encounter in one.encounters)
+        if one.closed or (one.imported and drawn) or any(encounter.completed for encounter in one.encounters):
             return True
         inputs = [
             seat
@@ -409,10 +451,11 @@ class _Game:
         ]
         node_id = self.node_of.get(one.stage.id)
         if node_id is None or not self.incoming[node_id] or one.status != FlowNodeStatus.DRAFT:
-            if len(inputs) < 2:
+            if len(inputs) < 2 and not drawn:
                 raise _Waiting(f"stage {one.stage.id} is neither wired nor seated")
             return True
-        # Its move to ``ready`` seats the input around the seats set by hand and replaces the others.
+        # Its move to ``ready`` seats the input around the seats set by hand and replaces the others, those of a stage
+        # that was taken back included.
         by_hand = {seat.team_id for seat in inputs if seat.seat_source == "manual"}
         if by_hand:
             sources = [edge.source_node_id for edge in self.incoming[node_id]]
@@ -426,10 +469,13 @@ class _Game:
             node = self.nodes[upstream]
             if node.kind == FlowNodeKind.FORMATION and upstream not in self.plan.formations:
                 raise _Waiting(f"formation {upstream} has no teams yet")
-            config = self.configs.get(upstream)
-            if isinstance(config, FilterNodeConfig) and config.mode == "manual" and not config.manual:
-                raise _Waiting(f"filter {upstream} waits for the organizer's choice")
+            self._assert_chosen(upstream)
         return False
+
+    def _assert_chosen(self, node_id: int) -> None:
+        config = self.configs.get(node_id)
+        if isinstance(config, FilterNodeConfig) and config.mode == "manual" and not config.manual:
+            raise _Waiting(f"filter {node_id} waits for the organizer's choice")
 
     def _seats(self, one: OddsStage, outputs: Mapping[tuple[int, str], list[ResultRow]]) -> dict[Scope, list[int]]:
         """Item -> its teams in slot order, as the stage's move to ``ready`` will seat them. A bracket's halves are
@@ -464,7 +510,25 @@ class _Game:
             source_item_order=self.item_order,
             rng_seed=stage.id,
         )
-        return {item_id: [seat.team_id for seat in seats] for item_id, seats in plan.items()}
+        seats = {item_id: [seat.team_id for seat in seats] for item_id, seats in plan.items()}
+        sizes = {scope: len(team_ids) for scope, team_ids in seats.items()}
+        if self.sizes.setdefault(stage.id, sizes) != sizes:
+            raise _Waiting(f"the results decide how many teams stage {stage.id} gets")
+        return seats
+
+    def _seeds_drawn(self, one: OddsStage, seats: Mapping[Scope, list[int]]) -> tuple[list[int], list[int]]:
+        """The teams a drawn stage was seated with, and who holds the same seats after its move to ``ready``.
+
+        That move swaps teams in place: a drawn stage cannot grow or shrink.
+        """
+        items = sorted(one.stage.items, key=lambda item: (item.order, item.id))
+        if one.stage.stage_type in ELIMINATION_STAGE_TYPES:
+            before = dict(zip((-1, -2), bracket_seeds(items, lower_bracket_item(one.stage, items)), strict=True))
+        else:
+            before = {item.id: collect_item_team_ids(item) for item in items}
+        if any(len(before.get(scope, ())) != len(team_ids) for scope, team_ids in seats.items()):
+            raise _Waiting(f"stage {one.stage.id} is drawn for another number of teams")
+        return [t for scope in seats for t in before[scope]], [t for team_ids in seats.values() for t in team_ids]
 
     # Playing ------------------------------------------------------------------------------------------------
 
@@ -511,15 +575,19 @@ class _Game:
         """The stage's table, and whether every simulation gives the same one."""
         stage = one.stage
         seeds: list[int] = []
+        drawn = any(encounter.seats for encounter in one.encounters)
         settled = one.closed or (
             bool(one.encounters) and all(e.completed and e.winner() is not None for e in one.encounters)
         )
         if settled:
             calculate = PLAYOFF_CALCULATORS[stage.stage_type]
             places = {row.team_id: row.ranking for row in calculate(sort_bracket_matches(one.encounters))}
-        elif any(encounter.seats for encounter in one.encounters):
+        elif drawn:
+            before = None
+            if seats is not None:
+                before, seeds = self._seeds_drawn(one, seats)
             if stage.id not in self.brackets:
-                self.brackets[stage.id] = _drawn_bracket(one)
+                self.brackets[stage.id] = _drawn_bracket(one, before)
             places = self._play_bracket(self.brackets[stage.id], seeds)
         else:
             if seats is not None:
@@ -545,6 +613,9 @@ class _Game:
     def _scopes(self, one: OddsStage, seats: Mapping[Scope, list[int]] | None) -> list[_Scope]:
         stage = one.stage
         items = sorted(stage.items, key=lambda item: item.order) or [None]
+        now: dict[int, int] = {}
+        if seats is not None and any(encounter.seats for encounter in one.encounters):
+            now = dict(zip(*self._seeds_drawn(one, seats), strict=True))
         scopes = []
         for item in items:
             scope = item.id if item is not None else None
@@ -561,8 +632,8 @@ class _Game:
                     item,
                     team_ids,
                     mine if one.closed else [e for e in mine if e.completed],
-                    [(e.round, e.seats[0].team_id, e.seats[1].team_id, one.best_of[e.id]) for e in opened],
-                    list(one.byes.get(scope, ())),
+                    [(e.round, *(now.get(s.team_id, s.team_id) for s in e.seats), one.best_of[e.id]) for e in opened],
+                    [(now.get(team_id, team_id), number) for team_id, number in one.byes.get(scope, ())],
                 )
             )
         return scopes
@@ -617,6 +688,8 @@ class _Game:
         byes: Sequence[tuple[int, int | None]],
         number: int,
     ) -> BracketSkeleton:
+        # Pairing may search for most of a second.
+        self.check_time()
         if stage.stage_type == StageType.ROUND_ROBIN:
             return generate_bracket(StageType.ROUND_ROBIN, group.team_ids)
         table = None
@@ -647,7 +720,8 @@ class _Game:
         return _Table(rows, pinned, tied=not settled or one.stage.id in self.deciding), settled
 
     def _toss(self, table: _Table) -> _Table:
-        """Ties the metrics could not break, broken by lot: the organizer has yet to do it by hand."""
+        """An order by lot inside every tie the metrics could not break: a cut through it goes by that, as the organizer
+        has yet to decide. The tie itself stays."""
         rows: list[tuple[Scope, int, RankedStageTeam]] = []
         # An untied team stands alone: no two rows of a scope share a place.
         for _, run in groupby(table.rows, key=lambda row: (row[0], row[2].tie_group or -row[1])):
@@ -689,7 +763,7 @@ class _Game:
                     scope,
                     place,
                     team.points,
-                    None if table.tied else team.tie_group,
+                    team.tie_group,
                     {"swiss_status": status}
                     if thresholds and (status := thresholds.status(team.wins + team.byes, team.loses))
                     else None,
@@ -717,6 +791,7 @@ class _Game:
         if not inputs:
             raise _Waiting(f"node {node_id} is not wired")
         config: Any = self.configs.get(node_id)
+        self._assert_chosen(node_id)
         if node.kind == FlowNodeKind.FILTER:
             ports = compute_filter(config, inputs[0], item_order=self.item_order).ports
         elif node.kind == FlowNodeKind.SPLIT:
@@ -726,10 +801,28 @@ class _Game:
         else:
             ports = {"merged": compute_merge(inputs)}
         outputs |= {(node_id, port): rows for port, rows in ports.items()}
+        if node.kind in (FlowNodeKind.FILTER, FlowNodeKind.SPLIT):
+            self._cut_ties(node_id, inputs[0], ports)
+
+    def _cut_ties(self, node_id: int, rows: Sequence[ResultRow], ports: Mapping[str, Sequence[ResultRow]]) -> None:
+        """Note the tie groups this node sends to different ports, or through only in part."""
+        tied: defaultdict[int, list[int]] = defaultdict(list)
+        for row in rows:
+            if row.tie_group is not None and row.team_id is not None:
+                tied[row.tie_group].append(row.team_id)
+        if not tied:
+            return
+        port_of = {row.team_id: port for port, passed in ports.items() for row in passed}
+        for team_ids in tied.values():
+            if len({port_of.get(team_id) for team_id in team_ids}) > 1:
+                for team_id in team_ids:
+                    self.cuts[team_id] += ((node_id, port_of.get(team_id)),)
 
     def play(self, strengths: Iterable[float], rng: random.Random) -> list[int]:
         """One finish of the tournament: the final place of every team."""
+        self.check_time()
         self.rng = rng
+        self.cuts.clear()
         self.odds = dict(zip(self.team_ids, strengths, strict=True))
         outputs: dict[tuple[int, str], list[ResultRow]] = {}
         tables: list[tuple[OddsStage, _Table]] = []
@@ -747,9 +840,11 @@ class _Game:
                     outputs[node_id, "ranking"] = self._stage_rows(one, table)
         if self.sink is not None:
             self._outputs(self.sink, outputs)
-            places = _board_places(outputs[self.sink, "ranking"])
+            places = _board_places(outputs[self.sink, "ranking"], self.cuts)
         else:
             places = _overall_places(tables)
+        if not places:
+            raise _Waiting("nobody has a place")
         # A team nothing places never played: behind everybody who did.
         last = sum(place > 0 for place in places.values()) + 1
         return [places.get(team_id) or last for team_id in self.team_ids]
@@ -762,11 +857,14 @@ def _sink(plan: OddsPlan) -> int | None:
     return max(boards, default=None)
 
 
-def _board_places(rows: Sequence[ResultRow]) -> dict[int, int]:
-    """A leaderboard's places, a tie group at its first one (``shared.services.participant_result``, rule 1)."""
-    heads: dict[int, int] = {}
+def _board_places(rows: Sequence[ResultRow], cuts: Mapping[int, tuple[Any, ...]]) -> dict[int, int]:
+    """A leaderboard's places, a tie group at its first one (``shared.services.participant_result``, rule 1).
+
+    A cut through a tie group left two: the organizer who breaks the tie there breaks it here too.
+    """
+    heads: dict[tuple[Any, ...], int] = {}
     return {
-        row.team_id: rank if row.tie_group is None else heads.setdefault(row.tie_group, rank)
+        row.team_id: rank if row.tie_group is None else heads.setdefault((row.tie_group, cuts.get(row.team_id)), rank)
         for rank, row in enumerate(rows, 1)
         if row.team_id is not None
     }
@@ -806,8 +904,9 @@ def _overall_places(tables: Sequence[tuple[OddsStage, _Table]]) -> dict[int, int
     return places
 
 
-def refusal(plan: OddsPlan) -> Literal["unsupported", "waiting"] | None:
-    """Why the plan has no honest odds: ``unsupported`` never will, ``waiting`` does not know the teams of a stage yet."""
+def refusal(plan: OddsPlan, *, deadline: float = math.inf) -> str | None:
+    """Why the plan has no honest odds: ``unsupported`` never will, ``waiting`` does not know the teams of a stage yet,
+    ``failed`` found no answer before ``deadline`` (``time.monotonic``)."""
     if any(
         not one.duels
         or one.stage.stage_type == StageType.FFA_LEAGUE
@@ -822,33 +921,36 @@ def refusal(plan: OddsPlan) -> Literal["unsupported", "waiting"] | None:
         return "unsupported"
     try:
         # One finish between equal teams walks every step a simulation takes.
-        places = _Game(plan).play([1.0] * len(plan.teams), random.Random(0))
-    except _Unsupported:
-        return "unsupported"
+        _Game(plan, deadline).play([1.0] * len(plan.teams), random.Random(0))
+    except NoOdds as refused:
+        return refused.status
     except ValueError:
         return "waiting"
-    return None if 1 in places else "waiting"
+    return None
 
 
 def simulate(
-    plan: OddsPlan, mean: np.ndarray, cov: np.ndarray, *, sims: int = 1000, seed: int, seconds: float = 60
+    plan: OddsPlan, mean: np.ndarray, cov: np.ndarray, *, sims: int = 1000, seed: int, deadline: float = math.inf
 ) -> np.ndarray:
-    """Final places, sims x teams. Stops after ``seconds``, but not before :data:`MIN_SIMS`.
+    """Final places, sims x teams. At ``deadline`` (``time.monotonic``) it stops with what it has.
 
-    Every simulation draws its own strengths, so a team that keeps winning is also stronger later in the same run. The
-    same plan, strengths and seed give the same places; a run cut short gives the first of them.
+    Raises :class:`NoOdds` when that is less than :data:`MIN_SIMS`, and when the results of a simulation leave open who
+    plays on. Every simulation draws its own strengths, so a team that keeps winning is also stronger later in the same
+    run. The same plan, strengths and seed give the same places; a run cut short gives the first of them.
     """
-    deadline = time.monotonic() + seconds
-    game = _Game(plan)
+    game = _Game(plan, deadline)
     rng = random.Random(seed)
     noise = np.random.default_rng(seed).standard_normal((sims, len(mean)))
     strengths = mean + noise @ np.linalg.cholesky(cov).T
     odds = np.exp(strengths - strengths.max(axis=1, keepdims=True))
     places = np.empty((sims, len(mean)), dtype=np.int16)
     for i in range(sims):
-        if i >= MIN_SIMS and time.monotonic() > deadline:
+        try:
+            places[i] = game.play(odds[i].tolist(), rng)
+        except _OutOfTime:
+            if i < min(sims, MIN_SIMS):
+                raise _OutOfTime(f"only {i} simulations before the deadline") from None
             return places[:i]
-        places[i] = game.play(odds[i].tolist(), rng)
     return places
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from typing import Any
@@ -29,18 +30,23 @@ from shared.repository import (
     AnalyticsAlgorithmRepository,
     AnalyticsStandingsDistributionRepository,
     AnalyticsTournamentOddsRepository,
+    EncounterResultAuditRepository,
     StageRepository,
     TeamRepository,
+    TournamentRecalculationStateRepository,
 )
 from shared.services.realtime import Resource, Scope, emit
 from shared.services.stage_encounters import bye_rounds_by_scope, load_pins, load_stage_encounters
 from src.core.analytics_exports import supports_analytics, tournament_module
-from src.domain.odds import OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
+from src.domain.odds import NoOdds, OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
 from src.services.ml.inference.runner import run_standings_for_tournament
 
 logger = logging.getLogger(__name__)
 
 __all__ = ("LiveOddsService", "live_odds_service")
+
+#: All one tournament may take: the others wait for it.
+RUN_SECONDS = 60
 
 
 class LiveOddsService:
@@ -52,12 +58,16 @@ class LiveOddsService:
         forecasts: AnalyticsStandingsDistributionRepository = AnalyticsStandingsDistributionRepository(),
         stages: StageRepository = StageRepository(),
         teams: TeamRepository = TeamRepository(),
+        audits: EncounterResultAuditRepository = EncounterResultAuditRepository(),
+        recalculations: TournamentRecalculationStateRepository = TournamentRecalculationStateRepository(),
     ) -> None:
         self.odds = odds
         self.algorithms = algorithms
         self.forecasts = forecasts
         self.stages = stages
         self.teams = teams
+        self.audits = audits
+        self.recalculations = recalculations
 
     async def stale(self, session: AsyncSession) -> Sequence[Any]:
         """``(tournament_id, workspace_id, generation)`` of the live tournaments whose odds are behind.
@@ -89,33 +99,46 @@ class LiveOddsService:
         return rows.all()
 
     async def refresh(self, session: AsyncSession, tournament_id: int, workspace_id: int, generation: int) -> str:
-        """Compute and store the odds of ``generation``; commits. Returns the stored status.
+        """Compute and store the odds of ``generation``; commits. Returns the stored status, ``outdated`` or ``gone``.
 
-        ``generation`` was read before anything here is: a result that lands meanwhile moves it on, and the next tick
-        runs again.
+        The bracket and its results are read from one snapshot. When the tournament changed after it, nothing is stored:
+        the next tick runs again. ``session`` must be fresh.
         """
-        owned = await tournament_module(session, tournament_id)
-        if owned is None:
-            raise LookupError(f"tournament {tournament_id} has no analytics module")
-        _, exports = owned
-        plan = await self.load_plan(session, tournament_id)
-        series = await exports.load_series(session, [tournament_id])
-        refused = refusal(plan)
-        if refused == "unsupported":
-            return await self.store(session, tournament_id, generation, refused)
-        # Also for one that waits: the strengths are frozen by the first finished series, not by the first odds.
-        await run_standings_for_tournament(session, tournament_id, workspace_id=workspace_id)
-        if refused is not None:
-            return await self.store(session, tournament_id, generation, refused)
-        strengths = await self._strengths(session, tournament_id, exports)
-        if not strengths:
-            logger.warning("Tournament %d has no stored team strengths; no odds", tournament_id)
-            return await self.store(session, tournament_id, generation, "failed")
-        # Seconds of CPU: no read transaction idles across them (pgBouncer), and the worker's loop stays free.
-        await session.commit()
-        rows = await asyncio.to_thread(_play_out, plan, series, strengths, exports, seed=tournament_id)
-        start = None if plan.started else {str(row["team_id"]): row["title"] for row in rows}
-        return await self.store(session, tournament_id, generation, "ready", teams=rows, start=start)
+        deadline = time.monotonic() + RUN_SECONDS
+        async with asyncio.timeout(RUN_SECONDS):
+            await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+            state = await self.recalculations.get_by_tournament(session, tournament_id)
+            owned = await tournament_module(session, tournament_id)
+            if state is None or owned is None:
+                return "gone"
+            snapshot, (_, exports) = state.requested_generation, owned
+            plan = await self.load_plan(session, tournament_id)
+            series = await exports.load_series(session, [tournament_id])
+            started = await self.audits.ever_confirmed(session, tournament_id)
+            await session.commit()
+            status = await asyncio.to_thread(refusal, plan, deadline=deadline)
+            if status != "unsupported":
+                # Also for one that waits: the first result freezes the strengths, not the first odds.
+                await run_standings_for_tournament(session, tournament_id, workspace_id=workspace_id)
+            strengths = await self._strengths(session, tournament_id, exports)
+            # Seconds of CPU follow: no read transaction idles across them (pgBouncer), and the worker's loop stays free.
+            await session.commit()
+        rows: list[dict[str, Any]] = []
+        if status is None and not strengths:
+            status = "failed"
+            logger.warning("Tournament %d has no team strengths from before its first result; no odds", tournament_id)
+        elif status is None:
+            try:
+                rows = await asyncio.to_thread(
+                    _play_out, plan, series, strengths, exports, seed=tournament_id, deadline=deadline
+                )
+            except NoOdds as refused:
+                status = refused.status
+                logger.warning("Tournament %d has no odds: %s", tournament_id, refused)
+        start = None if started or not rows else {str(row["team_id"]): row["title"] for row in rows}
+        return await self.store(
+            session, tournament_id, generation, status or "ready", teams=rows, start=start, snapshot=snapshot
+        )
 
     async def store(
         self,
@@ -126,8 +149,15 @@ class LiveOddsService:
         *,
         teams: Sequence[dict[str, Any]] = (),
         start: dict[str, float] | None = None,
+        snapshot: int | None = None,
     ) -> str:
-        """Write the row, tell the open pages and commit; a newer generation that is already there stays."""
+        """Write the row, tell the open pages and commit; a newer generation that is already there stays.
+
+        ``snapshot``: the requested generation the row was computed at. Once that moved, the row is dropped.
+        """
+        if snapshot is not None and await self.recalculations.lock_requested(session, tournament_id) != snapshot:
+            await session.commit()
+            return "outdated"
         written = await self.odds.upsert(
             session,
             {
@@ -183,6 +213,14 @@ class LiveOddsService:
         ]
         byes = await bye_rounds_by_scope(session, [s.id for s in stages if s.stage_type == StageType.SWISS])
         pins = await load_pins(session, tournament_id)
+        mapping = models.ChallongeMatchMapping
+        imported = set(
+            await session.scalars(
+                sa.select(position.stage_id)
+                .join(mapping, mapping.encounter_id == position.encounter_id)
+                .where(position.stage_id.in_([stage.id for stage in stages]))
+            )
+        )
         planned = []
         for stage in stages:
             shape = shapes[stage.id]
@@ -198,6 +236,7 @@ class LiveOddsService:
                     pins={item_id: rows for (stage_id, item_id), rows in pins.items() if stage_id == stage.id},
                     duels=not played
                     or (stage.scoring_rule.preset == "wins" and all(is_duel for _, is_duel in shape.values())),
+                    imported=stage.id in imported,
                 )
             )
         nodes, edges, formations = await self._load_flow(session, tournament_id, stages)
@@ -205,7 +244,7 @@ class LiveOddsService:
         team_ids |= {team_id for one in planned for team_id in _seated(one.stage)}
         team_ids |= {
             team_id
-            for node_id in _feeding_formations(nodes, edges, {one.stage.id for one in planned if not _has_teams(one)})
+            for node_id in _feeding_formations(nodes, edges, {one.stage.id for one in planned if _awaits_teams(one)})
             for team_id in formations.get(node_id, ())
         }
         teams = sorted(await self.teams.bulk_get(session, sorted(team_ids)), key=lambda team: team.id)
@@ -252,8 +291,10 @@ def _seated(stage: models.Stage) -> list[int]:
     ]
 
 
-def _has_teams(one: OddsStage) -> bool:
-    return bool(_seated(one.stage)) or any(encounter.seats for encounter in one.encounters)
+def _awaits_teams(one: OddsStage) -> bool:
+    """Not seated yet, or a draft that may be seated again."""
+    seated = bool(_seated(one.stage)) or any(encounter.seats for encounter in one.encounters)
+    return not seated or one.status == FlowNodeStatus.DRAFT
 
 
 def _feeding_formations(
@@ -285,6 +326,7 @@ def _play_out(
     exports: AnalyticsExports,
     *,
     seed: int,
+    deadline: float,
 ) -> list[dict[str, Any]]:
     """The odds of every team: the strengths from before the tournament, corrected by its series, then played out."""
     team_ids = [team.id for team in plan.teams]
@@ -302,7 +344,7 @@ def _play_out(
         won,
         won + known["away_maps"].to_numpy(float),
     )
-    return summarize(simulate(plan, after, covariance, seed=seed), team_ids)
+    return summarize(simulate(plan, after, covariance, seed=seed, deadline=deadline), team_ids)
 
 
 live_odds_service = LiveOddsService()

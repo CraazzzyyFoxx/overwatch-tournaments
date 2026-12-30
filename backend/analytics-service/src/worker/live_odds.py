@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from shared.observability import observe_scheduled_job
 from src.core import db
 from src.services.live_odds import live_odds_service
@@ -26,8 +28,15 @@ async def refresh_live_odds() -> None:
                 try:
                     await live_odds_service.refresh(session, tournament_id, workspace_id, generation)
                 except Exception:
-                    # Stored for this generation, so a broken tournament waits for its next result instead of failing
-                    # every tick, and holds up nobody else.
                     logger.exception("Odds of tournament %d failed", tournament_id)
-                    await session.rollback()
-                    await live_odds_service.store(session, tournament_id, generation, "failed")
+                    await _store_failure(session, tournament_id, generation)
+
+
+async def _store_failure(session: AsyncSession, tournament_id: int, generation: int) -> None:
+    """So a broken tournament waits for its next result instead of failing every tick. One whose failure cannot be stored
+    (it was deleted meanwhile) holds up nobody else either."""
+    try:
+        await session.rollback()
+        await live_odds_service.store(session, tournament_id, generation, "failed")
+    except Exception:
+        logger.exception("The failed odds of tournament %d could not be stored", tournament_id)

@@ -8,7 +8,7 @@ quadratic in its teams. The reads around them are stubs that each run a real sta
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -76,11 +76,13 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
                             start_date=datetime(2026, 1, i, tzinfo=UTC),
                             end_date=None,
                             created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                            is_finished=True,
                         )
                         for i in (1, 2, 3)
                     ]
                 ),
             ),
+            patch.object(orchestrator, "first_day", touching(date(2026, 1, 3))),
             patch.object(orchestrator, "build_shift_feature_frame", touching(frame)),
             patch.object(orchestrator, "build_series_frame", touching(frame)),
             patch.object(registry_service, "ensure_algorithm", touching(SimpleNamespace(id=1))),
@@ -136,7 +138,8 @@ def test_the_standings_simulation_runs_outside_a_transaction() -> None:
             patch.object(runner, "_algorithm_id", touching(1)),
             patch.object(runner.registry_service, "load_active_artifact", touching(SimpleNamespace(storage_uri="s"))),
             patch.object(runner, "load_artifact_or_none", lambda _uri: model),
-            patch.object(runner, "_forecast_is_frozen", touching(False)),
+            patch.object(runner._audits, "ever_confirmed", touching(False)),
+            patch.object(runner, "_predates", touching(True)),
             patch.object(runner, "build_team_priors", touching(priors)),
             patch.object(OW, "simulate_standings", simulate),
         ):

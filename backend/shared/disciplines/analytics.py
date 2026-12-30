@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import typing
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 
 if typing.TYPE_CHECKING:
     import numpy as np
@@ -140,7 +141,7 @@ class AnalyticsExports(typing.Protocol):
     ) -> dict[int, tuple[int, ...]]: ...
 
     def replay_elo(
-        self, series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], order: Sequence[int]
+        self, series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], days: Mapping[int, tuple[date, date]]
     ) -> dict[int, float]: ...
 
     def pair_features(self, pairs: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame: ...

@@ -74,73 +74,41 @@ class BuildMatchupsTests(TestCase):
         self.assertTrue(matchups.empty)
 
 
-class _ScriptedRng:
-    """Deterministic stand-in: ``random()`` yields scripted values in order."""
-
-    def __init__(self, values: list[float]) -> None:
-        self._values = values
-        self._i = 0
-
-    def random(self) -> float:
-        value = self._values[self._i]
-        self._i += 1
-        return value
-
-    def shuffle(self, seq) -> None:  # identity — keep insertion order
-        return None
-
-
 class RoundRobinTieBreakTests(TestCase):
+    """A certain win (p = 1) is always a sweep of two maps, a coin toss (p = 0.5) always one map."""
+
+    def _simulate(self, *matches: tuple[int, int, float]) -> pd.DataFrame:
+        matchups = pd.DataFrame(matches, columns=["home_team_id", "away_team_id", "p_home_wins"])
+        teams = sorted({*matchups["home_team_id"], *matchups["away_team_id"]})
+        rows = standings_forecast.simulate_standings(matchups, teams, n_iter=2000, rng=np.random.default_rng(0))
+        return rows.set_index("team_id")
+
     def test_map_diff_breaks_equal_win_ties(self) -> None:
-        # Two winners with one win each; team 1 wins by 2 maps, team 3 by 1.
-        # Per match the ranker draws the winner first, then the margin (scaled
-        # by the winner's win probability: 2*0.9-1 = 0.8).
-        matches = [(1, 2, 0.9), (3, 4, 0.9)]
-        # match1: win 0.0(<0.9 ⇒ home 1), margin 0.0(<0.8 ⇒ 2)
-        # match2: win 0.0(<0.9 ⇒ home 3), margin 0.99(≥0.8 ⇒ 1)
-        rng = _ScriptedRng([0.0, 0.0, 0.0, 0.99])
+        rows = self._simulate((1, 2, 1.0), (3, 4, 0.5))
 
-        standing = standings_forecast._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual(1, standing[1])  # 1 win, +2 map diff
-        self.assertEqual(2, standing[3])  # 1 win, +1 map diff
-        self.assertEqual(3, standing[4])  # 0 wins, -1 map diff
-        self.assertEqual(4, standing[2])  # 0 wins, -2 map diff
+        self.assertEqual(1.0, rows["mean_position"][1])  # 1 win, +2
+        self.assertEqual({"2", "3"}, set(rows["position_histogram"][3]))  # the win by one map, or the loss by one
+        self.assertEqual(4.0, rows["mean_position"][2])  # 0 wins, -2
 
     def test_upset_win_is_narrow_so_expected_winner_outranks_it(self) -> None:
-        # Both team 2 and team 3 finish with one win:
-        #   - team 2 wins an UPSET (was a 0.1 underdog) ⇒ narrow 1-map margin
-        #   - team 3 wins as EXPECTED (0.9 favourite)    ⇒ 2-map margin
-        # The convincing winner must edge ahead on map differential.
-        matches = [(1, 2, 0.9), (3, 4, 0.9)]
-        # match1: win 0.95(≥0.9 ⇒ away 2 upsets), margin draw 0.0 (2*0.1-1<0 ⇒ 1)
-        # match2: win 0.0(<0.9 ⇒ home 3 expected), margin 0.0(<0.8 ⇒ 2)
-        rng = _ScriptedRng([0.95, 0.0, 0.0, 0.0])
+        rows = self._simulate((1, 2, 0.7), (3, 4, 1.0))
 
-        standing = standings_forecast._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual(1, standing[3])  # expected winner, +2 map diff
-        self.assertEqual(2, standing[2])  # upset winner, +1 map diff
+        self.assertEqual(0.0, rows["prob_top1"][2])
+        self.assertAlmostEqual(0.3, rows["position_histogram"][2]["2"] / 2000, delta=0.05)
 
     def test_win_count_dominates_map_diff(self) -> None:
-        # Team 1 wins twice, team 2 once: more wins must outrank any map diff.
-        matches = [(1, 2, 0.9), (1, 3, 0.9), (2, 3, 0.9)]
-        rng = _ScriptedRng([0.0, 0.0] * 3)  # every margin 2, every home wins
+        # Team 1 wins twice and is swept three times (-2 maps); teams 4 to 7 win once and never lose (+2).
+        rows = self._simulate((1, 2, 1.0), (1, 3, 1.0), (4, 1, 1.0), (5, 1, 1.0), (6, 1, 1.0), (7, 8, 1.0))
 
-        standing = standings_forecast._round_robin_standings([1, 2, 3], matches, rng)
+        self.assertEqual(1.0, rows["mean_position"][1])
+        self.assertAlmostEqual(3.5, rows["mean_position"][4], delta=0.15)
 
-        self.assertEqual(1, standing[1])
-        self.assertEqual(2, standing[2])
-        self.assertEqual(3, standing[3])
+    def test_every_run_places_every_team_once_whatever_the_batch(self) -> None:
+        with patch.object(standings_forecast, "_BATCH", 7):  # one or two runs at a time
+            rows = self._simulate((1, 2, 0.7), (2, 3, 0.4), (1, 3, 0.55), (3, 4, 0.6), (1, 4, 0.8))
 
-    def test_produces_valid_permutation_with_real_rng(self) -> None:
-        rng = np.random.default_rng(0)
-        matches = [(1, 2, 0.7), (2, 3, 0.4), (1, 3, 0.55), (3, 4, 0.6), (1, 4, 0.8)]
-
-        standing = standings_forecast._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual({1, 2, 3, 4}, set(standing.keys()))
-        self.assertEqual([1, 2, 3, 4], sorted(standing.values()))
+        places = pd.DataFrame(rows["position_histogram"].tolist()).sum()
+        self.assertEqual({"1": 2000, "2": 2000, "3": 2000, "4": 2000}, places.to_dict())
 
 
 class MatchQualityExpectationTests(IsolatedAsyncioTestCase):

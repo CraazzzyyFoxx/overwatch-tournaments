@@ -49,18 +49,21 @@ sets 9108 and is consistent. This is a defect, not a convention.
   (`src/services/ml/`). `analytics.standings_distribution` is the only source of placement
   predictions; a scalar "predicted place" is the rounded mean, derived at read time.
 - **Win model** — a team's strength before a tournament is `rank_weight · mean rank + elo_weight · mean Elo`, give or take
-  `spread`; a map is won with the logistic chance of the difference. The Elo is replayed on every read from all earlier
-  series of the game, across communities; hidden tournaments and communities do not count. The three numbers are fitted on
-  the 30 latest tournaments before the cutoff and stored as the `standings` artifact.
-- **Frozen forecast** — the forecast (and the strengths it starts from) is rewritten until the first series is finished and
-  then left alone, so over- and underperformance keeps one yardstick. Only the CLI's `infer` and `backfill` rewrite it later.
+  `spread`; a map is won with the logistic chance of the difference. The Elo is replayed on every read from the game's
+  finished tournaments, across communities; hidden tournaments and communities do not count, nor does one whose last day
+  is not before the first day of the tournament in question. The three numbers are fitted on the 30 latest tournaments
+  that were over before the cutoff started and stored as the `standings` artifact, which never forecasts a tournament
+  that started before its training data ended.
+- **Frozen forecast** — the forecast (and the strengths it starts from) is rewritten until the first result is confirmed and
+  then left alone for good, even if that result is taken back, so over- and underperformance keeps one yardstick. Only the
+  CLI's `infer` and `backfill` write one later, also where there is none.
   Until then the public tournament read has no `predicted_place` and the standings distribution is empty, except for a
   viewer with `analytics.update` in the tournament's own workspace: the numbers would be a hint for the predictions.
 - **Title odds** — while a tournament is live, every team's chance to win and its likely places, on the real bracket: the
   frozen strengths are corrected by the series played so far and the rest is played out 1000 times with the engines that
   run it (`src/services/live_odds.py`, `src/domain/odds.py`). One row per tournament in `analytics.tournament_odds`,
-  `ready`, `waiting` (a playoff neither wired nor seated), `unsupported` or `failed`; `start` keeps the chances from
-  before the first series. This service only writes them: `rpc.tournament.odds_get` of tournament-service serves them,
+  `ready`, `waiting` (who plays on is not known yet), `unsupported` or `failed`; `start` keeps the chances from
+  before the first result. This service only writes them: `rpc.tournament.odds_get` of tournament-service serves them,
   since it knows when predictions are open.
 - **Model lifecycle** — training, calibration, backtesting, and the
   artifact registry that marks one artifact active per model kind.

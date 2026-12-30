@@ -3301,7 +3301,7 @@ through the encounter.
 per `(tournament, team, algorithm)` with mean, median, p10/p90, top-1/3/8 probabilities and the
 full histogram. A scalar "predicted place" is the rounded mean, derived at read time; the older
 scalar predictions table was dropped rather than kept in sync.
-It is written before the first series and then frozen, with the team strengths it was drawn from.
+It is written until the first result is confirmed and then frozen, with the team strengths it was drawn from.
 
 `tournament_odds` holds one row per tournament: every team's title chance and likely places on the real
 bracket, played out again after each confirmed series. `generation` names the standings

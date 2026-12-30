@@ -11,16 +11,18 @@ from __future__ import annotations
 
 import typing
 from dataclasses import dataclass
+from datetime import date
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import ChronoRow, chrono_sort_key, tournament_chrono_key
+from shared.core.chrono import ChronoRow, chrono_days, chrono_sort_key, tournament_chrono_key
 from shared.services.workspace_scope import workspace_scope_filter
 
 __all__ = (
     "TimeSeriesSplit",
+    "first_day",
     "tournaments_up_to",
 )
 
@@ -55,6 +57,13 @@ class TimeSeriesSplit:
         return cls(train_ids=train_ids, val_id=val_id, test_id=int(test_id))
 
 
+async def first_day(session: AsyncSession, tournament_id: int) -> date:
+    """The day the tournament starts: what a forecast of it may know was over before."""
+    tournament = models.Tournament
+    dates = sa.select(tournament.id, tournament.start_date, tournament.end_date, tournament.created_at)
+    return chrono_days((await session.execute(dates.where(tournament.id == tournament_id))).one())[0]
+
+
 async def tournaments_up_to(
     session: AsyncSession,
     cutoff_tournament_id: int,
@@ -65,7 +74,7 @@ async def tournaments_up_to(
 ) -> list[sa.Row]:
     """Return ``discipline`` tournaments up to and including the cutoff, in tournament chronology.
 
-    Rows carry ``id, start_date, end_date, created_at``. An unknown cutoff id
+    Rows carry ``id, start_date, end_date, created_at, is_finished``. An unknown cutoff id
     yields ``[]`` rather than a silently mis-anchored window. A cutoff that exists but belongs to another discipline,
     or to a workspace outside the requested scope, contradicts the request and raises ``ValueError``: it would anchor
     one game's (or one tenant's) history window on another's date.
@@ -94,6 +103,7 @@ async def tournaments_up_to(
             models.Tournament.start_date,
             models.Tournament.end_date,
             models.Tournament.created_at,
+            models.Tournament.is_finished,
         )
         .where(
             sa.tuple_(*tournament_chrono_key()) <= sa.tuple_(*cutoff[:3]),
