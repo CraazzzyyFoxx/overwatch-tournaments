@@ -56,7 +56,7 @@ interface LogUploadDialogProps {
   onUploaded?: () => void;
   /** Watch the folder and offer the automatic tab. Only the encounter and lobby rooms opt in. */
   autoUpload?: boolean;
-  /** The match of this room while it is on air: its growing log feeds the broadcast. */
+  /** The match of this room: its growing log feeds the match page and, on air, the broadcast. */
   live?: LiveMatch | null;
 }
 

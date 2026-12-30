@@ -22,7 +22,7 @@ interface AutoUploadEntry {
   name: string;
   state: AutoUploadEntryState;
   at: number;
-  /** The map as the game names it; known only while its match is on air. */
+  /** The map as the game names it; known only in the room of its match. */
   map: string | null;
   /** Why it was `rejected`. */
   failure?: ApiError;
@@ -48,12 +48,14 @@ export const useLogAutoUploadStore = create<AutoUploadState>(() => ({
   grant: null
 }));
 
-/** The match on air whose log this browser reads, when its computer has made the game lobby. */
+/** The match whose growing log this browser reads, when its computer has made the game lobby. */
 export interface LiveMatch {
   workspaceId: number;
   encounterId: number;
   /** The game that writes the log. */
   discipline: string;
+  /** The broadcast shows it: kill streaks and wins are told too, and the account need not upload by itself. */
+  onAir: boolean;
 }
 
 /** A file that appeared or changed after watching began. */
@@ -75,6 +77,8 @@ interface LiveReading {
   offset: number;
   /** Finished when the watcher first saw it: news to nobody. */
   old: boolean;
+  /** The state told last: when, and how much of the file it was read from. */
+  told: { at: number; offset: number };
 }
 
 const LOCK_NAME = "aqt-log-auto-upload";
@@ -82,7 +86,9 @@ const TICK_MS = 1_000;
 const POLL_TICKS = 5;
 // shortcut: every poll asks each file of the folder for its size; follow the growing one alone if that gets slow.
 const LIVE_POLL_TICKS = 2;
-// shortcut: a fixed quiet window stands in for "the match ended" while the match is not on air; the server's
+/** How often the match page learns where the map stands. */
+const STATE_MS = 5_000;
+// shortcut: a fixed quiet window stands in for "the match ended" where the log is not read as it grows; the server's
 // match_end check is the real gate. A long in-match pause costs one rejected
 // upload, and the next write to the file re-arms it.
 const QUIET_MS = 20_000;
@@ -142,9 +148,10 @@ async function ensurePermission(handle: LogDirectoryHandle, tick: () => Promise<
  * Lock makes other tabs wait their turn. `enabled` is the page's opt-in; the
  * account setting alone does not start it.
  *
- * While the match is on air (`live`) a connected folder is enough: the growing
- * log is read as it is written and told to the broadcast. Uploading stays the
- * account's own choice.
+ * In the room of a match (`live`) the growing log is read as it is written, and
+ * the server is told where the map stands: the match page shows it later. While
+ * the match is on air a connected folder is enough for that, and the broadcast
+ * hears of streaks and wins. Uploading stays the account's own choice.
  */
 export function useLogAutoUpload({
   enabled,
@@ -156,7 +163,7 @@ export function useLogAutoUpload({
   const directory = useLogDirectory();
   const instance = useId();
   const uploads = directory.autoUpload;
-  const handle = enabled && (uploads || live) ? directory.handle : null;
+  const handle = enabled && (uploads || live?.onAir) ? directory.handle : null;
   const accountId = directory.accountId;
   // Callers build `scope` inline: the effect restarts on its value, not its identity.
   const scopeKey = JSON.stringify(scope);
@@ -189,15 +196,17 @@ export function useLogAutoUpload({
       let refused = false;
 
       async function tell(match: LiveMatch, report: CastLiveReport) {
-        for (let attempt = 1; !refused && !signal.aborted; attempt += 1) {
+        // A state is soon followed by a fresher one, unless the map is over.
+        const attempts = report.state?.finished === false ? 1 : LIVE_ATTEMPTS;
+        for (let attempt = 1; (report.state || !refused) && !signal.aborted; attempt += 1) {
           try {
             return await castMatchService.reportLive(match.workspaceId, match.encounterId, report);
           } catch (cause) {
             if (cause instanceof ApiError && cause.status < 500) {
-              refused = cause.status === 409;
+              if (cause.status === 409) refused = true;
               return;
             }
-            if (attempt === LIVE_ATTEMPTS) return;
+            if (attempt === attempts) return;
             await tick();
           }
         }
@@ -213,7 +222,9 @@ export function useLogAutoUpload({
         const events: LiveLogEvent[] = [];
         const reader = log.live?.reader ?? liveLogReader(discipline);
         if (!reader) return events;
-        const live = log.live ?? { discipline, reader, decoder: new TextDecoder(), offset: 0, old: false };
+        const live = log.live ?? {
+          discipline, reader, decoder: new TextDecoder(), offset: 0, old: false, told: { at: 0, offset: 0 }
+        };
         if (live.old || live.offset === entry.size) return events;
         try {
           const file = await entry.handle.getFile();
@@ -237,8 +248,15 @@ export function useLogAutoUpload({
 
       async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
         for (const { time, report } of await read(log, entry, match.discipline)) {
-          if (log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
+          if (match.onAir && log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
         }
+        const { live } = log;
+        if (!live || live.old || live.offset <= live.told.offset) return;
+        const { map, finished, standing } = live.reader;
+        if (!standing || (!finished && Date.now() - live.told.at < STATE_MS)) return;
+        // Nothing the game writes after the end changes the state.
+        live.told = { at: Date.now(), offset: finished ? Infinity : live.offset };
+        await tell(match, { log: entry.name, map, ...standing });
       }
 
       async function send(log: TrackedLog, entry: LogFileEntry, map: string | null) {
@@ -276,7 +294,7 @@ export function useLogAutoUpload({
         while (!signal.aborted) {
           if (!(await ensurePermission(folder, tick, signal))) return;
           const { live } = latest.current;
-          if (!live) refused = false;
+          if (!live?.onAir) refused = false;
           try {
             const files = await listLogFiles(folder);
             store.setState({ status: "watching", error: null });
@@ -302,7 +320,7 @@ export function useLogAutoUpload({
               tracked.set(file.name, seen);
               if (grew) Object.assign(seen, { stamp, since: now, tried: false, failed: false });
               if (live) await follow(seen, file, live);
-              // Kept while the match is off the air: read again from the start, the log would tell the same twice.
+              // Kept while there is no match to tell of: read again from the start, the log would tell the same twice.
               const reading = live && seen.live;
               const map = reading?.reader.map ?? null;
               if (grew) {
@@ -310,7 +328,7 @@ export function useLogAutoUpload({
                 continue;
               }
               if (seen.tried || !latest.current.uploads) continue;
-              // On air the log itself says whether the map is over.
+              // The log itself says whether the map is over.
               if (reading && !reading.reader.finished) continue;
               const settled = reading && !reading.old && !seen.failed;
               if (!settled && now - seen.since < QUIET_MS) continue;
@@ -336,7 +354,7 @@ export function useLogAutoUpload({
         try {
           for (const entry of await listLogFiles(folder)) {
             const log = tracked.get(entry.name);
-            // Only a log that was followed on air is known to have ended.
+            // Only a log that was followed is known to have ended.
             if (!log?.live || log.tried) continue;
             await read(log, entry, log.live.discipline);
             if (!log.live?.reader.finished || log.live.old) continue;
