@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogDirectoryHandle, LogFileHandle } from "./browser-directory";
+import WorkshopLogReader from "@/disciplines/overwatch/live-log";
 import { ApiError } from "@/lib/api/error";
 import type { CastLiveReport } from "@/types/cast.types";
 import { useLogAutoUpload, useLogAutoUploadStore } from "./use-log-auto-upload";
@@ -535,6 +536,34 @@ describe("while the match is on air", () => {
       await tick(30_000);
       expect(states()).toEqual([0, 600]);
       expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("looks for the end of a quiet log once, until it grows", async () => {
+      const settle = vi.spyOn(WorkshopLogReader.prototype, "settle");
+      await open(PLAYED);
+      write(START);
+      await tick();
+      settle.mockClear();
+      write(streak(10));
+      await tick(120_000);
+      expect(settle).toHaveBeenCalledTimes(1);
+      write(streak(200));
+      await tick(120_000);
+      expect(settle).toHaveBeenCalledTimes(2);
+      settle.mockRestore();
+    });
+
+    it("says nothing more of a map once the next one is told of, and still uploads its log", async () => {
+      await open(PLAYED);
+      write(START, "one.log");
+      await tick();
+      // Its end is seen only after twenty quiet seconds, and by then the next map is on.
+      write(CUT, "one.log");
+      await tick(10_000);
+      write(START, "two.log");
+      await tick(30_000);
+      expect(reports().map(({ log }) => log)).toEqual(["one.log", "one.log", "two.log"]);
+      expect(upload.mock.calls.map(([{ files: sent }]) => (sent[0] as File).name)).toEqual(["one.log"]);
     });
 
     it("does not read a file the server would refuse for its size", async () => {

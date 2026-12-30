@@ -79,6 +79,8 @@ interface LiveReading {
   old: boolean;
   /** The state told last: when, how much of the file it was read from, and whether it was the end. */
   told: { at: number; offset: number; finished: boolean };
+  /** How much of the file there was when its end was last looked for. */
+  settled: number;
 }
 
 const LOCK_NAME = "aqt-log-auto-upload";
@@ -101,9 +103,6 @@ const FEED_SIZE = 8;
 const MAX_LOG_BYTES = 25 * 1024 * 1024;
 
 const stampOf = (file: LogFileEntry) => `${file.lastModified}:${file.size}`;
-
-const stateReport = (log: string, { map, standing }: LiveLogReader): CastLiveReport | null =>
-  standing && { log, map, ...standing };
 
 /** Why the server did not take one file of an upload. */
 export const refusedFile = ({ error, status, fields }: LogUploadError) =>
@@ -199,6 +198,8 @@ export function useLogAutoUpload({
       const tracked = new Map<string, TrackedLog>();
       /** The server said that another match is on air. */
       let refused = false;
+      /** When the newest log a state was told of was written: an older one, seen to end only now, is a map ago. */
+      let newestTold = 0;
 
       async function tell(match: LiveMatch, report: CastLiveReport) {
         // A state is soon followed by a fresher one, unless the map is over.
@@ -232,10 +233,16 @@ export function useLogAutoUpload({
         const reader = log.live?.reader ?? liveLogReader(match.discipline);
         if (!reader) return events;
         const live = log.live ?? {
-          match, reader, decoder: new TextDecoder(), offset: 0, old: false, told: { at: 0, offset: 0, finished: false }
+          match, reader, decoder: new TextDecoder(), offset: 0, old: false, told: { at: 0, offset: 0, finished: false },
+          settled: 0
+        };
+        const settle = () => {
+          if (live.settled === live.offset) return [];
+          live.settled = live.offset;
+          return live.reader.settle();
         };
         if (live.old) return events;
-        if (live.offset === entry.size) return quiet ? live.reader.settle() : events;
+        if (live.offset === entry.size) return quiet ? settle() : events;
         try {
           const file = await entry.handle.getFile();
           const readTo = async (end: number) => {
@@ -245,7 +252,7 @@ export function useLogAutoUpload({
           };
           if (!log.live) {
             await readTo(Math.min(log.firstSize, entry.size));
-            live.reader.settle();
+            settle();
             live.old = live.reader.finished;
           }
           if (!live.old) await readTo(entry.size);
@@ -255,7 +262,7 @@ export function useLogAutoUpload({
         }
         log.live = live;
         if (live.old) return [];
-        return quiet ? [...events, ...live.reader.settle()] : events;
+        return quiet ? [...events, ...settle()] : events;
       }
 
       async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
@@ -265,12 +272,12 @@ export function useLogAutoUpload({
         const { live } = log;
         // Nothing the game writes after the end changes the state. A room that is left tells it in `finish`.
         if (!live || live.old || live.told.finished || signal.aborted) return;
-        const { finished } = live.reader;
+        const { map, finished, standing } = live.reader;
         if (!finished && (live.offset === live.told.offset || Date.now() - live.told.at < STATE_MS)) return;
-        const report = stateReport(entry.name, live.reader);
-        if (!report) return;
+        if (!standing || entry.lastModified < newestTold) return;
+        newestTold = entry.lastModified;
         live.told = { at: Date.now(), offset: live.offset, finished };
-        await tell(match, report);
+        await tell(match, { log: entry.name, map, ...standing });
       }
 
       async function send(log: TrackedLog, entry: LogFileEntry, map: string | null) {
@@ -381,10 +388,13 @@ export function useLogAutoUpload({
               last = next;
             }
             const { match, reader, told } = log.live;
-            const report = told.finished ? null : stateReport(entry.name, reader);
+            const { map, standing } = reader;
+            const untold = standing && !told.finished && last.lastModified >= newestTold;
             await Promise.all([
-              report && castMatchService.reportLive(match.workspaceId, match.encounterId, report).catch(() => undefined),
-              send(log, last, reader.map)
+              untold && castMatchService
+                .reportLive(match.workspaceId, match.encounterId, { log: entry.name, map, ...standing })
+                .catch(() => undefined),
+              send(log, last, map)
             ]);
           }
         } finally {
