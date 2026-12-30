@@ -402,6 +402,17 @@ def test_an_empty_leaderboard_crowns_nobody() -> None:
     assert refusal(board(mode="swiss_status", swiss_status="qualified")) == "waiting"
     assert _places(board(mode="manual", manual=[2]), sims=5).tolist() == [[2, 1]] * 5
 
+    # The flow leaves a merge pending while any of its inputs is empty, and with it the board behind it.
+    plan = board(mode="swiss_status", swiss_status="qualified")
+    merged = replace(
+        plan,
+        nodes=[*plan.nodes, _node(4, FlowNodeKind.MERGE)],
+        edges=_wire(
+            (1, "ranking", 2, "ranking"), (1, "ranking", 4, "a"), (2, "passed", 4, "b"), (4, "merged", 3, "ranking")
+        ),
+    )
+    assert refusal(merged) == "waiting"
+
 
 def test_a_bracket_whose_size_the_results_decide_has_to_wait() -> None:
     """One best-of-two round, a win qualifies: nobody, one, two teams go through, or both matches are drawn."""

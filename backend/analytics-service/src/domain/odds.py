@@ -788,8 +788,8 @@ class _Game:
         for edge in self.incoming[node_id]:
             self._outputs(edge.source_node_id, outputs)
         inputs = [outputs[edge.source_node_id, edge.source_port] for edge in self.incoming[node_id]]
-        if not inputs:
-            raise _Waiting(f"node {node_id} is not wired")
+        if not inputs or not all(inputs):
+            raise _Waiting(f"node {node_id} has an input without teams")
         config: Any = self.configs.get(node_id)
         self._assert_chosen(node_id)
         if node.kind == FlowNodeKind.FILTER:
