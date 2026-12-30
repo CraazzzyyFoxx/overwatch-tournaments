@@ -35692,6 +35692,18 @@
           "title": "Is Current Provenance",
           "type": "boolean"
         },
+        "lobby_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lobby Encounter Id"
+        },
         "observation_revision": {
           "anyOf": [
             {

@@ -1563,6 +1563,8 @@ export interface LogProcessingRecord {
   attached_encounter_id: number | null;
   attached_encounter_game_id: number | null;
   attached_encounter_name: string | null;
+  /** The encounter the lobby code was copied for, as the log's own text claims; it may name no match at all. */
+  lobby_encounter_id: number | null;
   filename: string;
   status: LogProcessingStatus;
   source: string;

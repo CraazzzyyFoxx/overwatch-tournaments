@@ -30346,6 +30346,11 @@ export interface components {
              */
             is_current_provenance: boolean;
             /**
+             * Lobby Encounter Id
+             * @default null
+             */
+            lobby_encounter_id: number | null;
+            /**
              * Observation Revision
              * @default null
              */

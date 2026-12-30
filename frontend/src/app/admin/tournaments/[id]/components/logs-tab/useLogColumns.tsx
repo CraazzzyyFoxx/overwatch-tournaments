@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -79,6 +80,12 @@ export function useLogColumns({
               <p className="truncate">{tx("mixJob", { name: row.original.custom_game_name })}</p>
             ) : null}
             <p className="truncate">{row.original.attached_encounter_name}</p>
+            {row.original.lobby_encounter_id != null &&
+            row.original.lobby_encounter_id !== row.original.attached_encounter_id ? (
+              <Link href={`/encounters/${row.original.lobby_encounter_id}`} className="block underline underline-offset-4">
+                {tx("lobbyMatch", { id: row.original.lobby_encounter_id })}
+              </Link>
+            ) : null}
           </div>
         )
       },

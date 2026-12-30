@@ -152,6 +152,7 @@ def _record_to_dict(
         "custom_game_name": custom_game_name,
         "attached_encounter_game_id": game_id,
         "attached_encounter_name": encounter_name,
+        "lobby_encounter_id": record.lobby_encounter_id,
         "filename": record.filename,
         "status": record.status.value,
         "source": record.source_kind,
