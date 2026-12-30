@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import chrono_days, ended_at_expr
+from shared.core.chrono import chrono_days
 from src.core.analytics_exports import analytics_exports
 
 __all__ = ("build_forecast_frame", "build_series_frame", "build_team_priors")
@@ -29,7 +29,7 @@ async def _history(
     and of those themselves.
 
     Only finished tournaments count: an open one may have results to come, whatever its dates say. Hidden tournaments,
-    tournaments of hidden workspaces and those nobody knows the end of do not.
+    tournaments of hidden workspaces and those without an end date do not.
     """
     tournament, workspace = models.Tournament, models.Workspace
     counts = sa.and_(tournament.is_finished.is_(True), tournament.is_hidden.is_(False), workspace.is_hidden.is_(False))
@@ -38,7 +38,7 @@ async def _history(
             tournament.id,
             tournament.start_date,
             tournament.created_at,
-            ended_at_expr().label("ended_at"),
+            tournament.end_date,
             counts.label("counts"),
         )
         .join(workspace, workspace.id == tournament.workspace_id)
