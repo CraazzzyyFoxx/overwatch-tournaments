@@ -5107,7 +5107,19 @@
         "pregame": "Pre-game"
       },
       "mapsUnplayed": "{count, plural, one {# more map} other {# more maps}} not played",
-      "mapsUnnumbered": "Maps without a number: their logs carry none"
+      "mapsUnnumbered": "Maps without a number: their logs carry none",
+      "live": {
+        "title": "Map in play",
+        "round": "round {n}",
+        "ready": "Ultimate ready: {players}",
+        "kills": "Kills",
+        "chance": "Chance by kills",
+        "feed": "Last kills",
+        "killed": "<b>{player}</b> killed {victim}",
+        "delay": "Shown {delay} late, so that it is of no help to the players.",
+        "silent": "No news from the lobby. This is the last we know.",
+        "finished": "The map is over."
+      }
     },
     "history": {
       "participation": "Participation #{id}",
@@ -12496,7 +12508,7 @@
     "povStreams": {
       "title": "Participant streams",
       "delay": "POV stream delay, seconds",
-      "delayHint": "Shifts the timestamps in participants’ past broadcasts. Set it to the delay the tournament rules require of POV streams."
+      "delayHint": "Shifts the timestamps in participants’ past broadcasts. Set it to the delay the tournament rules require of POV streams. If it is longer than two minutes, the match page also shows the map in play that late."
     },
     "rules": {
       "hint": "Markdown, shown to everyone on the tournament's Rules tab. The tab appears only once this is not empty. Clearing it unpublishes the document. Write sections as <code>##</code> headings (<code>###</code> for subsections): two or more of them give the public page a table of contents. Bold text on its own line does not.",
