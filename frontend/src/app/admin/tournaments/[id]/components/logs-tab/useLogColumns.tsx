@@ -38,6 +38,7 @@ export function useLogColumns({
 }>): ColumnDef<LogProcessingRecord>[] {
   const t = useTranslations("adminTournament.logs");
   const tx = useTranslations("adminTournament.logsExtra");
+  const tl = useTranslations("accountSettings.logDirectory");
   const refusal = useTranslations("adminErrors") as unknown as (code: LogOperationErrorCode) => string;
   const format = useFormatter();
   return useMemo<ColumnDef<LogProcessingRecord>[]>(
@@ -85,7 +86,7 @@ export function useLogColumns({
       {
         // Pill only for the states that want attention (failed, awaiting a link,
         // processing); queued is a muted word, processed is nothing. Below it,
-        // at most one line: why nothing can be done, or what is awaited.
+        // at most one line: why nothing can be done, what is awaited, or what the log lacks.
         id: "status",
         header: t("status"),
         accessorFn: (record) => t(STATUS_META[record.status].key),
@@ -101,6 +102,8 @@ export function useLogColumns({
             tx(retryRefusal)
           ) : record.status === "awaiting_link" ? (
             tx("awaitingLinkHint")
+          ) : record.missing_events?.length ? (
+            tl("missingEvents", { missing: record.missing_events.join("_") })
           ) : null;
           return (
             <div className="max-w-[22rem] space-y-1">
@@ -202,6 +205,6 @@ export function useLogColumns({
         { rowLabel: (record) => getLogFileName(record.filename) }
       )
     ],
-    [noEncounters, onRetry, onAttach, format, t, tx, refusal]
+    [noEncounters, onRetry, onAttach, format, t, tx, tl, refusal]
   );
 }

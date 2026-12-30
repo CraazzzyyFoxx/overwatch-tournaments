@@ -26,6 +26,8 @@ interface AutoUploadEntry {
   map: string | null;
   /** Why it was `rejected`. */
   failure?: ApiError;
+  /** What the `uploaded` log lacks: `kills`, `ultimates`. */
+  missing?: string[];
 }
 
 interface AutoUploadState {
@@ -112,9 +114,9 @@ function startClock(signal: AbortSignal): () => Promise<void> {
   });
 }
 
-function record(name: string, state: AutoUploadEntryState, map: string | null, failure?: ApiError) {
+function record(name: string, state: AutoUploadEntryState, map: string | null, detail: Pick<AutoUploadEntry, "failure" | "missing"> = {}) {
   useLogAutoUploadStore.setState(({ entries }) => ({
-    entries: [{ name, state, at: Date.now(), map, failure }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
+    entries: [{ name, state, at: Date.now(), map, ...detail }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
   }));
 }
 
@@ -152,7 +154,7 @@ export function useLogAutoUpload({
   live = null,
   onUploaded
 }: Readonly<{ enabled: boolean; scope: LogUploadScope; live?: LiveMatch | null; onUploaded?: () => void }>) {
-  const t = useTranslations("accountSettings.logDirectory.auto");
+  const t = useTranslations("accountSettings.logDirectory");
   const directory = useLogDirectory();
   const instance = useId();
   const uploads = directory.autoUpload;
@@ -249,20 +251,24 @@ export function useLogAutoUpload({
           const failure = result.errors[0];
           if (failure) {
             // Unfinished or invalid: retried only when the file changes again.
-            record(entry.name, "rejected", map, refusedFile(failure));
+            record(entry.name, "rejected", map, { failure: refusedFile(failure) });
             return;
           }
           baseline.set(entry.name, entry);
           tracked.delete(entry.name);
-          record(entry.name, "uploaded", map);
+          const missing = result.uploaded[0]?.missing_events ?? [];
+          record(entry.name, "uploaded", map, { missing });
           latest.current.onUploaded?.();
-          notify.success(latest.current.t("uploadedToast"), {
-            description: latest.current.t("uploadedToastDescription", { name: entry.name })
-          });
+          const { t } = latest.current;
+          if (missing.length) {
+            notify.warning(t("auto.uploadedToast"), { description: t("missingEvents", { missing: missing.join("_") }) });
+          } else {
+            notify.success(t("auto.uploadedToast"), { description: t("auto.uploadedToastDescription", { name: entry.name }) });
+          }
         } catch (cause) {
           if (cause instanceof ApiError && cause.status === 403) {
             // No right to upload here: asking again changes nothing.
-            record(entry.name, "rejected", map, cause);
+            record(entry.name, "rejected", map, { failure: cause });
             return;
           }
           // Transport failure says nothing about the file: try again after another quiet window.

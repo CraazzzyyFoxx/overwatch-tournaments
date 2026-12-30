@@ -148,8 +148,21 @@ function DirectoryUploadDialog({
       setPicked((current) => ({ ...current, files: current.files.filter((file) => !uploadedNames.has(file.name)) }));
       if (uploadedCount) onUploaded?.();
       // Refused files keep the dialog open, listed and still selected: a retry must not resend successes.
-      if (result.errors.length === 0) {
-        setOpen(false);
+      if (result.errors.length === 0) setOpen(false);
+      const incomplete = result.uploaded.filter((item) => item.missing_events?.length);
+      if (incomplete.length) {
+        notify.warning(t("queued"), {
+          description: (
+            <ul className="space-y-1">
+              {incomplete.map((item) => (
+                <li key={item.record_id} className="wrap-anywhere">
+                  {`${item.filename}: ${t("missingEvents", { missing: item.missing_events!.join("_") })}`}
+                </li>
+              ))}
+            </ul>
+          )
+        });
+      } else if (result.errors.length === 0) {
         notify.success(t("queued"), { description: t("queuedDescription", { count: uploadedCount }) });
       }
     },
@@ -426,23 +439,26 @@ function DirectoryUploadDialog({
 }
 
 function AutoUploadFeed() {
-  const t = useTranslations("accountSettings.logDirectory.auto");
+  const t = useTranslations("accountSettings.logDirectory");
   const format = useFormatter();
   const describeError = useDescribeError();
   const entries = useLogAutoUploadStore((state) => state.entries);
 
-  if (!entries.length) return <p className="text-caption text-pretty text-[color:var(--aqt-fg-muted)]">{t("feedEmpty")}</p>;
+  if (!entries.length) return <p className="text-caption text-pretty text-[color:var(--aqt-fg-muted)]">{t("auto.feedEmpty")}</p>;
   return (
-    <ul aria-label={t("feed")} className="divide-y divide-[color:var(--aqt-border)] rounded-lg border border-[color:var(--aqt-border)]">
+    <ul aria-label={t("auto.feed")} className="divide-y divide-[color:var(--aqt-border)] rounded-lg border border-[color:var(--aqt-border)]">
       {entries.map((entry) => (
         <li key={entry.name} className="space-y-0.5 px-3 py-2">
           <div className="flex items-center gap-3 text-sm">
             <span className="min-w-0 flex-1 truncate text-[color:var(--aqt-fg)]" title={entry.name}>{entry.name}</span>
             <span className={cn("shrink-0 text-caption", TONE_TEXT[ENTRY_TONE[entry.state]])}>
-              {t(`state.${entry.state}`, { time: format.dateTime(new Date(entry.at), { timeStyle: "short" }) })}
+              {t(`auto.state.${entry.state}`, { time: format.dateTime(new Date(entry.at), { timeStyle: "short" }) })}
             </span>
           </div>
           {entry.failure ? <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{describeError(entry.failure).message}</p> : null}
+          {entry.missing?.length ? (
+            <p className="text-caption text-pretty text-warning">{t("missingEvents", { missing: entry.missing.join("_") })}</p>
+          ) : null}
         </li>
       ))}
     </ul>

@@ -1584,6 +1584,8 @@ export interface LogProcessingRecord {
   is_current_provenance: boolean;
   /** Document teams in canonical order, awaiting_link only: the bind team map is keyed by `key`. */
   teams: LogDocumentTeam[];
+  /** What a processed log of the last two weeks lacks: `kills`, `ultimates`. Absent from an older worker. */
+  missing_events?: string[];
 }
 
 interface LogIngestIssue {
@@ -1692,6 +1694,8 @@ interface LogUploadItem {
   record_id: number;
   filename: string;
   attached_encounter_id: number | null;
+  /** What the lobby did not record: `kills`, `ultimates`. The log is parsed all the same. Absent from an older worker. */
+  missing_events?: string[];
 }
 
 export interface LogUploadError {
