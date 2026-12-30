@@ -50,6 +50,13 @@ push() { # metric, value: straight into this host's Prometheus, for monitoring/p
 	printf '# TYPE %s gauge\n%s %s\n' "$1" "$1" "$2" |
 		docker exec -i owt-monitoring-prometheus-1 promtool push metrics http://127.0.0.1:9090
 }
+# Until this has reached Prometheus, the last successes there are an older stream's. Under the lock, so that a check of
+# that stream which still runs reports before it and not after.
+forget_successes() { # stream
+	[ -e "$WAL_DIR/$1/unreported" ] || return 0
+	push owt_wal_base_last_success_timestamp_seconds 0 &&
+		push owt_wal_restore_last_success_timestamp_seconds 0 && rm "$WAL_DIR/$1/unreported"
+}
 content() { [ ! -e "$1" ] || cat "$1"; }
 current_stream() { content "$WAL_DIR/.current"; }
 publish() { # file, content: whole, and on disk before anything depends on it
@@ -108,7 +115,7 @@ keep_position() { # stream directory
 }
 
 stream() {
-	local tunnel receiver keeper limit slot lsn timeline current have metric dropped=$WAL_DIR/.slot-dropped
+	local tunnel receiver keeper limit slot lsn timeline current have dropped=$WAL_DIR/.slot-dropped
 	# shellcheck disable=SC2046
 	trap 'docker rm -fv owt-wal owt-wal-position >/dev/null 2>&1; kill $(jobs -p) 2>/dev/null' EXIT
 	trap 'exit 0' TERM INT
@@ -161,6 +168,7 @@ stream() {
 		current=$(date -u +$STAMP)-${identity%% *}
 		mkdir "$WAL_DIR/$current" "$WAL_DIR/$current/wal" "$WAL_DIR/$current/base"
 		publish "$WAL_DIR/$current/identity" "$identity"
+		publish "$WAL_DIR/$current/unreported" "$current"
 		publish "$WAL_DIR/.current" "$current"
 		echo "new stream $current from $lsn"
 	fi
@@ -172,11 +180,7 @@ stream() {
 	keeper=$!
 	echo "streaming into $current"
 	have=("$WAL_DIR/$current"/base/*)
-	[ ${#have[@]} -gt 0 ] || (
-		# The last successes were an older stream's.
-		for metric in base restore; do push "owt_wal_${metric}_last_success_timestamp_seconds" 0 || true; done
-		"$SCRIPT_DIR/wal.sh" base "$current" && "$SCRIPT_DIR/wal.sh" check
-	) &
+	[ ${#have[@]} -gt 0 ] || ("$SCRIPT_DIR/wal.sh" base "$current" && "$SCRIPT_DIR/wal.sh" check) &
 	wait -n "$tunnel" "$receiver" "$keeper" || true
 	die "the tunnel, pg_receivewal or the reading of its position ended"
 }
@@ -187,6 +191,7 @@ base() { # [stream]
 	push owt_wal_disk_free_bytes $(($(df -B1 --output=avail "$WAL_DIR" | tail -1))) || true # a base is worth more
 	stream=${1:-$(current_stream)}
 	[ -n "$stream" ] || die "no stream yet: journalctl -u owt-wal"
+	forget_successes "$stream" || true
 	production
 	of_production "$stream" || die "production no longer is the database of stream $stream: journalctl -u owt-wal"
 	rm -rf "$WAL_DIR"/*/.new
@@ -195,6 +200,7 @@ base() { # [stream]
 	pg pg_verifybackup --quiet "/wal/$stream/.new"
 	# Named by its end: it can only be restored to a later moment.
 	mv -T "$WAL_DIR/$stream/.new" "$WAL_DIR/$stream/base/$(date -u +$STAMP)"
+	forget_successes "$stream"
 	push owt_wal_base_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) base ok, $(du -sh "$WAL_DIR" | cut -f1) in $WAL_DIR"
 }
@@ -242,6 +248,7 @@ check() {
 	current=$(current_stream)
 	bases=("$WAL_DIR/$current"/base/*)
 	[ -n "$current" ] && [ ${#bases[@]} -gt 0 ] || die "the current stream has no base yet: nothing restores production as it is now"
+	forget_successes "$current" || true
 	trap 'docker rm -fv owt-wal-check >/dev/null 2>&1; rm -rf "$WAL_DIR/.check"' EXIT
 	docker rm -fv owt-wal-check >/dev/null 2>&1 || true
 	rm -rf "$WAL_DIR/.check"
@@ -266,6 +273,7 @@ check() {
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
 	prune "${bases[-1]}"
 	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
+	forget_successes "$current"
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) restore ok, the newest change was $age s old"

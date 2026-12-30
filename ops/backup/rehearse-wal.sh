@@ -29,8 +29,10 @@ printf '#!/bin/sh\nexec sleep infinity\n' >"$WORK/bin/ssh"
 cat >"$WORK/bin/docker" <<SHIM
 #!/bin/sh
 case "\$*" in
-*owt-monitoring-prometheus-1*) exec cat >>"$WORK/pushed" ;;
+*owt-monitoring-prometheus-1*) [ ! -e "$WORK/no-prometheus" ] || exit 1; exec cat >>"$WORK/pushed" ;;
 *pg_basebackup*) [ ! -e "$WORK/no-base" ] || exit 1 ;;
+*pg_verifybackup*) rm -f "$WORK/no-prometheus" ;;
+*"--name owt-wal-check "*) ! rm "$WORK/no-check" 2>/dev/null || exit 1 ;;
 *CREATE_REPLICATION_SLOT*) ! rm "$WORK/crash" 2>/dev/null || exit 1 ;;
 esac
 exec "$REAL_DOCKER" "\$@"
@@ -75,6 +77,9 @@ stream_off() {
 }
 trap cleanup EXIT
 restores() { grep -c "^owt_wal_restore_last_success.* [1-9]" "$WORK/pushed" || true; }
+never() { # base or restore: what Prometheus knows last is that this stream has had none
+	[[ $(grep "^owt_wal_$1_last_success" "$WORK/pushed" | tail -1) == *' 0' ]]
+}
 proven() { # number of checks that must have passed
 	for _ in $(seq 180); do
 		[ "$(restores)" -ge "$1" ] && return
@@ -203,10 +208,7 @@ old_bases=("$WORK/wal/$old"/base/*)
 "$WAL" restore "$WORK/discarded" "${old_bases[0]#"$WORK/wal/"}"
 [ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the named base did not bring back row $last"
 docker rm -fv owt-wal-restore >/dev/null
-for metric in base restore; do
-	[[ $(grep "^owt_wal_${metric}_last_success" "$WORK/pushed" | tail -1) == *' 0' ]] ||
-		die "the last $metric success of the stream before passes for the new one's"
-done
+never base && never restore || die "a success of the stream before passes for the new one's"
 stream_off
 rm "$WORK/no-base"
 stream_on
@@ -222,7 +224,16 @@ logged 'production has no slot'
 refused 'no base for the current stream' "$WAL" restore "$WORK/discarded-too"
 prod -c "SELECT pg_create_physical_replication_slot('wal_home', true)" >/dev/null
 logged 'max_slot_wal_keep_size on production is'
+
+say "Prometheus is away until the new stream's first base is there, and the first check fails: no older success stays"
+touch "$WORK/no-prometheus" "$WORK/no-check"
 prod -c "ALTER SYSTEM SET max_slot_wal_keep_size = '64MB'" -c "SELECT pg_reload_conf()" >/dev/null
+logged 'base ok'
+for _ in $(seq 60); do [ -e "$WORK/no-check" ] || break; sleep 1; done
+[ ! -e "$WORK/no-check" ] || die "there was no check to fail"
+! never base || die "the new base was not reported"
+never restore || die "a restore of the stream before passes for the new one's"
+"$WAL" check
 proven 3
 [ "$(cat "$WORK/wal/.current")" != "$before" ] || die "the new slot continued the old stream"
 
