@@ -35,8 +35,8 @@ mv_entity_global_stats = sa.table(
 )
 
 # The view that unpacks every ``values`` array back into one row per stat (migration ``statline01``): the whole-match,
-# round and team grains together, inactive stats included. For people, evidence and reads of single matches; a read
-# over many matches takes the arrays themselves (``shared.repository.stats_queries``). Its own MetaData: not a table.
+# round and team grains together, inactive stats included. For people and evidence; a page read takes the arrays
+# themselves (``shared.repository.stats_queries``, ``stats_reads.get_match_facts``). Its own MetaData: not a table.
 fact_rows = sa.Table(
     "fact_rows",
     sa.MetaData(),

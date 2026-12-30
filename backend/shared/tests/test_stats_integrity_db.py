@@ -21,7 +21,7 @@ from shared.models.stats.match import fact_rows
 from shared.repository import CatalogRoleRepository
 from shared.repository.stats import EventTypeRepository, IngestJobRepository, StatDefRepository, StatsMatchRepository
 from shared.repository.stats_queries import match_context, player_facts, team_scores
-from shared.repository.stats_reads import get_match_reads
+from shared.repository.stats_reads import get_match_facts, get_match_reads
 from shared.services.stats_evidence import EvidenceError, capture_stats_evidence, owner_scopes, stage_stats_evidence
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.testing import create_test_async_engine
@@ -37,7 +37,8 @@ async def seed_native_stats(session, tag: str, *, spec: DisciplineSpec | None = 
         tag,
         tag,
         dimensions=(DimensionSpec("role", "Role", "single", True, (RoleSpec("player", "Player"),)),),
-        stat_defs=(StatDefSpec("points", "Points"), StatDefSpec("score", "Score", group="team")),
+        # Slots follow this order, so it is not the codes' own.
+        stat_defs=(StatDefSpec("score", "Score", group="team"), StatDefSpec("points", "Points")),
         event_types=(EventTypeSpec("kill", "Kill"),),
     )
     await CatalogRoleRepository().project_module(session, spec)
@@ -241,6 +242,84 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
                         .where(team.c.match_id == fact["match_id"], team.c.source_position == 2)
                         .values(source_position=position)
                     )
+
+    async def test_match_facts_are_the_views_rows_in_the_documented_order(self) -> None:
+        match_id, stats, (_, character) = self.mine["match"].id, self.mine["stat_ids"], self.mine["catalog"]
+        grains = [
+            (team.id, member_id, entity_id, segment)
+            for team, member in zip(self.mine["participants"], self.mine["members"], strict=True)
+            for member_id, entity_id in (
+                (None, None),
+                (None, character.id),
+                (member.id, None),
+                (member.id, character.id),
+            )
+            for segment in (0, 1)
+        ]
+        await self.session.run_sync(
+            put_facts,
+            [
+                {
+                    "match_id": match_id,
+                    "encounter_team_id": team_id,
+                    "workspace_member_id": member_id,
+                    "entity_id": entity_id,
+                    "segment": segment,
+                    "stat_id": stat_id,
+                    "value": float(number * 10 + stat),
+                }
+                for number, (team_id, member_id, entity_id, segment) in enumerate(grains)
+                for stat, stat_id in enumerate(stats.values())
+                if (number + stat) % 3  # some stats of a line are not observed
+            ],
+        )
+        view, definition = fact_rows.c, models.StatDef
+        expected = await self.session.execute(
+            sa.select(
+                view.match_id,
+                view.encounter_team_id,
+                view.workspace_member_id,
+                view.entity_id,
+                view.segment,
+                definition.code,
+                view.value,
+            )
+            .join(definition, definition.id == view.stat_id)
+            .where(view.match_id == match_id)
+            .order_by(
+                view.segment,
+                view.encounter_team_id,
+                view.workspace_member_id.asc().nulls_first(),
+                view.entity_id.asc().nulls_first(),
+                definition.code,
+            )
+        )
+        facts = await get_match_facts(self.session, match_ids=[match_id])
+        self.assertGreater(len(facts), len(grains))
+        self.assertEqual([tuple(row) for row in expected], [tuple(fact) for fact in facts])
+
+    async def test_a_fact_of_a_foreign_or_non_character_entity_is_dropped_not_relabelled(self) -> None:
+        fact = self.mine["observations"]["facts"][0]
+        game_map, character = self.mine["catalog"]
+        # The entity foreign key already refuses a map; without it the reader still has to.
+        await self.session.execute(sa.text("SET LOCAL session_replication_role = replica"))
+        await self.session.run_sync(
+            put_facts,
+            [
+                {**fact, "entity_id": entity.id, "value": value}
+                for value, entity in enumerate((character, self.foreign["catalog"][1], game_map), start=1)
+            ],
+        )
+        self.assertEqual(
+            {None, character.id, self.foreign["catalog"][1].id, game_map.id},
+            set(
+                await self.session.scalars(
+                    sa.select(fact_rows.c.entity_id).where(fact_rows.c.match_id == fact["match_id"])
+                )
+            ),
+        )
+        rows = await get_match_facts(self.session, match_ids=[fact["match_id"]])
+        self.assertEqual([(None, 17.5), (character.id, 1.0)], [(row.entity_id, row.value) for row in rows])
 
     async def test_repository_rejects_foreign_owners_before_removing_prior_observations(self) -> None:
         before = await self._snapshot()

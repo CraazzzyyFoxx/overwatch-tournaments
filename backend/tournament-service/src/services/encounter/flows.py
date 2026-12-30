@@ -743,9 +743,21 @@ class EncounterFlowsService:
         # No tournament_id in the args, so this key can't carry a tournament's
         # cache generations — staleness is bounded by the short TTL.
         # ``native_`` namespaces the participant/fact document shape: a cached value of another shape is never read.
-        key="native_match_stats:v5:{match_id}:{entities}:{workspace_id}",
+        key="native_match_stats:v6:{match_id}:{entities}:{workspace_id}",
         prefix="fastapi:",
     )
+    async def match_page(
+        self,
+        session: AsyncSession,
+        match_id: int,
+        entities: list[str],
+        workspace_id: int | None = None,
+    ) -> dict[str, typing.Any]:
+        """``rpc.tournament.get_match``: the wire dict, since pickling thousands of fact models costs more than
+        building them."""
+        match = await self.get_match_with_stats(session, match_id, entities, workspace_id)
+        return match.model_dump(mode="json")
+
     async def get_match_with_stats(
         self,
         session: AsyncSession,
