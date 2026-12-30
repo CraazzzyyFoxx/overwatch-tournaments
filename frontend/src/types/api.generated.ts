@@ -30346,6 +30346,11 @@ export interface components {
              */
             is_current_provenance: boolean;
             /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
+            /**
              * Observation Revision
              * @default null
              */

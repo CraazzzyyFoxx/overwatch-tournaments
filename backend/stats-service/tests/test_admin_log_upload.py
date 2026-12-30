@@ -9,6 +9,7 @@ import base64
 import importlib
 import logging
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -521,6 +522,30 @@ class MatchLogOversizeMessageTests(IsolatedAsyncioTestCase):
             "Log file a.log exceeds the maximum size of 10 bytes",
             match_log_oversize_message(11, 10, filename="a.log"),
         )
+
+
+class MissingEventsTests(IsolatedAsyncioTestCase):
+    async def test_the_console_asks_only_about_recent_done_raw_logs(self) -> None:
+        now = datetime.now(UTC)
+
+        def job(job_id: int, **changes: object) -> SimpleNamespace:
+            row = {"discipline": "overwatch", "status": "done", "source_kind": "upload", "created_at": now}
+            return SimpleNamespace(id=job_id, **{**row, **changes})
+
+        silent = [
+            job(1, created_at=now - timedelta(days=15)),
+            job(2, status="failed"),
+            job(3, source_kind="external"),
+            job(4, source_kind="historical_reference"),
+        ]
+        session = SimpleNamespace(execute=AsyncMock(return_value=[(5, [None]), (6, ["kill", "ultimate_end"])]))
+        self.assertEqual({}, await admin_reads.missing_events(session, silent))
+        session.execute.assert_not_awaited()
+
+        found = await admin_reads.missing_events(session, [*silent, job(5), job(6, source_kind="discord")])
+        self.assertEqual({5: ["kills", "ultimates"]}, found)
+        asked = session.execute.await_args.args[0].compile().params["ingest_job_id_1"]
+        self.assertEqual([5, 6], sorted(asked))
 
 
 class MatchLogRowTypesTests(IsolatedAsyncioTestCase):

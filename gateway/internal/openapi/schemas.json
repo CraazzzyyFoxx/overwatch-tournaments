@@ -35692,6 +35692,14 @@
           "title": "Is Current Provenance",
           "type": "boolean"
         },
+        "missing_events": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Events",
+          "type": "array"
+        },
         "observation_revision": {
           "anyOf": [
             {

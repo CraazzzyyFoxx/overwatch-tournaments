@@ -73,6 +73,8 @@ class LogRecordRead(BaseModel):
     # Document teams in canonical order for an ``awaiting_link`` or ``failed`` job with a stored document (the bind
     # team map is keyed by these).
     teams: list[IngestTeamKey] = []
+    # What a done raw log of the last two weeks lacks (``DisciplineSpec.missing_events``: ``kills``, ``ultimates``).
+    missing_events: list[str] = []
 
     model_config = {"from_attributes": True}
 

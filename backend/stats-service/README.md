@@ -116,7 +116,7 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 
 | Method group | Surface |
 | --- | --- |
-| `rpc.stats.logs.*` | Match-log admin: queue depths, processing history and stats (with each job's structured error, observation revision, current-provenance flag and, while awaiting link, its document teams), upload, retry (`reparse` + `expected_revision` for a done log), whole-tournament reprocess |
+| `rpc.stats.logs.*` | Match-log admin: queue depths, processing history and stats (with each job's structured error, observation revision, current-provenance flag, while awaiting link its document teams and, for two weeks after the upload, what a done raw log lacks), upload, retry (`reparse` + `expected_revision` for a done log), whole-tournament reprocess |
 | `rpc.stats.ingest.*` | Canonical ingest: `submit`/`get` (workspace API key with `stats.ingest`) and the admin `bind` of an awaiting-link job to a game with the operator's team map |
 | `rpc.stats.rank.*` | Public rank reads (user and game-account history, current ranks, the game career), a player's play days and their refresh, plus collection admin: health stats, fetch log, career signals, trigger collection, re-enable auto-disabled accounts. `?discipline=` (default `overwatch`) picks the game's collector; a game without one answers 404 `rank_collection_unsupported` |
 | `rpc.stats.ach.*` | Achievement rules CRUD, condition-type catalog and tree validation, seed/reset, export/import and cross-workspace library import, evaluation trigger and runs, rule test/dry-run, qualifying-user list, manual overrides |

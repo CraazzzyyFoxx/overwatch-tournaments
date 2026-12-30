@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from loguru import logger
@@ -132,6 +133,36 @@ def test_history_bind_and_reparse_flow_through_the_rpc_surface(ingest_database, 
             "rpc.stats.logs.retry", identity=ROOT, id=str(job_id), payload={"reparse": True, "expected_revision": 3}
         )
         assert superseded["ok"] is False and code_of(superseded) == "stale_binding"
+
+    run(ingest_database, monkeypatch, scenario)
+
+
+def test_history_names_what_a_recent_raw_log_lacks(ingest_database, monkeypatch):
+    async def scenario(env, call):
+        case = await new_case(env, "lacks")
+        job_id = await submit(env, case, build_document(case, external_id="lacks-1"))
+        assert await process_job(env, job_id)
+
+        async def missing(**values):
+            async with env.sf() as session:
+                await session.execute(sa.update(models.IngestJob).where(models.IngestJob.id == job_id).values(**values))
+                await session.commit()
+            return (await history_item(call, case, job_id))["missing_events"]
+
+        # The seeded game has one kill and no ultimate; a producer's own document is not a lobby's log.
+        assert (await history_item(call, case, job_id))["missing_events"] == []
+        assert await missing(source_kind="upload") == ["ultimates"]
+        async with env.sf() as session:
+            await session.execute(
+                sa.delete(models.StatsEvent).where(
+                    models.StatsEvent.match_id.in_(
+                        sa.select(models.StatsMatch.id).where(models.StatsMatch.ingest_job_id == job_id)
+                    )
+                )
+            )
+            await session.commit()
+        assert (await history_item(call, case, job_id))["missing_events"] == ["kills", "ultimates"]
+        assert await missing(created_at=datetime.now(UTC) - timedelta(days=15)) == []
 
     run(ingest_database, monkeypatch, scenario)
 
