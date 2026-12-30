@@ -651,6 +651,8 @@ to a matching discipline and kind and closes the miss in one request.
   cross-service invalidation hook, so that TTL is the only bound on their staleness.
 - **Disciplines** — `STATS_DISCIPLINES` (see above).
 - **Ingestion caps** — `MAX_MATCH_LOG_BYTES` (25 MiB); `MAX_MATCH_LOG_LINES` (500k) is read by the Overwatch decoder (`shared/disciplines/overwatch/ingest.py`).
+  The worker's 512 MB fit real logs (1.5 MB at most by December 2026), not every accepted one: parsing 25 MiB of small
+  objects takes about 750 MB. Such a job kills the worker until the stall reaper gives up on it.
 - **Stall reaper** — `LOG_REAPER_ENABLED`, `LOG_REAPER_TICK_SECONDS`,
   `LOG_REAPER_PENDING_AFTER_SECONDS`, `LOG_REAPER_PROCESSING_AFTER_SECONDS`,
   `LOG_REAPER_MAX_ATTEMPTS`, `LOG_REAPER_BATCH_SIZE`.
