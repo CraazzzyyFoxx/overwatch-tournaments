@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { FlowChanges, FlowRead, FlowStageCreate } from "@/types/flow.types";
 import type { Stage, StageType } from "@/types/tournament.types";
 
-import { defaultPlace, insertStageChanges, linkInPhase, planReorder, stagePlaces } from "./stageOrder";
+import {
+  defaultPlace,
+  insertStageChanges,
+  linkInPhase,
+  planReorder,
+  stagePlaces,
+  type StageChain
+} from "./stageOrder";
 import { defaultRule, type FeedRule } from "./stageFeed";
 
 type Node = [id: number, kind: string, extra?: { config?: Record<string, unknown>; status?: string }];
@@ -52,7 +59,8 @@ function wires(flow: FlowRead, changes: FlowChanges): string[] {
   ];
 }
 
-const names = (waves: Stage[][]) => waves.map((wave) => wave.map((each) => each.name).join("+")).join(" ");
+const names = ({ fed, waves }: StageChain) =>
+  [...(fed ? ["teams"] : []), ...waves.map((wave) => wave.map((each) => each.name).join("+"))].join(" ");
 const top = (n: number) => ({ mode: "top", n });
 
 function rewired(plan: ReturnType<typeof planReorder>) {
@@ -64,7 +72,7 @@ const playoff = stage(1, "Playoff", 1, "single_elimination");
 const group = stage(2, "Group", 2);
 
 /** registration → formation → playoff → top 8 → group. */
-const incident = (config: Record<string, unknown> = top(8), playoffStatus = "draft") =>
+const playoffFirst = (config: Record<string, unknown> = top(8), playoffStatus = "draft") =>
   graph(
     [[10, "stage", { status: playoffStatus }], [20, "stage"], [TOP8, "filter", { config }]],
     [
@@ -76,20 +84,90 @@ const incident = (config: Record<string, unknown> = top(8), playoffStatus = "dra
 
 describe("planReorder", () => {
   it("swaps a playoff wired before its group: the group takes the teams, the filter stays between them", () => {
-    const plan = rewired(planReorder(incident(), [playoff, group], [group, playoff], group));
+    const plan = rewired(planReorder(playoffFirst(), [playoff, group], [group, playoff], group));
 
     expect(plan.changes.edges).toEqual([
       { id: 101, source: FORMATION, source_port: "teams", target: 20, target_port: "participants" },
       { id: 102, source: 20, source_port: "ranking", target: TOP8, target_port: "ranking" },
       { id: 103, source: TOP8, source_port: "passed", target: 10, target_port: "participants" }
     ]);
-    expect(plan.changes.delete_edge_ids).toBeUndefined();
+    expect(plan.changes).toMatchObject({ delete_edge_ids: [], delete_node_ids: [] });
     expect([...plan.orders]).toEqual([[2, 1], [1, 2]]);
     expect(plan).toMatchObject({ side: "before", neighbour: playoff });
-    expect([names(plan.now), names(plan.next)]).toEqual(["Playoff Group", "Group Playoff"]);
+    expect([names(plan.now), names(plan.next)]).toEqual(["teams Playoff Group", "teams Group Playoff"]);
     expect(plan.advance).toMatchObject({ stage: playoff, source: group, rule: { mode: "top", n: 8 } });
     // The cards trade places on the canvas.
     expect(plan.changes.nodes?.map((node) => [node.id, node.position_x])).toEqual([[20, 1000], [10, 2000]]);
+  });
+
+  describe("a playoff whose group was deleted, with the new group added after it", () => {
+    // Funny Cup #14 as production had it: filter 620 kept the playoff's rule but read nothing, and no edge left 618.
+    const cup = (
+      { own = { n: 8, mode: "per_item_top" } as Record<string, unknown>, formations = [618] } = {}
+    ) =>
+      ({
+        nodes: [
+          { id: 617, kind: "registration", status: "closed", config: {} },
+          ...formations.map((id) => ({ id, kind: "formation", status: "completed", config: {} })),
+          { id: 620, kind: "filter", status: "pending", config: own },
+          { id: 621, kind: "stage", status: "draft", config: {} },
+          { id: 631, kind: "stage", status: "draft", config: {} },
+          { id: 632, kind: "filter", status: "pending", config: { n: 8, mode: "top" } }
+        ].map((node) => ({ name: `node ${node.id}`, position_x: node.id, position_y: 0, ...node })),
+        edges: [
+          { id: 1, source_node_id: 617, source_port: "participants", target_node_id: 618, target_port: "players" },
+          { id: 2, source_node_id: 620, source_port: "passed", target_node_id: 621, target_port: "participants" },
+          { id: 3, source_node_id: 621, source_port: "ranking", target_node_id: 632, target_port: "ranking" },
+          { id: 4, source_node_id: 632, source_port: "passed", target_node_id: 631, target_port: "participants" }
+        ]
+      }) as unknown as FlowRead;
+    const cupPlayoff = { ...playoff, node_id: 621 };
+    const cupGroup = { ...group, node_id: 631 };
+    const groupUp = (flow: FlowRead) => planReorder(flow, [cupPlayoff, cupGroup], [cupGroup, cupPlayoff], cupGroup);
+
+    it("gives the group the teams, keeps the playoff's own rule and drops the other one", () => {
+      const plan = rewired(groupUp(cup()));
+      expect(plan.changes).toMatchObject({
+        edges: [
+          { id: 3, source: 631, source_port: "ranking", target: 620, target_port: "ranking" },
+          { id: null, source: 618, source_port: "teams", target: 631, target_port: "participants" }
+        ],
+        delete_edge_ids: [4],
+        delete_node_ids: [632]
+      });
+      expect(plan.changes.edges).toHaveLength(2);
+      expect([names(plan.now), names(plan.next)]).toEqual(["Playoff Group", "teams Group Playoff"]);
+      expect(plan.advance).toMatchObject({ stage: cupPlayoff, source: cupGroup, rule: { mode: "per_item_top", n: 8 } });
+    });
+
+    it("does the same when the playoff is dragged below the group", () => {
+      const down = rewired(planReorder(cup(), [cupPlayoff, cupGroup], [cupGroup, cupPlayoff], cupPlayoff));
+      expect(down.changes).toEqual(rewired(groupUp(cup())).changes);
+    });
+
+    it("keeps the only rule there is when nothing at all was left in front of the playoff", () => {
+      const flow = cup();
+      flow.edges = flow.edges.filter((edge) => edge.id !== 2);
+      const plan = rewired(groupUp(flow));
+      expect(wires(flow, plan.changes)).toEqual(["617>618", "631>632", "632>621", "618>631"]);
+      expect(plan.changes.delete_node_ids).toEqual([]);
+    });
+
+    it("refuses when it is not clear whose teams to take or the rule left behind names old groups", () => {
+      expect(groupUp(cup({ formations: [] })).kind).toBe("unsupported");
+      expect(groupUp(cup({ formations: [618, 619] })).kind).toBe("unsupported");
+      expect(groupUp(cup({ own: { mode: "per_item_top", n: 8, per_item: { 5: 4 } } })).kind).toBe("unsupported");
+    });
+
+    it("refuses when the only formation is made from the stages being swapped", () => {
+      const flow = cup();
+      flow.edges = flow.edges.map((edge) => (edge.id === 1 ? { ...edge, source_node_id: 631, source_port: "ranking" } : edge));
+      expect(groupUp(flow).kind).toBe("unsupported");
+    });
+
+    it("moves only the phases when the drag agrees with the flow", () => {
+      expect(planReorder(cup(), [cupGroup, cupPlayoff], [cupPlayoff, cupGroup], cupPlayoff).kind).toBe("order");
+    });
   });
 
   const a = stage(1, "A", 0);
@@ -111,7 +189,7 @@ describe("planReorder", () => {
     const plan = rewired(planReorder(chain, [a, b, c], [c, a, b], c));
     expect(wires(chain, plan.changes)).toEqual(["1>2", "2>30", "30>10", "10>9", "9>20", "20>8"]);
     expect([...plan.orders]).toEqual([[3, 0], [1, 1], [2, 2]]);
-    expect([names(plan.now), names(plan.next)]).toEqual(["A B C", "C A B"]);
+    expect([names(plan.now), names(plan.next)]).toEqual(["teams A B C", "teams C A B"]);
     expect(plan.advance).toMatchObject({ stage: a, source: c, rule: { mode: "all" } });
   });
 
@@ -145,7 +223,7 @@ describe("planReorder", () => {
     it("leaves the other division's wiring alone when one division is reordered", () => {
       const plan = rewired(planReorder(divisions, [a1, b1, a2, b2], [a2, a1, b1, b2], a2));
       expect(wires(divisions, plan.changes)).toEqual(["1>2", "2>30", "7>20", "30>10", "20>40"]);
-      expect(names(plan.next)).toBe("A2 A1");
+      expect(names(plan.next)).toBe("teams A2 A1");
     });
 
     it("never puts a stage into the phase of the one that feeds it", () => {
@@ -156,13 +234,13 @@ describe("planReorder", () => {
 
   it("keeps a contradiction the drag did not make out of it", () => {
     const other = stage(3, "Other", 3);
-    const flow = incident();
+    const flow = playoffFirst();
     const plan = planReorder(flow, [group, playoff, other], [other, group, playoff], other);
     expect(plan.kind).toBe("order");
   });
 
   it("refuses to move a stage across a started one", () => {
-    expect(planReorder(incident(top(8), "live"), [playoff, group], [group, playoff], group)).toEqual({
+    expect(planReorder(playoffFirst(top(8), "live"), [playoff, group], [group, playoff], group)).toEqual({
       kind: "started",
       stage: playoff
     });
@@ -174,9 +252,9 @@ describe("planReorder", () => {
       { mode: "manual", manual: [5] },
       { mode: "swiss_status", swiss_status: "qualified" }
     ]) {
-      expect(planReorder(incident(config), [playoff, group], [group, playoff], group).kind).toBe("unsupported");
+      expect(planReorder(playoffFirst(config), [playoff, group], [group, playoff], group).kind).toBe("unsupported");
     }
-    expect(planReorder(incident({ mode: "range", from: 1, to: 4 }), [playoff, group], [group, playoff], group).kind).toBe("rewire");
+    expect(planReorder(playoffFirst({ mode: "range", from: 1, to: 4 }), [playoff, group], [group, playoff], group).kind).toBe("rewire");
   });
 
   it("refuses to swap a stage of players with a stage of teams", () => {
@@ -195,7 +273,7 @@ describe("planReorder", () => {
 
 describe("linkInPhase", () => {
   it("names the feeder a stage cannot run beside", () => {
-    expect(linkInPhase(incident(), [playoff, group], group.id)).toEqual({ feeder: playoff, fed: group });
+    expect(linkInPhase(playoffFirst(), [playoff, group], group.id)).toEqual({ feeder: playoff, fed: group });
     const apart = graph([[10, "stage"], [20, "stage"]], []);
     expect(linkInPhase(apart, [playoff, group], group.id)).toBeNull();
   });

@@ -34,11 +34,11 @@ class StageOrderTests(FlowCase):
             await flow_service.apply_changes(s, self.tournament_id, changes, actor=self.actor)
             await s.commit()
 
-    async def _ready(self, node_id: int) -> str:
+    async def _move(self, node_id: int, target: S = S.READY) -> str:
         """The code of the refusal, or the status the node reached."""
         async with self.Session() as s:
             try:
-                node = await flow_node_service.transition(s, node_id, S.READY, actor=self.actor)
+                node = await flow_node_service.transition(s, node_id, target, actor=self.actor)
             except BaseAPIException as exc:
                 self.assertEqual(409, exc.status_code)
                 return exc.detail[0]["code"]
@@ -60,7 +60,7 @@ class StageOrderTests(FlowCase):
             teams = await s.scalar(sa.select(models.FlowEdge.id).where(models.FlowEdge.target_node_id == playoff))
         ranking = await self.edge(playoff, "ranking", top, "ranking")
         passed = await self.edge(top, "passed", group, "participants")
-        self.assertEqual("input_not_final", await self._ready(group))
+        self.assertEqual("input_not_final", await self._move(group))
 
         await self._apply(
             FlowChanges(
@@ -76,8 +76,41 @@ class StageOrderTests(FlowCase):
             )
         )
 
-        self.assertEqual("input_not_final", await self._ready(playoff))
-        self.assertEqual("ready", await self._ready(group))
+        self.assertEqual("input_not_final", await self._move(playoff))
+        self.assertEqual("ready", await self._move(group))
+
+    async def test_swapping_a_group_added_after_a_playoff_nothing_feeds_starts_the_group(self) -> None:
+        """Funny Cup #14: the first group was deleted, its filter stayed, the new group was added after the playoff."""
+        old_stage, old_group = await self._group()
+        _, playoff = await self.stage(enums.StageType.SINGLE_ELIMINATION, name="Playoff", order=2)
+        own = await self.node("filter", "pending", config={"n": 8, "mode": "per_item_top"})
+        await self.edge(old_group, "ranking", own, "ranking")
+        await self.edge(own, "passed", playoff, "participants")
+        async with self.Session() as s:
+            await stage_service.delete_stage(s, old_stage)
+        _, group = await self._group()
+        leftover = await self.node("filter", "pending", config={"n": 8, "mode": "top"})
+        ranking = await self.edge(playoff, "ranking", leftover, "ranking")
+        passed = await self.edge(leftover, "passed", group, "participants")
+        self.assertEqual("input_not_final", await self._move(playoff))
+        self.assertEqual("input_not_final", await self._move(group))
+
+        await self._apply(
+            FlowChanges(
+                edges=[
+                    FlowEdgeUpsert(id=ranking, source=group, source_port="ranking", target=own, target_port="ranking"),
+                    FlowEdgeUpsert(
+                        source=self.formation, source_port="teams", target=group, target_port="participants"
+                    ),
+                ],
+                delete_edge_ids=[passed],
+                delete_node_ids=[leftover],
+            )
+        )
+
+        self.assertEqual("ready", await self._move(group))
+        self.assertEqual("live", await self._move(group, S.LIVE))
+        self.assertEqual("input_not_final", await self._move(playoff))
 
     async def test_a_group_put_in_front_of_a_playoff_whose_group_was_deleted_can_start(self) -> None:
         group_stage, group = await self._group()
@@ -88,7 +121,7 @@ class StageOrderTests(FlowCase):
         async with self.Session() as s:
             await stage_service.delete_stage(s, group_stage)
         # The filter stays behind with nothing to read, so the playoff can never start.
-        self.assertEqual("input_not_final", await self._ready(playoff))
+        self.assertEqual("input_not_final", await self._move(playoff))
 
         await self._apply(
             FlowChanges(
@@ -117,5 +150,5 @@ class StageOrderTests(FlowCase):
             created = await s.scalar(sa.select(models.FlowNode).where(models.FlowNode.name == "Group 2"))
             s.add(models.StageItem(stage_id=created.stage_id, name="A", type=enums.StageItemType.GROUP, order=0))
             await s.commit()
-        self.assertEqual("ready", await self._ready(created.id))
-        self.assertEqual("input_not_final", await self._ready(playoff))
+        self.assertEqual("ready", await self._move(created.id))
+        self.assertEqual("input_not_final", await self._move(playoff))

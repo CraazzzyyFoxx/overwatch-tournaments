@@ -185,6 +185,17 @@ describe("Dragging a stage", () => {
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
+  it("does not claim the teams reach a playoff nothing feeds", async () => {
+    getAdminFlow.mockResolvedValue(flowWith(PLAYOFF_FIRST.slice(1)));
+    await mount();
+    await dragGroupUp();
+
+    expect([...document.querySelectorAll('[role="alertdialog"] dd')].map((line) => line.textContent)).toEqual([
+      "Плей-офф → Группа",
+      "Команды → Группа → Плей-офф"
+    ]);
+  });
+
   it("puts the row back on cancel and writes nothing", async () => {
     await mount();
     const before = listedNames();

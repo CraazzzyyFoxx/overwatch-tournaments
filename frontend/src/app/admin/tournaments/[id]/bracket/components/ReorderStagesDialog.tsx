@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import type { Advance, ReorderPlan } from "@/lib/flow/stageOrder";
+import type { Advance, ReorderPlan, StageChain } from "@/lib/flow/stageOrder";
 import type { Stage } from "@/types/tournament.types";
 
 export type StageMove = { moved: Stage; plan: Extract<ReorderPlan, { kind: "rewire" }> };
@@ -16,12 +16,12 @@ export function ReorderStagesDialog({
 }: Readonly<{ move: StageMove | null; pending: boolean; onConfirm: () => void; onCancel: () => void }>) {
   const t = useTranslations("adminBracket.list");
 
-  const chain = (waves: Stage[][], emphasised?: Stage) => (
+  const chain = ({ fed, waves }: StageChain, emphasised?: Stage) => (
     <>
-      {t(waves[0][0].stage_type === "individual_swiss" ? "chainPlayers" : "chainTeams")}
-      {waves.map((wave) => (
+      {fed ? t(waves[0][0].stage_type === "individual_swiss" ? "chainPlayers" : "chainTeams") : null}
+      {waves.map((wave, depth) => (
         <Fragment key={wave[0].id}>
-          {" → "}
+          {fed || depth > 0 ? " → " : null}
           {wave.map((stage, index) => (
             <Fragment key={stage.id}>
               {index > 0 ? ", " : null}

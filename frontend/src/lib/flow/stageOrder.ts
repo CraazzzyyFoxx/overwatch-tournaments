@@ -18,6 +18,9 @@ import {
 type Graph = Pick<FlowRead, "nodes" | "edges">;
 type EdgeUpsert = NonNullable<FlowChanges["edges"]>[number];
 
+/** Stages in the order the flow plays them, phase by phase; `fed` is false when the first phase gets nobody. */
+export type StageChain = { fed: boolean; waves: Stage[][] };
+
 /** Who the stage `stage` takes in from `source` once the stages have changed places. */
 export type Advance = { stage: Stage; source: Stage; rule: FeedRule };
 
@@ -32,9 +35,9 @@ export type ReorderPlan =
       /** Where the moved stage goes, next to which stage. */
       side: "before" | "after";
       neighbour: Stage;
-      /** The moved stage's path through the flow, phase by phase, as it is and as it will be. */
-      now: Stage[][];
-      next: Stage[][];
+      /** The moved stage's path through the flow, as it is and as it will be. */
+      now: StageChain;
+      next: StageChain;
       /** Null when the feed is not one a sentence can tell (a formation between, a range, a merge). */
       advance: Advance | null;
     }
@@ -46,7 +49,7 @@ const isIndividual = (type: StageType) => type === "individual_swiss";
 const statusOf = (graph: Graph, stage: Stage) => graph.nodes.find((node) => node.id === stage.node_id)?.status;
 
 /** The stage nodes whose results reach `stage`, through any filters and formations. */
-const feedersOf = (graph: Graph, stage: Stage) =>
+const feedersOf = (graph: Graph, stage: Pick<Stage, "node_id">) =>
   new Set(lifecycleAncestors(graph, stage.node_id).flatMap((node) => (node.kind === "stage" ? [node.id] : [])));
 
 /** Every pair of `list` whose upper stage is fed by the lower one. */
@@ -74,8 +77,11 @@ function phasesFor(graph: Graph, arrangement: readonly Stage[]): Map<number, num
   return orders;
 }
 
+/** No registration, formation or stage reaches it: a stage nothing is wired to, or only a filter with no input. */
+const isStarved = (graph: Graph, stage: Stage) => lifecycleAncestors(graph, stage.node_id).length === 0;
+
 /** `stages` by their depth in the flow; stages of one depth run in parallel. */
-function wavesOf(graph: Graph, stages: readonly Stage[]): Stage[][] {
+function chainOf(graph: Graph, stages: readonly Stage[]): StageChain {
   const waves: Stage[][] = [];
   const depths = new Map<number, number>();
   // A stage has more feeders than any stage feeding it, so its feeders' depths are known by its turn.
@@ -87,7 +93,7 @@ function wavesOf(graph: Graph, stages: readonly Stage[]): Stage[][] {
     depths.set(stage.node_id, depth);
     (waves[depth] ??= []).push(stage);
   }
-  return waves;
+  return { fed: !waves[0].some((stage) => isStarved(graph, stage)), waves };
 }
 
 /** The filters reading a stage's ranking, through any merges, splits and other filters. */
@@ -113,8 +119,11 @@ function fitsSource(config: FlowNodeRead["config"], source: Stage): boolean {
   return rule !== null && (rule.mode !== "swiss_status" || source.stage_type === "swiss");
 }
 
+/** The id of an edge a plan adds; it is saved without one. */
+const NEW_EDGE = -1;
+
 const repoint = (edge: FlowEdgeRead, to: { source?: number; target?: number | string; target_port?: string }): EdgeUpsert => ({
-  id: edge.id,
+  id: edge.id === NEW_EDGE ? null : edge.id,
   source: edge.source_node_id,
   source_port: edge.source_port,
   target: edge.target_node_id,
@@ -131,9 +140,49 @@ function advanceInto(graph: Graph, stages: readonly Stage[], stage: Stage): Adva
 }
 
 /**
+ * `swapped` with teams for its first place, which nobody reached before: the stage taking it is fed by the tournament's
+ * entry. A filter waiting in front of `held[0]` is that stage's own rule, so it goes along and replaces the one in front
+ * of its new place. Null when Bracket cannot tell what should feed what.
+ */
+function feedFirstPlace(graph: Graph, swapped: Graph, held: readonly Stage[], holds: readonly Stage[]): Graph | null {
+  const [first] = held;
+  const loose = looseInput(graph, first.node_id);
+  const entry = entryOf(graph, held);
+  if (!loose || !entry || held.slice(1).some((stage) => isStarved(graph, stage))) return null;
+  const supply = {
+    id: NEW_EDGE,
+    source_node_id: entry.id,
+    source_port: outputOf(entry),
+    target_node_id: holds[0].node_id,
+    target_port: "participants"
+  };
+  const own = loose.filter;
+  if (!own) return { nodes: swapped.nodes, edges: [...swapped.edges, supply] };
+
+  const feed = classifyStageFeed(swapped, first.node_id);
+  if (feed.kind !== "direct" && feed.kind !== "filter") return null;
+  const source = held.find((stage) => stage.node_id === feed.sourceStageNodeId);
+  if (!source || !fitsSource(own.config, source)) return null;
+  const [read, replaced] = feed.kind === "filter" ? feed.edgeIds : [feed.edgeId, null];
+  return {
+    nodes: swapped.nodes.filter((node) => feed.kind !== "filter" || node.id !== feed.filter.id),
+    edges: [
+      ...swapped.edges
+        .filter((edge) => edge.id !== replaced)
+        .map((edge) => {
+          if (edge.id === read) return { ...edge, target_node_id: own.id, target_port: "ranking" };
+          return edge.source_node_id === own.id ? { ...edge, target_node_id: first.node_id } : edge;
+        }),
+      supply
+    ]
+  };
+}
+
+/**
  * What a drag of `moved` from the list `before` to the list `after` takes. When it puts a stage above one that feeds it,
  * the places in the flow keep their wiring and the stages change places: the moved stage and the stages it passed that
  * it is wired to shift along by one. Passed stages it is not wired to (a parallel division) keep their own wiring.
+ * When nobody reached the first of these places, the stage that takes it gets the tournament's teams.
  */
 export function planReorder(graph: Graph, before: readonly Stage[], after: readonly Stage[], moved: Stage): ReorderPlan {
   const known = new Set(contradictions(graph, before));
@@ -165,7 +214,7 @@ export function planReorder(graph: Graph, before: readonly Stage[], after: reado
 
   const swap = new Map(held.map((stage, index) => [stage.node_id, holds[index].node_id]));
   const to = (id: number) => swap.get(id) ?? id;
-  const next: Graph = {
+  const swapped: Graph = {
     nodes: graph.nodes,
     edges: graph.edges.map((edge) => ({
       ...edge,
@@ -173,9 +222,17 @@ export function planReorder(graph: Graph, before: readonly Stage[], after: reado
       target_node_id: to(edge.target_node_id)
     }))
   };
-  if (!agrees(next)) return { kind: "unsupported" };
+  const next = held.some((stage) => isStarved(graph, stage)) ? feedFirstPlace(graph, swapped, held, holds) : swapped;
+  if (!next || !agrees(next)) return { kind: "unsupported" };
 
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  const edges = new Map(graph.edges.map((edge) => [edge.id, edge]));
+  const isChanged = (edge: FlowEdgeRead) => {
+    const old = edges.get(edge.id);
+    return old?.source_node_id !== edge.source_node_id || old.target_node_id !== edge.target_node_id;
+  };
+  const missingFrom = (kept: readonly { id: number }[], all: readonly { id: number }[]) =>
+    all.filter(({ id }) => !kept.some((each) => each.id === id)).map(({ id }) => id);
   const path = before.filter((stage) =>
     [graph, next].some(
       (each) =>
@@ -194,14 +251,14 @@ export function planReorder(graph: Graph, before: readonly Stage[], after: reado
         const { position_x, position_y } = nodes.get(stage.node_id)!;
         return { id, kind, name, config, position_x, position_y };
       }),
-      edges: next.edges
-        .filter((edge) => swap.has(edge.source_node_id) || swap.has(edge.target_node_id))
-        .map((edge) => repoint(edge, {}))
+      edges: next.edges.filter(isChanged).map((edge) => repoint(edge, {})),
+      delete_edge_ids: missingFrom(next.edges, graph.edges),
+      delete_node_ids: missingFrom(next.nodes, graph.nodes)
     },
     side: up ? "before" : "after",
     neighbour: up ? passed[0] : passed[passed.length - 1],
-    now: wavesOf(graph, path),
-    next: wavesOf(next, path),
+    now: chainOf(graph, path),
+    next: chainOf(next, path),
     advance: advanceInto(next, before, up ? passed[0] : moved)
   };
 }
@@ -258,18 +315,26 @@ function looseInput(graph: Graph, stageNodeId: number): { filter: FlowNodeRead |
   return loose ? { filter } : null;
 }
 
-/** The node a tournament's first stage takes its participants from; as on the server, only when there is just one. */
-function entryOf(graph: Graph, type: StageType): FlowNodeRead | null {
-  const sources = graph.nodes.filter((node) => kindOf(node) === (isIndividual(type) ? "registration" : "formation"));
-  return sources.length === 1 ? sources[0] : null;
+/**
+ * The node a tournament's first stage takes its participants from; as on the server, only when there is just one.
+ * Null too when it is itself fed by one of `stages`, the ones it would have to feed.
+ */
+function entryOf(graph: Graph, stages: readonly Stage[]): FlowNodeRead | null {
+  const kind = isIndividual(stages[0].stage_type) ? "registration" : "formation";
+  const [entry, ...others] = graph.nodes.filter((node) => kindOf(node) === kind);
+  if (!entry || others.length > 0) return null;
+  const feeders = feedersOf(graph, { node_id: entry.id });
+  return stages.some((stage) => feeders.has(stage.node_id)) ? null : entry;
 }
+
+const outputOf = (entry: FlowNodeRead) => (kindOf(entry) === "formation" ? "teams" : "participants");
 
 /** The place right in front of `before`, or null when its input is not one Bracket may hand to the new stage. */
 function placeBefore(graph: Graph, stages: readonly Stage[], before: Stage): StagePlace | null {
   const loose = looseInput(graph, before.node_id);
   if (loose) {
     const rule = loose.filter && ruleOfFilter(loose.filter.config);
-    return entryOf(graph, before.stage_type) && placeOf(null, before, rule);
+    return entryOf(graph, [before]) && placeOf(null, before, rule);
   }
   const feed = classifyStageFeed(graph, before.node_id);
   const input = feed.kind === "formed" ? feed.inner : feed;
@@ -319,12 +384,12 @@ export function insertStageChanges(args: {
   const { position_x, position_y } = graph.nodes.find((node) => node.id === before.node_id)!;
   const incoming = graph.edges.filter((edge) => edge.target_node_id === before.node_id);
   const loose = looseInput(graph, before.node_id);
-  const entry = loose && entryOf(graph, before.stage_type)!;
+  const entry = loose && entryOf(graph, [before])!;
   const input: EdgeUpsert = entry
     ? {
         id: null,
         source: entry.id,
-        source_port: kindOf(entry) === "formation" ? "teams" : "participants",
+        source_port: outputOf(entry),
         target: "stage",
         target_port: "participants"
       }
