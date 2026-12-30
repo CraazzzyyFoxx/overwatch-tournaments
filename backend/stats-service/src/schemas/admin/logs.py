@@ -99,6 +99,8 @@ class LogUploadItem(BaseModel):
     record_id: int
     filename: str
     attached_encounter_id: int | None
+    # What the log lacks because the lobby did not record it (``kills``, ``ultimates``); the log is parsed all the same.
+    missing_events: list[str] = []
 
 
 class LogUploadError(BaseModel):

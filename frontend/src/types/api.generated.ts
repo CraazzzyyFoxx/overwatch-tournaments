@@ -30438,6 +30438,11 @@ export interface components {
             attached_encounter_id: number | null;
             /** Filename */
             filename: string;
+            /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
             /** Record Id */
             record_id: number;
         };

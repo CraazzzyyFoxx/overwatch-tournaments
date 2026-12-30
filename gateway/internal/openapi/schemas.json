@@ -36041,6 +36041,14 @@
           "title": "Filename",
           "type": "string"
         },
+        "missing_events": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Events",
+          "type": "array"
+        },
         "record_id": {
           "title": "Record Id",
           "type": "integer"

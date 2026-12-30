@@ -188,6 +188,37 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(["done.log"], [call.kwargs["filename"] for call in store_mock.await_args_list])
 
+    async def test_upload_names_what_each_log_lacks_and_still_takes_it(self) -> None:
+        rpc_logs._SF = _session_factory(SimpleNamespace(add=lambda row: None, rollback=AsyncMock()))
+        kill = b"[00:01:00],kill,60,Home,Ana,Ana,Away,Bob,Genji,0,75,False,False\n"
+        ultimate = b"[00:02:00],ultimate_charged,120,Home,Ana,Ana,0,1\n"
+        job = SimpleNamespace(id=1, discipline="overwatch", filename="m.log", hint_encounter_id=None)
+        with (
+            patch.object(rpc_logs.auth, "require_tournament_id_permission", AsyncMock()),
+            patch.object(uploads.upload_service._tournaments, "get", AsyncMock(return_value=CUP)),
+            patch.object(uploads, "_validate_attached_encounter", AsyncMock(return_value=None)),
+            patch.object(uploads.upload_service, "resolve_auth_uploader_id", AsyncMock(return_value=777)),
+            patch.object(uploads.upload_service, "store_uploaded_log_bytes", AsyncMock(return_value=job)),
+            patch.object(uploads, "quota", SimpleNamespace(charge=AsyncMock())),
+        ):
+            envelope = await self.broker.handlers["rpc.stats.logs.upload"](
+                {
+                    "identity": _active_identity(),
+                    "tournament_id": 42,
+                    "files": [
+                        {"filename": f"{index}.log", "content_b64": base64.b64encode(FINISHED_LOG + rows).decode()}
+                        for index, rows in enumerate((b"", kill, ultimate, kill + ultimate))
+                    ],
+                },
+                msg=None,
+            )
+
+        self.assertEqual([], envelope["data"]["errors"])
+        self.assertEqual(
+            [["kills", "ultimates"], ["ultimates"], ["kills"], []],
+            [item["missing_events"] for item in envelope["data"]["uploaded"]],
+        )
+
     async def _upload_without_log_create(
         self, *, captain: bool = False, caster_of: int | None = None, encounter_id: int | None = 9
     ) -> tuple[dict, AsyncMock]:
@@ -492,12 +523,12 @@ class MatchLogOversizeMessageTests(IsolatedAsyncioTestCase):
         )
 
 
-class MatchLogFinishedTests(IsolatedAsyncioTestCase):
-    def test_needs_match_end_in_the_event_column(self) -> None:
-        from src.services.match_logs.limits import match_log_finished
+class MatchLogRowTypesTests(IsolatedAsyncioTestCase):
+    def test_reads_the_event_column_only(self) -> None:
+        from src.services.match_logs.limits import match_log_row_types
 
-        self.assertTrue(match_log_finished(FINISHED_LOG))
-        self.assertFalse(match_log_finished(UNFINISHED_LOG))
-        self.assertFalse(match_log_finished(b""))
+        self.assertEqual({"match_start", "match_end"}, match_log_row_types(FINISHED_LOG))
+        self.assertEqual({"match_start", "round_start"}, match_log_row_types(UNFINISHED_LOG))
+        self.assertEqual(set(), match_log_row_types(b""))
         # A player literally named "match_end" is data, not the event.
-        self.assertFalse(match_log_finished(b"0,player_joined,1,Home,match_end\n"))
+        self.assertEqual({"player_joined"}, match_log_row_types(b"0,player_joined,1,Home,match_end\n"))
