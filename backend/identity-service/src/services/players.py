@@ -299,12 +299,15 @@ class PlayerLinkService:
         superusers hear of it after the second "yes". Every refusal is the same 404, which tells nothing about that
         player.
         """
-        player = await self.players.get_by_auth_user_id(session, current_user.id)
-        if player is not None:
-            # Two who ask each other at once would both find nobody asked yet, and nobody would tell the superusers.
-            await self.players.lock_pair(session, player.id, other_player_id)
-            # A number no bigint holds names nobody, and the database would refuse it with an error of its own.
-            asker = await self.players.get(session, other_player_id) if abs(other_player_id) < 2**63 else None
+        own_id = await self.players.get_id_by_auth_user_id(session, current_user.id)
+        # A number no bigint holds names nobody, and the database would refuse it with an error of its own.
+        if own_id is not None and abs(other_player_id) < 2**63:
+            # Before anything is decided: whose the two are must not change until the answer is written, and two who
+            # ask each other at once would both find nobody asked yet.
+            locked = await self.players.lock_pair(session, own_id, other_player_id)
+            player, asker = locked.get(own_id), locked.get(other_player_id)
+            if player is None or player.auth_user_id != current_user.id:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
             if (
                 asker is not None
                 and asker.auth_user_id is not None

@@ -582,3 +582,71 @@ def test_a_confirmation_is_worth_nothing_once_the_asking_player_changed_hands(mo
             assert _accounts(await world.told(REQUESTED)) == [(heir.id, other.auth_user_id)]
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("first", ["the link", "the answer"])
+def test_an_answer_and_a_link_made_at_once_agree_on_whose_the_profile_is(
+    first: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", battle_tag=world.battle_tag)
+            await world.played(other)
+            owner = await world.account("owner")
+            await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+
+            if first == "the link":
+                async with world.maker() as session:
+                    await session.execute(
+                        sa.update(models.User).where(models.User.id == other.id).values(auth_user_id=owner.id)
+                    )
+                    answer = asyncio.create_task(say(me.auth_user_id, other.id))
+                    done, _ = await asyncio.wait({answer}, timeout=0.5)
+                    assert not done, "the answer did not wait for the link"
+                    await session.commit()
+                assert (await answer)["data"] == {"needs_confirmation": True}
+                assert await world.told(REQUESTED) == []
+                assert [account for account, _ in await world.told(CONFIRM)] == [owner.id]
+                return
+
+            recipients = players_rpc.players.recipients
+            superusers, links = recipients.superuser_auth_user_ids, []
+
+            async def superusers_during_a_link(session: Any) -> list[int]:
+                links.append(asyncio.create_task(world.hand_over(other, owner)))
+                done, _ = await asyncio.wait(links, timeout=0.5)
+                assert not done, "the link did not wait for the answer"
+                return await superusers(session)
+
+            # The last read before the approval is written.
+            monkeypatch.setattr(recipients, "superuser_auth_user_ids", superusers_during_a_link)
+            assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": False}
+            await asyncio.gather(*links)
+            assert _accounts(await world.told(REQUESTED)) == [(me.auth_user_id, None)]
+
+    asyncio.run(scenario())
+
+
+def test_a_caller_who_loses_the_player_while_answering_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", battle_tag=world.battle_tag)
+            await world.played(other)
+            await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+
+            async with world.maker() as session:
+                await session.execute(sa.update(models.User).where(models.User.id == me.id).values(auth_user_id=None))
+                answer = asyncio.create_task(say(me.auth_user_id, other.id))
+                done, _ = await asyncio.wait({answer}, timeout=0.5)
+                assert not done, "the answer did not wait for the unlink"
+                await session.commit()
+            assert _refused(await answer)
+            assert await world.told(REQUESTED) == []
+
+    asyncio.run(scenario())
