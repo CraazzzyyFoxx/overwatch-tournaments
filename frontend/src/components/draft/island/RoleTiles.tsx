@@ -111,6 +111,7 @@ export function RoleTiles({
 
         const title = [
           named ? roleLabel : null,
+          subRole,
           rank ?? "—",
           crestLabel,
           borrowed ? t(`rankSource.${borrowed}`) : null,
@@ -214,6 +215,10 @@ export function RoleTiles({
         const tileClass =
           "flex min-w-0 flex-col items-stretch gap-2 rounded-lg bg-[color:var(--aqt-overlay-3)] px-3 py-2.5 text-left text-[color:var(--aqt-fg)]";
 
+        const selectLabel = named
+          ? t("island.tile.select", { player: displayName, role: roleLabel })
+          : t("island.tile.selectPlayer", { player: displayName });
+
         if (!interactive) {
           return (
             <div
@@ -231,11 +236,7 @@ export function RoleTiles({
             key={role}
             aria-pressed={on}
             aria-disabled={!usable || undefined}
-            aria-label={
-              named
-                ? t("island.tile.select", { player: displayName, role: roleLabel })
-                : t("island.tile.selectPlayer", { player: displayName })
-            }
+            aria-label={subRole ? `${selectLabel}, ${subRole}` : selectLabel}
             title={title}
             onClick={() => {
               if (usable) onSelectRole(role);
