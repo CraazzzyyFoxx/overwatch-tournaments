@@ -94,7 +94,7 @@ def test_model_declarations_keep_the_registered_names_and_versions() -> None:
     assert exports.INFERENCE_KINDS == ("performance", "player_anomalies", "shift", "standings", "match_quality")
     from src.services.ml import FEATURE_VERSION
 
-    assert FEATURE_VERSION == "v1.6"
+    assert FEATURE_VERSION == "v1.7"
 
 
 @pytest.mark.parametrize("role", ["tank", "Damage", "SUPPORT"])

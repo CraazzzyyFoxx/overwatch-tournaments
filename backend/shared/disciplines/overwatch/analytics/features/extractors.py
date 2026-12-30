@@ -9,8 +9,8 @@ Granularities:
 - :func:`extract_match_features` — one row per ``(player_id, match_id)``,
   from the lines with ``entity_id IS NULL`` (already-summed per-match totals
   produced upstream by the parser).
-- :func:`extract_tournament_features` — roll-up of match features to
-  ``(player_id, tournament_id)`` weighted by ``hero_time_played``.
+- :func:`extract_tournament_features` — one row per ``(player_id, tournament_id)``
+  with the roster context and the log coverage.
 - :func:`extract_encounter_features` — pairwise team matchup vector per
   ``Encounter`` (input to the Stage-A win-probability classifier).
 
@@ -31,12 +31,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.enums import LogStatsName
+from shared.core.impact import CONTRIBUTION_STATS
 from shared.repository.stats_queries import player_lines, round_facts, stat_value, team_scores
 from shared.services.workspace_scope import workspace_scope_filter
 
 __all__ = (
     "STAT_COLUMNS",
-    "RATE_COLUMNS",
     "extract_match_features",
     "extract_tournament_features",
     "extract_encounter_features",
@@ -48,76 +48,11 @@ __all__ = (
 # Stat catalogue
 # ---------------------------------------------------------------------------
 
-# (LogStatsName, snake_case column name in the output DataFrame)
-# Listed in a stable order so feature vectors are reproducible.
-STAT_COLUMNS: tuple[tuple[LogStatsName, str], ...] = (
-    (LogStatsName.Eliminations, "eliminations"),
-    (LogStatsName.FinalBlows, "final_blows"),
-    (LogStatsName.Deaths, "deaths"),
-    (LogStatsName.AllDamageDealt, "all_damage"),
-    (LogStatsName.BarrierDamageDealt, "barrier_damage"),
-    (LogStatsName.HeroDamageDealt, "hero_damage"),
-    (LogStatsName.HealingDealt, "healing"),
-    (LogStatsName.HealingReceived, "healing_received"),
-    (LogStatsName.SelfHealing, "self_healing"),
-    (LogStatsName.DamageTaken, "damage_taken"),
-    (LogStatsName.DamageBlocked, "damage_blocked"),
-    (LogStatsName.DefensiveAssists, "defensive_assists"),
-    (LogStatsName.OffensiveAssists, "offensive_assists"),
-    (LogStatsName.UltimatesEarned, "ults_earned"),
-    (LogStatsName.UltimatesUsed, "ults_used"),
-    (LogStatsName.MultikillBest, "multikill_best"),
-    (LogStatsName.Multikills, "multikills"),
-    (LogStatsName.SoloKills, "solo_kills"),
-    (LogStatsName.ObjectiveKills, "objective_kills"),
-    (LogStatsName.EnvironmentalKills, "environmental_kills"),
-    (LogStatsName.EnvironmentalDeaths, "environmental_deaths"),
-    (LogStatsName.CriticalHits, "critical_hits"),
-    (LogStatsName.CriticalHitAccuracy, "critical_hit_accuracy"),
-    (LogStatsName.ScopedAccuracy, "scoped_accuracy"),
-    (LogStatsName.ScopedCriticalHitAccuracy, "scoped_critical_hit_accuracy"),
-    (LogStatsName.ScopedCriticalHitKills, "scoped_critical_hit_kills"),
-    (LogStatsName.ShotsFired, "shots_fired"),
-    (LogStatsName.ShotsHit, "shots_hit"),
-    (LogStatsName.ShotsMissed, "shots_missed"),
-    (LogStatsName.WeaponAccuracy, "weapon_accuracy"),
-    (LogStatsName.HeroTimePlayed, "hero_time_played"),
-    # Pre-computed derived stats (kept as features, not as residual targets).
-    (LogStatsName.KD, "kd"),
-    (LogStatsName.KDA, "kda"),
-    (LogStatsName.DamageDelta, "damage_delta"),
-)
-
-
-# Columns that should be normalised by ``hero_time_played / 600`` to produce
-# per-10-min rate columns (``<col>_p10``). Accuracies / KD / KDA / multikill
-# bests are intensive ratios already and stay as-is.
-RATE_COLUMNS: tuple[str, ...] = (
-    "eliminations",
-    "final_blows",
-    "deaths",
-    "all_damage",
-    "barrier_damage",
-    "hero_damage",
-    "healing",
-    "healing_received",
-    "self_healing",
-    "damage_taken",
-    "damage_blocked",
-    "defensive_assists",
-    "offensive_assists",
-    "ults_earned",
-    "ults_used",
-    "multikills",
-    "solo_kills",
-    "objective_kills",
-    "environmental_kills",
-    "environmental_deaths",
-    "critical_hits",
-    "shots_fired",
-    "shots_hit",
-    "shots_missed",
-    "damage_delta",
+#: What the strength of a player is computed from: one output column per stat, named by its code.
+STAT_COLUMNS: tuple[LogStatsName, ...] = (
+    LogStatsName.HeroTimePlayed,
+    LogStatsName.ImpactPoints,
+    *CONTRIBUTION_STATS.values(),
 )
 
 
@@ -144,10 +79,9 @@ async def extract_match_features(
     - **Identity**: ``tournament_id``, ``encounter_id``, ``match_id``,
       ``player_id``, ``user_id``, ``team_id``, ``home_team_id``, ``away_team_id``.
     - **Player context**: ``role``, ``rank``, ``is_newcomer``, ``is_home`` (bool).
-    - **Match context**: ``home_score``, ``away_score``, ``score_delta``, ``won``,
-      ``map_id``, ``time`` (seconds).
-    - **Raw stats** (one column per :data:`STAT_COLUMNS` entry).
-    - **Per-10-min rates** (``<col>_p10`` for each entry in :data:`RATE_COLUMNS`).
+    - **Match context**: ``home_score``, ``away_score``, ``score_delta`` (own minus
+      opponent), ``map_id``, ``match_time`` (seconds).
+    - **Stats** (one column per :data:`STAT_COLUMNS` entry).
 
     Workspace filtering: when ``workspace_id`` is provided, only matches whose
     tournament belongs to that workspace are returned.
@@ -170,7 +104,7 @@ async def extract_match_features(
             .lateral(name)
         )
 
-    # Observation order, not encounter slots, is part of the trained input boundary.
+    # The log's own sides, not the encounter slots.
     home, away = side(1, "home"), side(2, "away")
     query = (
         sa.select(
@@ -190,8 +124,8 @@ async def extract_match_features(
             models.Player.rank.label("rank"),
             models.Player.is_newcomer.label("is_newcomer"),
             *(
-                stat_value(lines.c["values"], stat.value, discipline="overwatch").label(name)
-                for stat, name in STAT_COLUMNS
+                stat_value(lines.c["values"], stat.value, discipline="overwatch").label(stat.value)
+                for stat in STAT_COLUMNS
             ),
         )
         .select_from(lines)
@@ -221,53 +155,19 @@ async def extract_match_features(
         return df
 
     # ---- derived columns ----
-    # An all-unranked frame comes back as ``object`` ``None``s; numeric NaN keeps ``rank`` a LightGBM-legal feature.
+    # An all-unranked frame comes back as ``object`` ``None``s; readers expect a numeric ``rank``.
     df["rank"] = pd.to_numeric(df["rank"])
     df["is_home"] = df["team_id"] == df["home_team_id"]
     df["score_delta"] = df.apply(
         lambda r: (r["home_score"] - r["away_score"]) if r["is_home"] else (r["away_score"] - r["home_score"]),
         axis=1,
     )
-    df["won"] = (df["score_delta"] > 0).astype(int)
-
-    # Per-10-min rates: htp in seconds → divide by 600 to get per-10-min.
-    # Guard against zero / NaN htp by mapping zero to NaN so the rate becomes NaN
-    # (preferable to ``inf`` for downstream LightGBM training).
-    htp_minutes = df["hero_time_played"].astype(float).replace(0, np.nan) / 600.0
-    for col in RATE_COLUMNS:
-        if col in df.columns:
-            df[f"{col}_p10"] = df[col].astype(float) / htp_minutes
-
-    # Ult economy: used / earned. NaN-safe.
-    if "ults_earned" in df.columns and "ults_used" in df.columns:
-        denom = df["ults_earned"].astype(float).replace(0, np.nan)
-        df["ult_economy"] = df["ults_used"].astype(float) / denom
-
     return df
 
 
 # ---------------------------------------------------------------------------
 # Tournament-level extractor (roll-up of match features)
 # ---------------------------------------------------------------------------
-
-
-# Columns aggregated by weighted mean (weights = hero_time_played).
-_WEIGHTED_MEAN_COLS = tuple(f"{c}_p10" for c in RATE_COLUMNS) + (
-    "weapon_accuracy",
-    "critical_hit_accuracy",
-    "scoped_accuracy",
-    "scoped_critical_hit_accuracy",
-    "ult_economy",
-    "kd",
-    "kda",
-)
-
-# Columns summed across the tournament.
-_SUM_COLS = (
-    "won",
-    "home_score",
-    "away_score",
-)
 
 
 async def extract_tournament_features(
@@ -277,16 +177,10 @@ async def extract_tournament_features(
     workspace_id: int | None = None,
     workspace_ids: typing.Sequence[int] | None = None,
 ) -> pd.DataFrame:
-    """Aggregate per-match features into per-(player, tournament) rows.
+    """Return one row per logged ``(player, tournament)``: identity, roster context and log coverage.
 
-    Aggregation rules:
-
-    - Rate / accuracy / derived stats — **weighted mean** (weight =
-      ``hero_time_played``).
-    - Score / win counters — **sum**.
-    - Player context (``role``, ``rank``, ``is_newcomer``) — **first**.
-
-    Returns columns suitable as features for the Performance v2 LGBM model.
+    ``role``, ``rank`` and ``is_newcomer`` are the roster's, ``match_count`` the logged maps and ``log_coverage`` the
+    share of them with playtime: what the Shift v2 frame starts from.
     """
     df = await extract_match_features(
         session,
@@ -296,50 +190,19 @@ async def extract_tournament_features(
     )
     if df.empty:
         return df
-
-    # Build weight column once. NaN htp → 0 weight → row contributes nothing.
-    df["_weight"] = df["hero_time_played"].astype(float).fillna(0.0)
-
+    df["log_coverage"] = df["hero_time_played"].fillna(0) > 0
     by = ["tournament_id", "player_id", "user_id", "team_id"]
-    grouped = df.groupby(by, sort=False, dropna=False)
-
-    out_rows = []
-    for keys, group in grouped:
-        tournament_id, player_id, user_id, team_id = keys
-        weights = group["_weight"].to_numpy()
-
-        row: dict[str, typing.Any] = {
-            "tournament_id": tournament_id,
-            "player_id": player_id,
-            "user_id": user_id,
-            "team_id": team_id,
-            "role": group["role"].iloc[0],
-            "rank": group["rank"].iloc[0],
-            "is_newcomer": group["is_newcomer"].iloc[0],
-            "match_count": int(len(group)),
-            "hero_time_played_total": float(group["hero_time_played"].fillna(0).sum()),
-            "log_coverage": float((group["hero_time_played"].fillna(0) > 0).mean()),
-        }
-
-        for col in _WEIGHTED_MEAN_COLS:
-            if col not in group.columns:
-                continue
-            values = group[col].astype(float).to_numpy()
-            mask = ~np.isnan(values) & (weights > 0)
-            if mask.any():
-                w = weights[mask]
-                v = values[mask]
-                row[col] = float(np.average(v, weights=w))
-            else:
-                row[col] = float("nan")
-
-        for col in _SUM_COLS:
-            if col in group.columns:
-                row[col] = float(group[col].fillna(0).sum())
-
-        out_rows.append(row)
-
-    return pd.DataFrame(out_rows)
+    return (
+        df.groupby(by, sort=False, dropna=False)
+        .agg(
+            role=("role", "first"),
+            rank=("rank", "first"),
+            is_newcomer=("is_newcomer", "first"),
+            match_count=("match_id", "size"),
+            log_coverage=("log_coverage", "mean"),
+        )
+        .reset_index()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -456,7 +319,7 @@ async def extract_encounter_features(
         return df
 
     # PostgreSQL ``AVG(...)`` / ``STDDEV_SAMP(...)`` return ``Decimal``; pandas
-    # stores them as ``object`` dtype which XGBoost/LightGBM reject downstream.
+    # stores them as ``object`` dtype which XGBoost rejects downstream.
     for col in ("home_avg_rank", "away_avg_rank", "home_std_rank", "away_std_rank"):
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)
