@@ -1,5 +1,6 @@
 import pytest
 
+from shared.disciplines import DISCIPLINES
 from shared.disciplines.spec import SubRoleModel
 from src.domain.sub_role import classify
 
@@ -20,3 +21,18 @@ MODEL = SubRoleModel("first", "second", 0.8, {"a": -4.0, "b": 4.0})
 )
 def test_classify(seconds, expected):
     assert classify(seconds, MODEL) == expected
+
+
+@pytest.mark.parametrize(
+    ("role", "hero", "expected"),
+    [
+        ("damage", "soldier-76", "hitscan"),
+        ("damage", "genji", "projectile"),
+        ("damage", "reaper", "generalist"),
+        ("support", "ana", "main_heal"),
+        ("support", "mercy", "light_heal"),
+        ("support", "kiriko", "generalist"),
+    ],
+)
+def test_the_shipped_table(role, hero, expected):
+    assert classify({hero: 7200.0}, DISCIPLINES["overwatch"].sub_role_models[role]) == expected

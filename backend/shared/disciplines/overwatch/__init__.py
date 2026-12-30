@@ -9,6 +9,7 @@ from shared.core.social import SocialProvider
 from shared.disciplines.overwatch.ladder import NATIVE_LADDER
 from shared.disciplines.overwatch.play_words import PLAY_WORDS
 from shared.disciplines.overwatch.stats import EVENT_TYPES, STAT_DEFS
+from shared.disciplines.overwatch.sub_role_weights import SUB_ROLE_MODELS
 from shared.disciplines.spec import (
     DimensionSpec,
     DisciplineSpec,
@@ -257,6 +258,7 @@ SPEC = DisciplineSpec(
     analytics=_analytics,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,
+    sub_role_models=SUB_ROLE_MODELS,
     play_words=PLAY_WORDS,
     short_name="OW",
     #: Blizzard's Forge design-system mark (forge.akamaized.net/icons/overwatch.svg), the dark-background variant.
