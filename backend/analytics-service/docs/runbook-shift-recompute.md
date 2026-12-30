@@ -9,27 +9,55 @@ The final methodology (after reverting the merit rewrite):
 - **The low-rank estimate** (`analytics.player_anomaly`, `kind = 'underrated'`) — the chance that at the next tournament in the workspace the player's rank is raised by 200 or more beyond the median change: a logistic regression over the team's map balance, the first appearance in the role, strength, the rank percentile in the role and the rank scale. Stored from 0.15, for at most a fifth of the players with a strength row. Its weights are code (`underrated_weights.py`), fitted by hand: [README](../README.md#data-owned).
 - **The forecast division is read-time and probabilistic** (`src/domain/forecast.py`): the player's mis-rating is taken as N(`shift`, `shift_sd`²) in canonical divisions; the shown move is the largest k ≤ 3 with P(m ≥ k − 0.5) ≥ `FORECAST_CONFIDENCE_THRESHOLD` (promote), else the same for a drop, else hold. The API `confidence` is the probability of the shown outcome (for hold P(−0.5 < m < 0.5)); a row without `shift_sd` holds with confidence 0. The move is applied on the canonical ladder and maps back to the nearest tier of the tournament's grid (never outside it).
 
-## After a release that changes strength or the impact formula
-Pick a time when no tournament is about to finish. Strength reads the stored impact points, so a release that also bumps
-the impact formula (`FORMULA_VERSION`) does its steps 1 and 2 before step 4.
+## A release that changes strength or the impact formula
+Such a release is followed by steps in a fixed order, and until the last one `analytics-worker` must not run. Every five
+minutes it recomputes finished tournaments whose logs or results changed, and it computes a tournament the moment it
+finishes: in between that would judge new strength against old histories and apply the previous Shift weights, and the
+steps below repair neither the shifts nor the flags. An old worker would also write old scores over the new ones, under the
+same algorithm row. So it stays stopped from before the rollout until the steps are done, and the steps run in one-off
+containers.
 
-| # | Step | Command | Needed when |
+**1. Hold the worker**, on the host, before the release is started. The rollout starts every service, so stopping the
+container is not enough:
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+printf '\nANALYTICS_WORKER_REPLICAS=0\n' >> .env
+$C stop analytics-worker
+$C ps --all analytics-worker   # exited; no `exec` or `run` of the ML CLI is left either
+```
+
+A job this interrupts is run again later (step 5).
+
+**2. Release** as usual. The migrations and the rollout leave the worker at zero copies. Then:
+
+```bash
+export IMAGE_TAG=<the new tag>
+$C ps --all analytics-worker   # no container
+$C ps stats-worker             # on the new tag, healthy
+grep -E 'SHIFT_W_TEAM|SHIFT_INDIV_SCALE' backend/env/analytics.env   # nothing: the environment wins over the new defaults
+LATEST=<id of the latest tournament by start date>
+ML="$C run --rm --no-deps -T -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src.services.ml.cli"
+```
+
+**3. Recompute**, one after another, each finished before the next. Strength reads the stored impact points, so a release
+that bumps the impact formula (`FORMULA_VERSION`) starts at a, any other at c:
+
+| | What | Command | Needed when |
 |---|---|---|---|
-| 1 | Baselines, right after the rollout | the snippet below | the impact formula changed |
-| 2 | Impact of all history | in `stats-worker`: `python backfill_impact.py` | the impact formula changed |
-| 3 | Shift weights (right after the rollout when steps 1 and 2 do not apply) | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
-| 4 | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
-| 5 | Achievements, per workspace | `POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, discipline in the body | the impact formula changed |
-| 6 | Weights of the low-rank estimate, for the next release | from a checkout, in `backend/analytics-service`: `uv run python fit_underrated_weights.py --write` | strength or the impact formula changed; after step 4 |
+| a | Impact baselines | the snippet below | the impact formula changed |
+| b | Impact of all history; its summary must count 0 `failed` | `$C exec -T stats-worker python backfill_impact.py` | the impact formula changed |
+| c | Shift weights | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
+| d | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
 
-`$ML` and `$LATEST` are defined under "Recompute on the prod host". Before step 3 check that `backend/env/analytics.env` does
-not set `SHIFT_W_TEAM` or `SHIFT_INDIV_SCALE_*`: the environment wins over the defaults.
+Step d must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
 
-Step 1 has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the
+Step a has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the
 container. It commits by itself and refuses unfitted weights:
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T -e DB_STATEMENT_TIMEOUT=1800000 stats-worker python - <<'PY'
+$C exec -T -e DB_STATEMENT_TIMEOUT=1800000 stats-worker python - <<'PY'
 import asyncio
 from shared.disciplines.overwatch import baselines
 from src.core import db
@@ -44,21 +72,44 @@ asyncio.run(main())
 PY
 ```
 
-**Shifts of finished tournaments stay as they are.**
+**4. Start the worker:**
 
-- Step 4 must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
-- Do not start `compute` jobs for finished tournaments. One exception: a tournament that finishes between the rollout and
-  the last step gets its `compute` job once more at the end.
-- The impact backfill does not wake the automatic recompute: `late_changes` looks at `ingest_job.finished_at` and
-  `encounter.confirmed_at`, and the backfill touches neither.
-- A log or a corrected result that arrives after the finish still recomputes that one tournament, with the new formula.
-- On a past tournament's page the strength is new while its stored shift and flags are the old ones.
+```bash
+sed -i '/^ANALYTICS_WORKER_REPLICAS=/d' .env
+$C up -d --no-deps --wait analytics-worker   # with IMAGE_TAG still exported
+```
 
-**Check:** `max(created_at)` of `analytics.shifts` over the tournaments finished before the deploy is older than the deploy (a
-recompute deletes and reinserts the rows).
+**5. What it catches up on by itself.** Nothing that happened while it was stopped is lost, as long as that was under
+7 days (`LOOKBACK` in `src/worker/late_changes.py`):
 
-**Rolling back the release that introduced strength:** deploy the previous release. Its trained artifacts are still active, so
-run its `backfill --models performance` and `train --models shift`.
+- A job requested in the last hour still waits in the `analytics_job` queue and runs at once.
+- An older one lost its message to the queue's one-hour limit. It keeps the workspace's only slot until it is two hours old;
+  then the five-minute check closes it as failed and starts a new `compute` job if the tournament changed. A training or a
+  recalculation somebody asked for by hand is only closed: ask for it again.
+- A tournament that finished, a log that arrived and a result that was corrected are found by their time in the database,
+  not by the event (which expires after five minutes): the first check after a quiet ten minutes starts their job. One job
+  per workspace runs at a time, the rest follow.
+
+**6. Achievements**, when the impact formula changed, per workspace, at any time after step b:
+`POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, with the discipline in the body.
+
+**7. Weights of the low-rank estimate**, when strength or the impact formula changed, after step d. From a checkout, in
+`backend/analytics-service`: `uv run python fit_underrated_weights.py --write`. It only reads the database; review the
+file and ship it with the next release. Until then the estimate uses the old weights ([README](../README.md#data-owned)).
+
+**Shifts of finished tournaments stay as they are.** Do not start `compute` jobs for them. Neither backfill wakes the automatic
+one: `late_changes` looks at `ingest_job.finished_at` and `encounter.confirmed_at`, and they touch neither. A log or a corrected
+result that arrives after the finish still recomputes that one tournament, with the new formula. On a past tournament's
+page the strength is new while its stored shift and flags are the old ones.
+
+**Check:** `max(created_at)` of `analytics.shifts` over the tournaments finished before the release is older than the release (a
+recompute deletes and reinserts the rows), except those with a late change.
+
+**Rolling back the release that introduced strength:** deploy the previous tag. Its compose file does not know
+`ANALYTICS_WORKER_REPLICAS`, so its rollout starts the worker: run `$C stop analytics-worker` as soon as the rollout has passed it
+(the first five-minute check comes five minutes after the start). With `IMAGE_TAG` set to the previous tag run
+`$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance`, then `$ML train --cutoff $LATEST --models shift`, then start
+the worker as in step 4. Its trained performance artifacts are still active.
 
 ## env knobs (`backend/env/analytics.env`)
 | env | what | when it applies |

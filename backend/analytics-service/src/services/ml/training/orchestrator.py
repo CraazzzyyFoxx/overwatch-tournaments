@@ -17,8 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.disciplines.analytics import AnalyticsExports
 from shared.domain.analytics import (
+    TRAINED_KINDS,
     ShiftTrainingResult,
     StandingsTrainingResult,
+    require_trained_kinds,
 )
 from src.core.analytics_exports import analytics_exports, tournament_discipline
 from src.core.config import settings
@@ -113,14 +115,13 @@ async def train_all_models(
     """Train every configured model kind for ``cutoff_tournament_id``.
 
     The cutoff's discipline chooses the module; one that declares none raises ``UnsupportedAnalytics`` before any
-    read or write. ``model_kinds`` defaults to every kind.
+    read or write. ``model_kinds`` defaults to every trained kind; naming another one is a ``ValueError``.
     Returns a summary dict ``{kind: <outcomes>}`` for the CLI to render. The session is committed before every fit, so
     the artifacts registered before a failure stay committed.
     """
+    kinds = set(model_kinds or TRAINED_KINDS)
+    require_trained_kinds(kinds)
     await _scope(session, cutoff_tournament_id)
-    # Train every available kind by default; the UI / CLI can still narrow via
-    # ``model_kinds=[...]``.
-    kinds = set(model_kinds or ("shift", "standings"))
     summary: dict[str, typing.Any] = {}
 
     if "shift" in kinds:

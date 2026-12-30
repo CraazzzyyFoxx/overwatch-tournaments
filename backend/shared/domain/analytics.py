@@ -8,7 +8,7 @@ importable by services that never run analytics. What a discipline's analytics p
 from __future__ import annotations
 
 import typing
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 if typing.TYPE_CHECKING:
@@ -21,6 +21,7 @@ __all__ = (
     "PERFORMANCE_MODEL",
     "SHIFT_MODEL",
     "STANDINGS_MODEL",
+    "TRAINED_KINDS",
     "MLModel",
     "MLTrainDevice",
     "ModelDeclaration",
@@ -29,6 +30,7 @@ __all__ = (
     "StandingsModel",
     "StandingsTrainingResult",
     "align_features",
+    "require_trained_kinds",
 )
 
 MLTrainDevice = typing.Literal["cpu", "cuda", "gpu"]
@@ -53,6 +55,16 @@ MATCH_QUALITY_MODEL = ModelDeclaration("Match Quality v1", "match_quality", "1.0
 
 #: The inference kinds one run dispatches by default (``player_anomalies`` has no artifact of its own).
 INFERENCE_KINDS: tuple[str, ...] = ("performance", "player_anomalies", "shift", "standings", "match_quality")
+
+
+#: The model kinds a training run fits. The other declarations are computed at inference time.
+TRAINED_KINDS: tuple[str, ...] = ("shift", "standings")
+
+
+def require_trained_kinds(kinds: Iterable[str]) -> None:
+    """``ValueError`` when a training names a kind nothing is fitted for, instead of a run that succeeds without it."""
+    if refused := sorted(set(kinds) - set(TRAINED_KINDS)):
+        raise ValueError(f"{', '.join(refused)} cannot be trained; the trained models are {', '.join(TRAINED_KINDS)}")
 
 
 @typing.runtime_checkable

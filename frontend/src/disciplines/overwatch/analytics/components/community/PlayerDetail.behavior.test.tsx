@@ -146,6 +146,17 @@ describe("PlayerDetail impact copy", () => {
     expect(render("demote", 20)).toContain(lead(WHY.dropImpact));
   });
 
+  it("compares the strength with the role that was played, never with the registered role and division", () => {
+    const text = render("promote", 85);
+    expect(text).toContain(messages.analytics.community.player.percentileVs);
+    // Registered role and division are the player's identity: said once, in the header, and in the predicted move.
+    const strength = container.querySelector('[role="progressbar"]')?.closest("section")?.textContent ?? "";
+    expect(strength).not.toMatch(/Div|Damage/i);
+    for (const line of [WHY.climbImpact, WHY.dropImpact, messages.analytics.community.player.percentileVs]) {
+      expect(line).not.toContain("{");
+    }
+  });
+
   it("never claims an impact the score contradicts", () => {
     const climb = render("promote", 20);
     expect(climb).not.toContain(lead(WHY.climbImpact));

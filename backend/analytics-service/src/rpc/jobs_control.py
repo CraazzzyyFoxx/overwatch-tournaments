@@ -24,6 +24,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
+from shared.domain.analytics import require_trained_kinds
 from shared.jobs import JobConflict
 from src.core import db
 from src.core.jobs import (
@@ -81,6 +82,11 @@ def register(broker: Any, logger: Any) -> None:
         await _require_actor(body, workspace_id, user)
         if body.kind == JOB_KIND_COMPUTE:
             await require_verified_workspace(session, workspace_id)
+        else:
+            try:
+                require_trained_kinds(body.algorithms or ())
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=Refusal("analytics_model_not_trained", str(exc)))
         # Every admission names a tournament that must lie in the requested workspace; a named model or a training
         # also needs a discipline with analytics models. Without ``algorithms`` a compute job is automatic
         # enrichment, which the worker turns into an empty summary for a discipline with no analytics module.

@@ -378,6 +378,12 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
     asyncio.run(check())
 
 
+def test_a_retired_training_kind_is_refused_before_anything_is_read_or_trained() -> None:
+    for kinds in (["performance"], ["performance", "shift"], ["no-such-model"]):
+        with pytest.raises(ValueError, match="cannot be trained.*shift, standings"):
+            asyncio.run(train_all_models(None, 1, model_kinds=kinds))  # type: ignore[arg-type]
+
+
 def test_strength_needs_no_artifact_and_reads_the_tournaments_own_game_only(stats_parity_database) -> None:
     url, ids = stats_parity_database
 
@@ -423,5 +429,41 @@ def test_strength_needs_no_artifact_and_reads_the_tournaments_own_game_only(stat
                 sync_engine.dispose()
             assert await written() == baseline
             assert await run_performance_for_tournament(session, ids["tournament_lol"], workspace_id=workspace) == 0
+
+    asyncio.run(check())
+
+
+def test_strength_that_can_no_longer_be_computed_leaves_no_older_score(stats_parity_database) -> None:
+    """A row nobody replaces would go on being shown, and judged by the flags, as this tournament's strength."""
+    url, ids = stats_parity_database
+
+    async def check() -> None:
+        async with _session(url, ids) as session:
+            tid = ids["tournament"]
+
+            async def stored() -> dict[int, int]:
+                rows = models.AnalyticsPerformance
+                counts = sa.select(rows.tournament_id, sa.func.count()).group_by(rows.tournament_id)
+                return dict((await session.execute(counts)).tuples().all())
+
+            before = await stored()
+            assert before[tid]
+
+            # Another workspace asks: no maps of this tournament are in its scope, and its rows are not its to clear.
+            assert await run_performance_for_tournament(session, tid, workspace_id=ids["workspace_other"]) == 0
+            assert await stored() == before
+
+            await session.execute(
+                sa.delete(models.StatsMatchLine).where(
+                    models.StatsMatchLine.match_id.in_(
+                        sa.select(models.StatsMatch.id)
+                        .join(models.Encounter, models.Encounter.id == models.StatsMatch.encounter_id)
+                        .where(models.Encounter.tournament_id == tid)
+                    )
+                )
+            )
+            assert await run_performance_for_tournament(session, tid, workspace_id=ids["workspace"]) == 0
+            await session.rollback()  # the clearing is committed
+            assert await stored() == {tournament: n for tournament, n in before.items() if tournament != tid}
 
     asyncio.run(check())

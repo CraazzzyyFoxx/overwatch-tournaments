@@ -2370,7 +2370,7 @@
     "explanation": {
       "trigger": "Why this score?",
       "title": "What drove this score",
-      "subtitle": "The stats that put the player above or below others with the same map results.",
+      "subtitle": "The stats in which the player was furthest above or below everyone with the same map result.",
       "raised": "raised",
       "lowered": "lowered",
       "loading": "Loading…",
@@ -2389,11 +2389,11 @@
       },
       "impact": {
         "label": "Strength",
-        "plain": "How the player did compared with others who won or lost the same maps, 0 to 100 within their role. The percentage beside it is how far to trust it: few maps, low precision."
+        "plain": "How the player did on their maps compared with everyone in the tournament who had the same result, 0 to 100 among those who played the same role. The percentage beside it is how far to trust it: few maps, low precision."
       },
       "vs_local": {
         "label": "vs similar players",
-        "plain": "Performance compared to players of the same role and nearby division (0 = average, ＋ above, − below)."
+        "plain": "The same strength against those who played the same role and are of a nearby division (0 = average, ＋ above, − below)."
       },
       "points": {
         "label": "Move signal",
@@ -2499,7 +2499,7 @@
       },
       "impact_percentile": {
         "label": "Strength percentile",
-        "plain": "Where a player's strength ranks among others in the same role and division — 90 means they beat almost everyone at their level."
+        "plain": "Where the player's strength ranks among everyone in the tournament who played the same role: 90 means it is higher than almost all of them."
       }
     },
     "hero": {
@@ -2552,7 +2552,7 @@
         "divMove": "Div {from} → Div {to}",
         "impact": "Strength",
         "confidence": "Confidence",
-        "impactElite": "elite for this tier",
+        "impactElite": "among the best in the role they played",
         "impactAbove": "above the median",
         "impactMid": "around the median",
         "impactBelow": "below the median",
@@ -2561,7 +2561,7 @@
         "confidenceSolid": "solid sample",
         "confidenceThin": "thin sample",
         "percentileTitle": "Strength percentile",
-        "percentileVs": "vs Div {division} {role}s",
+        "percentileVs": "vs the tournament, same role played",
         "flagBody": "Automatically raised for review — not a verdict. Tap the ⓘ to see what \"{kind}\" means.",
         "whyTitle": "Why the model says this",
         "roleLine": "{role} · Div {division} · {team}"
@@ -2574,9 +2574,9 @@
       "why": {
         "flag": "Flagged as {kind} — the model is holding its forecast until it sees more.",
         "flagSignal": "Signal strength {score} · still under review.",
-        "climbImpact": "Top-tier strength among Div {division} {role}s this event.",
+        "climbImpact": "Among the strongest in the tournament in the role they played.",
         "climbConfidence": "The model is {pct, number, percent} confident — enough evidence to suggest a climb.",
-        "dropImpact": "Bottom-tier strength for a Div {division} {role}.",
+        "dropImpact": "Among the weakest in the tournament in the role they played.",
         "dropConsistent": "Consistent across {maps} maps, so the model leans toward a drop.",
         "holdInBand": "Performing about where a Div {division} player should — no move expected.",
         "holdThin": "Sample is still thin, so confidence is only {pct, number, percent}.",
@@ -8568,6 +8568,7 @@
     "already_on_team": "This player is already on another team in this tournament. Remove them from it first.",
     "already_workspace_member": "This account is already a member of the workspace.",
     "analytics_job_running": "Analytics is already being calculated. Wait for it to finish, then start a new run.",
+    "analytics_model_not_trained": "This model is no longer trained.",
     "analytics_unsupported": "Analytics is not calculated for this game.",
     "api_key_expiry_required": "A superuser key needs an expiry. Set a date in the future.",
     "api_key_name_required": "Enter a name for the key.",
