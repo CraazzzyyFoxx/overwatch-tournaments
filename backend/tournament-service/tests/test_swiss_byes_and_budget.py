@@ -4,7 +4,7 @@ The search cap bounds found options; the node and time budget bound the work
 spent finding them -- and running out of it falls back to a round with
 rematches instead of ending the scope.
 
-Does not touch the database: ``src.domain.bracket`` is pure.
+Does not touch the database: ``shared.domain.bracket`` is pure.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "tournament-service"))
 
 
-from src.domain.bracket import swiss  # noqa: E402
+from shared.domain.bracket import swiss  # noqa: E402
 
 
 def _stress_field(team_count: int) -> tuple[list[swiss.SwissStanding], set[frozenset[int]]]:

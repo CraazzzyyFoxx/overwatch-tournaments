@@ -190,7 +190,7 @@ test.describe("double elimination", () => {
 });
 
 const POINTS = { win: 3, draw: 1, loss: 0 };
-/** `RULE_PRESET_DEFAULTS` of standings/service.py, the documented default orders. */
+/** `RULE_PRESET_DEFAULTS` of shared/domain/stage_ranking.py, the documented default orders. */
 const ROUND_ROBIN_ORDER = ["points", "head_to_head", "median_buchholz", "match_wins", "score_differential"];
 const SWISS_ORDER = ["points", "median_buchholz", "buchholz", "match_wins", "score_differential"];
 

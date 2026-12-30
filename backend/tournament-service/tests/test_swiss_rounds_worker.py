@@ -15,19 +15,20 @@ sys.path.insert(0, str(backend_root / "tournament-service"))
 enums = importlib.import_module("shared.core.enums")
 swiss_rounds = importlib.import_module("src.services.standings.swiss_auto_round")
 standings = importlib.import_module("src.services.standings.service")
+stage_ranking = importlib.import_module("shared.domain.stage_ranking")
 
 
 def _round(round_number: int, *, completed: bool, stage_item_id: int = 501):
     """One duel of the scope, flattened the way ``load_stage_encounters`` hands it over."""
-    return standings.StageEncounter(
+    return stage_ranking.StageEncounter(
         id=round_number,
         round=round_number,
         stage_id=77,
         stage_item_id=stage_item_id,
         completed=completed,
         seats=(
-            standings.Seat(team_id=1, slot=1, score=2.0 if completed else 0.0, placement=1 if completed else None),
-            standings.Seat(team_id=2, slot=2, score=0.0, placement=2 if completed else None),
+            stage_ranking.Seat(team_id=1, slot=1, score=2.0 if completed else 0.0, placement=1 if completed else None),
+            stage_ranking.Seat(team_id=2, slot=2, score=0.0, placement=2 if completed else None),
         ),
     )
 

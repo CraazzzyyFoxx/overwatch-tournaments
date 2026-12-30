@@ -22,9 +22,10 @@ sys.path.insert(0, str(backend_root / "tournament-service"))
 stage_service = importlib.import_module("src.services.admin.stage")
 stage_generation = importlib.import_module("src.services.admin.stage.generation")
 standings = importlib.import_module("src.services.standings.service")
+stage_ranking = importlib.import_module("shared.domain.stage_ranking")
 enums = importlib.import_module("shared.core.enums")
 models = importlib.import_module("shared.models")
-bracket = importlib.import_module("src.domain.bracket.swiss")
+bracket = importlib.import_module("shared.domain.bracket.swiss")
 SwissStanding = bracket.SwissStanding
 
 from tests._stage_regulation import stage_regulation  # noqa: E402
@@ -117,15 +118,15 @@ class GenerationTests(IsolatedAsyncioTestCase):
 class StandingsStatusTests(TestCase):
     @staticmethod
     def _duel(encounter_id: int, round_number: int, first: int, second: int, *, draw: bool = False):
-        return standings.StageEncounter(
+        return stage_ranking.StageEncounter(
             id=encounter_id,
             round=round_number,
             stage_id=7,
             stage_item_id=None,
             completed=True,
             seats=(
-                standings.Seat(team_id=first, slot=1, score=1.0, placement=1),
-                standings.Seat(team_id=second, slot=2, score=1.0 if draw else 0.0, placement=1 if draw else 2),
+                stage_ranking.Seat(team_id=first, slot=1, score=1.0, placement=1),
+                stage_ranking.Seat(team_id=second, slot=2, score=1.0 if draw else 0.0, placement=1 if draw else 2),
             ),
         )
 

@@ -12,6 +12,7 @@ fall back to a generic object in the gateway docs.
 from __future__ import annotations
 
 from shared.core.pagination import Paginated
+from shared.domain.bracket import BracketTemplate
 from shared.rpc.openapi import Op, QueryParam
 from shared.schemas.match import MatchEventsRead
 from shared.schemas.match_import import MatchImportInput, MatchImportRead
@@ -28,7 +29,6 @@ from shared.services.chat import (
     ChatSettingsInput,
 )
 from src import schemas
-from src.domain.bracket import BracketTemplate
 from src.rpc import pick_ban_admin
 from src.schemas import captain as captain_schemas
 from src.schemas import encounter_report_form as report_form_schemas

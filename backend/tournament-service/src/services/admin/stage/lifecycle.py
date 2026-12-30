@@ -10,7 +10,7 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
-from src.domain.stage.seeds import SeatSource
+from shared.domain.stage.seeds import SeatSource
 from src.services.admin.stage.base import StageServiceBase
 from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.notifications.lifecycle import lifecycle_notifier

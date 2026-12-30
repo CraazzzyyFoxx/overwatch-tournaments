@@ -14,12 +14,8 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.domain.encounter_naming import build_encounter_name_from_ids
-from shared.models.tournament.player_role import PlayerRole
-from shared.repository.player_standing import PlayerStandingRepository
-from shared.services.encounter.participants import MemberSnapshot, place_team
-from src.domain.admin.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
-from src.domain.bracket import (
+from shared.domain.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
+from shared.domain.bracket import (
     BracketSkeleton,
     Pairing,
     SwissPairingImpossibleError,
@@ -29,13 +25,18 @@ from src.domain.bracket import (
     placeholder_seeds,
     round_robin,
 )
-from src.domain.stage.seeds import (
+from shared.domain.encounter_naming import build_encounter_name_from_ids
+from shared.domain.stage.seeds import (
     SeedRanking,
     apply_seed_ranking,
 )
-from src.domain.stage.seeds import collect_item_team_ids as _collect_item_team_ids
-from src.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
-from src.domain.stage.seeds import resolve_seeds as _resolve_seeds
+from shared.domain.stage.seeds import collect_item_team_ids as _collect_item_team_ids
+from shared.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
+from shared.domain.stage.seeds import resolve_seeds as _resolve_seeds
+from shared.domain.stage_ranking import StageEncounter, rank_group
+from shared.models.tournament.player_role import PlayerRole
+from shared.repository.player_standing import PlayerStandingRepository
+from shared.services.encounter.participants import MemberSnapshot, place_team
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import (
     BRACKET_STAGE_TYPES,
@@ -55,7 +56,7 @@ from src.services.bracket.swiss_state import (
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.individual_swiss import individual_swiss_rounds_service
-from src.services.standings.service import StageEncounter, rank_group, standings_service
+from src.services.standings.service import standings_service
 
 _player_standings = PlayerStandingRepository()
 

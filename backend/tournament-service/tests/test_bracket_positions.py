@@ -17,6 +17,7 @@ import sqlalchemy as sa
 
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.domain.bracket import engine, template
 from shared.models.encounter import (
     Encounter,
     EncounterGame,
@@ -32,7 +33,6 @@ from shared.models.tournament.stage import Stage, StageItem
 from shared.models.tournament.team import Team
 from shared.services.encounter import participants, result
 from shared.tests.encounter_writer_case import EncounterWriterCase
-from src.domain.bracket import engine, template
 from src.services.bracket import advancement, persist, usability
 
 #: ``players.user.name`` is globally unique, so the extra players a deep

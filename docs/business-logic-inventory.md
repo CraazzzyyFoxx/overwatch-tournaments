@@ -347,7 +347,7 @@ Caps: 6 lobbies (`MAX_LOBBIES`), 8 teams, 16 co-hosts, 100 roster rows for a sel
 
 Stage lifecycle: `DRAFT` (no encounters) → `PREVIEW` (encounters exist, not published) → `LIVE` (published/active) → `DONE`.
 
-Generation (`backend/shared/services/bracket/engine.py`):
+Generation (`backend/shared/domain/bracket/engine.py`):
 
 - Round-robin: circle method, BYE skipped, **no** advancement edges.
 - SE/DE: skeleton + `EncounterLink` (the team in position *k* of the source encounter fills a numbered slot of the target). The bracket **is** those edges, not an implied tree.
@@ -642,7 +642,7 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Playable role | `backend/shared/domain/roster.py` |
 | Rank layers | `backend/shared/domain/member_rank.py` |
 | Team eligibility | `backend/shared/domain/team_eligibility.py` |
-| Bracket gen / advance | `backend/shared/services/bracket/` |
+| Bracket gen / advance | `backend/shared/domain/bracket/` / `tournament-service/src/services/bracket/` |
 | Individual Swiss rules / services | `tournament-service/src/domain/individual_swiss/`, `tournament-service/src/services/individual_swiss/` |
 | Result writer, scoring | `backend/shared/services/encounter/result.py`, `backend/shared/domain/encounter_scoring.py` |
 | Log evidence acceptance | `tournament-service/src/services/encounter/log_evidence.py`, `…/log_evidence_events.py` |
@@ -656,7 +656,7 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Visibility | `backend/shared/services/tournament/visibility.py` |
 | Impact | `stats-service/src/domain/match_logs/impact.py` |
 | Achievements | `stats-service/src/services/achievement/engine/`, `backend/shared/services/achievement_effective.py` |
-| Standings | `tournament-service/src/services/standings/service.py` |
+| Standings | `backend/shared/domain/stage_ranking.py` (ranking), `tournament-service/src/services/standings/service.py` |
 | Match row | `backend/shared/models/matches/match.py` |
 
 ---

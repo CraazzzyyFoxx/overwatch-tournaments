@@ -25,7 +25,7 @@ Three layers, all of them here, none of them touching a session:
    lower starters): one slice per source group, ``cross`` or ``snake``, then the swaps that keep a group's teams
    apart in the first round. A group target gets a snake (or, for ``random``, shuffled round-robin) deal.
 
-The engine's 1-vs-N slot layout itself (``src.domain.bracket.seeding_order``)
+The engine's 1-vs-N slot layout itself (``shared.domain.bracket.seeding_order``)
 stays next to the generators that apply it; ``separate_groups`` only reads it.
 """
 
@@ -38,8 +38,8 @@ from enum import StrEnum
 from typing import Any, NamedTuple, Protocol
 
 from shared.core import enums
-from src.domain.bracket import BracketSkeleton
-from src.domain.bracket.seeding_order import seeding_order
+from shared.domain.bracket import BracketSkeleton
+from shared.domain.bracket.seeding_order import seeding_order
 
 __all__ = (
     "SEED_TEAMS_MODES",

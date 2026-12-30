@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums, utils
+from shared.domain.stage_ranking import _rule_profile, _tiebreak_order, progressive_score
 from shared.domain.tournament_utils import sort_bracket_matches
 from shared.services.cache_generations import versioned
 from src import schemas
@@ -16,7 +17,6 @@ from src.services.team.flows import flows_service as team_flows_service
 from src.services.tournament.cache_resources import STANDINGS, tournament_generations
 from src.services.tournament.flows import flows_service as tournament_flows_service
 
-from . import service
 from .service import StandingsService, standings_service
 
 
@@ -138,8 +138,8 @@ class StandingsFlowsService:
                     schemas.StageSummaryRead.model_validate(stage_model, from_attributes=True)
                     if _entity_requested(entities, "stage")
                     else None,
-                    service._rule_profile(stage_model),
-                    service._tiebreak_order(stage_model),
+                    _rule_profile(stage_model),
+                    _tiebreak_order(stage_model),
                 )
                 if stage_cache is not None:
                     stage_cache[stage_model.id] = facts
@@ -175,7 +175,7 @@ class StandingsFlowsService:
         }
         if standing.progressive_rounds is not None:
             if tiebreak_order and "progressive_score" in tiebreak_order:
-                tb_metrics["progressive_score"] = service.progressive_score(standing.progressive_rounds)
+                tb_metrics["progressive_score"] = progressive_score(standing.progressive_rounds)
             else:
                 # The organizer may have disabled the rule since the last recalculation.
                 row.pop("progressive_rounds")

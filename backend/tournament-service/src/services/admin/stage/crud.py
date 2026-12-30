@@ -11,6 +11,7 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.domain.bracket import SwissThresholds
 from shared.domain.encounter_scoring import (
     DEFAULT_COLUMN_KEY,
     DEFAULT_COLUMN_LABEL,
@@ -21,12 +22,12 @@ from shared.domain.encounter_scoring import (
 )
 from shared.domain.ffa_formula import compile_formula
 from shared.domain.flow.legacy import X_STEP, Y_STEP
+from shared.domain.stage_ranking import GROUP_STAGE_TYPES, _scoring, _tiebreak_order
 from shared.repository import TournamentRepository
 from shared.services.realtime import Resource
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.services.team_format import tournament_slot_shape
 from src import schemas
-from src.domain.bracket import SwissThresholds
 from src.domain.individual_swiss import PoolError, PoolPlayer, check_playoff_team_count, teams_per_round
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES
@@ -34,7 +35,6 @@ from src.services.flow.corrections import assert_stage_correction_allowed
 from src.services.individual_swiss.standings import DEFAULT_PLAYOFF_TEAMS, stage_players
 from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.round_schedule import apply_round_schedule
-from src.services.standings import service as standings
 from src.services.tournament.events import enqueue_tournament_recalculation, publish_tournament_invalidation
 
 _tournaments = TournamentRepository()
@@ -152,10 +152,10 @@ def rule_values(stage_type: enums.StageType, block: dict[str, Any]) -> dict[str,
 
 def _table_rules(stage: models.Stage) -> tuple[Any, ...]:
     """Stage-level ranking inputs that are not stored on the encounter scoring rule."""
-    order = standings._tiebreak_order(stage)
-    if stage.stage_type not in standings.GROUP_STAGE_TYPES:
+    order = _tiebreak_order(stage)
+    if stage.stage_type not in GROUP_STAGE_TYPES:
         return (order,)
-    win, draw, loss = standings._scoring(stage)
+    win, draw, loss = _scoring(stage)
     bye = win if stage.swiss_bye_points is None else stage.swiss_bye_points
     return order, win, draw, loss, bye
 
