@@ -3975,7 +3975,6 @@
       "closedOnSave": "Predictions are closed: the first match has started.",
       "teamsError": "Could not load every team's name",
       "myTitle": "My prediction",
-      "maxPoints": "{places, plural, =2 {of 8} other {of 10}}",
       "place": "Place",
       "total": "{count, plural, one {# prediction} other {# predictions}}",
       "share": "picked by {share}",
@@ -3997,6 +3996,15 @@
       "moreTeams": "{count, plural, one {# more team} other {# more teams}}",
       "points": "{count, plural, one {<n>#</n> point} other {<n>#</n> points}}",
       "record": "{tournaments, plural, one {# tournament} other {# tournaments}}{champions, plural, =0 {} one { · # champion guessed} other { · # champions guessed}}",
+      "second": {
+        "pickTitle": "Second prediction",
+        "myTitle": "My second prediction",
+        "intro": "The playoff teams are known, and a second prediction is open until the first playoff match. The exact place gives {places, plural, =2 {2 and 1 points} other {2, 1 and 1 points}}, a wrong place gives nothing. Your first prediction stays as it is.",
+        "nameNotice": "Your nickname and prediction will show in the public table once the first playoff match starts.",
+        "closedOnSave": "The second prediction is closed.",
+        "points": "Points for both predictions",
+        "expected": "Predictions will open again before the playoff, once its teams are known."
+      },
       "table": {
         "label": "Tournament predictions",
         "allTimeLabel": "All-time predictions",

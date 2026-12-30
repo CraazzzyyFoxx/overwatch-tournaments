@@ -109,6 +109,7 @@ class StageInputsMixin(StageServiceBase):
         inp = models.StageItemInput(stage_item_id=stage_item_id, seat_source="manual", **data.model_dump())
         await self.stage_item_input_repo.create(session, inp)
         await enqueue_tournament_recalculation(session, tournament_id)
+        await self._seats_changed(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
         await session.refresh(inp)
@@ -182,6 +183,7 @@ class StageInputsMixin(StageServiceBase):
         inp.team_id = next_team_id
 
         await enqueue_tournament_recalculation(session, tournament_id)
+        await self._seats_changed(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
         await session.refresh(inp)
@@ -207,6 +209,7 @@ class StageInputsMixin(StageServiceBase):
         # The seeds below the removed one move up: a group is seeded 1..N, not 1..N with a hole.
         await self._reseat_slots(session, await self._item_inputs(session, [stage_item_id]))
         await enqueue_tournament_recalculation(session, tournament_id)
+        await self._seats_changed(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
 

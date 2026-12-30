@@ -29,16 +29,18 @@ from src.services.admin.stage import stage_service
 from src.services.draft_guards import has_unfinished_draft_on_node
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
+from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import publish_tournament_invalidation
 
 __all__ = ("FlowChangePlan", "FlowService", "flow_service", "load_flow_specs")
 
 
-async def load_flow_specs(session: AsyncSession, tournament_id: int) -> tuple[list[FlowNodeSpec], list[FlowEdgeSpec]]:
+async def load_flow_specs(session: AsyncSession, *tournament_ids: int) -> tuple[list[FlowNodeSpec], list[FlowEdgeSpec]]:
+    """The graph of a tournament, or of several side by side."""
     node_rows = await session.execute(
         sa.select(FlowNode.id, FlowNode.kind, FlowNode.config, FlowNode.stage_id, Stage.stage_type)
         .outerjoin(Stage, Stage.id == FlowNode.stage_id)
-        .where(FlowNode.tournament_id == tournament_id)
+        .where(FlowNode.tournament_id.in_(tournament_ids))
         .order_by(FlowNode.id)
     )
     nodes = [
@@ -49,7 +51,7 @@ async def load_flow_specs(session: AsyncSession, tournament_id: int) -> tuple[li
         sa.select(
             FlowEdge.id, FlowEdge.source_node_id, FlowEdge.source_port, FlowEdge.target_node_id, FlowEdge.target_port
         )
-        .where(FlowEdge.tournament_id == tournament_id)
+        .where(FlowEdge.tournament_id.in_(tournament_ids))
         .order_by(FlowEdge.id)
     )
     edges = [FlowEdgeSpec(*e) for e in edge_rows]
@@ -365,7 +367,7 @@ class FlowService:
     ) -> flow_schemas.AdminFlowRead:
         """Write ``changes`` in the caller's transaction (flushes, never commits); the audit is the caller's."""
         # Same lock order as a node move: tournament row first, so no move interleaves with the frozen checks.
-        await flow_node_service.lock_tournament(session, tournament_id)
+        tournament = await flow_node_service.lock_tournament(session, tournament_id)
         plan = await self.plan_changes(session, tournament_id, changes)
         if errors := [i for i in plan.issues if i.severity == "error"]:
             conflict = {i.code for i in errors} <= {"node_frozen", "node_has_dependents", DRAFT_SESSION_ACTIVE}
@@ -441,6 +443,7 @@ class FlowService:
 
         await flow_engine.recompute(session, tournament_id)
         await flow_node_service.sync_tournament_status(session, tournament_id)
+        await lifecycle_notifier.on_playoff_known(session, tournament)
         await publish_tournament_invalidation(
             session, tournament_id, (Resource.TOURNAMENT_FLOW, Resource.TOURNAMENT_STRUCTURE)
         )
