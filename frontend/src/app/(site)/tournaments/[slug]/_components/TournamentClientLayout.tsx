@@ -335,7 +335,8 @@ export default function TournamentClientLayout({
         hasPredictions={
           pathname?.split("/")[3] === "predictions" ||
           predictions?.state === "open" ||
-          (predictions?.total ?? 0) > 0
+          (predictions?.total ?? 0) > 0 ||
+          Boolean(predictions?.second)
         }
       />
 

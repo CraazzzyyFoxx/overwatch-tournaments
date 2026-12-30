@@ -326,11 +326,15 @@ export default class tournamentService {
     return apiFetch(`/api/v1/tournaments/${id}/predictions`).then((response) => response.json());
   }
 
-  /** Replaces the caller's whole prediction; `teamIds` are first, second, third. */
-  static async savePrediction(id: number, teamIds: number[]): Promise<TournamentPredictions> {
+  /** Replaces the caller's whole prediction of the round; `teamIds` are first, second, third. */
+  static async savePrediction(
+    id: number,
+    teamIds: number[],
+    round: 1 | 2
+  ): Promise<TournamentPredictions> {
     return apiFetch(`/api/v1/tournaments/${id}/predictions/mine`, {
       method: "PUT",
-      body: { team_ids: teamIds }
+      body: { team_ids: teamIds, round }
     }).then((response) => response.json());
   }
 

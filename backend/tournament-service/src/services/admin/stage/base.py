@@ -25,6 +25,7 @@ from shared.repository import (
 )
 from src.domain.stage.seeds import SeatSource, SeedRanking, plan_seats
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
+from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import (
     STRUCTURE_RESOURCES,
     enqueue_tournament_recalculation,
@@ -93,6 +94,12 @@ class StageServiceBase:
         self.tournament_repo = tournament_repo
         self.pick_ban_config_repo = pick_ban_config_repo
         self.result_repo = result_repo
+
+    async def _seats_changed(self, session: AsyncSession, tournament_id: int) -> None:
+        """A seat or the bracket may be the last thing the second prediction waited for; the job this write requests
+        may run after the first match."""
+        await session.flush()
+        await lifecycle_notifier.on_playoff_known(session, await session.get_one(models.Tournament, tournament_id))
 
     async def _publish_structure_changed(self, session: AsyncSession, tournament_id: int) -> None:
         """Announce that this tournament's set of page sections moved.

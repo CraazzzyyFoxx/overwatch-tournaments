@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`factdrop01`** (221 revisions in `backend/migrations/versions/`).
+Alembic head: **`predict02`** (222 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1111,7 +1111,8 @@ queueing several. `slug_redirect` keeps old URLs alive after a rename, `scrim_ro
 tokenized link for one encounter, and `tournament_preview_access` is the allow-list for a
 tournament that is still hidden.
 
-`prediction` is an account's guess of the podium, one row per place. It holds no state and no
+`prediction` is an account's guess of the podium, one row per place; `round` tells the one made before
+the first match (1) from the one made between the group and the playoff (2). It holds no state and no
 points: whether it may still be changed follows from the formations and the matches, and what it
 earned from `participant_result`, both on every read.
 
@@ -1364,6 +1365,7 @@ erDiagram
         timestamptz updated_at "nullable"
         bigint tournament_id FK
         bigint auth_user_id FK
+        smallint round
         smallint place
         bigint team_id FK
     }
@@ -1719,8 +1721,8 @@ Composite unique keys:
 - `TOURNAMENT_PICK_BAN_CONFIG_SLOT_ITEM` unique on (`pick_ban_config_slot_id`, `item_id`)
 - `TOURNAMENT_PLAYER_STANDING` unique on (`stage_id`, `workspace_member_id`)
 - `TOURNAMENT_PLAYER_STANDING_PIN` unique on (`stage_id`, `workspace_member_id`)
-- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `place`)
-- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `team_id`)
+- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `round`, `place`)
+- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `round`, `team_id`)
 - `TOURNAMENT_STAGE` unique on (`id`, `tournament_id`)
 - `TOURNAMENT_STAGE_ITEM` unique on (`id`, `stage_id`)
 - `TOURNAMENT_STAGE_ITEM_INPUT` unique on (`stage_item_id`, `slot`)

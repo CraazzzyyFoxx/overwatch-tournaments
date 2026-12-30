@@ -4095,7 +4095,7 @@ export interface paths {
         };
         /**
          * Get the tournament's podium predictions
-         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1.
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1. `second` is the same for the separate prediction made between the group and the playoff, on the playoff's teams: `expected` until the group is over and those teams are known (a tie at the cut is decided; a playoff nothing is wired to is seated and its bracket generated), `open` until the first playoff match, exact places worth 2, 1 and 1 points and any other place nothing; null when there is none to make or to show. `points` and `rank` of either `mine` are over both predictions.
          *
          *     RPC subject: `rpc.tournament.predictions_get`
          */
@@ -4117,7 +4117,7 @@ export interface paths {
         };
         /**
          * List the tournament's predictions
-         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). An account linked to a player is named as that player, any other by its username.
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). `second_picks` are the second prediction's, empty until it closes; `points` count both. An account linked to a player is named as that player, any other by its username.
          *
          *     RPC subject: `rpc.tournament.predictions_leaderboard`
          */
@@ -4140,7 +4140,7 @@ export interface paths {
         get?: never;
         /**
          * Save my podium prediction
-         * @description Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the predictions are `open`.
+         * @description Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. `round` 2 saves the second prediction (the read's `second`), leaving the first as it is. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the prediction is `open`.
          *
          *     RPC subject: `rpc.tournament.predictions_put_mine`
          */
@@ -23638,6 +23638,8 @@ export interface components {
         };
         /** MyPrediction */
         "tournament.MyPrediction": {
+            /** People */
+            people: number | null;
             /** Picks */
             picks: components["schemas"]["tournament.PredictionPick"][];
             /** Points */
@@ -24037,6 +24039,12 @@ export interface components {
         };
         /** PredictionWrite */
         "tournament.PredictionWrite": {
+            /**
+             * Round
+             * @default 1
+             * @enum {integer}
+             */
+            round: TournamentPredictionWriteRound;
             /** Team Ids */
             team_ids: number[];
         };
@@ -25081,6 +25089,23 @@ export interface components {
             /** Slot */
             slot: number;
         };
+        /** SecondPredictions */
+        "tournament.SecondPredictions": {
+            mine: components["schemas"]["tournament.MyPrediction"] | null;
+            /** Places */
+            places: number;
+            /** Shares */
+            shares: components["schemas"]["tournament.PredictionShare"][] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: TournamentSecondPredictionsState;
+            /** Team Ids */
+            team_ids: number[];
+            /** Total */
+            total: number;
+        };
         /**
          * SocialAccountRead
          * @description Unified player social identity (battlenet/discord/twitch/boosty/vk/youtube/…).
@@ -25872,12 +25897,15 @@ export interface components {
             points: number | null;
             /** Rank */
             rank: number | null;
+            /** Second Picks */
+            second_picks: components["schemas"]["tournament.PredictionPick"][];
         };
         /** TournamentPredictions */
         "tournament.TournamentPredictions": {
             mine: components["schemas"]["tournament.MyPrediction"] | null;
             /** Places */
             places: number;
+            second: components["schemas"]["tournament.SecondPredictions"] | null;
             /** Shares */
             shares: components["schemas"]["tournament.PredictionShare"][] | null;
             /**
@@ -93603,6 +93631,10 @@ export enum TournamentPickBanKind {
     map = "map",
     hero = "hero"
 }
+export enum TournamentPredictionWriteRound {
+    Value1 = 1,
+    Value2 = 2
+}
 export enum TournamentPrizePoolCurrency {
     RUB = "RUB",
     USD = "USD",
@@ -93642,6 +93674,12 @@ export enum TournamentScrimPoolCopySource {
 }
 export enum TournamentScrimPoolCustomSource {
     custom = "custom"
+}
+export enum TournamentSecondPredictionsState {
+    expected = "expected",
+    open = "open",
+    closed = "closed",
+    finished = "finished"
 }
 export enum TournamentSortOrder {
     asc = "asc",

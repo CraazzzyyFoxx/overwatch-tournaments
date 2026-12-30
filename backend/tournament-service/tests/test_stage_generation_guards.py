@@ -99,6 +99,12 @@ def _queued_session(results: list) -> SimpleNamespace:
 
 
 class GenerateEncountersGuardTests(IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        # The opening of the second prediction is checked against a real session (``test_predictions_db.py``).
+        seats_changed = patch.object(stage_service.stage_service, "_seats_changed", AsyncMock())
+        seats_changed.start()
+        self.addCleanup(seats_changed.stop)
+
     async def test_grouped_stage_skips_items_that_already_have_matches(self) -> None:
         """Group A already has matches; Group B (newly added) does not -- only
         Group B gets generated, and Group A's existing matches are untouched."""
