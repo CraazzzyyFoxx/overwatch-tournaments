@@ -226,7 +226,7 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 
 | Queue | Event | Effect |
 | --- | --- | --- |
-| `upload_match_log` | `UploadMatchLogEvent` | Persist the original decoded bytes to a content-addressed S3 key, create/find the native ingest job and commit its ingest request (carrying the upload's `correlation_id`/`channel_id`/`message_id`) in the same transaction |
+| `upload_match_log` | `UploadMatchLogEvent` | Persist the original decoded bytes to a content-addressed S3 key, create/find the native ingest job and commit its ingest request (carrying the upload's `correlation_id`/`channel_id`/`message_id` and what the log lacks) in the same transaction |
 | `stats.ingest.<discipline>` | `ProcessIngestJobEvent` | Process one authorized `ingest_job_id` of that discipline (a job of another discipline is rejected to the DLQ untouched); one queue per selected discipline, each on its own channel, prefetch 2 |
 | `stats.ingest.<discipline>.replay` | `ProcessIngestJobEvent` + `reparse_expected_revision` | Revision-fenced reparse of one DONE job asked for by a tournament-wide reprocess; **no message TTL** (a DONE job is not reaper-recoverable), own `.replay.dlq`, one at a time; declared/consumed only by workers selecting the discipline |
 | `process_tournament_logs` | `ProcessTournamentLogsEvent` | Re-pend the tournament's actual native jobs, each committed with its ingest request in the outbox, including imported raw references |
@@ -268,14 +268,17 @@ lists the selected disciplines' ingest queues.
    stores those same bytes at `logs/{tournament_id}/{content_hash}`, then records the job.
    A failed PUT never creates a dangling job; a failed DB insert may leave an unreferenced object.
    Imported `raw_ref` values are preserved and remain readable by their job ids.
+   A log written with kills or ultimates switched off is stored and parsed like any other; the reply
+   names what it lacks (`missing_events`: the discipline's `expected_events` that no row proves), and so
+   does `match_log_result`. The console reads the same from the stored events of a done log.
 3. **Deduplicate.** New uploads use `external_id = NULL` and a workspace/content-hash unique key.
    Concurrent uploads of identical bytes return the same job without resetting its status,
    attempts, filename, uploader or hints. Same filename with different bytes creates distinct
    jobs and objects. A same-workspace hash with conflicting discipline/tournament intent returns
    `stats_upload_scope_conflict` (409); invalid owner/game hints return
    `stats_upload_hint_conflict` (422). Different workspaces never deduplicate together.
-4. **Enqueue and claim.** `ProcessIngestJobEvent` carries only `ingest_job_id` plus common event
-   metadata. Processing uses that row's authorized `raw_ref`, checks the stored hash, and commits
+4. **Enqueue and claim.** `ProcessIngestJobEvent` carries `ingest_job_id`, common event metadata and, for
+   an upload, what its result has to echo (`channel_id`, `message_id`, `missing_events`). Processing uses that row's authorized `raw_ref`, checks the stored hash, and commits
    the `processing` claim/attempt before parsing. Ownership is the exact saved
    `(attempts, started_at)` pair, checked before observations, completion and failure writes;
    an explicit retry may reset the attempt budget but cannot revive an old worker's claim.

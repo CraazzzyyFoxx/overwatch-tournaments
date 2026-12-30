@@ -525,6 +525,28 @@ class MatchLogOversizeMessageTests(IsolatedAsyncioTestCase):
 
 
 class MissingEventsTests(IsolatedAsyncioTestCase):
+    async def test_a_stored_upload_tells_its_ingest_request_what_the_log_lacks(self) -> None:
+        cup = SimpleNamespace(id=42, workspace_id=5, discipline="overwatch")
+        job = SimpleNamespace(id=100, discipline="overwatch")
+        service = uploads.UploadService(
+            repo=SimpleNamespace(create_or_get=AsyncMock(return_value=(job, False))),
+            tournaments=SimpleNamespace(get=AsyncMock(return_value=cup)),
+        )
+        with (
+            patch.object(uploads, "lock_object", AsyncMock()),
+            patch.object(uploads, "enqueue_ingest_request", AsyncMock()) as request,
+        ):
+            await service.store_uploaded_log_bytes(
+                SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock()),
+                s3=SimpleNamespace(put_object=AsyncMock(return_value=True)),
+                tournament_id=42,
+                filename="m.log",
+                content=FINISHED_LOG,
+                source="discord",
+                message_id=6,
+            )
+        self.assertEqual(["kills", "ultimates"], request.await_args.kwargs["missing_events"])
+
     async def test_the_console_asks_only_about_recent_done_raw_logs(self) -> None:
         now = datetime.now(UTC)
 

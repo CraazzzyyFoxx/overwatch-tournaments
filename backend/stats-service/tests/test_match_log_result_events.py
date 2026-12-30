@@ -49,7 +49,15 @@ class PublishMatchLogResultTests(IsolatedAsyncioTestCase):
         broker = SimpleNamespace()
         with patch.object(result_events, "publish_message", AsyncMock()) as publish:
             await result_events.publish_match_log_result(
-                broker, 73, "log.txt", "done", ingest_job_id=91, correlation_id="upload-1", channel_id=5, message_id=6
+                broker,
+                73,
+                "log.txt",
+                "done",
+                ingest_job_id=91,
+                correlation_id="upload-1",
+                channel_id=5,
+                message_id=6,
+                missing_events=["kills"],
             )
 
         self.assertEqual(1, publish.await_count)
@@ -63,6 +71,7 @@ class PublishMatchLogResultTests(IsolatedAsyncioTestCase):
         self.assertEqual(91, payload["ingest_job_id"])
         self.assertEqual("upload-1", payload["correlation_id"])
         self.assertEqual((5, 6), (payload["channel_id"], payload["message_id"]))
+        self.assertEqual(["kills"], payload["missing_events"])
         self.assertEqual("upload-1", kwargs["correlation_id"])
         self.assertIs(result_events.MATCH_LOG_RESULT_QUEUE, args[2])
 

@@ -191,6 +191,7 @@ class UploadService:
                     correlation_id=correlation_id,
                     channel_id=channel_id,
                     message_id=message_id,
+                    missing_events=discipline(job.discipline).missing_events(row_types),
                 )
             await session.commit()
             return job
