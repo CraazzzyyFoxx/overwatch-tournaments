@@ -88,7 +88,8 @@ FIRST_RUNNING=$(running -At | head -1 | cut -d'|' -f1); FIRST_RUNNING=${FIRST_RU
 ```
 
 Step g, after f: from the first confirmed result on the worker writes no forecast any more, and without strengths the title
-odds stay `failed` until the tournament ends. `infer` writes them; its inputs are older than the tournament. `running` must
+odds stay `failed` until the tournament ends. `infer` writes them; its inputs are older than the tournament. It
+prints `"standings": 0` when the tournament changed meanwhile: run it again. `running` must
 come back empty afterwards. Look again right before the worker starts: a tournament may have begun meanwhile.
 
 Step a has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the

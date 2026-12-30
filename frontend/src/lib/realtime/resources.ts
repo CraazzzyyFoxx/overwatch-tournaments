@@ -184,6 +184,10 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   "user.notifications": () => [notificationQueryKeys.list()],
 };
 
+/** Read by `readAfresh`: a first read from before the event would show odds the server withholds by now. */
+export const startsOver = (key: readonly unknown[], scopeId: number): boolean =>
+  JSON.stringify(key) === JSON.stringify(tournamentQueryKeys.odds(scopeId));
+
 /** Every key the named resources stale, de-duplicated by serialized key. */
 export function resourceQueryKeys(
   resources: Iterable<RealtimeResource>,

@@ -51,7 +51,8 @@ sets 9108 and is consistent. This is a defect, not a convention.
 - **Win model** — a team's strength before a tournament is `rank_weight · mean rank + elo_weight · mean Elo`, give or take
   `spread`; a map is won with the logistic chance of the difference. The Elo is replayed on every read from the game's
   finished tournaments, across communities; hidden tournaments and communities do not count, nor does one whose last day
-  is not before the first day of the tournament in question. The three numbers are fitted on the 30 latest tournaments
+  is not before the first day of the tournament in question. Without an end date the last day is that of its last result,
+  and one nobody can date does not count. The three numbers are fitted on the 30 latest tournaments
   that were over before the cutoff started and stored as the `standings` artifact, which never forecasts a tournament
   that started before its training data ended.
 - **Frozen forecast** — the forecast (and the strengths it starts from) is rewritten until the first result is confirmed and
