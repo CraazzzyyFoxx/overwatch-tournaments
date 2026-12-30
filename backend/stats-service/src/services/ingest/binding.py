@@ -18,9 +18,10 @@ occupancy alone never decides. Unless an operator hinted the encounter or the ga
 the only one included: one whose result no UTC offset can put soon after the log's end. It never leaves the other game
 of a tie as the unique one. So does a game another play of the map is already observed on (:func:`_another_play`).
 
-A log of our own lobby code also carries a match number (``ingest_job.lobby_encounter_id``). It is a claim of the file
-and only removes candidates: when the numbered encounter is among those everything above left, the others go. It never
-adds a candidate and proves nothing about players, map or time; when it names none of those left, it is ignored.
+A log of our own lobby code also carries a match number (``ingest_job.lobby_encounter_id``), a claim of the file. The
+search runs as if there were none; only when it ends undecided between several matches does the number choose among
+exactly those (:func:`_by_number`), and the chosen one passes every check a match picked by time does. So a number only
+turns a waiting log into a bound one: it changes no result and replaces no observation.
 
 When no game on the document's map fits, a series with an official result still may (:func:`_find_off_map`):
 
@@ -621,8 +622,8 @@ def _misnamed(
     observed: Set[int],
     official: Mapping[int, Mapping[int, float]],
     series: Mapping[int, _Series],
-) -> Match | None:
-    """The one confirmed game of a decided series the captains named another map for, or ``None``.
+) -> list[Match]:
+    """The confirmed games of a decided series the captains may have named another map for; only a single one is proven.
 
     Free of statistics, confirmed right after the log's end (under a known offset of the uploader's PC when there is
     one) and won by the log's winner. While a series the teams played counts a map no game names, the log may as well be
@@ -650,9 +651,9 @@ def _misnamed(
         found.append((game, teams))
     if any(left.unrecorded > 0 and not refuted_by_time(ended, left.confirmed_at) for left in series.values()):
         found = exact if offsets else []
-    elif len(exact) == 1:
+    elif exact:
         found = exact
-    return found[0] if len(found) == 1 else None
+    return found
 
 
 def _unnamed(
@@ -730,6 +731,24 @@ async def _played_around(
     }
 
 
+def _by_number(undecided: Sequence[Match], match_number: int | None, *, observed: Set[int]) -> list[Match]:
+    """The one game of the match the log's own text claims, among those nothing else tells apart, or nothing.
+
+    A tie with an observed game stays one: the log may be another recording of that play. So does a tie with a game
+    still without a result, unless that is the claimed one: a lobby left open keeps the number of the match before.
+    """
+    named = [pair for pair in undecided if pair[0].encounter_id == match_number]
+    if len(named) != 1 or any(game.game_id in observed for game, _ in undecided):
+        return []
+    # A cancelled position waits for no result: its series has one.
+    still_open = [
+        game.game_id
+        for game, _ in undecided
+        if game.confirmed_at is None and game.state != enums.EncounterGameState.CANCELLED
+    ]
+    return named if not still_open or named[0][0].game_id in still_open else []
+
+
 async def _find_off_map(
     session: AsyncSession,
     *,
@@ -767,8 +786,6 @@ async def _find_off_map(
     ]
     if not matched:
         return None, False
-    numbered = [pair for pair in matched if pair[0].encounter_id == match_number]
-    matched = numbered or matched
     series = await _load_series(session, {game.encounter_id for game, _ in matched}, discipline=doc.discipline)
     if any(game.encounter_id not in series and game.state != enums.EncounterGameState.CANCELLED for game, _ in matched):
         return None, True  # the teams are playing again: the log may be of that series, whose result retries it
@@ -778,9 +795,9 @@ async def _find_off_map(
     if copies:
         return copies[0] if len(copies) == 1 else None, True
     places = _unnamed(matched, doc, ended=ended, observed=plays.keys(), series=series)
-    found = None
+    misnamed: list[Match] = []
     if hint is not None and all(game.map_id is None for game, _ in places):
-        found = _misnamed(
+        misnamed = _misnamed(
             matched,
             doc,
             ended=ended,
@@ -791,30 +808,20 @@ async def _find_off_map(
             official=await _official_scores(session, [game.game_id for game, _ in matched]),
             series=series,
         )
-    if found is None:
-        if len(places) > 1:
-            near = await _played_around(
-                session,
-                [game.encounter_id for game, _ in places],
-                uploader_user_id=uploader_user_id,
-                started=started,
-                duration_s=doc.doc.duration_s,
-            )
-            places = [pair for pair in places if pair[0].encounter_id in near]
-        found = places[0] if len(places) == 1 else None
-    if found is None and numbered:
-        # The numbered series has no place for the log (the lobby stayed open for the next one): the number says nothing.
-        return await _find_off_map(
+    if len(misnamed) == 1:
+        return misnamed[0], True
+    if len(places) > 1:
+        near = await _played_around(
             session,
-            workspace_id=workspace_id,
-            doc=doc,
-            known_players=known_players,
-            hint=hint,
-            filename=filename,
+            [game.encounter_id for game, _ in places],
             uploader_user_id=uploader_user_id,
-            match_number=None,
+            started=started,
+            duration_s=doc.doc.duration_s,
         )
-    return found, True
+        places = [pair for pair in places if pair[0].encounter_id in near] or places
+    if len(places) != 1:
+        places = _by_number([*misnamed, *places], match_number, observed=plays.keys())
+    return places[0] if places else None, True
 
 
 async def find_binding(
@@ -836,7 +843,7 @@ async def find_binding(
     ``linked_game_id`` pins a document whose observation already exists to that game. ``filename`` and
     ``uploader_user_id`` are the job's: the time evidence that may tell several fitting games apart. The game may name
     another map than the document's: its confirmed result is this log's, and the bind replaces the map.
-    ``match_number`` is the encounter the log's own text claims; it only chooses among those that fit. ``widened``: the
+    ``match_number`` is the encounter the log's own text claims (:func:`_by_number`). ``widened``: the
     hint is what a wrong, narrower one was dropped for, so one known player a side is not enough here.
     """
     if not known_players:
@@ -900,6 +907,7 @@ async def find_binding(
     fitting = [(game, teams) for game, verdict, teams in verdicts if verdict == "bound"]
     ended = log_end(filename, doc.doc.duration_s)
     refuted: set[int] = set()
+    plays: dict[int, _Play] = {}
     if linked_game_id is None and (hint is None or (hint.encounter_id is None and hint.encounter_game_id is None)):
         plays = await _observed_plays(session, [game for game, _ in fitting], discipline=doc.discipline)
         started = log_clock(filename)
@@ -946,16 +954,15 @@ async def find_binding(
                 raise ModeNotInPool("the mode is outside the configured pool of every matching encounter")
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
-    numbered = [pair for pair in fitting if pair[0].encounter_id == match_number]
-    if any(game.game_id not in refuted for game, _ in numbered):
-        fitting = numbered
     if len(fitting) > 1:
         picked = pick_by_time(
             ended,
             {game.game_id: game.confirmed_at for game, _ in fitting},
             await _uploader_offsets(session, workspace_id=workspace_id, uploader_user_id=uploader_user_id, ended=ended),
         )
-        fitting = [pair for pair in fitting if pair[0].game_id == picked]
+        fitting = [pair for pair in fitting if pair[0].game_id == picked] or _by_number(
+            fitting, match_number, observed=plays.keys()
+        )
         for game, teams in fitting:
             if not await _mostly_own_players(
                 session, workspace_id=workspace_id, doc=doc.doc, known=known_players, game=game, teams=teams
@@ -1037,8 +1044,8 @@ async def suggest(
     match_number: int | None,
 ) -> Suggestion:
     """What to offer the administrator who binds this parked log: rosters over the hinted tournament, whatever map its
-    games name and cancelled positions included. A hinted encounter the rosters agree with narrows it, else the one the
-    log's own text claims."""
+    games name and cancelled positions included. A hinted encounter the rosters agree with narrows it. When several
+    series are left and nothing prefers one, the one the log's own text claims goes first."""
     if hint is None or (hint.tournament_id is None and hint.encounter_id is None):
         return Suggestion()
     games = await load_game_seats(
@@ -1056,11 +1063,7 @@ async def suggest(
         for _, teams in (match_teams(doc.doc, known_players, game),)
         if teams is not None
     ]
-    matched = (
-        [pair for pair in matched if pair[0].encounter_id == hint.encounter_id]
-        or [pair for pair in matched if pair[0].encounter_id == match_number]
-        or matched
-    )
+    matched = [pair for pair in matched if pair[0].encounter_id == hint.encounter_id] or matched
     if not matched:
         return Suggestion()
     ended = log_end(filename, doc.doc.duration_s)
@@ -1076,6 +1079,9 @@ async def suggest(
         )
     )
     found = rank_suggestion(matched, doc, in_time=in_time, occupied=occupied)
+    if found.encounter_id is None:
+        numbered = [pair for pair in matched if pair[0].encounter_id == match_number]
+        found = rank_suggestion(numbered, doc, in_time=in_time, occupied=occupied)
     if found.encounter_id is None or (
         found.game is not None and (fits(found.game, doc) or found.game.game_id in in_time)
     ):

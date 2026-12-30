@@ -317,8 +317,11 @@ lists the selected disciplines' ingest queues.
    the log takes a free cancelled position (kept by tournament-service, `keep_unrecorded_maps`) if its winner
    still has a win left. Several such series are told apart by a position that names the map, then by a bound log
    of the same uploader within 30 minutes. A hinted encounter, then a hinted tournament, where most of each team
-   never met is dropped for the next wider scope. The log's own match number (`lobby_encounter_id`) only removes
-   candidates: when the numbered encounter is among those that still fit, the others go; otherwise it is ignored.
+   never met is dropped for the next wider scope. The log's own match number (`lobby_encounter_id`) comes
+   last: the search runs as if there were none, and only when it ends undecided between several matches does the
+   number choose among exactly those. The chosen game passes the same checks as one picked by time. A tie that holds an
+   observed game, or an open game of another match than the numbered one, is left to an administrator. So a number
+   only ever turns a waiting log into a bound one.
    Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
