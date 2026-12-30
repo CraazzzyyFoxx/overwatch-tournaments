@@ -7,11 +7,11 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.domain.bracket import engine
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE
 from shared.models.platform.outbox import EventOutbox
 from shared.models.tournament import Player, Standing, Tournament
 from shared.tests.encounter_writer_case import EncounterWriterCase
-from src.domain.bracket import engine
 from src.services.flow.lifecycle import flow_node_service
 from tests.test_elimination_standings import _PlayoffTableCase, _round
 

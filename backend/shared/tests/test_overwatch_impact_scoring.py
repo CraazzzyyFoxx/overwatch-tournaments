@@ -5,7 +5,7 @@ import pytest
 
 from shared import models
 from shared.core import enums
-from shared.core.impact import IMPACT_FEATURES, SHRINK_MINUTES
+from shared.core.impact import FORMULA_VERSION, IMPACT_FEATURES, SHRINK_MINUTES
 from shared.disciplines.overwatch import impact
 from shared.disciplines.overwatch.enums import AbilityEvent
 
@@ -29,10 +29,10 @@ def _kill(time=0.0, rnd=1, fight=1, killer=10, victim=20, killer_hero=1, victim_
         t=time,
         segment=rnd,
         type_id=1,
-        actor_member_id=killer + 1000,
+        actor_member_id=killer,
         actor_team_id=1,
         entity_id=killer_hero,
-        target_member_id=victim + 1000,
+        target_member_id=victim,
         target_team_id=2,
         related_entity_id=victim_hero,
         data={
@@ -45,7 +45,7 @@ def _kill(time=0.0, rnd=1, fight=1, killer=10, victim=20, killer_hero=1, victim_
     )
 
 
-MEMBER_USERS = {1010: 10, 1020: 20}
+TEAMS = {10: 1, 20: 2}
 
 
 def _stints(*rows: dict) -> pd.DataFrame:
@@ -68,7 +68,7 @@ STATS = {
 
 def _baselines(**overrides) -> impact.BaselineSet:
     fields = {
-        "formula_version": "impact_v2",
+        "formula_version": FORMULA_VERSION,
         "stats": STATS,
         "role_scale": {"damage": (0.0, 1.0), "support": (0.0, 1.0), "tank": (0.0, 1.0)},
         "expectation": {("damage", 2): (0.5, 1.0), ("damage", -1): (0.0, 2.0)},
@@ -114,7 +114,7 @@ class TestAssignFights:
 
 class TestBuildEventCounts:
     def _counts(self, feed):
-        df = impact.build_event_counts(feed, HERO_TYPES, member_user_ids=MEMBER_USERS)
+        df = impact.build_event_counts(feed, HERO_TYPES, teams=TEAMS)
         return {(r.player_id, r.hero): r for r in df.itertuples(index=False)}
 
     def test_first_pick_on_killer_hero_and_first_death_on_victim_hero(self):
@@ -136,7 +136,45 @@ class TestBuildEventCounts:
         assert rows[(10, 1)].UltimateKills == 1 and rows[(10, 1)].SupportKills == 1
 
     def test_empty_feed_returns_empty_frame(self):
-        assert impact.build_event_counts([], HERO_TYPES, member_user_ids=MEMBER_USERS).empty
+        assert impact.build_event_counts([], HERO_TYPES, teams=TEAMS).empty
+
+
+class TestFightSwing:
+    """Players 1 and 2 against players 3 and 4."""
+
+    def _swing(self, *kills) -> dict[int, float]:
+        df = impact.build_event_counts(kills, HERO_TYPES, teams={1: "A", 2: "A", 3: "B", 4: "B"})
+        return df.groupby("player_id")["FightSwing"].sum().to_dict()
+
+    def test_a_kill_is_worth_the_most_while_the_fight_is_even(self):
+        swing = self._swing(
+            _kill(time=1.0, killer=1, victim=3),
+            _kill(time=2.0, killer=2, victim=4),
+            _kill(time=3.0, killer=3, victim=1),
+            _kill(time=4.0, killer=4, victim=2),
+        )
+        assert swing == pytest.approx({1: 0.155, 2: -0.155, 3: -0.155, 4: 0.155})
+        assert sum(swing.values()) == pytest.approx(0.0)
+
+    @pytest.mark.parametrize(("lead", "price"), [(-5, 0.009), (-4, 0.009), (-3, 0.036), (3, 0.009), (7, 0.009)])
+    def test_being_behind_mirrors_being_ahead(self, lead, price):
+        assert impact.kill_price(lead) == price
+
+    @pytest.mark.parametrize("killer", [3, None])
+    def test_a_death_without_a_killer_credits_nobody_and_still_moves_the_lead(self, killer):
+        suicide = _kill(time=1.0, killer=killer, victim=3)
+        assert self._swing(suicide) == {3: -0.305}
+        assert self._swing(suicide, _kill(time=2.0, killer=1, victim=4)) == pytest.approx(
+            {1: 0.15, 3: -0.305, 4: -0.15}
+        )
+
+    def test_a_new_fight_starts_even(self):
+        swing = self._swing(_kill(time=1.0, fight=1, killer=1, victim=3), _kill(time=40.0, fight=2, killer=1, victim=4))
+        assert swing == pytest.approx({1: 0.61, 3: -0.305, 4: -0.305})
+
+    def test_it_sits_on_the_killers_and_the_victims_hero(self):
+        df = impact.build_event_counts([_kill(killer=1, victim=3, killer_hero=4)], HERO_TYPES, teams={1: "A", 3: "B"})
+        assert {(r.player_id, r.hero): r.FightSwing for r in df.itertuples()} == {(1, 4): 0.305, (3, 2): -0.305}
 
 
 class TestBuildStints:
@@ -161,6 +199,7 @@ class TestBuildStints:
                     "FirstDeaths": 0,
                     "UltimateKills": 0,
                     "SupportKills": 0,
+                    "FightSwing": 0.305,
                 },
                 {
                     "player_id": 10,
@@ -170,6 +209,7 @@ class TestBuildStints:
                     "FirstDeaths": 1,
                     "UltimateKills": 0,
                     "SupportKills": 0,
+                    "FightSwing": -0.15,
                 },
                 {
                     "player_id": 10,
@@ -179,11 +219,13 @@ class TestBuildStints:
                     "FirstDeaths": 0,
                     "UltimateKills": 0,
                     "SupportKills": 0,
+                    "FightSwing": 0.305,
                 },
             ]
         )
         stints = impact.build_stints(stat_rows, events, HERO_TYPES).set_index(["segment", "hero"])
         assert stints.loc[(0, 1), "FirstPicks"] == 3 and stints.loc[(0, 1), "FirstDeaths"] == 1
+        assert stints.loc[(0, 1), "FightSwing"] == pytest.approx(0.155)
         assert stints.loc[(0, 1), "Eliminations"] == 7.0 and stints.loc[(0, 1), "role"] == "damage"
         assert (2, 3) not in stints.index  # kills on a hero without playtime are dropped
 
@@ -191,7 +233,7 @@ class TestBuildStints:
         stat_rows = pd.DataFrame(
             [(10, 0, 9, "HeroTimePlayed", 300.0)], columns=["player_id", "segment", "hero", "name", "value"]
         )
-        empty = impact.build_event_counts([], HERO_TYPES, member_user_ids={})
+        empty = impact.build_event_counts([], HERO_TYPES, teams={})
         assert impact.build_stints(stat_rows, empty, HERO_TYPES)["role"].iat[0] is None
 
 

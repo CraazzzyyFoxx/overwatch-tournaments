@@ -61,5 +61,6 @@ async def backfill_range(
             int(tid),
             workspace_id=workspace_id,
             model_kinds=model_kinds,
+            refreeze=True,
         )
     return results

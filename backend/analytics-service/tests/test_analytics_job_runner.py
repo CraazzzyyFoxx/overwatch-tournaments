@@ -82,7 +82,7 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
 
         async def fail_train(*_args, **_kwargs) -> None:
             job.expire()
-            raise RuntimeError("lightgbm exploded")
+            raise RuntimeError("trainer exploded")
 
         with (
             patch.object(job_runner.runner_service.runtime, "get", AsyncMock(return_value=job)),
@@ -95,7 +95,7 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
 
         mark_failed.assert_awaited_once()
         self.assertEqual(10, mark_failed.await_args.args[1])
-        self.assertIn("lightgbm exploded", mark_failed.await_args.kwargs["error"])
+        self.assertIn("trainer exploded", mark_failed.await_args.kwargs["error"])
 
     async def test_run_job_skips_a_finished_job_and_resumes_a_running_one(self) -> None:
         # Outbox replay must not run a finished job again; a redelivered ``running`` job is a crashed attempt.
@@ -181,6 +181,26 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
             workspace_id=None,
             workspace_ids=[1, 3],
         )
+
+    async def test_a_stored_job_for_a_retired_model_fails_with_the_reason(self) -> None:
+        # Admitted by the previous release, run by this one.
+        job = _job()
+        job.kind = job_runner.JOB_KIND_TRAIN_ML
+        job.algorithms = ["performance"]
+        session = SimpleNamespace(rollback=AsyncMock(), commit=AsyncMock())
+
+        with (
+            patch.object(job_runner, "update_progress", AsyncMock()),
+            patch.object(job_runner.runner_service.runtime, "get", AsyncMock(return_value=job)),
+            patch.object(job_runner.runner_service.runtime, "mark_running", AsyncMock()),
+            patch.object(job_runner.runner_service.runtime, "mark_succeeded", AsyncMock()) as mark_succeeded,
+            patch.object(job_runner.runner_service.runtime, "mark_failed", AsyncMock()) as mark_failed,
+            patch.object(job_runner.runner_service, "_emit", AsyncMock()),
+        ):
+            await job_runner.runner_service.run_job(session, job.id)
+
+        mark_succeeded.assert_not_awaited()
+        self.assertTrue(mark_failed.await_args.kwargs["error"].startswith("performance cannot be trained"))
 
 
 class AnalyticsJobServiceTests(TestCase):

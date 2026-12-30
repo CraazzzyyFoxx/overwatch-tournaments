@@ -28,6 +28,7 @@ export type RealtimeResource =
   | "tournament.teams"
   | "tournament.structure"
   | "tournament.flow"
+  | "tournament.odds"
   | "tournament.registrations"
   | "tournament.registration_form"
   | "tournament.streams"
@@ -63,6 +64,12 @@ const allTimePredictions = (ctx: ResourceKeyContext) =>
     ? []
     : [tournamentQueryKeys.workspacePredictionLeaderboards(ctx.workspaceId)];
 
+/** Whatever opens or closes a prediction hides or shows the title odds. */
+const predictionsAndOdds = (id: number) => [
+  tournamentQueryKeys.predictions(id),
+  tournamentQueryKeys.odds(id)
+];
+
 export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   "tournament.detail": (id, ctx) => [
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
@@ -70,7 +77,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     // participants_count / registrations_count.
     getTournamentWorkspaceQueryKeys(id).tournament,
     // Finishing the tournament settles them, and gives its players their teams' final places.
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
     tournamentQueryKeys.playerStats(id),
     ...allTimePredictions(ctx),
   ],
@@ -82,11 +89,11 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).encounters,
     tournamentQueryKeys.ffaAll(id),
     // The first match closes them.
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
   ],
   "tournament.standings": (id, ctx) => [
     tournamentQueryKeys.standings(id),
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
     ...allTimePredictions(ctx),
     tournamentQueryKeys.characterPlaytime(id),
     tournamentQueryKeys.playerStats(id),
@@ -99,7 +106,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.teams(id),
     tournamentQueryKeys.playerStats(id),
     getTournamentWorkspaceQueryKeys(id).teams,
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
     // The balancer page reads the same materialized rows.
     balancerQueryKeys.publicBalance(id),
   ],
@@ -119,7 +126,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).teams,
     // Generating or regenerating an FFA stage gives its lobbies new ids.
     tournamentQueryKeys.ffaAll(id),
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
     ...allTimePredictions(ctx),
   ],
   // A node's status moved: the flow graph in both its public and admin keys, and the tournament read whose
@@ -128,10 +135,11 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
     tournamentQueryKeys.flow(id),
     // A completed formation opens them.
-    tournamentQueryKeys.predictions(id),
+    ...predictionsAndOdds(id),
     getTournamentWorkspaceQueryKeys(id).tournament,
     adminQueryKeys.tournamentFlow(id),
   ],
+  "tournament.odds": (id) => [tournamentQueryKeys.odds(id)],
   "tournament.registrations": (id, ctx) => [
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
     getTournamentWorkspaceQueryKeys(id).tournament,
@@ -175,6 +183,10 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   ],
   "user.notifications": () => [notificationQueryKeys.list()],
 };
+
+/** Read by `readAfresh`: a first read from before the event would show odds the server withholds by now. */
+export const startsOver = (key: readonly unknown[], scopeId: number): boolean =>
+  JSON.stringify(key) === JSON.stringify(tournamentQueryKeys.odds(scopeId));
 
 /** Every key the named resources stale, de-duplicated by serialized key. */
 export function resourceQueryKeys(

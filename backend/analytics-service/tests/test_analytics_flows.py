@@ -155,6 +155,11 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
         displays = patch.object(analytics_flows, "load_person_displays", AsyncMock(return_value={}))
         displays.start()
         self.addCleanup(displays.stop)
+        played = patch.object(
+            analytics_flows.analytics_read_service, "has_finished_series", AsyncMock(return_value=True)
+        )
+        self.played = played.start()
+        self.addCleanup(played.stop)
 
     async def test_stored_predictions_are_not_served_to_a_discipline_without_analytics(self) -> None:
         reader = AsyncMock(return_value=SimpleNamespace(id=11))
@@ -243,7 +248,7 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
                             [
                                 {
                                     "player_id": player.id,
-                                    "kind": "smurf",
+                                    "kind": "underrated",
                                     "score": 0.71,
                                     "reasons": ["impact above cohort"],
                                 }
@@ -269,8 +274,8 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
         self.assertEqual(2.0, serialized_team.manual_shift)
         self.assertEqual(2, serialized_team.total_shift)
         self.assertEqual(0.8413, serialized_team.avg_confidence)
-        self.assertEqual("smurf", serialized_team.anomalies[0].kind)
-        self.assertEqual("smurf", serialized_player.anomalies[0].kind)
+        self.assertEqual("underrated", serialized_team.anomalies[0].kind)
+        self.assertEqual("underrated", serialized_player.anomalies[0].kind)
         self.assertEqual("promote", serialized_player.predicted_direction)
         self.assertEqual(-2, serialized_player.predicted_delta)
         # P(m ≥ 1.5) for m ~ N(1.6, 0.1²): the probability of the shown two-division climb.
@@ -376,15 +381,16 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
         get_analytics.assert_awaited_once_with(session, 7, algorithm, workspace_id=5)
 
     async def _rpc_read(self, identity: dict | None, workspace_id: int) -> tuple[dict, AsyncMock]:
-        """One flagged player of a tournament of workspace 5, read through ``rpc.analytics.get_analytics``."""
-        flag = {"player_id": 42, "kind": "smurf", "score": 0.71, "reasons": ["top_impact"]}
+        """One flagged player, of a team forecast third, of a tournament of workspace 5, read through
+        ``rpc.analytics.get_analytics``."""
+        flag = {"player_id": 42, "kind": "underrated", "score": 0.71, "reasons": ["low_rank"]}
         anomalies = AsyncMock(return_value=[(501, [flag])])
         service = analytics_flows.analytics_read_service
         rows = [(_team(), _player(), _shift(), _analytics())]
         with (
             patch.object(service, "get_algorithm", AsyncMock(return_value=SimpleNamespace(id=11))),
             patch.object(service, "get_analytics", AsyncMock(return_value=rows)),
-            patch.object(service, "get_predicted_places", AsyncMock(return_value={})),
+            patch.object(service, "get_predicted_places", AsyncMock(return_value={99: 3})),
             patch.object(service, "get_match_quality_anomalies", anomalies),
             patch.object(analytics_flows, "get_division_grid", AsyncMock(return_value=DEFAULT_GRID)),
         ):
@@ -414,9 +420,29 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
             with self.subTest(role):
                 data, _ = await self._rpc_read(_identity(5, role), 5)
 
-                self.assertEqual("smurf", data["teams"][0]["anomalies"][0]["kind"])
-                self.assertEqual("smurf", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
+                self.assertEqual("underrated", data["teams"][0]["anomalies"][0]["kind"])
+                self.assertEqual("underrated", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
                 self.assertEqual(1, data["summary"]["anomaly_count"])
+
+    async def test_the_forecast_is_withheld_until_a_series_is_finished(self) -> None:
+        async def forecast(identity: dict | None) -> tuple:
+            data, _ = await self._rpc_read(identity, 5)
+            team, summary = data["teams"][0], data["summary"]
+            return (
+                team["predicted_place"],
+                team["placement_delta"],
+                summary["avg_placement_delta"],
+            )
+
+        outsiders = (None, _identity(5, "player"), _identity(6, "owner"), _identity(5, "admin", is_active=False))
+        self.played.return_value = False
+        for identity in outsiders:
+            with self.subTest(identity):
+                self.assertEqual((None, None, 0.0), await forecast(identity))
+        self.assertEqual((3, 2, 2.0), await forecast(_identity(5, "admin")))
+
+        self.played.return_value = True
+        self.assertEqual((3, 2, 2.0), await forecast(None))
 
 
 class HiddenTournamentTests(IsolatedAsyncioTestCase):
@@ -448,7 +474,7 @@ class FlagReadPermissionTests(IsolatedAsyncioTestCase):
         row = SimpleNamespace(
             encounter_id=501, algorithm_id=3, competitiveness=1, predictability=2, skill_balance=3, quality_score=4
         )
-        self.flag = {"player_id": 42, "kind": "smurf"}
+        self.flag = {"player_id": 42, "kind": "underrated"}
         self.flags = AsyncMock(return_value=[(501, [self.flag])])
         self.rows = {"player_anomalies": AsyncMock(return_value=[]), "feedback_list": AsyncMock(return_value=[])}
         for target, name, stub in (
@@ -489,6 +515,44 @@ class FlagReadPermissionTests(IsolatedAsyncioTestCase):
             with self.subTest(subject):
                 self.assertTrue((await self._call(subject, "read", "update"))["ok"])
                 rows.assert_awaited_once()
+
+
+class StandingsDistributionTests(IsolatedAsyncioTestCase):
+    async def test_the_distribution_is_withheld_until_a_series_is_finished(self) -> None:
+        """The global ``analytics.read`` opens the read; only who may update the tournament's analytics sees it early."""
+        row = SimpleNamespace(
+            tournament_id=7,
+            team_id=99,
+            algorithm_id=3,
+            mean_position=2.6,
+            median_position=3.0,
+            p10_position=1.0,
+            p90_position=5.0,
+            prob_top1=0.2,
+            prob_top3=0.6,
+            prob_top8=1.0,
+            position_histogram={"1": 0.2},
+        )
+        played, stored = AsyncMock(return_value=False), AsyncMock(return_value=[row])
+        reader = {"permissions": [{"resource": "analytics", "action": "read"}]}
+
+        async def read(identity: dict) -> list[int]:
+            envelope = await _rpc("standings", {"tournament_id": ["7"]}, identity)
+            self.assertTrue(envelope["ok"], envelope)
+            return [entry["team_id"] for entry in envelope["data"]]
+
+        with (
+            patch.object(flows_service, "_owned", AsyncMock(return_value=(True, 3))),
+            patch.object(flows_service.standings, "list_by_tournament", stored),
+            patch.object(analytics_flows.analytics_read_service, "has_finished_series", played),
+            patch.object(analytics_flows, "get_tournament_workspace_id", AsyncMock(return_value=5)),
+        ):
+            self.assertEqual([], await read({"user_id": 1, **reader}))
+            self.assertEqual([], await read(_identity(6, "owner", **reader)))
+            stored.assert_not_awaited()
+            self.assertEqual([99], await read(_identity(5, "admin", **reader)))
+            played.return_value = True
+            self.assertEqual([99], await read({"user_id": 1, **reader}))
 
 
 def _grid(tiers: int) -> DivisionGrid:

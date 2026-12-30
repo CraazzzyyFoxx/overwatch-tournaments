@@ -13,7 +13,7 @@ sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "tournament-service"))
 
 
-seeds = importlib.import_module("src.domain.stage.seeds")
+seeds = importlib.import_module("shared.domain.stage.seeds")
 enums = importlib.import_module("shared.core.enums")
 
 
@@ -110,7 +110,7 @@ class BuildSeedingTests(TestCase):
 
 def _first_round(order: list[tuple[int, int]]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
     """The seeds of every match the engine's 1-vs-N layout opens with (byes left out)."""
-    seeding_order = importlib.import_module("src.domain.bracket.seeding_order").seeding_order
+    seeding_order = importlib.import_module("shared.domain.bracket.seeding_order").seeding_order
     layout = seeding_order(1 << (len(order) - 1).bit_length())
     return [
         (order[a], order[b])

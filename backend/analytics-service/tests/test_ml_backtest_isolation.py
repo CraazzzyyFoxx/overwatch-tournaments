@@ -1,7 +1,7 @@
 """A backtest trains, activates and infers for real, yet leaves the registry, model files and analytics rows as they were.
 
 Real database (P4's transferred statistics fixture): the claim is about committed rows and files on disk, which a mock
-session cannot falsify. The trainers return the frozen fixture estimators so every fold really registers, activates and
+session cannot falsify. The trainers return fixed models so every fold really registers, activates and
 saves artifacts without fitting anything.
 """
 
@@ -10,8 +10,9 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import pandas as pd
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -55,6 +56,8 @@ def test_backtest_leaves_registry_model_files_and_analytics_rows_untouched(stats
     tid, workspace = ids["tournament"], ids["workspace"]
     exports = analytics_exports(OW)
     fixtures = load_fixture_models()
+    win_model = exports.WinModel(rank_weight=0.24, elo_weight=0.72, spread=1.0)
+    series = pd.DataFrame({"tournament_id": [tid]})
     production_dir = tmp_path / "models"
     saved: list[Path] = []
     save_artifact = orchestrator.save_artifact
@@ -73,13 +76,10 @@ def test_backtest_leaves_registry_model_files_and_analytics_rows_untouched(stats
                 patch.object(config.settings, "analytics_models_dir", str(production_dir)),
                 patch.object(config.settings, "analytics_feature_cache_enabled", False),
                 patch.object(orchestrator, "save_artifact", record_save),
-                patch.object(
-                    exports,
-                    "train_performance_v2",
-                    lambda df, *, role, val_df=None, devices: trained(fixtures[f"performance_{role}"]),
-                ),
                 patch.object(exports, "train_shift_v2", lambda df, **kwargs: trained(fixtures["shift_default"])),
-                patch.object(exports, "train_standings_v2", lambda df, **kwargs: trained(fixtures["standings"])),
+                # The fixture's encounters have no place in a bracket, so no series of theirs is read.
+                patch.object(orchestrator, "build_series_frame", AsyncMock(return_value=series)),
+                patch.object(exports, "train_win_model", lambda df, **kwargs: trained(win_model)),
             ):
                 # Production state: artifacts trained and active, analytics rows written for the folds, all committed.
                 async with AsyncSession(engine, expire_on_commit=False) as session:

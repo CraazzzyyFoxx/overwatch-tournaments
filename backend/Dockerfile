@@ -122,25 +122,6 @@ FROM base AS runtime
 
 ARG APP_PATH
 
-# analytics: LightGBM + XGBoost link against the GCC OpenMP runtime (libgomp1),
-# which the slim base image does not ship. Without it, importing lightgbm fails
-# with: ``OSError: libgomp.so.1: cannot open shared object file``.
-RUN if [ "${APP_PATH}" = "analytics" ]; then \
-        set -eux; \
-        sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
-        for attempt in 1 2 3; do \
-            if apt-get update -o Acquire::Retries=3 \
-                && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 libgomp1; then \
-                break; \
-            fi; \
-            if [ "${attempt}" -eq 3 ]; then \
-                exit 1; \
-            fi; \
-            sleep "$((attempt * 5))"; \
-        done; \
-        rm -rf /var/lib/apt/lists/*; \
-    fi
-
 # The venv plus the metadata it was synced from (lock, pyproject files): the
 # one big layer, reused until the lock changes.
 COPY --from=builder /app /app

@@ -22,8 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
-from shared.disciplines import discipline
-from shared.repository import CatalogRoleRepository
 from src.core import config
 from src.core.analytics_exports import (
     ContradictoryDiscipline,
@@ -33,16 +31,18 @@ from src.core.analytics_exports import (
     tournament_module,
 )
 from src.services.analytics.flows import flows_service
-from src.services.ml.features.standings_features import build_standings_training_frame
 from src.services.ml.inference.backfill import backfill_range
-from src.services.ml.inference.match_quality_runner import _match_scores, run_match_quality_for_tournament
+from src.services.ml.inference.match_quality_runner import (
+    _match_scores,
+    _with_expectations,
+    run_match_quality_for_tournament,
+)
 from src.services.ml.inference.player_anomaly_runner import run_player_anomalies_for_tournament
 from src.services.ml.inference.runner import run_for_tournament, run_performance_for_tournament
 from src.services.ml.models.base import artifact_path, load_artifact, load_artifact_or_none, save_artifact
 from src.services.ml.training.orchestrator import train_all_models
 from src.services.ml.training.registry import registry_service
 from src.services.ml.training.splits import tournaments_up_to
-from tests.test_ml_prediction_parity import load_fixture_models
 
 OW = "overwatch"
 
@@ -240,13 +240,12 @@ async def _register_fixture_artifact(session: AsyncSession, tmp_path, kind: str,
 
 def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity_database, tmp_path) -> None:
     url, ids = stats_parity_database
-    fixtures = load_fixture_models()
 
     async def check() -> None:
         async with _session(url, ids, lol=True) as session:
             exports = analytics_exports(OW)
             tid, workspace = ids["tournament"], ids["workspace"]
-            real = fixtures["standings"]
+            real = exports.WinModel(rank_weight=0.24, elo_weight=0.72, spread=1.0)
             await _register_fixture_artifact(session, tmp_path, "standings", "real_standings", real, None)
 
             # Another algorithm that shares the kind, active, whose model would give 0.123 everywhere.
@@ -266,12 +265,13 @@ def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity
             )
             await session.commit()
 
-            encounters = await build_standings_training_frame(session, [tid], discipline=OW, workspace_id=workspace)
+            encounters = await exports.extract_encounter_features(session, [tid], workspace_id=workspace)
             assert not encounters.empty
-            expected_p = real.predict_proba(encounters)
-            expected = exports.compute_match_quality(
-                encounters.assign(p_home_wins=expected_p), await _match_scores(session, tid, discipline=OW)
-            )
+            with patch("src.services.ml.inference.match_quality_runner._standings_model", return_value=real):
+                encounters = await _with_expectations(
+                    session, encounters, tid, discipline=OW, workspace_id=workspace, exports=exports
+                )
+            expected = exports.compute_match_quality(encounters, await _match_scores(session, tid, discipline=OW))
             written = await run_match_quality_for_tournament(session, tid, workspace_id=workspace)
             assert written == len(expected) > 0
 
@@ -303,7 +303,7 @@ def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity
 def test_load_artifact_or_none_distinguishes_unconverted_artifacts_from_a_broken_environment(tmp_path, caplog) -> None:
     gone = tmp_path / "gone.joblib"
     stale = tmp_path / "stale.joblib"
-    stale.write_bytes(b"csrc.services.ml.models.performance_v2\nPerformanceModelV2\n)\x81.")
+    stale.write_bytes(b"csrc.services.ml.models.standings_v2\nWinProbabilityModel\n)\x81.")
     no_library = (
         tmp_path / "no_library.joblib"
     )  # an estimator package missing from the image is NOT an artifact problem
@@ -327,7 +327,7 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
     """A pre-conversion pickle (module moved) is as unusable as a missing file: logged, neutral result, no failure."""
     url, ids = stats_parity_database
     stale = tmp_path / "stale.joblib"
-    stale.write_bytes(b"csrc.services.ml.models.performance_v2\nPerformanceModelV2\n)\x81.")
+    stale.write_bytes(b"csrc.services.ml.models.standings_v2\nWinProbabilityModel\n)\x81.")
     with pytest.raises(ModuleNotFoundError):
         load_artifact(f"file://{stale.as_posix()}")
 
@@ -335,29 +335,24 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
         async with _session(url, ids, lol=True) as session:
             exports = analytics_exports(OW)
             tid, workspace = ids["tournament"], ids["workspace"]
-            tank = (await CatalogRoleRepository().rated_rows(session, discipline=OW, workspace_id=None))["tank"]
-            for kind, role_id in (("standings", None), ("performance", tank.id)):
-                declaration = exports.MODELS[kind]
-                algorithm = await registry_service.ensure_algorithm(session, declaration.algorithm_name)
-                await registry_service.register_artifact(
-                    session,
-                    discipline=OW,
-                    algorithm_id=algorithm.id,
-                    model_kind=kind,
-                    role_id=role_id,
-                    version=declaration.model_version,
-                    storage_uri=f"file://{stale.as_posix()}",
-                    feature_version="test",
-                    training_cutoff_tournament_id=None,
-                    metrics=None,
-                    feature_importance=None,
-                )
-            encounters = await build_standings_training_frame(session, [tid], discipline=OW, workspace_id=workspace)
-            neutral = exports.compute_match_quality(
-                encounters.assign(p_home_wins=None), await _match_scores(session, tid, discipline=OW)
+            declaration = exports.MODELS["standings"]
+            algorithm = await registry_service.ensure_algorithm(session, declaration.algorithm_name)
+            await registry_service.register_artifact(
+                session,
+                discipline=OW,
+                algorithm_id=algorithm.id,
+                model_kind="standings",
+                role_id=None,
+                version=declaration.model_version,
+                storage_uri=f"file://{stale.as_posix()}",
+                feature_version="test",
+                training_cutoff_tournament_id=None,
+                metrics=None,
+                feature_importance=None,
             )
+            encounters = await exports.extract_encounter_features(session, [tid], workspace_id=workspace)
+            neutral = exports.compute_match_quality(encounters, await _match_scores(session, tid, discipline=OW))
             assert await run_match_quality_for_tournament(session, tid, workspace_id=workspace) == len(neutral) > 0
-            assert await run_performance_for_tournament(session, tid, workspace_id=workspace, include_shap=False) == 0
 
             # A missing estimator library is not an unconverted artifact: the pass fails loudly instead of going neutral.
             library = tmp_path / "no_library.joblib"
@@ -370,7 +365,7 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
                 ).id,
                 model_kind="standings",
                 role_id=None,
-                version="9.9.9",
+                version=declaration.model_version,
                 storage_uri=f"file://{library.as_posix()}",
                 feature_version="test",
                 training_cutoff_tournament_id=None,
@@ -383,124 +378,92 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
     asyncio.run(check())
 
 
-def test_performance_inference_uses_native_overwatch_roles_only(stats_parity_database, tmp_path) -> None:
-    url, ids = stats_parity_database
-    fixtures = load_fixture_models()
+def test_a_retired_training_kind_is_refused_before_anything_is_read_or_trained() -> None:
+    for kinds in (["performance"], ["performance", "shift"], ["no-such-model"]):
+        with pytest.raises(ValueError, match="cannot be trained.*shift, standings"):
+            asyncio.run(train_all_models(None, 1, model_kinds=kinds))  # type: ignore[arg-type]
 
-    async def predictions(session: AsyncSession, tid: int, workspace: int) -> list[tuple]:
-        written = await run_performance_for_tournament(session, tid, workspace_id=workspace, include_shap=False)
-        rows = (
-            await session.execute(
-                sa.select(
-                    models.AnalyticsPerformance.player_id,
-                    models.AnalyticsPerformance.impact_score,
-                    models.AnalyticsPerformance.raw_value,
-                )
-                .where(models.AnalyticsPerformance.tournament_id == tid)
-                .order_by(models.AnalyticsPerformance.player_id)
-            )
-        ).all()
-        assert written == len(rows)
-        return [tuple(r) for r in rows]
+
+def test_strength_needs_no_artifact_and_reads_the_tournaments_own_game_only(stats_parity_database) -> None:
+    url, ids = stats_parity_database
 
     async def check() -> None:
-        async with _session(url, ids, lol=True) as session:
+        async with _session(url, ids) as session:
+            exports = analytics_exports(OW)
             tid, workspace = ids["tournament"], ids["workspace"]
-            roles = await CatalogRoleRepository().rated_rows(session, discipline=OW, workspace_id=None)
-            for code, row in roles.items():
-                await _register_fixture_artifact(
-                    session, tmp_path, "performance", f"performance_{code}", fixtures[f"performance_{code}"], row.id
-                )
-            # An all-role (null role id) artifact is not role-maskable and is left alone by the per-role loader.
-            await _register_fixture_artifact(
-                session, tmp_path, "performance", "all_roles", fixtures["performance_tank"], None
+            rows = (
+                sa.select(models.AnalyticsPerformance)
+                .where(models.AnalyticsPerformance.tournament_id == tid)
+                .order_by(models.AnalyticsPerformance.player_id)
+                .execution_options(populate_existing=True)
             )
-            await session.commit()
-            baseline = await predictions(session, tid, workspace)
-            assert baseline
 
-            # A LoL role under the same declared algorithm and an unrelated algorithm's Overwatch-role artifact are
-            # both outside discovery: the result cannot change.
-            await CatalogRoleRepository().project_module(session, discipline("lol"))
-            lol_support = (await CatalogRoleRepository().rated_rows(session, discipline="lol", workspace_id=None))[
-                "support"
+            async def written() -> list[tuple]:
+                count = await run_performance_for_tournament(session, tid, workspace_id=workspace)
+                stored = (await session.scalars(rows)).all()
+                assert count == len(stored)
+                return [
+                    (r.player_id, r.raw_value, r.confidence, r.log_coverage, r.contributions, r.impact_score)
+                    for r in stored
+                ]
+
+            assert not (await session.scalars(sa.select(models.MLModelArtifact))).all()
+            maps = await exports.extract_match_features(session, [tid], workspace_id=workspace)
+            strength = exports.player_strength(maps, await exports.load_played_roles(session, [tid]))
+            baseline = await written()
+            assert [row[:5] for row in baseline] == [
+                (row.player_id, pytest.approx(row.raw_value), row.confidence, row.log_coverage, row.contributions)
+                for row in strength.sort_values("player_id").itertuples()
             ]
-            algorithm = await registry_service.ensure_algorithm(
-                session, analytics_exports(OW).MODELS["performance"].algorithm_name
-            )
-            foreign = await registry_service.ensure_algorithm(session, "Someone else's performance model")
-            stray = tmp_path / "stray.joblib"
-            joblib.dump(fixtures["performance_damage"], stray)
-            for algorithm_id, role in ((algorithm.id, lol_support), (foreign.id, roles["support"])):
-                await registry_service.artifacts.create(
-                    session,
-                    models.MLModelArtifact(
-                        algorithm_id=algorithm_id,
-                        model_kind="performance",
-                        dimension_id=role.dimension_id,
-                        role_id=role.id,
-                        version="stray",
-                        storage_uri=str(stray),
-                        feature_version="test",
-                        is_active=True,
-                    ),
-                )
+            assert len(baseline) == 3 and any(row[1] for row in baseline)
+
+            # A same-workspace LoL tournament with its own damage player changes nothing.
             await session.commit()
-            assert await predictions(session, tid, workspace) == baseline
+            from shared.testing.stats_parity import seed_native_sentinel
+
+            sync_engine = sa.create_engine(url)
+            try:
+                with sync_engine.begin() as conn:
+                    seed_native_sentinel(conn, ids)
+            finally:
+                sync_engine.dispose()
+            assert await written() == baseline
+            assert await run_performance_for_tournament(session, ids["tournament_lol"], workspace_id=workspace) == 0
 
     asyncio.run(check())
 
 
-def test_training_enumerates_the_catalogs_rated_roles_and_rejects_a_foreign_scope(
-    stats_parity_database, tmp_path
-) -> None:
-    """The role loop is the discipline's rated catalog roles in display order, each artifact is registered on its native
-    role id under the declared algorithm, and a workspace allowlist that excludes the cutoff trains nothing."""
-    from types import SimpleNamespace
-
+def test_strength_that_can_no_longer_be_computed_leaves_no_older_score(stats_parity_database) -> None:
+    """A row nobody replaces would go on being shown, and judged by the flags, as this tournament's strength."""
     url, ids = stats_parity_database
-    exports = analytics_exports(OW)
-    asked: list[str] = []
-
-    def fake_train(df, *, role, val_df=None, devices):
-        asked.append(role)
-        return SimpleNamespace(
-            role=role, model=_ForeignStandings(), metrics={"rows": float(len(df))}, feature_importance={}
-        )
 
     async def check() -> None:
-        async with _session(url, ids, lol=True) as session:
+        async with _session(url, ids) as session:
             tid = ids["tournament"]
-            roles = await CatalogRoleRepository().rated_rows(session, discipline=OW, workspace_id=None)
-            with (
-                patch.object(config.settings, "analytics_models_dir", str(tmp_path)),
-                patch.object(exports, "train_performance_v2", fake_train),
-            ):
-                # A contradictory allowlist is refused before any frame is built, model trained or file written.
-                with pytest.raises(ValueError, match="outside the requested workspace scope"):
-                    await train_all_models(
-                        session, tid, model_kinds=["performance"], workspace_ids=[ids["workspace_other"]]
-                    )
-                assert asked == [] and list(tmp_path.iterdir()) == []
 
-                summary = await train_all_models(
-                    session, tid, model_kinds=["performance"], workspace_ids=[ids["workspace"]]
-                )
-            assert asked == list(roles)  # tank, damage, support: the catalog's order, no hard-coded tuple
-            outcomes = summary["performance"]
-            assert [o["role"] for o in outcomes] == list(roles)
-            declared = exports.MODELS["performance"]
-            algorithm_id = await session.scalar(
-                sa.select(models.AnalyticsAlgorithm.id).where(models.AnalyticsAlgorithm.name == declared.algorithm_name)
-            )
-            stored = (
-                await session.execute(
-                    sa.select(models.MLModelArtifact.role_id, models.MLModelArtifact.algorithm_id).where(
-                        models.MLModelArtifact.id.in_([o["artifact_id"] for o in outcomes])
+            async def stored() -> dict[int, int]:
+                rows = models.AnalyticsPerformance
+                counts = sa.select(rows.tournament_id, sa.func.count()).group_by(rows.tournament_id)
+                return dict((await session.execute(counts)).tuples().all())
+
+            before = await stored()
+            assert before[tid]
+
+            # Another workspace asks: no maps of this tournament are in its scope, and its rows are not its to clear.
+            assert await run_performance_for_tournament(session, tid, workspace_id=ids["workspace_other"]) == 0
+            assert await stored() == before
+
+            await session.execute(
+                sa.delete(models.StatsMatchLine).where(
+                    models.StatsMatchLine.match_id.in_(
+                        sa.select(models.StatsMatch.id)
+                        .join(models.Encounter, models.Encounter.id == models.StatsMatch.encounter_id)
+                        .where(models.Encounter.tournament_id == tid)
                     )
                 )
-            ).all()
-            assert {r.role_id for r in stored} == {row.id for row in roles.values()}
-            assert {r.algorithm_id for r in stored} == {algorithm_id}
+            )
+            assert await run_performance_for_tournament(session, tid, workspace_id=ids["workspace"]) == 0
+            await session.rollback()  # the clearing is committed
+            assert await stored() == {tournament: n for tournament, n in before.items() if tournament != tid}
 
     asyncio.run(check())

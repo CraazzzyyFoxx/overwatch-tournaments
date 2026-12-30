@@ -7,7 +7,8 @@ default ``exclude_none=False``.
 Auth: rating reads are public (gateway ``AuthNone``). The reads of one
 tournament, its analytics and streaks, are public too, but ``AuthOptional``: a
 hidden tournament is a 404 to whoever may not see it, and only a viewer who may
-update analytics in the tournament's own workspace gets the anomaly flags,
+update analytics in the tournament's own workspace gets the anomaly flags and,
+until a series is finished, the forecast (``predicted_place``, ``standings``);
 everybody else gets the same shape with none. ML + job reads require a global
 ``analytics.read`` permission (gateway ``AuthRequired`` + ``has_permission``);
 the reads of the flags themselves (``player_anomalies``, ``feedback_list`` and
@@ -117,11 +118,13 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.analytics.standings")
     async def _standings(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            c.require_permission(c.actor(data), "analytics", "read")
+            user = c.actor(data)
+            c.require_permission(user, "analytics", "read")
             rows = await flows_service.list_standings(
                 session,
                 _req_int(data, "tournament_id"),
                 algorithm_id=c.q1(data, "algorithm_id", int),
+                viewer=user,
             )
             return [StandingsRow.model_validate(r, from_attributes=True) for r in rows]
 

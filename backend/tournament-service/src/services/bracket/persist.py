@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import enums
+from shared.domain.bracket import BracketSkeleton
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.models.encounter.encounter import Encounter
 from shared.models.tournament.bracket_encounter import BracketEncounter
@@ -21,7 +22,6 @@ from shared.models.tournament.stage import Stage
 from shared.models.tournament.tournament import Tournament
 from shared.repository import BracketEncounterRepository, EncounterRepository
 from shared.services.encounter.participants import MemberSnapshot, place_team
-from src.domain.bracket import BracketSkeleton
 from src.services.bracket.advancement import persist_advancement_edges
 from src.services.round_schedule import planned_round_starts
 

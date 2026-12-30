@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 from shared.core import enums
+from shared.domain.stage.seeds import bracket_seeds, collect_item_team_ids
 from shared.models.tournament.pick_ban import PickBanConfig
-from src.domain.stage.seeds import bracket_seeds, collect_item_team_ids
 
 __all__ = (
     "BRACKET_STAGE_TYPES",

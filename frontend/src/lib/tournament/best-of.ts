@@ -8,7 +8,7 @@
  * the veto config editor, the public map-pool page — reads it from here so the
  * three cannot drift.
  *
- * `resolveBestOf` mirrors the backend's `services/admin/best_of.py`. Keep them
+ * `resolveBestOf` mirrors the backend's `shared/domain/best_of.py`. Keep them
  * in step: a divergence here is a UI that previews a series length the bracket
  * will not play.
  */

@@ -44,7 +44,8 @@ const ADDITIVE_STATS: readonly LogStatsName[] = [
   LogStatsName.FirstPicks,
   LogStatsName.FirstDeaths,
   LogStatsName.UltimateKills,
-  LogStatsName.SupportKills
+  LogStatsName.SupportKills,
+  LogStatsName.FightSwing
 ];
 
 /** A series' "best multikill" is the best single map's, not their sum. */

@@ -20,7 +20,10 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from shared.messaging.config import TOURNAMENT_EVENTS_EXCHANGE
+from shared.messaging.outbox import enqueue_outbox_event
 from shared.models.tournament.team import Player
+from shared.schemas.events import TournamentStandingsInvalidatedEvent
 from src.services.team_export.materialization import MaterializationTeam
 
 __all__ = ("sync_player_ranks",)
@@ -59,13 +62,25 @@ async def sync_player_ranks(
     ).all()
 
     updated = 0
+    tournament_ids: set[int] = set()
     for player in rows:
         rank = rank_by_name[player.name]
         if player.rank != rank:
             player.rank = rank
             updated += 1
+            tournament_ids.add(player.tournament_id)
 
     if updated:
         await session.flush()
+    # Until the first result the title odds follow the ranks.
+    for tournament_id in tournament_ids:
+        await enqueue_outbox_event(
+            session,
+            TournamentStandingsInvalidatedEvent(
+                tournament_id=tournament_id, reason="ranks_changed", source_service="balancer-service"
+            ),
+            exchange=TOURNAMENT_EVENTS_EXCHANGE,
+            routing_key="tournament.standings.invalidated",
+        )
     logger.info("Rank re-export updated %s of %s players in formation %s", updated, len(rows), formation_node_id)
     return updated

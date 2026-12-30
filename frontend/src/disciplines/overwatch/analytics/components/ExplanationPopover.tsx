@@ -14,6 +14,7 @@ import { isNotFoundError } from "@/lib/api/error";
 import { useFormatter } from "@/lib/datetime/client";
 import analyticsService from "@/services/analytics.service";
 import { analyticsQueryKeys } from "@/lib/analytics/query-keys";
+import { STAT_META } from "@/disciplines/overwatch/match/stats";
 
 interface ExplanationPopoverProps {
   playerId: number;
@@ -22,9 +23,9 @@ interface ExplanationPopoverProps {
 }
 
 /**
- * Per-player explanation popover. Instead of raw model feature names and SHAP
- * numbers, it tells a normal reader, in plain language, which stats pushed the
- * impact score up or down versus the average for the player's role.
+ * Per-player explanation popover. Instead of raw stat codes and numbers, it tells
+ * a normal reader, in plain language, which stats put the player above or below
+ * everyone with the same map result.
  */
 export default function ExplanationPopover({
   playerId,
@@ -86,16 +87,16 @@ export default function ExplanationPopover({
             <ul className="space-y-1.5 text-caption">
               {data.contributions.slice(0, 5).map((contribution) => {
                 const raised = contribution.shap >= 0;
-                // Runtime feature name: next-intl types keys as literals. An
-                // untranslated one reads as a generic stat, never the raw key.
-                const key = `analytics.features.${contribution.feature}` as Parameters<typeof t>[0];
+                // A row from before the recompute names a stat the catalogue does not know:
+                // it reads as a generic stat, never the raw key.
+                const labelKey = STAT_META[contribution.feature]?.labelKey ?? "analytics.explanation.otherFeature";
                 return (
                   <li
                     key={contribution.feature}
                     className="flex items-center justify-between gap-2"
                   >
                     <span className="min-w-0 truncate text-[color:var(--aqt-fg)]">
-                      {t.has(key) ? t(key) : t("analytics.explanation.otherFeature")}
+                      {t(labelKey as Parameters<typeof t>[0])}
                       {contribution.value != null ? (
                         <span className="aqt-tnum ml-1 text-[color:var(--aqt-fg-dim)]">
                           {format.number(contribution.value, { maximumFractionDigits: 1 })}

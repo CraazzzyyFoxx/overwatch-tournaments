@@ -21,6 +21,10 @@ name = domain/ stays free of sessions and transport
 type = forbidden
 source_modules =
     src.domain
+    shared.domain.best_of
+    shared.domain.bracket
+    shared.domain.flow
+    shared.domain.stage
 forbidden_modules =
     src.services
     src.rpc

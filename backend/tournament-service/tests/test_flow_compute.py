@@ -1,7 +1,7 @@
 """Pure flow node functions (spec §5.4: filter top / per_item_top, merge; the other modes: test_flow_compute_filter)."""
 
+from shared.domain.flow.compute import ResultRow, compute_filter, compute_merge
 from shared.domain.flow.config import FilterNodeConfig
-from src.domain.flow.compute import ResultRow, compute_filter, compute_merge
 
 A, B = 10, 20
 ROWS = [

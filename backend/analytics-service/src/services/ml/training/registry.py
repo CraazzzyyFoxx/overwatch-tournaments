@@ -3,7 +3,7 @@
 Each ``MLModelArtifact`` row carries the storage URI of a serialised model on
 disk plus metadata (training cutoff, metrics, feature importance). The
 inference runner queries this table with ``is_active=True`` to discover the
-boosters to load.
+models to load.
 
 An artifact belongs to the discipline whose analytics module declares its algorithm name and kind
 (``AnalyticsExports.MODELS``); a role artifact also sits on a rated role of that same discipline. Every registration and
@@ -44,13 +44,6 @@ class ModelRegistryService:
         """Upsert an ``AnalyticsAlgorithm`` row by ``name``."""
         return await self.algorithms.ensure(session, name)
 
-    async def rated_roles(
-        self, session: AsyncSession, *, discipline: str, active_only: bool = True
-    ) -> dict[str, models.CatalogRole]:
-        """The discipline's module roles on its rated dimension, in display order (never a workspace sub-role)."""
-        rows = await self.roles.rated_rows(session, discipline=discipline, workspace_id=None)
-        return {code: row for code, row in rows.items() if row.active or not active_only}
-
     async def _owns(self, session: AsyncSession, *, discipline: str, algorithm_id: int, model_kind: str) -> bool:
         """Whether ``discipline``'s module declares this algorithm for this kind (``UnsupportedAnalytics`` if none)."""
         declaration = analytics_exports(discipline).MODELS.get(model_kind)
@@ -60,10 +53,9 @@ class ModelRegistryService:
         return algorithm is not None and algorithm.name == declaration.algorithm_name
 
     async def _rated_role(self, session: AsyncSession, *, discipline: str, role_id: int) -> models.CatalogRole | None:
-        for row in (await self.rated_roles(session, discipline=discipline, active_only=False)).values():
-            if row.id == role_id:
-                return row
-        return None
+        """The role ``role_id`` on the discipline's rated dimension, retired or not (never a workspace sub-role)."""
+        rows = await self.roles.rated_rows(session, discipline=discipline, workspace_id=None)
+        return next((row for row in rows.values() if row.id == role_id), None)
 
     async def register_artifact(
         self,
@@ -170,10 +162,12 @@ class ModelRegistryService:
         discipline: str,
         algorithm_id: int,
         model_kind: str,
+        model_version: str,
         role_id: int | None,
     ) -> models.MLModelArtifact | None:
         """Return the active artifact row matching the key, if any.
 
+        An active row of another ``model_version`` counts as none: the code that could open its file is gone.
         ``None`` when ``algorithm_id`` is not the discipline's declared algorithm for the kind or the role is not a
         rated role of the discipline: a foreign row sharing the kind is never returned.
         """
@@ -181,12 +175,13 @@ class ModelRegistryService:
             return None
         if role_id is not None and await self._rated_role(session, discipline=discipline, role_id=role_id) is None:
             return None
-        return await self.artifacts.get_active(
+        artifact = await self.artifacts.get_active(
             session,
             algorithm_id=algorithm_id,
             model_kind=model_kind,
             role_id=role_id,
         )
+        return artifact if artifact is not None and artifact.version == model_version else None
 
     async def load_active_artifacts(
         self,
