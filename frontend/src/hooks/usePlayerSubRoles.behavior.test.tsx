@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
-import type { SubRolesByRole } from "@/types/user.types";
+import type { SubRolesByRole, UserSubRolesResponse } from "@/types/user.types";
 
 import { usePlayerSubRoles } from "./usePlayerSubRoles";
 import { useSubRoleLabel } from "./useSubRoleLabel";
@@ -21,8 +21,8 @@ const getSubRoles = vi.hoisted(() => vi.fn());
 vi.mock("@/services/user.service", () => ({ default: { getSubRoles } }));
 
 const seen: { result?: ReadonlyMap<number, SubRolesByRole> } = {};
-function Probe({ userIds }: Readonly<{ userIds: readonly number[] }>) {
-  const result = usePlayerSubRoles(userIds, "overwatch");
+function Probe({ userIds, discipline }: Readonly<{ userIds: readonly number[]; discipline: string }>) {
+  const result = usePlayerSubRoles(userIds, discipline);
   useEffect(() => {
     seen.result = result;
   });
@@ -34,17 +34,25 @@ async function read(userIds: readonly number[]) {
   // The app's own default would retry: the hook has to turn that off itself.
   const client = new QueryClient({ defaultOptions: { queries: { retry: 2, retryDelay: 0 } } });
   root = createRoot(document.createElement("div"));
+  await show(client, userIds);
+  return client;
+}
+
+async function show(client: QueryClient, userIds: readonly number[], discipline = "overwatch") {
   await act(async () => {
     root?.render(
       <QueryClientProvider client={client}>
-        <Probe userIds={userIds} />
+        <Probe userIds={userIds} discipline={discipline} />
       </QueryClientProvider>
     );
   });
+  await settle();
+}
+
+async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
   });
-  return client;
 }
 
 afterEach(async () => {
@@ -85,6 +93,41 @@ describe("usePlayerSubRoles", () => {
     const [query] = client.getQueryCache().getAll();
     expect(query.state.status).toBe("error");
     expect(query.meta?.suppressErrorToast).toBe(true);
+  });
+
+  describe("when a player joins the list", () => {
+    const known = new Map([[1, { damage: "hitscan" }]]);
+
+    async function join(discipline?: string) {
+      getSubRoles.mockResolvedValueOnce({ users: [{ user_id: 1, sub_roles: { damage: "hitscan" } }] });
+      const client = await read([1]);
+      expect(seen.result).toEqual(known);
+      const second = Promise.withResolvers<UserSubRolesResponse>();
+      getSubRoles.mockReturnValueOnce(second.promise);
+      await show(client, [1, 2], discipline);
+      expect(getSubRoles).toHaveBeenCalledTimes(2);
+      return second;
+    }
+
+    it("keeps the known labels until the new answer, then shows only that answer", async () => {
+      const second = await join();
+      expect(seen.result).toEqual(known);
+      second.resolve({ users: [{ user_id: 2, sub_roles: { support: "main_heal" } }] });
+      await settle();
+      expect(seen.result).toEqual(new Map([[2, { support: "main_heal" }]]));
+    });
+
+    it("drops them when the new read fails", async () => {
+      const second = await join();
+      second.reject(new Error("down"));
+      await settle();
+      expect(seen.result?.size).toBe(0);
+    });
+
+    it("never carries them into another game", async () => {
+      await join("lol");
+      expect(seen.result?.size).toBe(0);
+    });
   });
 });
 
