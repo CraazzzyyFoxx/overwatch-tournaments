@@ -20,6 +20,9 @@ tournament writer bumps the tournament-resource generations through ``emit``:
   writes (a balancer export emits ``tournament.teams``, an admin's team or player edit and a tournament's deletion
   ``tournament.structure``), any user's edit (a merge pools two players), and :data:`ACHIEVEMENTS`, bumped by whoever
   changes awards, overrides or rules. New standings alone move none of them.
+* the sub-roles players play (:data:`SUB_ROLE_GENERATIONS`): the same roster writes, any user's edit, and
+  ``tournament.detail``, all that hiding a workspace bumps. A parsed log does not miss them, or an upload during a
+  tournament would recompute whole draft pools; new play shows on their TTL.
 
 A read about ONE tournament (:func:`tournament_generations`) depends on that tournament's generations instead of ``*``:
 a write elsewhere cannot move it. It also lists ``tournament.encounters``, which :data:`TOURNAMENT_DATA` leaves out: a
@@ -38,6 +41,7 @@ __all__ = (
     "COMPARE_GENERATIONS",
     "RARITY_GENERATIONS",
     "RECORDS_GENERATIONS",
+    "SUB_ROLE_GENERATIONS",
     "TOURNAMENT_DATA",
     "invalidate_after_commit",
     "invalidate_user_caches",
@@ -63,6 +67,12 @@ RARITY_GENERATIONS: tuple[str, ...] = (
     resource_generation(Resource.TOURNAMENT_STRUCTURE),
     _ANY_USER,
     ACHIEVEMENTS,
+)
+SUB_ROLE_GENERATIONS: tuple[str, ...] = (
+    resource_generation(Resource.TOURNAMENT_TEAMS),
+    resource_generation(Resource.TOURNAMENT_STRUCTURE),
+    resource_generation(Resource.TOURNAMENT_DETAIL),
+    _ANY_USER,
 )
 
 

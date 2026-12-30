@@ -404,6 +404,13 @@
       "duelist": "Дуэлянт",
       "strategist": "Стратег"
     },
+    "subRoles": {
+      "hitscan": "Хитскан",
+      "projectile": "Проджектайл",
+      "main_heal": "Основной хил",
+      "light_heal": "Лёгкий хил",
+      "generalist": "Универсал"
+    },
     "clearFilters": "Сбросить фильтры",
     "now": "Сейчас",
     "unassignedStage": "Без этапа",

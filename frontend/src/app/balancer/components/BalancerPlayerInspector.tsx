@@ -15,6 +15,7 @@ import { findBalancePlayerLocation } from "@/components/balancer/balance-editor-
 import type { PlayerValidationState } from "@/components/balancer/balancer-page-helpers";
 import { useDraftPlayerCardQuery } from "@/hooks/useDraftData";
 import { usePermissions } from "@/hooks/usePermissions";
+import { usePlayerSubRoles } from "@/hooks/usePlayerSubRoles";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { splitHandle } from "@/lib/player";
 import { showsRoles } from "@/lib/roster/ontology";
@@ -35,7 +36,7 @@ type BalancerPlayerInspectorProps = {
   state: PlayerValidationState;
   /** The balance on screen: where it seats the player. `null` before there is one. */
   payload: InternalBalancePayload | null;
-  /** Whose career signals to read: the whole pool in one request, so the next player opened has them already. */
+  /** Whose career signals and sub-roles to read: the whole pool at once, so the next player opened has them already. */
   poolUserIds: readonly number[];
   discipline: string;
   ontology: DisciplineMetadata | null;
@@ -94,6 +95,7 @@ export function BalancerPlayerInspector({
     userIds: poolUserIds,
     enabled: careerReadable
   });
+  const playedSubRoles = usePlayerSubRoles(poolUserIds, discipline);
 
   return (
     <Inspector
@@ -172,6 +174,7 @@ export function BalancerPlayerInspector({
             ? (careerSignals.byUser.get(registration.user_id) ?? null)
             : null
         }
+        playedSubRoles={registration.user_id !== null ? playedSubRoles.get(registration.user_id) : undefined}
         afterRoles={
           <TournamentStats
             userId={registration.user_id}

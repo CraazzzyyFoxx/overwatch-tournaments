@@ -404,6 +404,13 @@
       "duelist": "Duelist",
       "strategist": "Strategist"
     },
+    "subRoles": {
+      "hitscan": "Hitscan",
+      "projectile": "Projectile",
+      "main_heal": "Main Heal",
+      "light_heal": "Light Heal",
+      "generalist": "Generalist"
+    },
     "clearFilters": "Clear filters",
     "now": "Now",
     "unassignedStage": "Unassigned",

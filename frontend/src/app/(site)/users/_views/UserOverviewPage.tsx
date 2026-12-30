@@ -162,7 +162,10 @@ const RoleSplitSection = async ({
   discipline,
   axis
 }: SectionProps & { profile: UserProfile }) => {
-  const characters = await getCharacterCards(user.id, scope, discipline);
+  const [characters, played] = await Promise.all([
+    getCharacterCards(user.id, scope, discipline),
+    userService.getSubRoles([user.id], discipline).catch(() => null)
+  ]);
   const { roles, maps_total } = profile;
   return (
     <OverviewRoleSplit
@@ -170,6 +173,7 @@ const RoleSplitSection = async ({
       discipline={discipline}
       axis={axis}
       characters={characters}
+      subRoles={played?.users[0]?.sub_roles}
     />
   );
 };

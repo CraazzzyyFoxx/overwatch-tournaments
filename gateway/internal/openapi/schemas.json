@@ -7755,6 +7755,34 @@
       },
       "summary": "User rivals"
     },
+    "rpc.stats.users.sub_roles": {
+      "description": "Permission: public; no authentication required. Returns, per role, the sub-role each of 1-200 players (repeated `user_id`; none, more or a non-integer is a 422) plays in the required `discipline`. The newest sub-role an organizer's roster gave the player on the role in the last 180 days wins and is returned as its workspace wrote it. Otherwise it is told from the player's hero time on the role in tournaments of the last 365 days: the likelier sub-role from 0.75 confidence, `generalist` below it, nothing for less than an hour of play. Covers every workspace; hidden tournaments and hidden workspaces are left out for everyone, and mixes never count. A player with nothing to show is absent, and `users` is empty for a game without calculated sub-roles. New logs show within the hour.",
+      "query_params": [
+        {
+          "name": "discipline",
+          "required": true,
+          "schema": {
+            "description": "Installed discipline code",
+            "type": "string"
+          }
+        },
+        {
+          "name": "user_id",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.UserSubRolesResponse"
+      },
+      "summary": "Sub-roles players play"
+    },
     "rpc.stats.users.teammates": {
       "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
       "query_params": [
@@ -43312,6 +43340,44 @@
         "l"
       ],
       "title": "UserStageRecord",
+      "type": "object"
+    },
+    "stats.UserSubRoles": {
+      "properties": {
+        "sub_roles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Sub Roles",
+          "type": "object"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "sub_roles"
+      ],
+      "title": "UserSubRoles",
+      "type": "object"
+    },
+    "stats.UserSubRolesResponse": {
+      "description": "Players with nothing to show are absent.",
+      "properties": {
+        "users": {
+          "items": {
+            "$ref": "#/components/schemas/stats.UserSubRoles"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "users"
+      ],
+      "title": "UserSubRolesResponse",
       "type": "object"
     },
     "stats.UserTournament": {

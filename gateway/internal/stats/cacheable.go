@@ -20,6 +20,8 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 //     them; the flat /achievements list is cheap and rarely anonymous-hot.
 //   - /users/overview* — the users directory; large paginated surface with
 //     attacker-controlled query space, low anonymous re-hit rate per exact URL.
+//   - /users/sub-roles — a hidden workspace or a corrected roster must drop its
+//     labels at once; the backend's versioned cache does, a TTL here would not.
 var PublicCacheableReads = map[string]respcache.Rule{
 	// Home page: champions / top-winrate cards, plus the /statistics almanac
 	// (players and season tables, records, maps). The statistics routes are AuthNone, so

@@ -109,6 +109,7 @@ __all__ = (
     "StatAggregation",
     "StatDefSpec",
     "StatFormat",
+    "SubRoleModel",
     "TeamFormatPreset",
 )
 
@@ -221,6 +222,19 @@ class NativeTier:
 
 
 @dataclass(frozen=True, slots=True)
+class SubRoleModel:
+    """How hero time tells a role's two sub-roles apart: a logistic regression over each hero's share of the time.
+
+    A positive ``weights`` entry (by hero slug) or ``intercept`` pulls towards ``second``.
+    """
+
+    first: str
+    second: str
+    intercept: float
+    weights: Mapping[str, float]
+
+
+@dataclass(frozen=True, slots=True)
 class DisciplineSpec:
     code: str
     name: str
@@ -314,6 +328,9 @@ class DisciplineSpec:
     balancer_role_settings: Mapping[str, Mapping[str, Mapping[str, float]]] = field(
         default_factory=dict, compare=False, hash=False
     )
+    #: How to tell the sub-role a player plays, by parent role code. A game (or role) without a model gets no
+    #: calculated sub-role.
+    sub_role_models: Mapping[str, SubRoleModel] = field(default_factory=dict, compare=False, hash=False)
     #: What the game's play days (``rank.play_days``) call their queues and figures in text, by key:
     #: ``{"ru": …, "en": …}``. Not projected: the site words them in its own messages.
     play_words: Mapping[str, Mapping[str, str]] = field(default_factory=dict, hash=False)

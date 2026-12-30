@@ -56,6 +56,8 @@ export const userQueryKeys = {
   /** The index drawer's per-player career read in one game. */
   draftCard: (userId: KeyPart, axis: UserAxis, discipline: string) =>
     ["user-stats", userId, axis, discipline, "draft-card"] as const,
+  /** The sub-roles a list of players plays in one game, across every community. */
+  subRoles: (discipline: string, userIds: readonly number[]) => ["user-sub-roles", discipline, userIds] as const,
   compare: (subjectUserId: KeyPart, axis: UserAxis, discipline: string, filters: unknown) =>
     ["user-stats", subjectUserId, axis, discipline, "compare", filters] as const,
   characterCompare: (subjectUserId: KeyPart, axis: UserAxis, discipline: string, filters: unknown) =>
