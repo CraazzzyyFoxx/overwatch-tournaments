@@ -151,7 +151,7 @@ const inputOf = (graph: Graph, nodeId: number): string =>
         const from = isLifecycle(kindOf(source)) ? source.id : [source.kind, source.config, inputOf(graph, source.id)];
         return JSON.stringify([edge.source_port, edge.target_port, from]);
       })
-      .sort()
+      .sort((left, right) => left.localeCompare(right))
   );
 
 /** Whether a filter means the same once `source` feeds it: no groups or participants picked by name, no Swiss verdict from a stage that gives none. */
