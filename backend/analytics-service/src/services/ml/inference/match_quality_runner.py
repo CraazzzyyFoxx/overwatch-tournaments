@@ -18,7 +18,7 @@ from shared.domain.analytics import StandingsModel
 from shared.repository.stats_queries import match_context, team_scores
 from src.core.analytics_exports import tournament_module
 
-from ..features.standings_features import build_standings_training_frame
+from ..features.standings_features import build_team_priors
 from ..models.base import load_artifact_or_none
 from ..training.registry import registry_service
 
@@ -48,35 +48,12 @@ async def _match_scores(session: AsyncSession, tournament_id: int, *, discipline
     return pd.DataFrame(result.mappings().all())
 
 
-async def _standings_p_home(
-    session: AsyncSession,
-    tournament_id: int,
-    *,
-    discipline: str,
-    workspace_id: int | None = None,
-) -> pd.DataFrame:
-    """Return the encounter feature frame used for Match Quality scoring."""
-    return await build_standings_training_frame(
-        session,
-        [tournament_id],
-        discipline=discipline,
-        workspace_id=workspace_id,
-    )
+async def _standings_model(
+    session: AsyncSession, *, discipline: str, exports: AnalyticsExports
+) -> StandingsModel | None:
+    """The discipline's active win model, or ``None`` when no usable artifact exists.
 
-
-async def _standings_win_probability(
-    session: AsyncSession,
-    encounters: pd.DataFrame,
-    *,
-    discipline: str,
-    exports: AnalyticsExports,
-) -> pd.Series | None:
-    """``P(home wins)`` per encounter from the discipline's active Standings v2 artifact.
-
-    The predictability score is "how expected was the result" — it needs the
-    pre-match win probability, which the feature frame never carries (it is the
-    classifier's INPUT). Returns ``None`` (neutral everywhere) when no usable
-    artifact exists rather than failing the whole quality pass.
+    Predictability ("how expected was the result") and skill balance then stay neutral instead of failing the pass.
     """
     declaration = exports.MODELS["standings"]
     algorithm_id = await session.scalar(
@@ -89,15 +66,37 @@ async def _standings_win_probability(
         discipline=discipline,
         algorithm_id=algorithm_id,
         model_kind=declaration.model_kind,
+        model_version=declaration.model_version,
         role_id=None,
     )
     if artifact is None:
         return None
     model: StandingsModel | None = load_artifact_or_none(artifact.storage_uri)
     if model is None:
-        logger.warning("Missing standings v2 artifact at %s; predictability stays neutral", artifact.storage_uri)
-        return None
-    return pd.Series(model.predict_proba(encounters), index=encounters.index, name="p_home_wins")
+        logger.warning("Missing standings v2 artifact at %s; match quality stays neutral", artifact.storage_uri)
+    return model
+
+
+async def _with_expectations(
+    session: AsyncSession,
+    encounters: pd.DataFrame,
+    tournament_id: int,
+    *,
+    discipline: str,
+    workspace_id: int | None,
+    exports: AnalyticsExports,
+) -> pd.DataFrame:
+    """``encounters`` with ``p_home_wins`` and both sides' strength, all from before the tournament."""
+    model = await _standings_model(session, discipline=discipline, exports=exports)
+    if model is None:
+        return encounters
+    teams = await build_team_priors(session, tournament_id, discipline=discipline, workspace_id=workspace_id)
+    strengths = pd.Series(model.prior(teams), index=teams["team_id"])
+    return encounters.assign(
+        p_home_wins=model.predict_proba(exports.pair_features(encounters, teams)),
+        home_strength=encounters["home_team_id"].map(strengths),
+        away_strength=encounters["away_team_id"].map(strengths),
+    )
 
 
 async def run_match_quality_for_tournament(
@@ -118,12 +117,7 @@ async def run_match_quality_for_tournament(
     discipline, exports = owned
     algorithm = await registry_service.ensure_algorithm(session, exports.MODELS["match_quality"].algorithm_name)
 
-    encounters = await _standings_p_home(
-        session,
-        tournament_id,
-        discipline=discipline,
-        workspace_id=workspace_id,
-    )
+    encounters = await exports.extract_encounter_features(session, [tournament_id], workspace_id=workspace_id)
     if encounters.empty:
         logger.info(
             "No encounters for tournament_id=%d (workspace_id=%s); nothing to score",
@@ -132,12 +126,15 @@ async def run_match_quality_for_tournament(
         )
         return 0
 
-    encounters = encounters.copy()
-    p_home = await _standings_win_probability(session, encounters, discipline=discipline, exports=exports)
-    encounters["p_home_wins"] = p_home if p_home is not None else None
-
     quality = exports.compute_match_quality(
-        encounters,
+        await _with_expectations(
+            session,
+            encounters,
+            tournament_id,
+            discipline=discipline,
+            workspace_id=workspace_id,
+            exports=exports,
+        ),
         await _match_scores(session, tournament_id, discipline=discipline),
     )
     if quality.empty:

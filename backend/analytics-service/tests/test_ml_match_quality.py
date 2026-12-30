@@ -1,8 +1,7 @@
 """Tests for Match Quality scoring (Phase 3.2).
 
 Covers the data-derived ``sigma_pool`` (skill-balance scale taken from the
-field's own mu-gap distribution instead of a fixed 300) and the named,
-overridable component weights.
+field's own strength gaps) and the named, overridable component weights.
 """
 
 from __future__ import annotations
@@ -33,8 +32,11 @@ class DeriveSigmaPoolTests(TestCase):
     def test_falls_back_without_gaps(self) -> None:
         self.assertEqual(mq.DEFAULT_SIGMA_POOL, mq._derive_sigma_pool([]))
 
-    def test_floored_at_one(self) -> None:
-        self.assertEqual(1.0, mq._derive_sigma_pool([0.0, 0.0, 0.0]))
+    def test_an_even_field_has_a_usable_scale(self) -> None:
+        self.assertGreater(mq._derive_sigma_pool([0.0, 0.0, 0.0]), 0.0)
+
+    def test_the_scale_of_the_strengths_does_not_matter(self) -> None:
+        self.assertAlmostEqual(mq._derive_sigma_pool([0.1, 0.5]) * 100, mq._derive_sigma_pool([10.0, 50.0]))
 
 
 class SkillBalanceTests(TestCase):
@@ -44,11 +46,11 @@ class SkillBalanceTests(TestCase):
     def test_gap_at_scale_scores_zero(self) -> None:
         self.assertAlmostEqual(0.0, mq._skill_balance(2000.0, 2200.0, sigma_pool=200.0))
 
-    def test_missing_mu_is_neutral(self) -> None:
+    def test_missing_strength_is_neutral(self) -> None:
         self.assertEqual(50.0, mq._skill_balance(None, 2000.0))
 
-    def test_nan_mu_is_neutral(self) -> None:
-        # A pandas/numpy NaN is NOT ``None`` — teams with no mu snapshot (or
+    def test_nan_strength_is_neutral(self) -> None:
+        # A pandas/numpy NaN is NOT ``None`` — unrated teams (or
         # bracket placeholder encounters with no teams) arrive as NaN. The
         # guard must treat them as missing, else NaN leaks into the JSON
         # response and 500s the read endpoint (allow_nan=False).
@@ -74,8 +76,8 @@ class ComputeMatchQualityTests(TestCase):
         return pd.DataFrame(
             {
                 "encounter_id": [1, 2],
-                "home_avg_mu": [2000.0, 2000.0],
-                "away_avg_mu": [2010.0, 2400.0],  # even vs lopsided
+                "home_strength": [2000.0, 2000.0],
+                "away_strength": [2010.0, 2400.0],  # even vs lopsided
                 "home_won": [1.0, 1.0],
                 "p_home_wins": [0.5, 0.9],
             }
@@ -118,8 +120,8 @@ class ComputeMatchQualityTests(TestCase):
         encounters = pd.DataFrame(
             {
                 "encounter_id": [1, 1, 2],
-                "home_avg_mu": [2000.0, 2000.0, 2000.0],
-                "away_avg_mu": [2010.0, 2010.0, 2400.0],
+                "home_strength": [2000.0, 2000.0, 2000.0],
+                "away_strength": [2010.0, 2010.0, 2400.0],
                 "home_won": [1.0, 1.0, 1.0],
                 "p_home_wins": [0.5, 0.5, 0.9],
             }
@@ -132,15 +134,15 @@ class ComputeMatchQualityTests(TestCase):
         self.assertEqual([1, 2], sorted(result["encounter_id"].tolist()))
         self.assertEqual(1, int((result["encounter_id"] == 1).sum()))
 
-    def test_missing_mu_never_emits_nan(self) -> None:
-        # Reproduces the production 500: an encounter whose teams have no mu
-        # snapshot (NaN mu) — bracket placeholder / forfeit rows — must yield
+    def test_missing_strength_never_emits_nan(self) -> None:
+        # Reproduces the production 500: an encounter whose teams have no
+        # strength (NaN) — bracket placeholder / forfeit rows — must yield
         # finite, JSON-safe scores, never NaN.
         encounters = pd.DataFrame(
             {
                 "encounter_id": [1, 2],
-                "home_avg_mu": [2000.0, float("nan")],
-                "away_avg_mu": [float("nan"), float("nan")],
+                "home_strength": [2000.0, float("nan")],
+                "away_strength": [float("nan"), float("nan")],
                 "home_won": [1.0, float("nan")],
                 "p_home_wins": [0.7, 0.5],
             }
@@ -154,7 +156,7 @@ class ComputeMatchQualityTests(TestCase):
             bool(np.isfinite(result[numeric].to_numpy(dtype=float)).all()),
             msg=f"non-finite leaked: {result[numeric].to_dict('records')}",
         )
-        # Row 2 has no mu and an unknown outcome ⇒ neutral skill/predictability.
+        # Row 2 has no strength and an unknown outcome ⇒ neutral skill/predictability.
         row2 = result.set_index("encounter_id").loc[2]
         self.assertEqual(50.0, row2["skill_balance"])
         self.assertEqual(50.0, row2["predictability"])

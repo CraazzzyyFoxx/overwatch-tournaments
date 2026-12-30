@@ -22,7 +22,6 @@ __all__ = (
     "SHIFT_MODEL",
     "STANDINGS_MODEL",
     "MLModel",
-    "MLTrainDevice",
     "ModelDeclaration",
     "ShiftModel",
     "ShiftTrainingResult",
@@ -30,8 +29,6 @@ __all__ = (
     "StandingsTrainingResult",
     "align_features",
 )
-
-MLTrainDevice = typing.Literal["cpu", "cuda", "gpu"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +44,7 @@ class ModelDeclaration:
 #: replaced. Computed from the match logs at inference time, nothing is serialized under this declaration.
 PERFORMANCE_MODEL = ModelDeclaration("Performance ML v2", "performance", "3.0.0")
 SHIFT_MODEL = ModelDeclaration("OpenSkill + ML", "shift", "2.0.0")
-STANDINGS_MODEL = ModelDeclaration("Standings MC v2", "standings", "2.2.0")
+STANDINGS_MODEL = ModelDeclaration("Standings MC v2", "standings", "3.0.0")
 #: Computed deterministically at inference time: nothing is serialized under this declaration.
 MATCH_QUALITY_MODEL = ModelDeclaration("Match Quality v1", "match_quality", "1.0.0")
 
@@ -71,8 +68,7 @@ class MLModel(typing.Protocol):
 def align_features(df: pd.DataFrame, feature_order: Sequence[str]) -> pd.DataFrame:
     """Reorder/fill ``df`` to match ``feature_order`` exactly.
 
-    Missing columns are inserted as ``NaN`` (XGBoost handles this natively); extra columns are silently
-    dropped. The index is preserved so the caller can re-align predictions to the original rows.
+    Missing columns are inserted as ``NaN``; extra columns are silently dropped. The index is preserved so the caller can re-align predictions to the original rows.
     """
     import pandas as pd
 
@@ -90,6 +86,10 @@ class ShiftModel(MLModel, typing.Protocol):
 
 
 class StandingsModel(MLModel, typing.Protocol):
+    spread: float
+
+    def prior(self, teams: pd.DataFrame) -> np.ndarray: ...
+
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray: ...
 
 

@@ -26,7 +26,9 @@ def test_a_flex_player_without_performance_figures_gets_a_shift_row_with_zero_ev
     model = SimpleNamespace(
         predict_with_uncertainty=lambda df: pd.DataFrame({"shift_v2": [0.4, -0.2], "shift_sd": [0.9, 0.6]})
     )
-    exports = SimpleNamespace(MODELS={"shift": SimpleNamespace(algorithm_name="OpenSkill + ML", model_kind="shift")})
+    exports = SimpleNamespace(
+        MODELS={"shift": SimpleNamespace(algorithm_name="OpenSkill + ML", model_kind="shift", model_version="2.0.0")}
+    )
     session = SimpleNamespace(execute=AsyncMock(), commit=AsyncMock())
 
     with (

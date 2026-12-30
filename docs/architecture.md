@@ -424,7 +424,7 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
 
 ## 6. Deployment topology
 
-Four Compose files layer the deployments (details in [`backend/README.md`](../backend/README.md)
+Three Compose files layer the deployments (details in [`backend/README.md`](../backend/README.md)
 and [`monitoring/README.md`](../monitoring/README.md)):
 
 - `docker-compose.yml` — dev/base (hot reload, local Postgres via the `db` profile, gateway
@@ -435,7 +435,6 @@ and [`monitoring/README.md`](../monitoring/README.md)):
   limits, gateway reachable only through nginx.
 - `docker-compose.monitoring.yml` — a separate `owt-monitoring` project (Prometheus,
   Alertmanager, Grafana, Loki, Promtail, Tempo, OTel Collector, exporters).
-- `docker-compose.gpu.yml` — NVIDIA override for `analytics-worker`.
 
 Shared substrate: **PostgreSQL** (optionally behind pgBouncer), **Redis** (cache + realtime
 bus + active-user counters), **RabbitMQ** (all RPC/events/jobs), **S3/MinIO** (avatars,

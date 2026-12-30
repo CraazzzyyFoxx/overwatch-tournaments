@@ -31,16 +31,18 @@ from src.core.analytics_exports import (
     tournament_module,
 )
 from src.services.analytics.flows import flows_service
-from src.services.ml.features.standings_features import build_standings_training_frame
 from src.services.ml.inference.backfill import backfill_range
-from src.services.ml.inference.match_quality_runner import _match_scores, run_match_quality_for_tournament
+from src.services.ml.inference.match_quality_runner import (
+    _match_scores,
+    _with_expectations,
+    run_match_quality_for_tournament,
+)
 from src.services.ml.inference.player_anomaly_runner import run_player_anomalies_for_tournament
 from src.services.ml.inference.runner import run_for_tournament, run_performance_for_tournament
 from src.services.ml.models.base import artifact_path, load_artifact, load_artifact_or_none, save_artifact
 from src.services.ml.training.orchestrator import train_all_models
 from src.services.ml.training.registry import registry_service
 from src.services.ml.training.splits import tournaments_up_to
-from tests.test_ml_prediction_parity import load_fixture_models
 
 OW = "overwatch"
 
@@ -238,13 +240,12 @@ async def _register_fixture_artifact(session: AsyncSession, tmp_path, kind: str,
 
 def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity_database, tmp_path) -> None:
     url, ids = stats_parity_database
-    fixtures = load_fixture_models()
 
     async def check() -> None:
         async with _session(url, ids, lol=True) as session:
             exports = analytics_exports(OW)
             tid, workspace = ids["tournament"], ids["workspace"]
-            real = fixtures["standings"]
+            real = exports.WinModel(rank_weight=0.24, elo_weight=0.72, spread=1.0)
             await _register_fixture_artifact(session, tmp_path, "standings", "real_standings", real, None)
 
             # Another algorithm that shares the kind, active, whose model would give 0.123 everywhere.
@@ -264,12 +265,13 @@ def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity
             )
             await session.commit()
 
-            encounters = await build_standings_training_frame(session, [tid], discipline=OW, workspace_id=workspace)
+            encounters = await exports.extract_encounter_features(session, [tid], workspace_id=workspace)
             assert not encounters.empty
-            expected_p = real.predict_proba(encounters)
-            expected = exports.compute_match_quality(
-                encounters.assign(p_home_wins=expected_p), await _match_scores(session, tid, discipline=OW)
-            )
+            with patch("src.services.ml.inference.match_quality_runner._standings_model", return_value=real):
+                encounters = await _with_expectations(
+                    session, encounters, tid, discipline=OW, workspace_id=workspace, exports=exports
+                )
+            expected = exports.compute_match_quality(encounters, await _match_scores(session, tid, discipline=OW))
             written = await run_match_quality_for_tournament(session, tid, workspace_id=workspace)
             assert written == len(expected) > 0
 
@@ -348,10 +350,8 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
                 metrics=None,
                 feature_importance=None,
             )
-            encounters = await build_standings_training_frame(session, [tid], discipline=OW, workspace_id=workspace)
-            neutral = exports.compute_match_quality(
-                encounters.assign(p_home_wins=None), await _match_scores(session, tid, discipline=OW)
-            )
+            encounters = await exports.extract_encounter_features(session, [tid], workspace_id=workspace)
+            neutral = exports.compute_match_quality(encounters, await _match_scores(session, tid, discipline=OW))
             assert await run_match_quality_for_tournament(session, tid, workspace_id=workspace) == len(neutral) > 0
 
             # A missing estimator library is not an unconverted artifact: the pass fails loudly instead of going neutral.
@@ -365,7 +365,7 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
                 ).id,
                 model_kind="standings",
                 role_id=None,
-                version="9.9.9",
+                version=declaration.model_version,
                 storage_uri=f"file://{library.as_posix()}",
                 feature_version="test",
                 training_cutoff_tournament_id=None,

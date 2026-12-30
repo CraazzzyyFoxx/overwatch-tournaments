@@ -71,7 +71,6 @@ run its `backfill --models performance` and `train --models shift`.
 | `SHIFT_PLACEMENT_FLOOR` (0.0) | gates the POSITIVE individual lift by the team's final placement: factor ∈[floor,1] (1.0 champion → floor last place); 0.0 = no + at all for last place, even with excellent personal play | snapshotted at train → retrain shift |
 | `SMURF_STRONG_LOCAL_Z` (1.5) | strong-outlier threshold for the flag | read at infer → backfill anomalies |
 | `SMURF_MVP_DOMINANCE` (0.75) | raw MVP-dominance threshold (average `impact_rank` place across the match log, ≥ 5 logged matches) for the `raw_mvp_dominance` smurf flag | read at infer → backfill anomalies |
-| `STANDINGS_PROB_SHARPENING` (1.5) | spread of predicted placements | snapshotted at train standings |
 | `FORECAST_CONFIDENCE_THRESHOLD` (0.8) | certainty a shown climb/drop needs | read-time (no recompute) |
 
 ## Recompute on the prod host (in tmux)
@@ -98,7 +97,8 @@ ML="$COMPOSE exec -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src
 #    shifts of finished tournaments
 $ML train --cutoff $LATEST --models shift
 $ML backfill --from $SINCE --to $(date -u +%F)
-#   ^ backfill (without --models) updates strength + player_anomalies (smurf) + shift + standings + match_quality
+#   ^ backfill (without --models) updates strength + player_anomalies (smurf) + shift + standings + match_quality;
+#     standings here rewrites the forecasts frozen when those tournaments began: name --models to keep them
 
 # 2) v1 Points/Linear/OpenSkill — a compute job (v1 recalc + v2 infer together) via the API (analytics.update
 #    permission). The v1 recalc of a tournament also rewrites the v1 rows of every later (by start date) tournament of

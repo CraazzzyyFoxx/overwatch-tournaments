@@ -1,6 +1,6 @@
 """High-level training entry point.
 
-Builds the feature frames once (native observation queries and OpenSkill
+Builds the feature frames once (native observation queries, OpenSkill and Elo
 replays), then dispatches per-model trainers.
 Each artifact is serialised under ``ANALYTICS_MODELS_DIR`` and registered in
 ``analytics.ml_model_artifact`` with ``is_active=True``.
@@ -24,9 +24,8 @@ from src.core.analytics_exports import analytics_exports, tournament_discipline
 from src.core.config import settings
 
 from .. import FEATURE_VERSION
-from ..device import xgboost_devices
 from ..features.shift_features import build_shift_feature_frame
-from ..features.standings_features import build_standings_training_frame
+from ..features.standings_features import build_series_frame
 from ..models.base import artifact_path, save_artifact
 from .registry import registry_service
 from .splits import TimeSeriesSplit, tournaments_up_to
@@ -42,6 +41,9 @@ __all__ = (
 
 # Shift v2 supervises its blend weights on the realised division move.
 SHIFT_LABEL_COLUMNS = ("current_div", "next_tournament_div")
+
+# The win model is fitted on this many latest tournaments: what older ones say about ranks no longer holds.
+WIN_MODEL_TOURNAMENTS = 30
 
 
 async def _scope(session: AsyncSession, cutoff_tournament_id: int) -> tuple[str, AnalyticsExports]:
@@ -149,7 +151,7 @@ async def train_standings_v2_for_cutoff(
     workspace_id: int | None = None,
     workspace_ids: typing.Sequence[int] | None = None,
 ) -> StandingsTrainingOutcome | None:
-    """Train Standings v2 win-probability classifier."""
+    """Fit the win model behind Standings v2 on the latest tournaments before the cutoff."""
     discipline, exports = await _scope(session, cutoff_tournament_id)
     declaration = exports.MODELS["standings"]
     algorithm = await registry_service.ensure_algorithm(session, declaration.algorithm_name)
@@ -165,40 +167,21 @@ async def train_standings_v2_for_cutoff(
 
     all_ids = [t.id for t in tournaments]
     split = TimeSeriesSplit.from_ids(tournaments, test_id=cutoff_tournament_id)
-    train_ids = split.train_ids or tuple(all_ids[:-1])
+    train_ids = (split.train_ids or tuple(all_ids[:-1]))[-WIN_MODEL_TOURNAMENTS:]
     val_ids = (split.val_id,) if split.val_id is not None else ()
 
-    train_df = await build_standings_training_frame(
-        session,
-        train_ids,
-        discipline=discipline,
-        workspace_id=workspace_id,
-        workspace_ids=workspace_ids,
-    )
-    val_df = (
-        await build_standings_training_frame(
-            session,
-            val_ids,
-            discipline=discipline,
-            workspace_id=workspace_id,
-            workspace_ids=workspace_ids,
-        )
-        if val_ids
-        else pd.DataFrame()
-    )
-    if train_df.empty:
+    series = await build_series_frame(session, [*train_ids, *val_ids], discipline=discipline)
+    if series.empty:
         logger.warning("Empty standings training frame")
         return None
+    train_df = series[series["tournament_id"].isin(train_ids)]
+    val_df = series[series["tournament_id"].isin(val_ids)]
 
     # A fit can run for minutes: end the frame reads' transaction first, or pgBouncer's idle-in-transaction timeout kills
     # the connection under it.
     await session.commit()
     try:
-        result: StandingsTrainingResult = exports.train_standings_v2(
-            train_df,
-            val_df=val_df if not val_df.empty else None,
-            devices=xgboost_devices(),
-        )
+        result: StandingsTrainingResult = exports.train_win_model(train_df, val_df=val_df)
     except ValueError as exc:
         logger.warning("Standings v2 training skipped: %s", exc)
         return None

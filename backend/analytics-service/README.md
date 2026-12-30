@@ -44,10 +44,16 @@ sets 9108 and is consistent. This is a defect, not a convention.
   maps played, with its precision. A formula over the stored impact points: no training, no
   artifact. Stored in `analytics.performance` under the algorithm row `Performance ML v2`; both
   names are storage keys. Players are compared within the role they played, not the roster's.
-- **ML signals** — XGBoost with a Bayesian layer and Monte Carlo simulation, for
+- **ML signals** — Bayesian models and Monte Carlo simulation, for
   shift v2, predicted standings, match quality and player anomalies
   (`src/services/ml/`). `analytics.standings_distribution` is the only source of placement
   predictions; a scalar "predicted place" is the rounded mean, derived at read time.
+- **Win model** — a team's strength before a tournament is `rank_weight · mean rank + elo_weight · mean Elo`, give or take
+  `spread`; a map is won with the logistic chance of the difference. The Elo is replayed on every read from all earlier
+  series of the game, across communities; hidden tournaments and communities do not count. The three numbers are fitted on
+  the 30 latest tournaments before the cutoff and stored as the `standings` artifact.
+- **Frozen forecast** — the forecast (and the strengths it starts from) is rewritten until the first series is finished and
+  then left alone, so over- and underperformance keeps one yardstick. Only the CLI's `infer` and `backfill` rewrite it later.
 - **Model lifecycle** — training, calibration, backtesting, and the
   artifact registry that marks one artifact active per model kind.
 - **Recompute orchestration** — one `AnalyticsJob` row per recomputation, its staged
@@ -132,7 +138,7 @@ forecasts are keyed on, come from the roster; player strength and the flags use 
 Concrete features, models and the canonical division scale belong to the discipline module
 (`shared/disciplines/overwatch/analytics/`); this service reaches them only through
 `DisciplineSpec.analytics` (`src/core/analytics_exports.py`) and keeps the feature cache, the
-OpenSkill replay, device selection, artifact storage and the registry/jobs/orchestration.
+OpenSkill replay, artifact storage and the registry/jobs/orchestration.
 
 **Discipline, role and algorithm scope.** The tournament that owns a request (the training cutoff, the tournament
 to infer or back-test) decides which module runs; no code path defaults to a game. Its discipline cuts the history,
@@ -157,8 +163,8 @@ log-loss, Brier, AUC and coverage of stored rows.
 
 The P4 regression oracle (`tests/fixtures/stats_feature_parity.json`) covers the encounter, round,
 dominance and profile families; it supplies no fitted artifact. The frozen pre-move evidence for
-standings/shift prediction frames and the predictions of small fitted fixture estimators is
-`tests/fixtures/ml_prediction_parity.json` with the estimator state and provenance in
+shift prediction frames and the predictions of small fitted fixture models is
+`tests/fixtures/ml_prediction_parity.json` with the model state and provenance in
 `tests/fixtures/ml_pre_move/`. Both were captured once and are never regenerated: when a feature or
 a model is deleted, its keys are deleted from them.
 
@@ -191,11 +197,9 @@ Settings that change behaviour:
 - `ANALYTICS_FEATURE_CACHE_ENABLED` / `_DIR` / `_NAMESPACE` / `_TTL_SECONDS` — file-backed
   cache for expensive feature frames. Not a source of truth: bump the namespace or clear
   the directory after changing feature logic or reprocessing historical logs.
-- `ML_TRAIN_DEVICE` (`auto` | `cpu` | `cuda` | `gpu`) and `ML_GPU_FALLBACK` — training
-  accelerator and whether GPU failures fall back to CPU.
 - Shift-model tuning in `src/core/config.py` (`SHIFT_W_TEAM`, `SHIFT_W_OS`, the
   rank-dependent `SHIFT_INDIV_*` scales and clamps, `SHIFT_DOMINANCE_*`,
-  `SHIFT_PLACEMENT_FLOOR`, `SHIFT_CLAMP_TOP_GRID_REF`) and `STANDINGS_PROB_SHARPENING`.
+  `SHIFT_PLACEMENT_FLOOR`, `SHIFT_CLAMP_TOP_GRID_REF`).
   Each carries a comment saying whether it applies at read time or needs a retrain to take
   effect — most need a retrain.
   `SHIFT_DOMINANCE_*` keep their meaning after `impact_v2`: dominance is now derived from
@@ -232,16 +236,6 @@ docker compose --profile workers up -d analytics-worker
 
 Both healthchecks in `docker-compose.production.yml` ask `GET /health` on `WORKER_METRICS_PORT`: 200 once
 the broker connection is up and every consumer of the process runs.
-
-**GPU.** `docker-compose.gpu.yml` overrides `analytics-worker` alone: it swaps the image to
-one built from [`../analytics-worker.gpu.Dockerfile`](../analytics-worker.gpu.Dockerfile),
-sets the `ML_TRAIN_DEVICE` / `ML_GPU_FALLBACK` / `NVIDIA_*` variables, and reserves all
-NVIDIA devices. `analytics-svc` is untouched — it never trains.
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile workers \
-  up -d --build analytics-worker
-```
 
 ## Operational notes
 

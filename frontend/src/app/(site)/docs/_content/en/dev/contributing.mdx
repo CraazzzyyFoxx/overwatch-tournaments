@@ -52,7 +52,7 @@ The site is then on `http://localhost`, the API reference on `http://localhost/a
 
 The local database is enabled by the `db` profile in the root `.env`; without it Compose expects an external PostgreSQL configured in `backend/env/common.env`. The `workers` profile adds the long-running workers, the `monitoring` profile the exporters and collectors.
 
-There are several Compose files, each with its own job: `docker-compose.yml` is the development stack with hot reload, `docker-compose.production.yml` uses GHCR images and resource limits, `docker-compose.monitoring.yml` is a separate monitoring project, `docker-compose.gpu.yml` is the NVIDIA override for `analytics-worker`, `docker-compose.backup.yml` runs backups, and `docker-compose.test.yml` is an ephemeral PostgreSQL for tests run on the host.
+There are several Compose files, each with its own job: `docker-compose.yml` is the development stack with hot reload, `docker-compose.production.yml` uses GHCR images and resource limits, `docker-compose.monitoring.yml` is a separate monitoring project, `docker-compose.backup.yml` runs backups, and `docker-compose.test.yml` is an ephemeral PostgreSQL for tests run on the host.
 
 Service code is bind-mounted into the development containers and FastStream reloads it by itself, so rebuilds are rare. The frontend and the gateway are easier to run directly:
 

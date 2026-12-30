@@ -8,22 +8,19 @@ sessions below are forward references, so the registry stays importable by servi
 from __future__ import annotations
 
 import typing
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 if typing.TYPE_CHECKING:
     import numpy as np
     import pandas as pd
-    from openskill.models import PlackettLuceRating
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from shared.division_grid import DivisionGrid
     from shared.domain.analytics import (
-        MLTrainDevice,
         ModelDeclaration,
         ShiftTrainingResult,
         StandingsTrainingResult,
     )
-    from shared.models import Player, Team
 
 __all__ = ("AnalyticsExports",)
 
@@ -100,24 +97,7 @@ class AnalyticsExports(typing.Protocol):
         prior_strength: float = 20.0,
     ) -> pd.DataFrame: ...
 
-    async def team_synergy_features(
-        self,
-        session: AsyncSession,
-        tournament_id: int,
-        *,
-        workspace_id: int | None = None,
-        workspace_ids: Sequence[int] | None = None,
-    ) -> pd.DataFrame: ...
-
-    def summarize_team_strength(
-        self,
-        teams: Sequence[Team],
-        ratings: Mapping[str, PlackettLuceRating],
-        *,
-        rating_key: Callable[[Player], str],
-    ) -> pd.DataFrame: ...
-
-    # --- Frame assembly (pure; the service supplies the already-loaded history/OpenSkill frames) ---------------
+    # --- Frame assembly (pure; the service supplies the already-loaded history frames) ---------------
     async def load_player_rank_history(
         self,
         session: AsyncSession,
@@ -147,40 +127,38 @@ class AnalyticsExports(typing.Protocol):
     async def team_rank_stats(
         self,
         session: AsyncSession,
-        tournament_id: int,
+        tournament_ids: Sequence[int],
         *,
         workspace_id: int | None = None,
         workspace_ids: Sequence[int] | None = None,
     ) -> pd.DataFrame: ...
 
-    async def team_performance_mean(self, session: AsyncSession, tournament_ids: Sequence[int]) -> pd.DataFrame: ...
+    async def load_series(self, session: AsyncSession, tournament_ids: Sequence[int]) -> pd.DataFrame: ...
 
-    def team_strength_frame(self, mu: pd.DataFrame, synergy: pd.DataFrame, *, tournament_id: int) -> pd.DataFrame: ...
+    async def load_rosters(
+        self, session: AsyncSession, tournament_ids: Sequence[int]
+    ) -> dict[int, tuple[int, ...]]: ...
 
-    def standings_forecast_frame(
-        self,
-        rank_stats: pd.DataFrame,
-        mu: pd.DataFrame,
-        synergy: pd.DataFrame,
-        *,
-        tournament_id: int,
-    ) -> pd.DataFrame: ...
+    def replay_elo(
+        self, series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], order: Sequence[int]
+    ) -> dict[int, float]: ...
 
-    def standings_training_frame(
-        self,
-        encounters: pd.DataFrame,
-        team_frames: Sequence[pd.DataFrame],
-        performance: pd.DataFrame,
-    ) -> pd.DataFrame: ...
+    def pair_features(self, pairs: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame: ...
 
     # --- Models ------------------------------------------------------------------------------------------------
-    def train_standings_v2(
-        self,
-        df: pd.DataFrame,
-        *,
-        val_df: pd.DataFrame | None = None,
-        devices: Sequence[MLTrainDevice],
+    def train_win_model(
+        self, series: pd.DataFrame, *, val_df: pd.DataFrame | None = None
     ) -> StandingsTrainingResult: ...
+
+    def posterior(
+        self,
+        mean: np.ndarray,
+        spread: float,
+        home: np.ndarray,
+        away: np.ndarray,
+        won: np.ndarray,
+        maps: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]: ...
 
     def train_shift_v2(
         self,
@@ -212,7 +190,6 @@ class AnalyticsExports(typing.Protocol):
         *,
         n_iter: int = 5000,
         rng: np.random.Generator | None = None,
-        prob_sharpening: float = 1.0,
     ) -> pd.DataFrame: ...
 
     # --- Scale -------------------------------------------------------------------------------------------------

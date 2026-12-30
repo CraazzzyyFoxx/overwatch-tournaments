@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import importlib
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
-from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import AsyncMock, patch
+from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+import sqlalchemy as sa
+
+from shared import models
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -27,26 +30,12 @@ sys.path.insert(0, str(backend_root / "analytics-service"))
 
 
 standings_features = importlib.import_module("src.services.ml.features.standings_features")
+from tests.field import Field, run_rolled_back  # noqa: E402
 from tests.ow_analytics import exports as ow_exports  # noqa: E402
 from tests.ow_analytics import module as ow_module  # noqa: E402
 
-standings_v2 = ow_module("models.standings_v2")
+standings_forecast = ow_module("models.standings_forecast")
 runner = importlib.import_module("src.services.ml.inference.runner")
-
-
-def _rank_stats(rows: list[tuple[int, float, float]]) -> pd.DataFrame:
-    return pd.DataFrame(rows, columns=["team_id", "avg_rank", "std_rank"])
-
-
-def _mu(rows: list[tuple[int, float]]) -> pd.DataFrame:
-    frame = pd.DataFrame(rows, columns=["team_id", "avg_mu"])
-    for col in ("max_mu", "min_mu", "std_mu", "tank_mu", "damage_mu", "support_mu"):
-        frame[col] = 0.0
-    return frame
-
-
-def _synergy(rows: list[tuple[int, float, float]] | None = None) -> pd.DataFrame:
-    return pd.DataFrame(rows or [], columns=["team_id", "synergy_pairs", "synergy_winrate"])
 
 
 class ScheduleLeakageTests(TestCase):
@@ -62,7 +51,7 @@ class ScheduleLeakageTests(TestCase):
     QUARTER_FINAL_LOSERS = (2, 4, 6, 8)
 
     def _simulate(self, matchups: pd.DataFrame, teams: list[int]) -> dict[int, float]:
-        distribution = standings_v2.simulate_standings(
+        distribution = standings_forecast.simulate_standings(
             matchups,
             teams,
             n_iter=4000,
@@ -106,156 +95,130 @@ class ScheduleLeakageTests(TestCase):
             self.assertAlmostEqual(0.125, probability, delta=0.01, msg=f"team {team}")
 
 
-class ForecastFrameTests(IsolatedAsyncioTestCase):
-    async def _build(self, ranks, mus, synergy=None):
-        with (
-            patch.object(ow_exports, "team_rank_stats", AsyncMock(return_value=_rank_stats(ranks))),
-            patch.object(
-                standings_features,
-                "snapshot_pre_tournament_team_mu",
-                AsyncMock(return_value=_mu(mus)),
-            ),
-            patch.object(
-                ow_exports,
-                "team_synergy_features",
-                AsyncMock(return_value=_synergy(synergy)),
-            ),
-        ):
-            return await standings_features.build_standings_forecast_frame(SimpleNamespace(), 7, discipline="overwatch")
+MODEL = ow_exports.WinModel(rank_weight=0.24, elo_weight=0.72, spread=1.0)
+STANDINGS = ow_exports.MODELS["standings"]
 
-    async def test_every_ordered_pair_is_emitted_once(self) -> None:
-        frame = await self._build(
-            [(10, 3000.0, 100.0), (20, 2500.0, 50.0), (30, 2000.0, 0.0)],
-            [(10, 3100.0), (20, 2400.0), (30, 1900.0)],
+
+class ForecastFrameTests(TestCase):
+    def _build(self, *teams: tuple[int, float | None, float]) -> pd.DataFrame:
+        frame = pd.DataFrame(teams, columns=["team_id", "rank", "elo"])
+        return standings_features.build_forecast_frame(frame, discipline="overwatch")
+
+    def test_every_ordered_pair_is_emitted_once_with_both_sides_features(self) -> None:
+        frame = self._build((10, 3000.0, 0.1), (20, 2500.0, 0.0), (30, None, -0.1))
+        pairs = list(zip(frame["home_team_id"], frame["away_team_id"], strict=True))
+        self.assertEqual([(10, 20), (10, 30), (20, 10), (20, 30), (30, 10), (30, 20)], pairs)
+        self.assertEqual({2.5, -2.5, 0.0}, set(frame["home_rank"]))
+        self.assertTrue(frame[list(MODEL.feature_order)].notna().all(axis=None))
+
+    def test_a_single_team_yields_nothing_to_simulate(self) -> None:
+        self.assertTrue(self._build((10, 3000.0, 0.0)).empty)
+
+
+async def _artifact(session, version: str) -> models.MLModelArtifact:
+    algorithm = await runner.registry_service.ensure_algorithm(session, STANDINGS.algorithm_name)
+    return await runner.registry_service.register_artifact(
+        session,
+        discipline="overwatch",
+        algorithm_id=algorithm.id,
+        model_kind=STANDINGS.model_kind,
+        role_id=None,
+        version=version,
+        storage_uri=f"file:///nowhere/{version}",
+        feature_version="test",
+        training_cutoff_tournament_id=None,
+        metrics=None,
+        feature_importance=None,
+    )
+
+
+async def _stored(session, tournament_id: int) -> dict[int, tuple[float, float, float]]:
+    row = models.AnalyticsStandingsDistribution
+    rows = await session.execute(
+        sa.select(row.team_id, row.strength, row.strength_sd, row.mean_position).where(
+            row.tournament_id == tournament_id
         )
-
-        pairs = {(int(r.home_team_id), int(r.away_team_id)) for r in frame.itertuples(index=False)}
-        self.assertEqual(6, len(frame))
-        self.assertEqual(
-            {(10, 20), (20, 10), (10, 30), (30, 10), (20, 30), (30, 20)},
-            pairs,
-        )
-        # Both orientations of a pair exist, so any learned home-side bias
-        # cancels across the simulated round robin.
-        self.assertTrue(all((away, home) in pairs for home, away in pairs))
-
-    async def test_feature_contract_is_satisfied(self) -> None:
-        frame = await self._build(
-            [(10, 3000.0, 100.0), (20, 2500.0, 50.0)],
-            [(10, 3100.0), (20, 2400.0)],
-        )
-
-        for column in standings_v2.STANDINGS_FEATURE_ORDER:
-            self.assertIn(column, frame.columns, column)
-
-        row = frame[(frame["home_team_id"] == 10) & (frame["away_team_id"] == 20)].iloc[0]
-        self.assertEqual(500.0, row["rank_gap"])
-        self.assertEqual(700.0, row["mu_gap"])
-        # The mu spread features ride the same snapshot; the helper pins them
-        # to zero, so their gaps are exactly zero — present and numeric.
-        self.assertEqual(0.0, row["max_mu_gap"])
-        self.assertEqual(0.0, row["home_std_mu"])
-        self.assertEqual(7, row["tournament_id"])
-
-    async def test_synergy_reaches_both_sides_of_a_pairing(self) -> None:
-        frame = await self._build(
-            [(10, 3000.0, 100.0), (20, 2500.0, 50.0)],
-            [(10, 3100.0), (20, 2400.0)],
-            synergy=[(10, 0.4, 0.75), (20, 0.1, 0.25)],
-        )
-
-        row = frame[(frame["home_team_id"] == 10) & (frame["away_team_id"] == 20)].iloc[0]
-        self.assertEqual(0.4, row["home_synergy_pairs"])
-        self.assertEqual(0.25, row["away_synergy_winrate"])
-        self.assertAlmostEqual(0.5, row["synergy_winrate_gap"])
-
-    async def test_no_synergy_history_stays_missing_not_average(self) -> None:
-        frame = await self._build(
-            [(10, 3000.0, 100.0), (20, 2500.0, 50.0)],
-            [(10, 3100.0), (20, 2400.0)],
-            synergy=None,
-        )
-        self.assertTrue(frame["home_synergy_winrate"].isna().all())
-        self.assertTrue(frame["synergy_winrate_gap"].isna().all())
-
-    async def test_single_team_field_yields_nothing_to_simulate(self) -> None:
-        frame = await self._build([(10, 3000.0, 100.0)], [(10, 3100.0)])
-        self.assertTrue(frame.empty)
-
-    async def test_team_without_mu_history_still_gets_a_row(self) -> None:
-        # A brand-new roster has no OpenSkill snapshot; the pairing must still
-        # be simulated (rank features carry it) instead of vanishing.
-        frame = await self._build(
-            [(10, 3000.0, 100.0), (20, 2500.0, 50.0)],
-            [(10, 3100.0)],
-        )
-
-        self.assertEqual(2, len(frame))
-        self.assertTrue(frame[frame["away_team_id"] == 20]["away_avg_mu"].isna().all())
+    )
+    return {team: (strength, sd, place) for team, strength, sd, place in rows}
 
 
-class _StubModel:
-    """Win-probability stand-in: home wins iff it has the higher mean rank."""
+def test_the_forecast_is_frozen_once_a_series_is_finished() -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        strong, weak = await field.team(3500, 3500), await field.team(2500, 2500)
+        group = await field.stage("round_robin")
+        series = await field.series(group, 1, (strong, weak))
+        await _artifact(session, STANDINGS.model_version)
 
-    def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
-        return np.where(df["rank_gap"].to_numpy(dtype=float) > 0, 0.9, 0.1)
+        async def run(**options) -> int:
+            with patch.object(runner, "load_artifact_or_none", return_value=model):
+                return await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20, **options)
+
+        model = MODEL
+        assert await run() == 2
+        before = await _stored(session, field.tournament.id)
+        assert {team: row[:2] for team, row in before.items()} == {strong: (1.2, 1.0), weak: (-1.2, 1.0)}
+        model = ow_exports.WinModel(rank_weight=0.1, elo_weight=0.72, spread=0.5)
+        assert await run() == 2  # nothing is finished: the field may still change
+        before = await _stored(session, field.tournament.id)
+        assert before[strong][:2] == (0.5, 0.5)
+
+        await field.finish(series, 0, 2)
+        model = MODEL
+        assert await run() == 0
+        assert await _stored(session, field.tournament.id) == before
+        assert await run(refreeze=True) == 2
+        assert (await _stored(session, field.tournament.id))[strong][:2] == (1.2, 1.0)
+
+    run_rolled_back(check)
 
 
-class StandingsRunnerTests(IsolatedAsyncioTestCase):
-    def _patches(self, forecast: pd.DataFrame):
-        session = SimpleNamespace(execute=AsyncMock(), commit=AsyncMock())
-        return session, (
-            patch.object(runner, "_algorithm_id", AsyncMock(return_value=1)),
-            patch.object(
-                runner.registry_service,
-                "load_active_artifact",
-                AsyncMock(return_value=SimpleNamespace(storage_uri="s")),
-            ),
-            patch.object(runner, "load_artifact_or_none", lambda _uri: _StubModel()),
-            patch.object(runner, "build_standings_forecast_frame", AsyncMock(return_value=forecast)),
-            patch.object(runner, "tournament_module", AsyncMock(return_value=("overwatch", ow_exports))),
-        )
+def test_a_missing_forecast_is_written_late_and_an_artifact_of_another_version_is_never_opened() -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        teams = await field.team(3500), await field.team(2500)
+        await field.series(await field.stage("round_robin"), 1, teams, (2, 0))
+        await _artifact(session, "2.2.0")
+        with patch.object(runner, "load_artifact_or_none", return_value=MODEL) as opened:
+            assert await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20) == 0
+            opened.assert_not_called()
+            await _artifact(session, STANDINGS.model_version)
+            assert await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20) == 2
 
-    @staticmethod
-    def _forecast() -> pd.DataFrame:
-        return pd.DataFrame(
-            {
-                "home_team_id": [10, 20],
-                "away_team_id": [20, 10],
-                "rank_gap": [500.0, -500.0],
-            }
-        )
+    run_rolled_back(check)
 
-    async def test_forecast_frame_drives_the_simulation(self) -> None:
-        session, patches = self._patches(self._forecast())
 
-        with patches[0], patches[1], patches[2], patches[3] as forecast_call, patches[4]:
-            written = await runner.run_standings_for_tournament(session, 7, workspace_id=3, n_iter=50)
+def test_priors_know_the_people_from_every_open_community_and_nothing_of_the_tournament_itself() -> None:
+    async def check(session) -> None:
+        def day(n: int) -> dict[str, datetime]:
+            return {"start_date": datetime(2034, 1, n, tzinfo=UTC), "end_date": datetime(2034, 1, n, tzinfo=UTC)}
 
-        forecast_call.assert_awaited_once()
-        self.assertEqual(7, forecast_call.await_args.args[1])
-        self.assertEqual(3, forecast_call.await_args.kwargs["workspace_id"])
-        self.assertEqual("overwatch", forecast_call.await_args.kwargs["discipline"])
-        self.assertEqual(2, written)
-        # The read transaction ends before the simulation; the rows commit after it.
-        self.assertEqual(2, session.commit.await_count)
+        async def played(*score: int, **columns) -> Field:
+            field = await Field(session).open(**columns)
+            teams = [await field.team(3000, people=[person]) for person in people]
+            await field.series(await field.stage("round_robin"), 1, tuple(teams), score)
+            return field
 
-    def test_encounter_frame_is_out_of_reach_of_stage_b(self) -> None:
-        # The leak guard, pinned at the bluntest level there is: the inference
-        # runner must not even hold a reference to the encounter-driven builder,
-        # so no future edit can quietly route the realised bracket back into the
-        # simulator. Training and Match Quality still use it — from their own
-        # modules.
-        self.assertFalse(
-            hasattr(runner, "build_standings_training_frame"),
-            "Stage B must simulate the forecast frame, never the played encounters",
-        )
+        people = [models.User(name="live-odds-red"), models.User(name="live-odds-blue")]
+        session.add_all(people)
+        await session.flush()
+        await played(2, 0, **day(2))
+        await played(0, 2, **day(3), is_hidden=True)
+        await played(0, 2, **day(3), hidden_workspace=True)
+        await played(0, 2, **day(3), discipline="lol")
+        target = await played(0, 2, **day(4))
+        await played(0, 2, **day(5))
 
-    async def test_unrateable_field_writes_nothing(self) -> None:
-        session, patches = self._patches(pd.DataFrame())
+        priors = await standings_features.build_team_priors(session, target.tournament.id, discipline="overwatch")
+        assert priors["elo"].tolist() == [0.125, -0.125]
+        frame = await standings_features.build_series_frame(session, [target.tournament.id], discipline="overwatch")
+        assert frame[["home_maps", "away_maps", "home_elo", "away_elo"]].to_numpy().tolist() == [[0, 2, 0.125, -0.125]]
+        assert frame["started_at"].tolist() == [pd.Timestamp("2034-01-04", tz="UTC")]
 
-        with patches[0], patches[1], patches[2], patches[3], patches[4]:
-            written = await runner.run_standings_for_tournament(session, 7, workspace_id=3, n_iter=50)
+    run_rolled_back(check)
 
-        self.assertEqual(0, written)
-        session.commit.assert_not_awaited()
+
+def test_encounter_frame_is_out_of_reach_of_stage_b() -> None:
+    """The leak guard: the inference runner must not even hold a reference to the frame of played series, so no edit can
+    quietly route the realised bracket back into the simulation."""
+    assert not hasattr(runner, "build_series_frame")

@@ -17,11 +17,12 @@ from scipy.special import expit
 
 from shared.domain.analytics import MLModel, align_features
 
+from ..features.standings_features import field_features
+
 __all__ = (
     "WIN_FEATURE_ORDER",
     "StandingsTrainingResult",
     "WinModel",
-    "field_features",
     "posterior",
     "train_win_model",
 )
@@ -39,13 +40,6 @@ _NODES, _NODE_WEIGHTS = np.polynomial.hermite_e.hermegauss(21)
 _NODE_WEIGHTS = _NODE_WEIGHTS / _NODE_WEIGHTS.sum()
 
 
-def field_features(teams: pd.DataFrame) -> pd.DataFrame:
-    """``team_id, rank, elo`` of one field on the model's scale: hundreds of rank points and Elo, both minus the field's
-    mean. A missing value counts as that mean."""
-    values = pd.DataFrame({"rank": teams["rank"].astype(float) / 100.0, "elo": teams["elo"].astype(float)})
-    return (values - values.mean()).fillna(0.0).assign(team_id=teams["team_id"])
-
-
 @dataclass
 class WinModel(MLModel):
     rank_weight: float
@@ -59,7 +53,7 @@ class WinModel(MLModel):
         return (self.rank_weight * features["rank"] + self.elo_weight * features["elo"]).to_numpy()
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
-        """P(home wins a best of 3) before the tournament. ``df`` carries :func:`field_features` of both sides."""
+        """P(home wins a best of 3) before the tournament. ``df`` carries the ``pair_features`` of both sides."""
         x = align_features(df, self.feature_order).astype(float).fillna(0.0)
         gap = self.rank_weight * (x["home_rank"] - x["away_rank"]) + self.elo_weight * (x["home_elo"] - x["away_elo"])
         p = expit(gap.to_numpy()[:, None] + np.sqrt(2.0) * self.spread * _NODES)

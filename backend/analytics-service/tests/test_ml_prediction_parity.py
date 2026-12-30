@@ -1,11 +1,10 @@
-"""Frozen D96 evidence the P4 feature oracle does not carry: standings/shift prediction frames and the predictions of
-real fitted fixture estimators.
+"""Frozen D96 evidence the P4 feature oracle does not carry: shift prediction frames and the predictions of real fitted
+fixture models.
 
 ``fixtures/ml_prediction_parity.json`` was captured ONCE under the pre-move P5 analytics code (``fixtures/ml_pre_move``
-holds the provenance and the estimator state bundles); it is never regenerated from the code under test. The fixture
-estimators are real small XGBoost / scikit-learn objects whose learned state is loaded from
-``*.state.joblib`` (library objects and plain fields only -- no custom class); the model wrappers are rebuilt around
-that state without calling ``fit``.
+holds the provenance and the model state bundles); it is never regenerated from the code under test. The learned state is
+loaded from ``*.state.joblib`` (plain fields only -- no custom class); the model wrappers are rebuilt around it without
+calling ``fit``.
 
 Everything compares bit-for-bit except the cells later changes replaced on purpose, by explicit path in
 ``_assert_equal``.
@@ -14,7 +13,6 @@ Everything compares bit-for-bit except the cells later changes replaced on purpo
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import functools
 import json
 import math
@@ -27,44 +25,29 @@ import joblib
 import numpy as np
 import pandas as pd
 import sqlalchemy as sa
-import xgboost as xgb
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from shared.disciplines.overwatch import analytics as ow_analytics
 from src.core import config
 from src.services.ml.features.shift_features import build_shift_feature_frame
-from src.services.ml.features.standings_features import (
-    build_standings_forecast_frame,
-    build_standings_training_frame,
-)
 from src.services.ml.inference.match_quality_runner import _match_scores
 from tests.ow_analytics import exports
 from tests.ow_analytics import module as ow_module
 from tests.test_stats_feature_parity import _frame, native_analytics_reader  # noqa: F401
 
-STANDINGS_FEATURE_ORDER = ow_module("models.standings_v2").STANDINGS_FEATURE_ORDER
 SHIFT_BLEND_COLUMNS = ow_module("models.shift_v2").SHIFT_BLEND_COLUMNS
 MVP_MIN_MATCHES = ow_module("features.mvp_dominance").MVP_MIN_MATCHES
 
-# The concrete Overwatch code, reached through the registry; the three builders are the service's own.
+# The concrete Overwatch code, reached through the registry; the shift builder and the score reader are the service's own.
 _ow = SimpleNamespace(
-    WinProbabilityModel=ow_analytics.WinProbabilityModel,
     ShiftModelV2=ow_analytics.ShiftModelV2,
-    feature_matrix=ow_module("models.standings_v2")._feature_matrix,
-    simulate_standings=exports.simulate_standings,
     train_shift_v2=exports.train_shift_v2,
-    compute_match_quality=exports.compute_match_quality,
     detect_smurfs=exports.detect_smurfs,
     detect_trolls=exports.detect_trolls,
     detect_sandbags=exports.detect_sandbags,
     detect_throws=exports.detect_throws,
     build_shift_frame=build_shift_feature_frame,
-    build_forecast_frame=build_standings_forecast_frame,
-    build_training_frame=build_standings_training_frame,
     match_scores=_match_scores,
 )
 
@@ -104,11 +87,16 @@ def synthetic_frame(seed: int, n: int, columns: typing.Iterable[str]) -> pd.Data
     return frame[list(frame.columns[::-1])]
 
 
-#: Inputs of a model that is gone. No model reads them, but the seeded frame draws its columns in name order: without
+#: Inputs of models that are gone. No model reads them, but the seeded frame draws its columns in name order: without
 #: them every later column would hold other numbers than the frozen ones.
 _FROZEN_INPUT_COLUMNS = (
     "all_damage_p10",
+    "away_avg_mu",
+    "away_avg_rank",
+    "away_max_mu",
     "away_score",
+    "away_std_mu",
+    "away_std_rank",
     "critical_hit_accuracy",
     "damage_blocked_p10",
     "damage_taken_p10",
@@ -118,9 +106,17 @@ _FROZEN_INPUT_COLUMNS = (
     "final_blows_p10",
     "healing_p10",
     "hero_damage_p10",
+    "home_avg_mu",
+    "home_avg_rank",
+    "home_max_mu",
     "home_score",
+    "home_std_mu",
+    "home_std_rank",
+    "max_mu_gap",
+    "mu_gap",
     "objective_kills_p10",
     "offensive_assists_p10",
+    "rank_gap",
     "self_healing_p10",
     "solo_kills_p10",
     "ult_economy",
@@ -131,7 +127,6 @@ _FROZEN_INPUT_COLUMNS = (
 def _every_column() -> list[str]:
     columns: dict[str, None] = {}
     columns.update(dict.fromkeys(_FROZEN_INPUT_COLUMNS))
-    columns.update(dict.fromkeys(STANDINGS_FEATURE_ORDER))
     columns.update(dict.fromkeys(SHIFT_BLEND_COLUMNS))
     return list(columns)
 
@@ -139,29 +134,7 @@ def _every_column() -> list[str]:
 def evaluation_frame() -> pd.DataFrame:
     """12 rows, some columns absent so ``align_features`` must insert NaN."""
     frame = synthetic_frame(2026, 12, _every_column())
-    return frame.drop(columns=["deaths_p10", "synergy_winrate_gap"], errors="ignore")
-
-
-# ---------------------------------------------------------------------------
-# Probe predictors (observe the real aligned matrix, return deterministic numbers)
-# ---------------------------------------------------------------------------
-
-
-class _Probe:
-    def __init__(self, offset: float) -> None:
-        self.offset = offset
-        self.inputs: list[dict] = []
-
-    def _score(self, frame: pd.DataFrame) -> np.ndarray:
-        self.inputs.append(_frame(frame))
-        return np.nansum(frame.to_numpy(dtype=float), axis=1) * 0.001 + self.offset
-
-    def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return self._score(frame)
-
-    def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
-        p = np.clip(self._score(frame), 0.01, 0.99)
-        return np.column_stack([1 - p, p])
+    return frame.drop(columns=["deaths_p10"])
 
 
 # ---------------------------------------------------------------------------
@@ -173,21 +146,8 @@ def _fixture_state(name: str) -> dict:
     return joblib.load(STATE / f"{name}.state.joblib")
 
 
-def _no_fit(*_a, **_k):
-    raise AssertionError("fixture estimators must never be refit")
-
-
-@contextlib.contextmanager
-def _fit_forbidden() -> typing.Iterator[None]:
-    with contextlib.ExitStack() as stack:
-        for target in (xgb.XGBClassifier, CalibratedClassifierCV, LogisticRegression, Pipeline):
-            stack.enter_context(patch.object(target, "fit", _no_fit))
-        yield
-
-
 def load_fixture_models() -> dict[str, typing.Any]:
     models: dict[str, typing.Any] = {}
-    models["standings"] = _ow.WinProbabilityModel(**_fixture_state("standings"))
     for name in ("shift_default", "shift_tuned", "shift_old_missing"):
         model = object.__new__(_ow.ShiftModelV2)
         model.__dict__.update(_fixture_state(name))
@@ -198,45 +158,6 @@ def load_fixture_models() -> dict[str, typing.Any]:
 # ---------------------------------------------------------------------------
 # Output collection
 # ---------------------------------------------------------------------------
-
-
-def _matchups(frame: pd.DataFrame, p_home: np.ndarray) -> pd.DataFrame:
-    paired = frame.assign(p_home_wins=p_home).dropna(subset=["home_team_id", "away_team_id"])
-    return pd.DataFrame(
-        {
-            "home_team_id": paired["home_team_id"].astype(int).to_numpy(),
-            "away_team_id": paired["away_team_id"].astype(int).to_numpy(),
-            "p_home_wins": paired["p_home_wins"].to_numpy(),
-        }
-    )
-
-
-def _standings_outputs(models: dict, frame: pd.DataFrame) -> dict:
-    out: dict[str, typing.Any] = {"frame": _frame(frame)}
-    if frame.empty:
-        return out
-    fitted = models["standings"]
-    out["feature_matrix"] = _frame(_ow.feature_matrix(frame, fitted.feature_order))
-    probe = _Probe(0.5)
-    probe_model = _ow.WinProbabilityModel(booster=probe, baseline=None)
-    out["probe_proba"] = probe_model.predict_proba(frame).tolist()
-    out["probe_input"] = probe.inputs
-    p_home = fitted.predict_proba(frame)
-    out["fitted_proba"] = p_home.tolist()
-    out["fitted_predict"] = _frame(fitted.predict(frame).to_frame())
-    matchups = _matchups(frame, p_home)
-    if not matchups.empty:
-        teams = sorted({int(t) for t in matchups["home_team_id"].tolist() + matchups["away_team_id"].tolist()})
-        out["simulation"] = _frame(
-            _ow.simulate_standings(
-                matchups,
-                teams,
-                n_iter=300,
-                rng=np.random.default_rng(20261018),
-                prob_sharpening=1.5,
-            )
-        )
-    return out
 
 
 def _legacy_equivalent(frame: pd.DataFrame) -> pd.DataFrame:
@@ -269,9 +190,6 @@ def _shift_outputs(models: dict, frame: pd.DataFrame) -> dict:
 def _synthetic_outputs(models: dict) -> dict:
     frame = evaluation_frame()
     out: dict[str, typing.Any] = {"input": _frame(frame)}
-    out["standings_fitted"] = _standings_outputs(
-        models, frame.assign(home_team_id=range(12), away_team_id=range(1, 13))
-    )
     out["shift"] = _shift_outputs(models, frame.assign(current_div=np.arange(12) % 7 + 1, grid_n_div=20))
     trained = _ow.train_shift_v2(
         _legacy_equivalent(
@@ -353,28 +271,8 @@ async def _database_outputs(session: AsyncSession, ids: dict[str, int], models: 
         for case, tournament, workspace in CASES:
             tid, wid = ids[tournament], ids[workspace]
             entry: dict[str, typing.Any] = {}
-            forecast = await _ow.build_forecast_frame(session, tid, discipline="overwatch", workspace_id=wid)
-            entry["forecast"] = _standings_outputs(models, forecast)
-            training = await _ow.build_training_frame(session, [tid], discipline="overwatch", workspace_id=wid)
-            entry["training"] = _standings_outputs(models, training)
-            if not training.empty:
-                encounters = training.copy()
-                encounters["p_home_wins"] = models["standings"].predict_proba(encounters)
-                scores = await _ow.match_scores(session, tid, discipline="overwatch")
-                entry["match_quality"] = {
-                    "scores": _frame(scores),
-                    "default": _frame(_ow.compute_match_quality(encounters, scores)),
-                    "explicit": _frame(
-                        _ow.compute_match_quality(
-                            encounters,
-                            scores,
-                            competitiveness_weight=0.2,
-                            predictability_weight=0.5,
-                            skill_balance_weight=0.3,
-                            sigma_pool=2.5,
-                        )
-                    ),
-                }
+            if case != "wrong_workspace":  # the reader is scoped by its tournament alone
+                entry["match_scores"] = _frame(await _ow.match_scores(session, tid, discipline="overwatch"))
             shift = await _ow.build_shift_frame(session, [tid], discipline="overwatch", workspace_id=wid)
             if shift.empty:
                 entry["shift"] = {"frame": _frame(shift)}
@@ -519,8 +417,7 @@ def _assert_equal(actual: typing.Any, expected: typing.Any, path: tuple = ()) ->
         for index, (value, old_value) in enumerate(zip(actual, expected, strict=True)):
             _assert_equal(value, old_value, (*path, index))
     elif isinstance(expected, float):
-        # The receipts were captured under XGBoost 3.2 / sklearn 1.8; 3.4 / 1.9 reproduce the frozen estimators'
-        # outputs (and everything derived from them) to float32 precision, not bit-for-bit.
+        # The receipts were captured under other library versions, which reproduce the outputs closely, not bit-for-bit.
         assert math.isclose(actual, expected, rel_tol=1e-6, abs_tol=1e-12), (path, actual, expected)
     elif ("dtype" in path or "dtypes" in path) and (actual, expected) == ("str", "object"):
         pass  # pandas 3 infers the str dtype for text the pandas 2 golden recorded as object; values still compare
@@ -543,8 +440,7 @@ async def _ml_prediction_parity(native_analytics_reader) -> None:  # noqa: F811
     try:
         async with AsyncSession(engine) as session:
             await session.execute(sa.text(f'SET LOCAL ROLE "{role}"'))
-            with _fit_forbidden():
-                actual = _to_json(await collect_outputs(session, ids, models))
+            actual = _to_json(await collect_outputs(session, ids, models))
     finally:
         await engine.dispose()
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
@@ -555,7 +451,6 @@ async def _ml_prediction_parity(native_analytics_reader) -> None:  # noqa: F811
 def test_fixture_set_is_complete_and_old_shift_state_lacks_later_fields() -> None:
     """A shift state pickled before the tuning fields existed must load and degrade to the class defaults."""
     assert set(load_fixture_models()) == {
-        "standings",
         "shift_default",
         "shift_tuned",
         "shift_old_missing",
@@ -582,8 +477,7 @@ def test_foreign_discipline_rows_do_not_change_overwatch_outputs(stats_parity_da
         async_engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
         try:
             async with AsyncSession(async_engine) as session:
-                with _fit_forbidden():
-                    return _to_json(await _database_outputs(session, ids, models))
+                return _to_json(await _database_outputs(session, ids, models))
         finally:
             await async_engine.dispose()
 
