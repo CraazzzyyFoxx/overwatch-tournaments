@@ -108,8 +108,8 @@ export function HeroStatsPopover({ hero, metadata }: Readonly<{ hero: CharacterS
   };
   const rows = (CLASS_STATS[characterClass(hero.character) ?? ""] ?? CLASS_STATS.damage).flatMap((name) => {
     const stat = hero.stats.find((s) => s.name === name);
-    if (!stat || !Number.isFinite(stat.avg_10)) return [];
-    const average = !lowSample && stat.avg_10_all > 0 ? stat.avg_10_all : null;
+    if (stat?.avg_10 == null || !Number.isFinite(stat.avg_10)) return [];
+    const average = !lowSample && stat.avg_10_all != null && stat.avg_10_all > 0 ? stat.avg_10_all : null;
     return [
       {
         name,

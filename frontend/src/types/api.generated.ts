@@ -4709,7 +4709,7 @@ export interface paths {
         };
         /**
          * User characters
-         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by. `best_all`, everyone's best game, is null when it was played in a tournament the public may not see.
+         * @description Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by. `best_all`, everyone's best game, is null when it was played in a tournament the public may not see. `avg_10` and `avg_10_all` are null, not zero, when no match has a length to average over.
          *
          *     RPC subject: `rpc.stats.users.characters`
          */
@@ -18318,9 +18318,9 @@ export interface components {
         /** CharacterStat */
         "stats.CharacterStat": {
             /** Avg 10 */
-            avg_10: number;
+            avg_10: number | null;
             /** Avg 10 All */
-            avg_10_all: number;
+            avg_10_all: number | null;
             best: components["schemas"]["stats.CharacterStatBest"];
             best_all: components["schemas"]["stats.CharacterStatBest"] | null;
             /** Name */

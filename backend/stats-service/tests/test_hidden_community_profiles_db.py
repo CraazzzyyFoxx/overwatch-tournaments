@@ -452,11 +452,17 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
 
     async def test_a_character_without_match_lengths_has_no_average(self) -> None:
         await self.session.execute(
-            sa.update(models.StatsMatch).where(models.StatsMatch.workspace_id == self.public).values(duration_s=None)
+            sa.update(models.StatsMatch)
+            .where(models.StatsMatch.workspace_id.in_((self.public, self.hidden)))
+            .values(duration_s=None)
         )
         await self.session.commit()
+        await self.session.execute(sa.text("REFRESH MATERIALIZED VIEW stats.mv_entity_global_stats"))
+        await self.session.commit()
         [character] = (await self._read("users.characters", "all"))["data"]["results"]
-        self.assertEqual([(row["overall"], row["avg_10"]) for row in character["stats"]], [(600, 0)])
+        self.assertEqual(
+            [(row["overall"], row["avg_10"], row["avg_10_all"]) for row in character["stats"]], [(600, None, None)]
+        )
 
     async def test_teammates_whose_decided_maps_are_all_hidden_have_a_zero_winrate(self) -> None:
         members: dict[int, list[tuple[int, int]]] = {}

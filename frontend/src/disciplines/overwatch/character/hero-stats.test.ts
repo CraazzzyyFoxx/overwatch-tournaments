@@ -115,6 +115,15 @@ describe("a hero's stat rows", () => {
     });
   });
 
+  it("compare no average that is unavailable, but do compare a real zero", () => {
+    const unavailable = hero(20, [stat(LogStatsName.Deaths, 0, 6, { overall: 31, avg_10: null })]);
+    expect(row(statRows(unavailable), LogStatsName.Deaths)).toMatchObject({ value: null, average: 6, delta: null, total: 31 });
+    const noGlobal = hero(20, [stat(LogStatsName.Deaths, 5, 0, { avg_10_all: null })]);
+    expect(row(statRows(noGlobal), LogStatsName.Deaths)).toMatchObject({ value: 5, average: null, delta: null });
+    const zero = hero(20, [stat(LogStatsName.Deaths, 0, 6)]);
+    expect(row(statRows(zero), LogStatsName.Deaths)).toMatchObject({ value: 0, delta: 1 });
+  });
+
   it("give a stat read once per match no career total", () => {
     const rows = statRows(
       hero(20, [stat(LogStatsName.KD, 2.5, 2.4, { overall: 384 }), stat(LogStatsName.Eliminations, 12, 10, { overall: 1982 })])

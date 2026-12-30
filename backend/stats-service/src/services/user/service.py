@@ -2136,10 +2136,9 @@ class UserService(DisciplineQueries):
                     tournament_name=best_meta["tournament_name"],
                     display=own_display,
                 ),
-                # None: the logs give no match length.
-                avg_10=round(value_avg_10 or 0, 2),
+                avg_10=round(value_avg_10, 2) if value_avg_10 is not None else None,
                 best_all=None,
-                avg_10_all=0,
+                avg_10_all=None,
             )
 
         for name, hero_id, value_best, value_avg_10, best_meta in all_stats:
@@ -2148,7 +2147,7 @@ class UserService(DisciplineQueries):
             stat = stats_by_hero.get(hero_id, {}).get(name)
             if stat is None:
                 continue
-            stat.avg_10_all = round(value_avg_10 or 0, 2)
+            stat.avg_10_all = round(value_avg_10, 2) if value_avg_10 is not None else None
             if best_meta is not None:
                 stat.best_all = schemas.CharacterStatBest(
                     encounter_id=best_meta["encounter_id"],

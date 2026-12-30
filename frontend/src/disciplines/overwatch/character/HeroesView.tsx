@@ -19,7 +19,7 @@ import HeroStatsTable from "./HeroStatsTable";
 import HeroVsAverage from "./HeroVsAverage";
 import MapsForHero from "./MapsForHero";
 import { heroMapRows, overviewRows, radarAxes, recordRows, statRows } from "./hero-stats";
-import { getOverall, heroWinrate, isRevertedStat } from "./utils";
+import { computeDelta, getOverall, heroWinrate, isRevertedStat } from "./utils";
 
 type StatsView = "overview" | "all";
 
@@ -56,9 +56,10 @@ const HeroesView = ({ characters, filterSlot, maps, mapsError, retryMaps, metada
       let compared = 0;
       for (const s of hero.stats) {
         if (s.name === LogStatsName.HeroTimePlayed) continue;
-        if (!Number.isFinite(s.avg_10) || !Number.isFinite(s.avg_10_all) || s.avg_10_all <= 0) continue;
+        const delta = computeDelta(s.avg_10, s.avg_10_all, isRevertedStat(s.name));
+        if (delta === null) continue;
         compared++;
-        if (isRevertedStat(s.name) ? s.avg_10 < s.avg_10_all : s.avg_10 > s.avg_10_all) better++;
+        if (delta > 0) better++;
       }
       return {
         id: hero.character.id,
