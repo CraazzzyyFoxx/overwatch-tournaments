@@ -237,7 +237,7 @@ recover() { # base, directory to build, container, moment or ''
 }
 
 check() {
-	local current bases asked answer arrived age kept
+	local current bases asked answer arrived age kept waited=0
 	lock
 	current=$(current_stream)
 	bases=("$WAL_DIR/$current"/base/*)
@@ -255,10 +255,14 @@ check() {
 	IFS='|' read -r arrived age <<<"$answer"
 	received "${bases[-1]}"
 	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was. Missing: ${absent[*]:-nothing, so WAL is damaged}"
-	# A restore after a disaster relies on it. In the middle of a record, see keep_position, it need not get there.
-	kept=$(content "$WAL_DIR/$current/confirmed")
-	[ -n "$kept" ] && { [ $(($(position "$tip") % 8192)) = 0 ] || [ "$(position "$kept")" -ge "$(position "$tip")" ]; } ||
-		die "the WAL came, but its confirmed position stays at ${kept:-nothing}, production already was at $tip"
+	# A restore after a disaster relies on it. To the end of a page it need not get, and it may be some seconds late: see
+	# keep_position.
+	until kept=$(content "$WAL_DIR/$current/confirmed") && [ -n "$kept" ] &&
+		{ [ $(($(position "$tip") % 8192)) = 0 ] || [ "$(position "$kept")" -ge "$(position "$tip")" ]; }; do
+		[ $((waited += 2)) -le 60 ] ||
+			die "the WAL came, but its confirmed position stays at ${kept:-nothing}, production already was at $tip"
+		sleep 2
+	done
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
 	prune "${bases[-1]}"
 	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
