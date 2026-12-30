@@ -374,6 +374,9 @@ export function useLogAutoUpload({
        * writing the final statistics. Runs under the lock: the next watcher must not
        * take those rows for a log of its own match. It lasts as long as the page: a
        * tab closed before the file is quiet uploads nothing.
+       * shortcut: a log already over when the next watcher starts is never sent. A map
+       * outlasts this wait unless uploads hang for minutes; then take the next room's
+       * baseline when it asks for the lock.
        */
       async function finish() {
         if (tracked.size === 0) return;
