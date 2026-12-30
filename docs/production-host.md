@@ -31,8 +31,7 @@ Where the numbers come from:
 - **SSD.** The bundled Postgres is tuned for it (`random_page_cost=1.1`,
   `effective_io_concurrency=200`).
 - **x86_64 only.** CI builds `linux/amd64` images
-  ([`deploy-production.yml`](../.github/workflows/deploy-production.yml)). No GPU:
-  `docker-compose.gpu.yml` is a local-dev overlay.
+  ([`deploy-production.yml`](../.github/workflows/deploy-production.yml)). No GPU is needed.
 - **Pull, don't build.** `make prod-build` on a 4-core host takes around nine minutes and
   competes with live traffic; releases pull what CI built.
 

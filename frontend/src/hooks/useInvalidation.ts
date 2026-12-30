@@ -4,11 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { useRealtimeCoalescedRefetch } from "@/hooks/useRealtimeCoalescedRefetch";
+import { readAfresh } from "@/lib/realtime/read-afresh";
 import {
   RESOURCE_QUERY_KEYS,
   type RealtimeResource,
   type ResourceKeyContext,
   resourceQueryKeys,
+  startsOver,
 } from "@/lib/realtime/resources";
 
 /**
@@ -44,7 +46,8 @@ export type UseInvalidationOptions = ResourceKeyContext & {
  * SSR/first fetch, and re-reading those keys is a duplicate request (an
  * in-flight one would even be cancelled and restarted), not a recovery. The cost is an
  * event published inside that window going unseen — the same at-most-once
- * trade the transport already makes.
+ * trade the transport already makes. Only the odds do not make it (`startsOver`):
+ * their first read starts over.
  */
 const MIN_DELAY_MS = 250;
 const JITTER_MS = 2500;
@@ -101,6 +104,10 @@ export function useInvalidation({
       const scoped = all.filter((resource) => resource.startsWith(`${scopeKind}.`));
       const staleBefore = Date.now() - CATCH_UP_FRESH_MS;
       for (const key of resourceQueryKeys(scoped, scopeId, keyContext)) {
+        if (startsOver(key, scopeId) && queryClient.getQueryData(key) === undefined) {
+          void readAfresh(queryClient, key);
+          continue;
+        }
         void queryClient.invalidateQueries({
           queryKey: key,
           predicate: (query) =>
@@ -115,7 +122,8 @@ export function useInvalidation({
         return;
       }
       for (const key of resourceQueryKeys(resources, scopeId, keyContext)) {
-        void queryClient.invalidateQueries({ queryKey: key });
+        if (startsOver(key, scopeId)) void readAfresh(queryClient, key);
+        else void queryClient.invalidateQueries({ queryKey: key });
       }
       onFlush?.(resources);
     },

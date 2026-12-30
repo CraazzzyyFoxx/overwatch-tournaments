@@ -128,6 +128,7 @@ from .analytics import (
     AnalyticsPlayerRepository,
     AnalyticsShiftRepository,
     AnalyticsStandingsDistributionRepository,
+    AnalyticsTournamentOddsRepository,
     MLModelArtifactRepository,
 )
 from .support import (
@@ -198,6 +199,7 @@ __all__ = (
     "AnalyticsPlayerRepository",
     "AnalyticsShiftRepository",
     "AnalyticsStandingsDistributionRepository",
+    "AnalyticsTournamentOddsRepository",
     "ApiKeyRepository",
     "AuthUserRepository",
     "AuditLogRepository",

@@ -572,11 +572,11 @@ class EncounterRepository(BaseRepository[models.Encounter]):
             )
         )
 
-    async def delete_for_stage_item(self, session: AsyncSession, stage_item_id: int) -> None:
+    async def delete_for_stage_item(self, session: AsyncSession, stage_item_id: int) -> int:
         """Statement delete — see ``delete_for_stage``, scoped to one stage item
-        (group/bracket lane) instead of the whole stage.
+        (group/bracket lane) instead of the whole stage. Returns how many it deleted.
         """
-        await session.execute(
+        result = await session.execute(
             sa.delete(models.Encounter).where(
                 models.Encounter.id.in_(
                     sa.select(models.BracketEncounter.encounter_id).where(
@@ -585,6 +585,7 @@ class EncounterRepository(BaseRepository[models.Encounter]):
                 )
             )
         )
+        return result.rowcount
 
 
 class StandingRepository(BaseRepository[models.Standing]):
@@ -972,6 +973,13 @@ class TournamentRecalculationStateRepository(BaseRepository[models.TournamentRec
             statement = statement.on_conflict_do_nothing(index_elements=[state.tournament_id])
         await session.execute(statement)
         return await session.scalar(self.select().where(state.tournament_id == tournament_id).with_for_update())
+
+    async def requested(self, session: AsyncSession, tournament_id: int, *, lock: bool = False) -> int | None:
+        """The requested generation. ``lock``: whatever changes the tournament then waits to raise it, so nothing it
+        changed is missed by what the caller writes in this transaction."""
+        state = models.TournamentRecalculationState
+        query = sa.select(state.requested_generation).where(state.tournament_id == tournament_id)
+        return await session.scalar(query.with_for_update() if lock else query)
 
     async def is_outstanding(self, session: AsyncSession, tournament_id: int, *, settled_generation: int = 0) -> bool:
         """Whether a recalculation was requested that has not completed; ``settled_generation`` is one the caller has

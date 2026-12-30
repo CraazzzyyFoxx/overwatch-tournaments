@@ -19,7 +19,11 @@ from shared.repository import (
 from shared.services.ontology import resolve_role_ref
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from src import schemas
-from src.services.tournament.events import STRUCTURE_RESOURCES, publish_tournament_invalidation
+from src.services.tournament.events import (
+    STRUCTURE_RESOURCES,
+    enqueue_tournament_recalculation,
+    publish_tournament_invalidation,
+)
 
 
 async def _tournament_scope(session: AsyncSession, tournament_id: int) -> sa.Row | None:
@@ -289,6 +293,7 @@ class AdminTeamService:
         tournament = await _tournament_scope(session, tournament_id)
         await self.standing_repo.delete_for_team(session, team_id)
         await self.team_repo.delete(session, team)
+        await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await stage_owner_delete(
             session,
@@ -346,6 +351,7 @@ class AdminTeamService:
 
         player = await self.player_repo.create(session, models.Player(**player_data))
 
+        await enqueue_tournament_recalculation(session, team.tournament_id)
         await self._publish_structure_changed(session, team.tournament_id)
         await session.commit()
         return await self.get_player(session, player.id)
@@ -375,9 +381,13 @@ class AdminTeamService:
                 session, discipline=tournament.discipline, workspace_id=tournament.workspace_id, ref=data.role
             )
             player.assignments = [] if leaf is None else [assignment_of(leaf)]
+        plays_before = player.rank, player.is_substitution
         for field, value in update_data.items():
             setattr(player, field, value)
 
+        # Until the first result the title odds follow who plays for the teams and at what rank.
+        if (player.rank, player.is_substitution) != plays_before:
+            await enqueue_tournament_recalculation(session, player.tournament_id)
         await self._publish_structure_changed(session, player.tournament_id)
         await session.commit()
         return await self.get_player(session, player.id)
@@ -393,6 +403,7 @@ class AdminTeamService:
         for descendant in descendants:
             await session.delete(descendant)
         await self.player_repo.delete(session, player)
+        await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
 

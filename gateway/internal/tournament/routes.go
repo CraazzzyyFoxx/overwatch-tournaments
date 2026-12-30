@@ -49,6 +49,8 @@ var PublicReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/predictions", Queue: "rpc.tournament.predictions_get", IDParam: "id", Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/predictions/leaderboard", Queue: "rpc.tournament.predictions_leaderboard", IDParam: "id", Query: []string{"page", "per_page"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/workspaces/{id}/predictions/leaderboard", Queue: "rpc.tournament.predictions_workspace_leaderboard", IDParam: "id", Query: []string{"page", "per_page"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
+	// Title odds. Not in cacheable.go: a stale copy could show them while predictions are open.
+	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/odds", Queue: "rpc.tournament.odds_get", IDParam: "id", Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	// FFA league: one stage's lobby tables, and one lobby's own. AuthOptional
 	// like the reads above — the worker 404s a hidden tournament for an
 	// ineligible viewer and computes the body viewer-agnostically.

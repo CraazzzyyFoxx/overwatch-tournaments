@@ -1,9 +1,6 @@
-"""Frozen-P3 feature oracle and native D96 predictor-input parity.
+"""Frozen-P3 feature oracle.
 
-Capture runs this same callable with production imports resolved to frozen P3.
-Only Main writes the golden. No fitted artifact is supplied: predictor-boundary
-probes stop inference after receiving the real aligned matrix, without returning
-predictions or fitting a model.
+Capture ran this same callable with production imports resolved to frozen P3; the golden is never regenerated.
 """
 
 from __future__ import annotations
@@ -16,7 +13,6 @@ from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 from uuid import uuid4
 
 import numpy as np
@@ -27,31 +23,18 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from shared import models
-from shared.disciplines.overwatch.analytics import PerformanceModelV2
-from src.core import config
 from src.services.analytics.read_queries import analytics_read_service
 from src.services.analytics.service import analytics_service
-from src.services.ml.features.aggregations import build_match_features_with_strength
 from src.services.ml.inference.match_quality_runner import _match_scores
 from tests.ow_analytics import exports as ow
-from tests.ow_analytics import module as ow_module
 
-RATE_COLUMNS = ow_module("features.extractors").RATE_COLUMNS
 compute_mvp_dominance = ow.compute_mvp_dominance
 extract_encounter_features = ow.extract_encounter_features
 extract_match_features = ow.extract_match_features
 extract_round_residuals = ow.extract_round_residuals
-extract_tournament_features = ow.extract_tournament_features
-features_for_role = ow.features_for_role
 load_player_signal_profile = ow.load_player_signal_profile
 
 GOLDEN = Path(__file__).parent / "fixtures" / "stats_feature_parity.json"
-# The coarse order the golden captured, which every artifact trained before the label-leak fix still stores; the live
-# ``COARSE_FEATURES`` dropped the outcome columns (``won`` and the scores).
-PRE_FIX_COARSE_FEATURES = [
-    "won", "home_score", "away_score", "score_delta", "mu_gap",
-    "opp_avg_mu", "team_avg_mu", "is_home", "rank", "is_newcomer",
-]  # fmt: skip
 
 
 def _value(value: Any) -> Any:
@@ -107,60 +90,8 @@ def _frame(frame: pd.DataFrame) -> dict:
     }
 
 
-class InputsCaptured(Exception):
-    """Stop precisely at the predictor boundary; never fabricate predictions."""
-
-
-class _PredictorBoundary:
-    def __init__(self) -> None:
-        self.inputs: list[dict] = []
-
-    def predict(self, frame: pd.DataFrame) -> None:
-        self.inputs.append(_frame(frame))
-        raise InputsCaptured
-
-
-def _predictor_inputs(frame: pd.DataFrame) -> dict:
-    """Run the real dispatch/alignment, observing only the predictor boundary."""
-    assert not frame.empty, "shared fixture must exercise actual predictor inputs"
-    assert frame["hero_time_played"].isna().any(), "missing usable playtime case absent"
-    assert frame["hero_time_played"].eq(0).any(), "zero usable playtime case absent"
-    assert frame["hero_time_played"].gt(0).any(), "main predictor case absent"
-    captures = {}
-    for role in sorted(frame["role"].str.lower().unique()):
-        role_frame = frame.loc[frame["role"].str.lower() == role]
-        has_logs = role_frame["hero_time_played"].fillna(0).gt(0)
-        branches = {}
-        for branch, selected in (("main", role_frame.loc[has_logs]), ("coarse", role_frame.loc[~has_logs])):
-            if selected.empty:
-                continue
-            main, coarse, quantile = _PredictorBoundary(), _PredictorBoundary(), _PredictorBoundary()
-            model = PerformanceModelV2(
-                role=role,
-                booster=main,
-                booster_q10=quantile,
-                booster_q90=quantile,
-                feature_order=list(features_for_role(role)),
-                coarse_booster=coarse,
-                coarse_feature_order=list(PRE_FIX_COARSE_FEATURES),
-            )
-            try:
-                model.predict_match(selected)
-            except InputsCaptured:
-                pass
-            else:
-                raise AssertionError(f"{role}/{branch} did not reach a predictor")
-            boundary, other = (main, coarse) if branch == "main" else (coarse, main)
-            assert len(boundary.inputs) == 1 and not other.inputs and not quantile.inputs
-            branches[branch] = {"source": _frame(selected), "aligned": boundary.inputs[0]}
-        captures[role] = branches
-    assert any("main" in branches for branches in captures.values())
-    assert any("coarse" in branches for branches in captures.values())
-    return captures
-
-
 async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict:
-    """Collect all six real families and real main/coarse aligned matrices."""
+    """Collect the four families whose shape is still the frozen one."""
     tournaments = [ids[key] for key in ("tournament", "tournament_other", "tournament_hidden")]
     scopes = {
         "primary": {"workspace_id": ids["workspace"]},
@@ -168,18 +99,14 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict:
         "combined": {"workspace_ids": [ids["workspace"], ids["workspace_other"]]},
     }
     outputs = {}
-    for name, extractor in (
-        ("match", extract_match_features),
-        ("tournament", extract_tournament_features),
-        ("encounter", extract_encounter_features),
-    ):
-        outputs[name] = {
-            scope: _frame(await extractor(session, tournaments, **kwargs)) for scope, kwargs in scopes.items()
-        }
-        outputs[name]["empty"] = _frame(await extractor(session, [], workspace_id=ids["workspace"]))
-        outputs[name]["wrong_workspace"] = _frame(
-            await extractor(session, [ids["tournament"]], workspace_id=ids["workspace_other"])
-        )
+    outputs["encounter"] = {
+        scope: _frame(await extract_encounter_features(session, tournaments, **kwargs))
+        for scope, kwargs in scopes.items()
+    }
+    outputs["encounter"]["empty"] = _frame(await extract_encounter_features(session, [], workspace_id=ids["workspace"]))
+    outputs["encounter"]["wrong_workspace"] = _frame(
+        await extract_encounter_features(session, [ids["tournament"]], workspace_id=ids["workspace_other"])
+    )
     outputs["round"] = {}
     outputs["dominance"] = {}
     outputs["profile"] = {}
@@ -201,48 +128,18 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict:
     outputs["profile"]["wrong_workspace"] = _frame(
         await load_player_signal_profile(session, ids["tournament"], workspace_id=ids["workspace_other"])
     )
-    for family in ("match", "tournament", "encounter", "round", "dominance", "profile"):
+    for family in ("encounter", "round", "dominance", "profile"):
         assert outputs[family]["primary"]["rows"], f"shared fixture does not exercise {family}"
-
-    # A cross-database feature-cache hit is not evidence from this SQL fixture.
-    with patch.object(config.settings, "analytics_feature_cache_enabled", False):
-        enriched = await build_match_features_with_strength(
-            session, ids["tournament"], discipline="overwatch", workspace_id=ids["workspace"]
-        )
-    reversed_rows = enriched.loc[enriched["match_id"] == ids["match_reversed"]]
-    assert not reversed_rows.empty, "reversed observation fixture is required"
-    assert reversed_rows["home_team_id"].eq(ids["team_away"]).all()
-    assert reversed_rows["away_team_id"].eq(ids["team_home"]).all()
-    assert reversed_rows["is_home"].equals(reversed_rows["team_id"].eq(ids["team_away"]))
-    outputs["enriched"] = _frame(enriched)
-    outputs["predictor_inputs"] = _predictor_inputs(enriched)
     return outputs
 
 
 # Only these outputs contain floating reductions; identities, scores, orientation,
 # input/raw stats, feature order and missingness never receive approximate equality.
 _REDUCTIONS = {
-    "tournament": {
-        *(f"{column}_p10" for column in RATE_COLUMNS),
-        "weapon_accuracy",
-        "critical_hit_accuracy",
-        "scoped_accuracy",
-        "scoped_critical_hit_accuracy",
-        "ult_economy",
-        "kd",
-        "kda",
-        "log_coverage",
-        "hero_time_played_total",
-    },
     "encounter": {"home_avg_rank", "away_avg_rank", "home_std_rank", "away_std_rank", "rank_gap"},
     "round": {"y_perf"},
     "dominance": {"mvp_dominance"},
-    "profile": {"kd", "weapon_accuracy", "final_blows_p10", "mvp_dominance"},
 }
-# The pre-encounter mu replay now starts from the seed ratings instead of the post-replay ones (an outcome leak), so the
-# frozen mu cells of the enriched frame and of the inputs carrying it are no longer comparable.
-_RESEEDED_MU = {"team_avg_mu", "team_max_mu", "team_min_mu", "opp_avg_mu", "opp_max_mu", "opp_min_mu", "mu_gap"}
-_RESEEDED = {"enriched": _RESEEDED_MU, "predictor_inputs": _RESEEDED_MU}
 # The profile history window is now the latest tournaments by start date, not an id range (ids are not chronological):
 # it reaches tournaments the frozen id window missed, which stays its chronologically latest part.
 _CHRONOLOGICAL_HISTORY = {"profile": {"raw_value_history", "local_residual_history", "local_zscore_history"}}
@@ -256,7 +153,7 @@ def _assert_equal(actual: Any, expected: Any, path: tuple = ()) -> None:
     if isinstance(expected, dict):
         assert actual.keys() == expected.keys(), path
         if {"columns", "dtypes", "index", "rows"}.issubset(expected):
-            if "aligned" not in path and actual["columns"] != expected["columns"]:
+            if actual["columns"] != expected["columns"]:
                 # pandas 3 keeps SELECT order where pandas 2 sorted frames built from RowMappings; models align by name.
                 assert sorted(actual["columns"]) == sorted(expected["columns"]), path
                 keep = [actual["columns"].index(column) for column in expected["columns"]]
@@ -275,8 +172,6 @@ def _assert_equal(actual: Any, expected: Any, path: tuple = ()) -> None:
                 assert len(row) == len(old_row) == len(expected["columns"]), path
                 for column, value, old_value in zip(expected["columns"], row, old_row, strict=True):
                     cell = (*path, "rows", row_number, column)
-                    if column in _RESEEDED.get(path[0], ()):
-                        continue
                     if column in _CHRONOLOGICAL_HISTORY.get(path[0], ()):
                         assert type(value) is list and len(value) >= len(old_value), cell
                         _assert_equal(value[len(value) - len(old_value) :], old_value, cell)
@@ -387,7 +282,7 @@ async def _native_scores_roster_attribution_and_analytics_reads(stats_parity_dat
                 sa.insert(models.AnalyticsPlayerAnomaly).values(
                     tournament_id=ids["tournament"],
                     player_id=ids["roster_player"],
-                    kind="smurf",
+                    kind="underrated",
                     score=0.9,
                     confidence=0.8,
                     reasons=["native"],

@@ -1,7 +1,7 @@
 """Level-adjusted performance helpers.
 
-``Performance v2`` answers "how much did the player outperform the pre-match
-expectation?".  This module adds a second interpretation layer:
+Player strength answers "how did the player do against everyone with the same
+map result?".  This module adds a second interpretation layer:
 
     "how unusual is that performance for players of the same role and roughly
     the same division?"

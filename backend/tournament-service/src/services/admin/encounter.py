@@ -19,6 +19,7 @@ from shared.repository import (
     StatsMatchRepository,
     TeamRepository,
 )
+from shared.repository.flow_node import FlowNodeRepository
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.encounter.participants import MemberSnapshot, active_teams, place_team, vacate_slot
 from shared.services.realtime import Resource, Scope, emit
@@ -31,6 +32,8 @@ from src.services.bracket.swiss_state import remove_swiss_bye_round
 from src.services.flow.corrections import assert_encounter_correction_allowed
 from src.services.notifications.lifecycle import after_encounter_teams_changed, lifecycle_notifier
 from src.services.tournament.events import enqueue_tournament_recalculation
+
+_flow_nodes = FlowNodeRepository()
 
 # ``enqueue_tournament_recalculation`` emits ``tournament.encounters`` (and an
 # edit that cannot move standings emits it alone), and the realtime rail drops
@@ -422,6 +425,8 @@ class AdminEncounterService:
                 )
             )
         else:
+            if position.stage_id != resolved_stage_id:
+                await _flow_nodes.release_reopened_stage(session, position.stage_id)
             position.stage_id = resolved_stage_id
             position.stage_item_id = resolved_stage_item_id
             position.round = new_round
@@ -776,6 +781,8 @@ class AdminEncounterService:
         # contract as create).
         await reset_downstream(session, encounter, actor_user_id=actor_user_id)
         await session.delete(encounter)
+        if stage is not None:
+            await _flow_nodes.release_reopened_stage(session, stage.id)
         if drop_bye_round:
             await remove_swiss_bye_round(session, stage.id, position.stage_item_id, position.round)
         await enqueue_tournament_recalculation(session, tournament_id)

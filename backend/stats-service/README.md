@@ -473,8 +473,7 @@ writer's `AchievementEvaluateEvent` (through the outbox) makes the worker award 
 tournament-service consumer (a computation job exists); completing the best-of-3 encounter evaluates again and converges;
 redelivering the same event twice creates and removes nothing; awaiting-link and failed ingests award and observe
 nothing; a LoL ingest reaches `done` and its run only reports that LoL has no conditions — the sentinel survives and no
-Overwatch award, run or event touches the LoL tournament. Analytics is a separate process and is covered by
-`analytics-service/tests/test_discipline_runtime_smoke.py`.
+Overwatch award, run or event touches the LoL tournament. Analytics is a separate process with its own tests.
 
 **Verified live for both games (opt-in, `RUN_P8_LIVE_SMOKE=1`, the same stack plus app-service and balancer-service).**
 `test_two_game_live_scenarios.py` runs the Overwatch and LoL ingest lifecycle (concurrent identical uploads → one job;
@@ -725,10 +724,43 @@ The MVP-impact backfill is a separate CLI (idempotent, safe to rerun):
 uv run python backfill_impact.py [--tournament-id N]
 ```
 
-The backfill enumerates Overwatch matches through game → encounter ownership, replaces only the
-derived non-character fact codes (kill-feed event counts and every `impact_v2` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
+The backfill enumerates Overwatch matches through their own encounter, bound to a game or not, replaces only the
+derived non-character fact codes (kill-feed event counts, decisive kills among them, and every `impact_v3` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
 Fight metadata is reassigned as complete JSON values. Each match has its own flush/evidence/commit
 boundary. Objectiveless resolution adjusts native score facts, not accepted live-game results.
+
+Releasing `impact_v3`: the full backfill is a required step, not an optional one. Right after the rollout recompute the
+baselines, run `python backfill_impact.py` in `stats-worker` without a tournament, then re-evaluate the achievements of
+each workspace.
+
+- **Why:** the history was never recounted after `impact_v2`. About 7,340 maps created before October 2026 still hold
+  points of the first formula, spread about 3.0 against 0.63 on the newer maps. Until the backfill ends, sums and
+  comparisons of `impact_points` over several maps mix both scales, and average MVP places mix places given by
+  different formulas.
+- **What changes:** the MVP of about 37 % of all maps. On maps scored since October it is 10 to 18 %, which is
+  `impact_v3` itself; on older ones about 40 %, mostly the overdue `impact_v2`.
+- **How long:** about 46 minutes on the home server for 7,859 maps (100 maps in 35 s). Each map commits on its own, so
+  an interrupted run is simply started again. It must end with `failed: 0`.
+
+Rolling back past `impactv301` (`impact_v3`): the previous tag's `alembic upgrade head` does not know that revision, so
+its deploy stops at the migrations. In this order:
+
+1. On the host, while the new tag is still checked out and running, downgrade with **its** image to the previous tag's
+   head. This keeps both decisive kills stats and the `impact_v2` baselines, and the running services go on working:
+
+   ```
+   IMAGE_TAG=<new tag> flock -w 900 /run/lock/owt-db.lock \
+       docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc alembic downgrade lobbynum01
+   ```
+
+2. Deploy the previous tag as usual. Its `app-svc` retires the two stats when it starts.
+3. In its `stats-worker`, run `python backfill_impact.py`: it scores the maps again with the `impact_v2` baselines. Then
+   re-evaluate the achievements of each workspace.
+
+On the way back, deploy the new tag as usual: its migration reactivates both stats under their old id and slot before
+any service restarts. Then recompute the baselines and run `python backfill_impact.py` in `stats-worker`, because every
+map holds `impact_v2` facts by then, and re-evaluate the achievements. A log parked as `awaiting_link` by
+either release can be bound by the other.
 
 In compose, `stats-svc` and `stats-worker` are built from `backend/` with `APP_PATH=stats` (image
 `owt-stats`) and depend on healthy `redis`, `rabbitmq` and `proxy`. Dev runs

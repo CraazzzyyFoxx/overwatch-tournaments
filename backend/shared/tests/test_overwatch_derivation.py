@@ -1,4 +1,4 @@
-"""``derive_match``: the baseline/rank-dependent ``impact_v2`` facts, DB-free (the baselines, hero catalog and rank
+"""``derive_match``: the baseline/rank-dependent ``impact_v3`` facts, DB-free (the baselines, hero catalog and rank
 quintile reads are substituted).
 
 The scoring maths is pinned in ``test_overwatch_impact_scoring.py``; here: which facts exist, for whom and at which
@@ -149,9 +149,22 @@ def test_the_quintile_is_read_for_the_dominant_role_of_each_bound_member(monkeyp
     assert sorted(quintiles.await_args.args[1]) == [(2, 1, "damage"), (2, 2, "damage")]
 
 
-def test_without_baselines_nothing_is_derived_and_the_rest_is_untouched(monkeypatch):
+def test_without_baselines_only_the_decisive_kills_are_derived_and_the_rest_is_untouched(monkeypatch):
     doc = document()
-    assert derive(doc, monkeypatch, baselines_value=None) == doc
+    out = derive(doc, monkeypatch, baselines_value=None)
+    assert out.facts[: len(doc.facts)] == doc.facts
+    assert {f.stat for f in out.facts[len(doc.facts) :]} == {"fight_swing"}
+    assert derive(document(kill=False), monkeypatch, baselines_value=None) == document(kill=False)
+
+
+def test_the_decisive_kills_come_from_the_kill_feed_whatever_the_document_brought(monkeypatch):
+    """A document parked by another release has none of them, or its own."""
+    parked = document(fact("a", "fight_swing", 9.0, entity=None), fact("b", "fight_swing", 9.0, segment=0, entity=None))
+    for doc in (document(), parked):
+        out = derive(doc, monkeypatch, baselines_value=baseline_set())
+        for segment in (1, 0):
+            assert derived(out, "fight_swing", segment) == {"a": 0.305, "b": -0.305}
+        assert sum(f.stat == "fight_swing" for f in out.facts) == 4
 
 
 def test_deriving_twice_replaces_rather_than_appends(monkeypatch):

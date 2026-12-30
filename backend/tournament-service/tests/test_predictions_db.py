@@ -671,7 +671,7 @@ class NotificationTests(PredictionCase):
         self.assertEqual({}, await self._settled())
 
 
-class SecondPredictionTests(PredictionCase):
+class GroupCase(PredictionCase):
     """A round robin of all four teams whose first three go, through a filter, to the fixture's playoff stage."""
 
     async def asyncSetUp(self) -> None:
@@ -744,6 +744,8 @@ class SecondPredictionTests(PredictionCase):
         await self.move(self.group_node_id, "completed")
         await self.move(self.playoff_node_id, "ready")
 
+
+class SecondPredictionTests(GroupCase):
     async def second(self, user: str | None = None) -> dict | None:
         return (await self.read(user))["second"]
 

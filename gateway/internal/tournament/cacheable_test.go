@@ -85,6 +85,14 @@ func TestEncounterReportsNeverCacheable(t *testing.T) {
 	}
 }
 
+// A cached copy could show the title odds after a prediction opened.
+func TestOddsNeverCacheable(t *testing.T) {
+	const odds = "/api/v1/tournaments/{id}/odds"
+	if _, ok := PublicCacheableReads[odds]; ok {
+		t.Fatalf("%s must not be cached", odds)
+	}
+}
+
 // The encounters list and insights grant AuthedRead only because the sole
 // viewer-dependent shape (scope=my_team) is carved out; the grant without the
 // carve-out would serve logged-in players the anonymous (hardcoded-empty)

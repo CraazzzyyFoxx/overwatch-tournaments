@@ -9,6 +9,7 @@ from shared import models
 from shared.core import enums
 from shared.domain.encounter_naming import build_encounter_name
 from shared.domain.encounter_scoring import WINS_END_FORMULA
+from shared.repository.flow_node import FlowNodeRepository
 from shared.services.encounter.participants import active_teams, place_team, vacate_slot
 from shared.services.encounter.result import apply_result, lock_encounter
 from src import schemas
@@ -32,6 +33,8 @@ from src.services.challonge.sync.helpers import (
     _resolve_group_for_match,
 )
 from src.services.notifications.lifecycle import advance_and_announce, after_encounter_teams_changed
+
+_flow_nodes = FlowNodeRepository()
 
 
 def _places(totals: Mapping[int, float]) -> dict[int, int]:
@@ -418,6 +421,8 @@ class EncounterUpsertMixin:
             )
         else:
             position.round = match.round
+            if position.stage_id != refs.stage_id:
+                await _flow_nodes.release_reopened_stage(session, position.stage_id)
             position.stage_id = refs.stage_id
             position.stage_item_id = refs.stage_item_id
         newly_completed = not was_completed and status == enums.EncounterStatus.COMPLETED

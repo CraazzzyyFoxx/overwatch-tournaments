@@ -30,9 +30,9 @@ from shared.core.chrono import tournament_chrono_key
 from shared.core.enums import FlowNodeKind, FlowNodeStatus
 from shared.core.flow_state import SCHEDULE_TRANSITIONS
 from shared.core.tournament_state import FINISHED_STATUSES
+from shared.domain.bracket import swiss
 from shared.services.flow_queries import stage_node_status
 from src import schemas
-from src.domain.bracket import swiss
 from src.services.bracket.swiss_state import stopped_scopes
 from src.services.dashboard.readiness import (
     build_readiness,

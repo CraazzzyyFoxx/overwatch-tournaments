@@ -1,9 +1,10 @@
 "use client";
 
-import { Angry, Flag, TrendingDown, VenetianMask, Weight, type LucideIcon } from "lucide-react";
+import { Angry, ChevronsUp, Flag, TrendingDown, Weight, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
+import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 import type { AnalyticsAnomaly } from "@/types/analytics.types";
 
@@ -11,7 +12,7 @@ import type { AnalyticsAnomaly } from "@/types/analytics.types";
 const RAW_REASON = /[=<>]|\brule\b|\banomaly\b|\bmethod\b|changepoint|rolling|\bp\d/i;
 
 /** The kinds the glossary names; any other kind reads as a generic watch flag. */
-const FLAG_KINDS = ["smurf", "throw", "troll", "sandbag"] as const;
+const FLAG_KINDS = ["underrated", "throw", "troll", "sandbag"] as const;
 type FlagTerm = (typeof FLAG_KINDS)[number] | "watch";
 
 /**
@@ -19,7 +20,7 @@ type FlagTerm = (typeof FLAG_KINDS)[number] | "watch";
  * hue per kind: the colour stays the one warning tone (DESIGN.md §2).
  */
 const KIND_ICON: Record<FlagTerm, LucideIcon> = {
-  smurf: VenetianMask,
+  underrated: ChevronsUp,
   throw: TrendingDown,
   troll: Angry,
   sandbag: Weight,
@@ -61,6 +62,8 @@ export function useAnomalyCopy(kind: string, reasons: readonly string[] = []) {
 interface AnomalyFlagProps {
   kind: string;
   reasons?: readonly string[];
+  /** Said only for the low-rank estimate, whose score is a chance; the other kinds' scores have no unit to print. */
+  score?: number;
   /** The kind in words beside its glyph: `short` in rows and cells, `full` where the flag is the heading. */
   label?: "short" | "full";
   /** How many flags of this kind the row carries, when it is more than one. */
@@ -72,8 +75,13 @@ interface AnomalyFlagProps {
  * A watch flag: the kind's own glyph and name in the one warning tone, the
  * meaning and the reasons in the tooltip.
  */
-export default function AnomalyFlag({ kind, reasons, label, count = 1, className }: Readonly<AnomalyFlagProps>) {
+export default function AnomalyFlag({ kind, reasons, score, label, count = 1, className }: Readonly<AnomalyFlagProps>) {
   const copy = useAnomalyCopy(kind, reasons);
+  const format = useFormatter();
+  const chance =
+    kind === "underrated" && count === 1 && score !== undefined
+      ? format.number(score, { style: "percent", maximumFractionDigits: 0 })
+      : null;
   const Icon = KIND_ICON[flagTerm(kind)];
   const hint = (
     <>
@@ -93,7 +101,7 @@ export default function AnomalyFlag({ kind, reasons, label, count = 1, className
 
   return (
     <IconTooltip
-      label={count > 1 ? `${copy.label} ×${count}` : copy.label}
+      label={count > 1 ? `${copy.label} ×${count}` : chance ? `${copy.label} ${chance}` : copy.label}
       hint={hint}
       className={cn("shrink-0 items-center gap-1 text-[color:var(--aqt-amber)]", className)}
     >
@@ -103,6 +111,7 @@ export default function AnomalyFlag({ kind, reasons, label, count = 1, className
           {label === "full" ? copy.label : copy.short}
         </span>
       ) : null}
+      {chance ? <span className="aqt-tnum text-caption font-medium">{chance}</span> : null}
       {count > 1 ? <span className="aqt-tnum text-caption">×{count}</span> : null}
     </IconTooltip>
   );
@@ -113,9 +122,9 @@ export default function AnomalyFlag({ kind, reasons, label, count = 1, className
  * so a summary row says *what* was flagged, not just how many.
  */
 export function AnomalyKinds({ anomalies, className }: Readonly<{ anomalies: readonly AnalyticsAnomaly[]; className?: string }>) {
-  const byKind = new Map<string, { count: number; reasons: string[] }>();
+  const byKind = new Map<string, { count: number; score: number; reasons: string[] }>();
   for (const anomaly of anomalies) {
-    const entry = byKind.get(anomaly.kind) ?? { count: 0, reasons: [] };
+    const entry = byKind.get(anomaly.kind) ?? { count: 0, score: anomaly.score, reasons: [] };
     entry.count += 1;
     entry.reasons.push(...anomaly.reasons);
     byKind.set(anomaly.kind, entry);
@@ -124,7 +133,14 @@ export function AnomalyKinds({ anomalies, className }: Readonly<{ anomalies: rea
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-2.5 gap-y-1", className)}>
       {[...byKind].map(([kind, entry]) => (
-        <AnomalyFlag key={kind} kind={kind} reasons={[...new Set(entry.reasons)]} count={entry.count} label="short" />
+        <AnomalyFlag
+          key={kind}
+          kind={kind}
+          reasons={[...new Set(entry.reasons)]}
+          score={entry.score}
+          count={entry.count}
+          label="short"
+        />
       ))}
     </span>
   );

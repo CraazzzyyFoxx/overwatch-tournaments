@@ -80,7 +80,7 @@
       "summary": "List anomaly feedback"
     },
     "rpc.analytics.feedback_submit": {
-      "description": "Permission: global `analytics.update`. Upserts a reviewer verdict/note for a player anomaly and returns the saved row.",
+      "description": "Permission: `analytics.update` in the tournament's workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers \"raise the rank\" and `dismissed` \"the rank is right\": the answer moves the estimate shown by later reads and never changes a rank.",
       "request": {
         "array": false,
         "ref": "analytics.AnomalyFeedbackBody"
@@ -100,7 +100,7 @@
       "summary": "Get algorithm"
     },
     "rpc.analytics.get_analytics": {
-      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
+      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else; until a series of the tournament is finished `predicted_place` and `placement_delta` are null for everyone else too.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -283,7 +283,7 @@
       "summary": "Performance rows"
     },
     "rpc.analytics.player_anomalies": {
-      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind. For `kind=underrated` (the chance that the rank is set too low) `score` is the estimate before the organizer's answer.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -367,7 +367,7 @@
       "summary": "Override player shift"
     },
     "rpc.analytics.standings": {
-      "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id.",
+      "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id. Empty until a series of the tournament is finished, unless the caller also holds `analytics.update` in the tournament's workspace.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -5210,7 +5210,7 @@
       "summary": "Read a discipline's catalog sync"
     },
     "rpc.stats.impact.recompute_baselines": {
-      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v2`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
+      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v3`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
       "summary": "Recompute impact baselines"
     },
     "rpc.stats.ingest.bind": {
@@ -11530,6 +11530,14 @@
       },
       "summary": "Lookup tournaments"
     },
+    "rpc.tournament.odds_get": {
+      "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every team's chance to win the tournament, recomputed after each confirmed series by playing the rest of the bracket out. `state` says what `teams` hold: `live` \u2014 `title` (0 to 1), `title_start` (the same before the first series), the likely places `place_low` to `place_high` (10th to 90th percentile) and `place` once it is certain; `finished` \u2014 the final `place` and `title_start`, best place first; `hidden` \u2014 nothing, for anybody, while a podium prediction is open; `waiting` \u2014 nothing until the playoff teams are known; `none` \u2014 the tournament has no odds. Never cached.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentOdds"
+      },
+      "summary": "Get the tournament's title odds"
+    },
     "rpc.tournament.pick_ban_outcomes": {
       "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every hero ban of the tournament's encounters an anonymous spectator may see in the room (`hero_bans`: one row per banned hero of a current-attempt submission to a ban step that is revealed or not blind; `first_map` when the step plays round 1, `target_player_id` the opponent roster player a per-player ban is spent on) and every map its map rooms picked or banned (`map_outcomes`). Cached up to 30 seconds: a live room's newest bans may lag that long.",
       "response": {
@@ -13174,6 +13182,22 @@
         "score": {
           "title": "Score",
           "type": "number"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "confirmed",
+                "dismissed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
         }
       },
       "required": [
@@ -13199,7 +13223,7 @@
             }
           ],
           "default": null,
-          "description": "For kind=compute: rating algorithm names to recalc (None = all). For kind=train_ml: model kinds ['performance','shift','standings'].",
+          "description": "For kind=compute: rating algorithm names to recalc (None = all). For kind=train_ml: model kinds ['shift','standings'].",
           "title": "Algorithms"
         },
         "kind": {
@@ -35970,6 +35994,7 @@
         "first_deaths",
         "ultimate_kills",
         "support_kills",
+        "fight_swing",
         "kd",
         "kda",
         "damage_delta",
@@ -35999,7 +36024,8 @@
         "contrib_first_picks",
         "contrib_first_deaths",
         "contrib_ultimate_kills",
-        "contrib_support_kills"
+        "contrib_support_kills",
+        "contrib_fight_swing"
       ],
       "title": "LogStatsName",
       "type": "string"
@@ -69957,6 +69983,79 @@
       "title": "TeamGroupRead",
       "type": "object"
     },
+    "tournament.TeamOdds": {
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "place_high": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place High"
+        },
+        "place_low": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place Low"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "title_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title Start"
+        }
+      },
+      "required": [
+        "team_id",
+        "title",
+        "title_start",
+        "place_low",
+        "place_high",
+        "place"
+      ],
+      "title": "TeamOdds",
+      "type": "object"
+    },
     "tournament.TeamRead": {
       "properties": {
         "avg_sr": {
@@ -71183,6 +71282,47 @@
         }
       },
       "title": "TournamentLinkUpdate",
+      "type": "object"
+    },
+    "tournament.TournamentOdds": {
+      "properties": {
+        "state": {
+          "enum": [
+            "none",
+            "hidden",
+            "waiting",
+            "live",
+            "finished"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "teams": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.TeamOdds"
+          },
+          "title": "Teams",
+          "type": "array"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "state",
+        "teams",
+        "updated_at"
+      ],
+      "title": "TournamentOdds",
       "type": "object"
     },
     "tournament.TournamentPaginationSortSearchQueryParams": {

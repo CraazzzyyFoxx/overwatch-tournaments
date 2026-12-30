@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
+from shared.domain.flow.compute import ResultRow, compute_filter
 from shared.domain.flow.config import FilterNodeConfig
-from src.domain.flow.compute import ResultRow, compute_filter
 
 ORDER = {100: 0, 101: 1}
 

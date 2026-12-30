@@ -35,6 +35,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import enums
+from shared.domain.bracket import AdvancementEdge
 from shared.domain.encounter_naming import build_encounter_name
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.game import EncounterGame
@@ -44,7 +45,6 @@ from shared.models.tournament.encounter_link import EncounterLink
 from shared.models.tournament.stage import Stage
 from shared.services.encounter.participants import MemberSnapshot, active_teams, place_team, vacate_slot
 from shared.services.encounter.result import lock_encounter, refresh_from_games, reopen
-from src.domain.bracket import AdvancementEdge
 from src.services.round_schedule import planned_round_starts
 
 __all__ = (

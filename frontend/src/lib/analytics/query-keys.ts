@@ -8,8 +8,6 @@ import type { KeyPart } from "@/lib/query-keys";
  */
 export const analyticsQueryKeys = {
   activeJob: (workspaceScope: KeyPart) => ["analytics-active-job", workspaceScope] as const,
-  anomalyFeedback: (tournamentId: KeyPart) =>
-    ["analytics-anomaly-feedback", tournamentId] as const,
   explanation: (playerId: KeyPart, tournamentId: KeyPart, algorithmId: KeyPart) =>
     ["analytics-explanation", playerId, tournamentId, algorithmId] as const,
   job: (jobId: KeyPart) => ["analytics-job", jobId] as const,

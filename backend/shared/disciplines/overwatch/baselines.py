@@ -1,6 +1,6 @@
 """Native, discipline-scoped impact baselines: loading the inputs, the cached read and the atomic audited recompute.
 
-``impact_v2`` (design §4): the aggregation itself is pure (``baseline_rows.build_baseline_rows``); this module reads
+``impact_v3`` (design §4): the aggregation itself is pure (``baseline_rows.build_baseline_rows``); this module reads
 the last year's per-hero match lines, kill feeds and rank quintiles, and replaces a formula version's rows.
 Observation ownership and encounter snapshots are not rewritten.
 """
@@ -120,7 +120,6 @@ async def load_baseline_inputs(
         sa.select(
             line.match_id,
             line.workspace_member_id,
-            line.encounter_team_id,
             line.entity_id,
             *(stat_value(line.values, code, discipline=discipline).label(code) for code in codes),
         )
@@ -130,8 +129,8 @@ async def load_baseline_inputs(
         .order_by(line.match_id, line.workspace_member_id, line.entity_id)
     )
     facts = [
-        (match_id, member_id, team_id, hero, code, value)
-        for match_id, member_id, team_id, hero, *values in lines
+        (match_id, member_id, hero, code, value)
+        for match_id, member_id, hero, *values in lines
         for code, value in zip(codes, values, strict=True)
         if value is not None
     ]
@@ -159,29 +158,38 @@ async def load_baseline_inputs(
     ).all()
 
     # One synthetic player per (match, member): the stint and kill-feed builders then run once for every match, and
-    # fights (numbered per match) stay apart because the fight key carries the match.
+    # fights (numbered per match) stay apart because the fight key carries the match. Every observed player gets one:
+    # a kill can involve somebody without facts.
+    player = models.StatsMatchPlayer
+    seats = await session.execute(
+        sa.select(player.match_id, player.workspace_member_id, player.encounter_team_id)
+        .join(match, match.id == player.match_id)
+        .where(*window)
+        .order_by(player.match_id, player.workspace_member_id)
+    )
     pids: dict[tuple[int, int], int] = {}
     team_of: dict[int, int] = {}
-    for match_id, member_id, team_id, *_ in facts:
-        team_of[pids.setdefault((match_id, member_id), len(pids))] = team_id
+    for pid, (match_id, member_id, team_id) in enumerate(seats):
+        pids[(match_id, member_id)] = pid
+        team_of[pid] = team_id
     feed = []
     for match_id, segment, t, actor, target, hero, victim_hero, data in kills:
         feed.append(
             impact.KillRow(
                 t=t,
                 segment=segment,
-                actor_member_id=None if actor is None else pids.setdefault((match_id, actor), len(pids)),
-                target_member_id=None if target is None else pids.setdefault((match_id, target), len(pids)),
+                actor_member_id=None if actor is None else pids[(match_id, actor)],
+                target_member_id=None if target is None else pids[(match_id, target)],
                 related_entity_id=victim_hero,
                 data={**data, "fight": match_id * _MAX_FIGHTS + data["fight"]},
                 entity_id=hero,
             )
         )
-    events = impact.build_event_counts(feed, hero_types, member_user_ids={pid: pid for pid in pids.values()})
+    events = impact.build_event_counts(feed, hero_types, teams=team_of)
     stat_rows = pd.DataFrame(
         [
             (pids[(match_id, member_id)], 0, hero, _FACT_CODES[code], value)
-            for match_id, member_id, _, hero, code, value in facts
+            for match_id, member_id, hero, code, value in facts
         ],
         columns=["player_id", "segment", "hero", "name", "value"],
     )
@@ -194,7 +202,7 @@ async def load_baseline_inputs(
     killfeed_matches = {match_id for match_id, *_ in kills}
     stints = stints.assign(
         match_id=match_ids,
-        team_id=[team_of.get(pid) for pid in stints["player_id"]],
+        team_id=[team_of[pid] for pid in stints["player_id"]],
         killfeed=[match_id in killfeed_matches for match_id in match_ids],
         played_at=[matches[match_id][1] for match_id in match_ids],
         player_id=[keys[pid][1] for pid in stints["player_id"]],
