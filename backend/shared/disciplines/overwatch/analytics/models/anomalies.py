@@ -1,7 +1,7 @@
 """Player anomaly detectors for the unified ML signal pipeline.
 
 All detectors are intentionally *signals*, not verdicts. They operate on the
-residual outputs produced by Performance v2 and return rows that can be stored
+player strength of :mod:`.strength` and return rows that can be stored
 in ``analytics.player_anomaly``:
 
     {
@@ -79,7 +79,7 @@ def detect_smurfs(
     - they are a **raw scoreboard dominator** — their match-log ``mvp_dominance``
       (mean per-match MVP position) is at/above ``mvp_dominance_threshold`` over at
       least ``MVP_MIN_MATCHES`` logged matches. This catches a consistent
-      top-of-the-scoreboard player that the expectation-adjusted
+      top-of-the-scoreboard player that the result-adjusted
       ``impact``/``local_zscore`` under-credit (e.g. a strong player winning "as
       expected" on a favoured team).
     """

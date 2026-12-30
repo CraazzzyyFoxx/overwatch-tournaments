@@ -40,11 +40,15 @@ sets 9108 and is consistent. This is a defect, not a convention.
   (`shift_sd`); the read API turns `(shift, shift_sd)` into a probability-gated division
   forecast (`src/domain/`, `src/services/analytics/`). Recalculating a tournament also rewrites
   the v1 rows of every later tournament of its workspace that already has them.
-- **ML signals** — LightGBM/XGBoost with a Bayesian layer and Monte Carlo simulation, for
-  player performance, shift v2, predicted standings, match quality and player anomalies
+- **Player strength** — impact per map against everyone with the same map result, shrunk by the
+  maps played, with its precision. A formula over the stored impact points: no training, no
+  artifact. Stored in `analytics.performance` under the algorithm row `Performance ML v2`; both
+  names are storage keys. Players are compared within the role they played, not the roster's.
+- **ML signals** — XGBoost with a Bayesian layer and Monte Carlo simulation, for
+  shift v2, predicted standings, match quality and player anomalies
   (`src/services/ml/`). `analytics.standings_distribution` is the only source of placement
   predictions; a scalar "predicted place" is the rounded mean, derived at read time.
-- **Model lifecycle** — training, calibration, backtesting, drift measurement, and the
+- **Model lifecycle** — training, calibration, backtesting, and the
   artifact registry that marks one artifact active per model kind.
 - **Recompute orchestration** — one `AnalyticsJob` row per recomputation, its staged
   progress, its terminal status and its result summary.
@@ -97,11 +101,9 @@ fans it out to WebSocket clients. Events are workspace-scoped — a job with no
 `workspace_id` publishes nothing. Redis being unavailable degrades to "no progress
 events", not to a failed job.
 
-**Scheduled work** — `analytics-worker` runs two APScheduler jobs, and both processes run the
+**Scheduled work** — `analytics-worker` runs one APScheduler job, and both processes run the
 1 s `event_outbox_drain` (safe on any number of replicas):
 
-- `nightly_drift_check` at 03:30 UTC builds a feature frame over the last 10 tournaments, computes
-  per-feature Wasserstein drift, and emits a Sentry breadcrumb when any feature crosses the threshold.
 - `analytics_late_changes` every 5 minutes (`src/worker/late_changes.py`) creates a `compute` job for each
   finished, visible tournament of a verified workspace whose logs or results are newer than its last
   one for all algorithms: after 10 quiet minutes, for changes of the last 7 days, at most 3 failed runs per change. It
@@ -124,8 +126,8 @@ Reads, never writes: `tournament` (the `tournament.player` roster slot that ever
 anchored on, plus teams and standings), native `stats` observations through their bound
 `encounter.game`, `registration`, `tenancy`, and `division_grid` (for canonical division
 resolution). Match features and match-quality scores retain observed `source_position`
-home/away orientation, not encounter slot order. Roster roles/ranks remain the trained
-input boundary; observed snapshots do not replace registration context.
+home/away orientation, not encounter slot order. Ranks, and the roles that divisions, ratings and
+forecasts are keyed on, come from the roster; player strength and the flags use the role played.
 
 Concrete features, models and the canonical division scale belong to the discipline module
 (`shared/disciplines/overwatch/analytics/`); this service reaches them only through
@@ -153,35 +155,12 @@ direct connection (`-e POSTGRES_HOST=postgres -e POSTGRES_PORT=5432 -e DB_PGBOUN
 stored shift) on who wins the duel encounters of the next tournament: per method k of P(home wins) = σ(−k·Δlevel),
 log-loss, Brier, AUC and coverage of stored rows.
 
-The P4 regression oracle (`tests/fixtures/stats_feature_parity.json`) covers all six
-feature/profile families and the actual aligned main/coarse predictor inputs; it supplies no
-fitted artifact. The frozen pre-move evidence for quantile execution, standings/shift prediction
-frames and the predictions of small fitted fixture estimators is
+The P4 regression oracle (`tests/fixtures/stats_feature_parity.json`) covers the encounter, round,
+dominance and profile families; it supplies no fitted artifact. The frozen pre-move evidence for
+standings/shift prediction frames and the predictions of small fitted fixture estimators is
 `tests/fixtures/ml_prediction_parity.json` with the estimator state and provenance in
-`tests/fixtures/ml_pre_move/`; it was captured once under the pre-move code and is never
-regenerated.
-
-### Artifact class move: explicit two-image conversion
-
-`PerformanceModelV2`, `_ConstantClassifier`, `WinProbabilityModel` and `ShiftModelV2` moved into
-`shared.disciplines.overwatch.analytics.models.*`. The runtime keeps **no** old-path alias, so every
-serialized artifact (active **and** historical) is converted in a maintenance window by
-`scripts/convert_discipline_artifacts.py` (`export` → `stage` → `apply`, plus `rollback`); see
-`docs/runbook-shift-recompute.md` for the steps. Nothing is retrained or refit; originals and
-their SHA256 are never modified. The tool is covered by `tests/test_artifact_discipline_conversion.py`
-against the pre-move pickles in `tests/fixtures/ml_pre_move/`. A real deployment inventory,
-export, stage and apply belong to P9 (retained old image, same pinned numerical libraries,
-workers/training/cache writers stopped); an artifact of an unsupported class or state blocks the
-release until an explicit conversion case is implemented and reviewed.
-
-`tests/test_discipline_runtime_smoke.py` runs the whole chain once on a scratch PostgreSQL clone: export under the
-archived pre-move source, stage, `apply`, then the runtime's own registry selection and `run_for_tournament`
-(performance, shift, standings, anomalies, match quality and its standings loader) as a non-owner role with no USAGE on
-the retained legacy schemas. Every frozen D96 receipt is reproduced bit-for-bit by the registry-loaded models, every
-table written equals the one written from an independently assembled registry (the Monte Carlo
-`standings_distribution` included, compared exactly under a seeded test RNG), LoL resolves to no artifact, no module (`UnsupportedAnalytics`) and
-no read or write, and `rollback` restores the original URI set. This is fixture proof only; production artifacts are
-never described as converted until P9 has run the procedure on its real inventory.
+`tests/fixtures/ml_pre_move/`. Both were captured once and are never regenerated: when a feature or
+a model is deleted, its keys are deleted from them.
 
 Migrations are central — there is one Alembic project at `backend/migrations/` and this
 service ships none. Entity diagrams and column-level detail:
@@ -220,8 +199,8 @@ Settings that change behaviour:
   Each carries a comment saying whether it applies at read time or needs a retrain to take
   effect — most need a retrain.
   `SHIFT_DOMINANCE_*` keep their meaning after `impact_v2`: dominance is now derived from
-  `impact_rank`. Performance v2 / Shift v2 artifacts must be retrained once, and the new
-  artifacts apply to active and future tournaments only (historical shifts are not recomputed).
+  `impact_rank`. New weights need one retrain of Shift v2 and apply to active and future
+  tournaments only (historical shifts are not recomputed).
 - `LINEAR_SHIFT_SCALE` and `SMURF_STRONG_LOCAL_Z` / `SMURF_MVP_DOMINANCE` — v1 linear scale
   (applied at read time; recompute v1 shifts to refresh stored rows) and the smurf flag
   thresholds.
@@ -240,7 +219,7 @@ cd backend/analytics-service
 # Light RPC service: reads, light mutations, job creation
 faststream run serve_rpc:app
 
-# Heavy compute worker: job queues + nightly drift check
+# Heavy compute worker: job queues + the late-changes check
 faststream run serve:app
 ```
 
@@ -283,7 +262,7 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile workers
   failure stay active. Messages that do dead-letter (TTL expiry, broker-side nack, a
   `tournament_state_changed` handler error) land on `<queue>.dlq`.
 - **Do not scale `analytics-worker`.** APScheduler runs in-process with no leader lock, so
-  a second replica multi-fires the nightly drift check. Replicating `analytics-svc` is
+  a second replica would run the late-changes check twice and fail the other's running jobs. Replicating `analytics-svc` is
   fine.
 - **Cost traps.** Training builds feature frames across every tournament up to the cutoff;
   the feature cache is what keeps that tolerable, and clearing it makes the next training

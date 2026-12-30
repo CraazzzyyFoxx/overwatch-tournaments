@@ -3,7 +3,7 @@
 Each ``MLModelArtifact`` row carries the storage URI of a serialised model on
 disk plus metadata (training cutoff, metrics, feature importance). The
 inference runner queries this table with ``is_active=True`` to discover the
-boosters to load.
+models to load.
 
 An artifact belongs to the discipline whose analytics module declares its algorithm name and kind
 (``AnalyticsExports.MODELS``); a role artifact also sits on a rated role of that same discipline. Every registration and

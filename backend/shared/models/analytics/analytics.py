@@ -146,12 +146,11 @@ class MLModelArtifact(db.TimeStampIntegerMixin):
 
 
 class AnalyticsPerformance(db.TimeStampIntegerMixin):
-    """Per-player-per-tournament performance v2 prediction.
+    """A player's strength in one tournament, with its precision (``confidence``).
 
-    Replaces the primitive average of per-match PerformancePoints.
     ``impact_score`` is the 0-100 percentile within (tournament, role) cohort.
-    ``raw_value`` is the predicted residual (observed_win - baseline_win_prob).
-    Full SHAP lives in ``contributions``; ``top_features`` is the UI top-5 slice.
+    ``raw_value`` is the impact per map above everyone with the same map result, shrunk by the maps played.
+    ``contributions`` splits it over the stats of the impact; ``top_features`` is the UI top-5 slice.
     """
 
     __tablename__ = "performance"

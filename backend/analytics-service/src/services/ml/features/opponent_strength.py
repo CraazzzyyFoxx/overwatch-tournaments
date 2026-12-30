@@ -27,10 +27,9 @@ async def snapshot_pre_tournament_team_mu(
     """Return one row per team of ``tournament_id`` with the team-average
     OpenSkill ``mu`` as it stands *before the tournament starts*.
 
-    The replay covers
-    the ``look_back`` window up to but **excluding** ``tournament_id`` itself, so
-    nothing that happens inside the tournament being forecast leaks into its own
-    strength estimate. Rosters with no rated history still get a rating:
+    The replay covers the ``look_back`` window up to but **excluding**
+    ``tournament_id`` itself, so nothing that happens inside the tournament being
+    forecast leaks into its own strength estimate. Rosters with no rated history still get a rating:
     :func:`prepare_openskill_data` seeds every team player from their
     registration rank (the model's default mu when unranked).
 

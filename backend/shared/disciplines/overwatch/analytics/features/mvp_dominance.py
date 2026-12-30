@@ -1,8 +1,8 @@
 """Raw match-log MVP dominance.
 
-Performance v2 ``impact`` measures *outperformance vs the pre-match win
-expectation* — it deliberately gives little credit to a strong player who wins
-"as expected" on a favoured team. That misses a textbook under-ranked profile:
+Player strength compares a player with everyone who had *the same map result* —
+it deliberately gives little credit to a strong player among other strong
+winners. That misses a textbook under-ranked profile:
 a player who consistently tops the raw per-match scoreboard (the match log's
 ``impact_rank``, i.e. "MVP place") well above their division.
 

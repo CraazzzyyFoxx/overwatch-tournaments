@@ -122,7 +122,7 @@ async def load_player_signal_profile(
         base_df["weapon_accuracy"] = 0.0
         base_df["final_blows_p10"] = 0.0
 
-    # Raw match-log MVP dominance (separate from expectation-adjusted impact):
+    # Raw match-log MVP dominance (separate from result-adjusted impact):
     # catches a consistent scoreboard-topper that impact under-credits.
     dominance_df = await compute_mvp_dominance(session, tournament_id)
     if not dominance_df.empty:

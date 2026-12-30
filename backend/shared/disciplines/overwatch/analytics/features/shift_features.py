@@ -253,7 +253,7 @@ def assemble_shift_tournament_frame(
             how="left",
         )
     # Raw match-log MVP dominance — a secondary individual-skill signal that
-    # lifts a consistent scoreboard-topper the expectation-adjusted impact
+    # lifts a consistent scoreboard-topper the result-adjusted impact
     # under-credits. Neutral (0.5) where there is no match log.
     if not dominance.empty:
         merged = merged.merge(dominance[dominance["player_id"].isin(logged)], on="player_id", how="left")

@@ -456,8 +456,7 @@ writer's `AchievementEvaluateEvent` (through the outbox) makes the worker award 
 tournament-service consumer (a computation job exists); completing the best-of-3 encounter evaluates again and converges;
 redelivering the same event twice creates and removes nothing; awaiting-link and failed ingests award and observe
 nothing; a LoL ingest reaches `done` and its run only reports that LoL has no conditions — the sentinel survives and no
-Overwatch award, run or event touches the LoL tournament. Analytics is a separate process and is covered by
-`analytics-service/tests/test_discipline_runtime_smoke.py`.
+Overwatch award, run or event touches the LoL tournament. Analytics is a separate process with its own tests.
 
 **Verified live for both games (opt-in, `RUN_P8_LIVE_SMOKE=1`, the same stack plus app-service and balancer-service).**
 `test_two_game_live_scenarios.py` runs the Overwatch and LoL ingest lifecycle (concurrent identical uploads → one job;

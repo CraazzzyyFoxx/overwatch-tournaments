@@ -90,7 +90,7 @@ class AppConfig(BaseServiceSettings):
     smurf_strong_local_z: float = 1.5
     # Smurf flag: a raw match-log ``mvp_dominance`` (mean per-match MVP position,
     # 0.5 = median) at/above this flags a consistent scoreboard-topper that the
-    # expectation-adjusted impact/local_zscore under-credit.
+    # result-adjusted impact/local_zscore under-credit.
     smurf_mvp_dominance: float = 0.75
 
 

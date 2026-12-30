@@ -9,7 +9,7 @@ vs same role + nearby division, softly clamped per division) applies as is, and
 a **raw match-log MVP dominance** lift (upward only, and only over enough logged
 matches) replaces it when larger. The dominance channel is a
 first-class signal bounded only by the rank/grid output clamp (not the softer
-local clamp), so a consistent scoreboard-topper that the expectation-adjusted
+local clamp), so a consistent scoreboard-topper that the result-adjusted
 impact under-credits is pushed to their rank-appropriate ceiling. A clear
 individual outlier therefore moves even when the team result doesn't capture it,
 instead of being averaged away. Finally the whole **positive shift is gated by
@@ -96,7 +96,7 @@ INDIV_MOD_CLAMP_BOTTOM: float = 2.0
 # Raw match-log MVP dominance lift. ``mvp_dominance`` ∈ [0,1] (0.5 = median) is
 # turned into a non-negative z-like signal, then MAX-blended with the local term
 # and bounded ONLY by the rank/grid output clamp (not the softer per-division
-# local clamp) — so a consistent scoreboard-topper that expectation-adjusted
+# local clamp) — so a consistent scoreboard-topper that result-adjusted
 # impact under-credits is pushed to their rank-appropriate ceiling. Only lifts
 # (never lowers); high ranks stay protected by the tight output clamp.
 # ``DOMINANCE_RANK_SD`` is the per-match sd of the dominance score, a uniform rank
@@ -241,7 +241,7 @@ def _indiv_mod(
     ceiling (a +N there is a sparse, high-variance, capped claim), full mid/low
     ladder. The raw scoreboard-dominance lift is applied separately (and bounded
     only by the output clamp), so this softer per-division clamp governs only the
-    noisier expectation-adjusted cohort signal.
+    noisier result-adjusted cohort signal.
     """
     z = pd.to_numeric(
         df.get("performance_v2_local_zscore", pd.Series(0.0, index=df.index)),
@@ -293,7 +293,7 @@ class ShiftModelV2(MLModel):
             top_grid_ref=getattr(self, "clamp_top_grid_ref", CLAMP_TOP_GRID_REF),
         ).to_numpy()
         # Local-cohort term — softer per-division clamp on the noisier
-        # expectation-adjusted ``local_zscore``.
+        # result-adjusted ``local_zscore``.
         scale_top = getattr(self, "indiv_scale_top", INDIV_MOD_SCALE_TOP)
         scale_bottom = getattr(self, "indiv_scale_bottom", INDIV_MOD_SCALE_BOTTOM)
         z_term = _indiv_mod(

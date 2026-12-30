@@ -161,7 +161,7 @@ def standings_forecast_frame(
     forecasting them, and ``placement_delta`` — which the analytics summary
     reads as over/underperformance — would be structurally squashed toward zero.
     It is the same leak the model already refuses at the feature level, where
-    ``STANDINGS_FEATURE_ORDER`` excludes same-tournament Performance v2.
+    ``STANDINGS_FEATURE_ORDER`` excludes same-tournament player strength.
 
     **An unplayed bracket has no schedule at all.** Before the first match there
     is nothing to simulate, yet the field is fully known and worth forecasting.
