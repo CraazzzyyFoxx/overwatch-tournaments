@@ -31,8 +31,12 @@ const SILENT_S = 30;
 const KEEP_S = 960;
 const POLL_MS = 5_000;
 
-/** No longer this viewer's to see. */
-const isGone = (error: Error | null) => error instanceof ApiError && (error.status === 403 || error.status === 404);
+/** `null` when the match is no longer this viewer's to see: it replaces the last answer, which a mere failure keeps. */
+const readLive = (encounterId: number) =>
+  streamService.getEncounterLive(encounterId).catch((error: unknown) => {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return null;
+    throw error;
+  });
 
 /** Seconds since the last answer came, by this computer's clock alone: the server's may be minutes off. */
 function useAge(answeredAt: number): number {
@@ -57,19 +61,18 @@ export default function EncounterLiveMatch({ encounter }: Readonly<{ encounter: 
   const format = useFormatter();
   const router = useRouter();
   const shown = showsLiveStreams(encounter);
-  const { data, dataUpdatedAt, error } = useQuery({
+  const { data, dataUpdatedAt } = useQuery({
     queryKey: encounterQueryKeys.live(encounter.id),
-    queryFn: () => streamService.getEncounterLive(encounter.id),
+    queryFn: () => readLive(encounter.id),
     enabled: shown,
-    refetchInterval: ({ state }) => (state.data?.state && !isGone(state.error) ? POLL_MS : 30_000),
+    refetchInterval: ({ state }) => (state.data?.state ? POLL_MS : 30_000),
     // The next poll is the retry.
     retry: false,
     meta: { suppressErrorToast: true }
   });
   const [open, setOpen] = useState(true);
   const silence = (data?.silent_s ?? 0) + useAge(dataUpdatedAt);
-  const expired = data !== undefined && data.delay_s + silence >= KEEP_S;
-  const state = shown && !expired && !isGone(error) ? data?.state : null;
+  const state = shown && data && data.delay_s + silence < KEEP_S ? data.state : null;
 
   const finished = state?.finished;
   const before = useRef(finished);

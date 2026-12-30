@@ -170,6 +170,16 @@ describe("EncounterLiveMatch", () => {
     getEncounterLive.mockRejectedValue(new ApiError(status, []));
     await tick(5_000);
     expect(host.textContent).toBe("");
+
+    // A failure after it says nothing about whether the viewer may see it again.
+    for (const failure of [new TypeError("Failed to fetch"), new ApiError(500, [])]) {
+      getEncounterLive.mockRejectedValue(failure);
+      await tick(30_000);
+      expect(host.textContent).toBe("");
+    }
+    getEncounterLive.mockResolvedValue(live());
+    await tick(30_000);
+    expect(host.textContent).toContain("Ilios");
   });
 
   it("can be folded away, and tells a screen reader only of silence and the end", async () => {
