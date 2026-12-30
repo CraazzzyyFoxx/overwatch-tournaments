@@ -29,6 +29,7 @@ from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import (
     enqueue_achievement_evaluation,
     enqueue_flow_node_state_changed,
+    enqueue_tournament_recalculation,
     enqueue_tournament_state_changed,
     publish_tournament_invalidation,
 )
@@ -120,9 +121,13 @@ class FlowNodeService:
         target: FlowNodeStatus,
         *,
         automated: bool = False,
+        recalculate: bool = True,
         actor: models.AuthUser | None,
     ) -> models.FlowNode:
-        """Move a node to ``target``; locks the node row, flushes, never commits."""
+        """Move a node to ``target``; locks the node row, flushes, never commits.
+
+        ``recalculate=False`` only for the standings job itself: it completes its generation after the move.
+        """
         # Lock order is tournament, then node: the guards below read other nodes, so two moves of one tournament
         # must not interleave. The unlocked read only finds the tournament; the node is re-read under the locks.
         tournament_id = await session.scalar(
@@ -176,6 +181,10 @@ class FlowNodeService:
         # A last stage that finished the tournament is already covered by the finish's own run.
         if kind == FlowNodeKind.STAGE and target == _S.COMPLETED and not tournament.is_finished:
             await enqueue_achievement_evaluation(session, tournament, [], reason="stage_completed")
+        # Which stages still play and who is seated is part of what the title odds simulate. Last: every result write
+        # takes the row this locks.
+        if recalculate:
+            await enqueue_tournament_recalculation(session, node.tournament_id)
         await publish_tournament_invalidation(
             session, node.tournament_id, (Resource.TOURNAMENT_FLOW, Resource.TOURNAMENT_STRUCTURE)
         )
@@ -273,7 +282,7 @@ class FlowNodeService:
             )
             if current == target.value:
                 continue
-            await self.transition(session, node_id, target, automated=True, actor=None)
+            await self.transition(session, node_id, target, automated=True, recalculate=False, actor=None)
             moved.append(node_id)
         return moved
 

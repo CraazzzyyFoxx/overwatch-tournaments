@@ -73,6 +73,7 @@ LEFT_OUT_TABLES = {
     "analytics.player_shift",
     "analytics.shifts",
     "analytics.standings_distribution",
+    "analytics.tournament_odds",
     "balancer.balance",
     "draft.session",
     "encounter.encounter",

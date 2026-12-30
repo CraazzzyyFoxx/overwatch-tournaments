@@ -11,6 +11,7 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.domain.best_of import best_of_config
 from shared.domain.bracket import SwissThresholds
 from shared.domain.encounter_scoring import (
     DEFAULT_COLUMN_KEY,
@@ -160,6 +161,19 @@ def _table_rules(stage: models.Stage) -> tuple[Any, ...]:
     return order, win, draw, loss, bye
 
 
+def _course(stage: models.Stage) -> tuple[Any, ...]:
+    """What decides how the rest of the stage is played, beside its table rules: the title odds simulate it."""
+    return (
+        stage.stage_type,
+        stage.order,
+        stage.max_rounds,
+        stage.seed_ranking,
+        stage.de_grand_final_type,
+        stage.third_place_match,
+        best_of_config(stage),
+    )
+
+
 def _ranking_signature(rule: dict[str, Any]) -> tuple[Any, ...]:
     """What of a resolved rule decides places -- everything except presentation.
 
@@ -288,6 +302,7 @@ class StageCrudMixin(StageServiceBase):
     async def create_stage(self, session: AsyncSession, tournament_id: int, data: schemas.StageCreate) -> models.Stage:
         stage = await self._create_stage_record(session, tournament_id, data)
         await self.add_stage_node(session, stage)
+        await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
         return await self.get_stage(session, stage.id)
@@ -415,6 +430,7 @@ class StageCrudMixin(StageServiceBase):
             else None
         )
         thresholds_before = SwissThresholds.of(stage)
+        course_before = _course(stage)
         rank_deltas_before = (stage.rank_win_delta, stage.rank_loss_delta)
         playoff_count_moved = await self._check_playoff_team_count_edit(session, stage, update_data)
         previous = stage.stage_type
@@ -437,11 +453,13 @@ class StageCrudMixin(StageServiceBase):
         # the same signal drops the gateway's cache of the lobby read. A moved
         # Swiss threshold re-decides who is through / out, and whether the
         # scope is over or owes another round; moved rank deltas re-derive every
-        # player's rank from the results already confirmed.
+        # player's rank from the results already confirmed. What is still to be
+        # played moves the title odds, which follow the same signal.
         if (
             rule_after != rule_before
             or table_changed
             or SwissThresholds.of(stage) != thresholds_before
+            or _course(stage) != course_before
             or playoff_count_moved
             or (stage.rank_win_delta, stage.rank_loss_delta) != rank_deltas_before
         ):
@@ -594,6 +612,7 @@ class StageCrudMixin(StageServiceBase):
             # The status derives from the nodes: a deleted draft sink can complete the tournament.
             await flow_engine.recompute(session, tournament_id)
             await flow_node_service.sync_tournament_status(session, tournament_id)
+        await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
 
@@ -655,12 +674,15 @@ class StageCrudMixin(StageServiceBase):
         tournament_id = stage.tournament_id
         update_data = data.model_dump(exclude_unset=True)
         changes_type = update_data.get("type", item.type) != item.type
-        if changes_type or update_data.get("order", item.order) != item.order:
+        changes_place = changes_type or update_data.get("order", item.order) != item.order
+        if changes_place:
             _assert_mutable_branches(stage)
         if changes_type:
             await self._assert_no_encounters(session, item.stage_id)
         for field, value in update_data.items():
             setattr(item, field, value)
+        if changes_place:
+            await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
         return await self.get_stage_item(session, stage_item_id)
