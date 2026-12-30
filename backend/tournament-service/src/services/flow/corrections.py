@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -10,12 +10,7 @@ from shared.core.enums import FlowNodeKind, FlowNodeStatus
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.flow_state import LIFECYCLE_KINDS
 
-__all__ = (
-    "assert_encounter_correction_allowed",
-    "assert_stage_correction_allowed",
-    "release_reopened_stage",
-    "started_cut",
-)
+__all__ = ("assert_encounter_correction_allowed", "assert_stage_correction_allowed", "started_cut")
 
 #: Per lifecycle kind, the statuses at which its input is frozen: a playing or finished stage, a forming or finished
 #: formation. ``ready`` is not here: the stage is re-seated instead (``reseat_ready_stages``).
@@ -55,15 +50,6 @@ async def _started_downstream(session: AsyncSession, node_id: int, tournament_id
             elif node.status in _STARTED.get(FlowNodeKind(node.kind), ()):
                 started.append(node.name)
     return started
-
-
-async def release_reopened_stage(session: AsyncSession, stage_id: int | None) -> None:
-    """A match left the stage: the standings may complete it again although a person took it back. Every other change of a
-    match is seen on the match itself (``FlowNodeService.sync_stage_completion``)."""
-    node = models.FlowNode
-    await session.execute(
-        update(node).where(node.stage_id == stage_id, node.reopened_at.is_not(None)).values(reopened_at=None)
-    )
 
 
 async def assert_stage_correction_allowed(session: AsyncSession, stage_id: int) -> None:
