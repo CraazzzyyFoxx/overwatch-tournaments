@@ -34,6 +34,10 @@ jobs:
         run: >-
           docker compose -f docker-compose.monitoring.yml run --rm --no-deps -T --entrypoint promtool
           prometheus check config /etc/prometheus/prometheus.home.yml
+      - name: The WAL alerts are silent before the stream is installed and loud after it is gone
+        run: >-
+          docker compose -f docker-compose.monitoring.yml run --rm --no-deps -T --entrypoint promtool
+          prometheus test rules /etc/prometheus/tests/backup.yml
       - name: Alloy reads the production agent's config
         run: |
           image=$(sed -n 's/^ *image: *\(.*grafana\/alloy:.*\)$/\1/p' docker-compose.production.yml)

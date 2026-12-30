@@ -1,0 +1,70 @@
+# promtool test rules: the WAL alerts are silent until the stream is installed, and never forget it afterwards.
+# Run as in .github/workflows/ci-monitoring.yml.
+rule_files:
+  - ../rules/backup.yml
+
+evaluation_interval: 5m
+
+tests:
+  - name: not installed
+    interval: 1m
+    input_series:
+      - series: 'pg_up{job="postgres"}'
+        values: "1x4320"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*"})
+        eval_time: 3d
+
+  - name: installed, then everything disappears
+    interval: 1m
+    input_series:
+      - series: 'pg_up{job="postgres"}'
+        values: "1x25920"
+      - series: 'pg_replication_slots_active{slot_name="wal_home"}'
+        values: "1x60"
+      # One push each at 0:00, whose value is that time.
+      - series: owt_wal_base_last_success_timestamp_seconds
+        values: "0"
+      - series: owt_wal_restore_last_success_timestamp_seconds
+        values: "0"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 1h
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 2h
+        exp_samples:
+          - labels: '{alertname="BackupWalStreamBehind"}'
+            value: 1
+      # Longer than any lookback in the rules.
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 18d
+        exp_samples:
+          - labels: '{alertname="BackupWalBaseMissing"}'
+            value: 1
+          - labels: '{alertname="BackupWalRestoreFailed"}'
+            value: 1
+          - labels: '{alertname="BackupWalStreamBehind"}'
+            value: 1
+
+  - name: the receiver is gone and the slot fills up
+    interval: 1m
+    input_series:
+      - series: 'pg_replication_slots_active{slot_name="wal_home"}'
+        values: "1x30 0x90"
+      - series: 'pg_replication_slot_safe_wal_size_bytes{slot_name="wal_home"}'
+        values: "8589934592x60 1073741824x60"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 30m
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 1h
+        exp_samples:
+          - labels: '{alertname="BackupWalStreamBehind"}'
+            value: 1
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 2h
+        exp_samples:
+          - labels: '{alertname="BackupWalSlotNearLimit"}'
+            value: 1
+          - labels: '{alertname="BackupWalStreamBehind"}'
+            value: 1
