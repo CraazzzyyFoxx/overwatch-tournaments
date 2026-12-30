@@ -64,14 +64,32 @@ export default function PersonHubPage() {
     ? (requested as PersonTab)
     : "profile";
 
-  const personQuery = useQuery({
-    queryKey: adminQueryKeys.person(personId),
+  const personOptions = (id: number) => ({
+    queryKey: adminQueryKeys.person(id),
     queryFn: async () => {
       const page = await adminService.getUsers({ per_page: -1 });
-      return page.results.find((candidate) => candidate.id === personId) ?? null;
-    },
+      return page.results.find((candidate) => candidate.id === id) ?? null;
+    }
+  });
+  const personQuery = useQuery({
+    ...personOptions(personId),
     enabled: canRead && Number.isFinite(personId)
   });
+
+  // `?merge=<id>`, the link of a merge request: the dialog opens with that person as the target. Anything that names
+  // nobody else is ignored.
+  const mergeId = Number(searchParams.get("merge"));
+  const mergeRequested = canMerge && Number.isSafeInteger(mergeId) && mergeId > 0 && mergeId !== personId;
+  const mergeTargetQuery = useQuery({ ...personOptions(mergeId), enabled: mergeRequested });
+  const mergeTarget = (mergeRequested && mergeTargetQuery.data) || undefined;
+  const closeMerge = () => {
+    setMergeOpen(false);
+    if (!searchParams.has("merge")) return;
+    const rest = new URLSearchParams(searchParams);
+    rest.delete("merge");
+    // Not the router: its round trip would keep the dialog open for as long as it takes.
+    window.history.replaceState(null, "", `/admin/people/${personId}${rest.size > 0 ? `?${rest}` : ""}`);
+  };
 
   if (personQuery.isError) {
     return (
@@ -161,13 +179,15 @@ export default function PersonHubPage() {
           <PersonAccountTab personId={personId} canReadAuth={canReadAuth} />
         ) : null}
 
-        {mergeOpen && person ? (
+        {(mergeOpen || mergeTarget) && person ? (
           <UserMergeDialog
-            key={person.id}
+            key={`${person.id}:${mergeTarget?.id}`}
             sourceUser={person}
+            initialTarget={mergeTarget}
             open
-            onOpenChange={setMergeOpen}
-            onMerged={() => setMergeOpen(false)}
+            onOpenChange={(open) => {
+              if (!open) closeMerge();
+            }}
           />
         ) : null}
       </div>

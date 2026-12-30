@@ -40,6 +40,8 @@ import { authPolicyDiverged } from "./user-merge/model";
 
 interface UserMergeDialogProps {
   sourceUser: User;
+  /** The target the dialog opens with; the admin still previews and confirms. */
+  initialTarget?: MinimizedUser;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMerged?: (targetUserId: number) => void;
@@ -51,6 +53,7 @@ export function UserMergeDialog(props: Readonly<UserMergeDialogProps>) {
 
 function UserMergeDialogSession({
   sourceUser,
+  initialTarget,
   open,
   onOpenChange,
   onMerged
@@ -58,7 +61,7 @@ function UserMergeDialogSession({
   const t = useTranslations("adminPeople.merge");
   const describeError = useDescribeError();
   const queryClient = useQueryClient();
-  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>();
+  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>(initialTarget);
   const [fieldPolicy, setFieldPolicy] = useState<UserMergeFieldPolicy>({
     name: "target",
     avatar_url: "target"

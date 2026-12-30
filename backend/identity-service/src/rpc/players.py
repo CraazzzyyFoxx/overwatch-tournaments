@@ -44,3 +44,13 @@ def register(broker: Any, logger: Any) -> None:
             return [player.model_dump(mode="json") for player in linked]
 
         return await c.with_active_user(logger, data.get("access_token"), op)
+
+    @broker.subscriber("rpc.identity.player.request_merge")
+    async def _player_request_merge(data: dict, msg: RabbitMessage) -> dict:
+        data = data or {}
+
+        async def op(session: Any, user: Any) -> dict:
+            result = await players.request_merge(session, user, c.require_int(data, "player_id"))
+            return result.model_dump(mode="json")
+
+        return await c.with_active_user(logger, data.get("access_token"), op)

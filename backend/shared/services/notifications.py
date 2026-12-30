@@ -37,7 +37,7 @@ channel post without writing any row.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
@@ -83,6 +83,9 @@ __all__ = (
     "PersonalNotification",
     "PredictionsOpenedPayload",
     "PredictionsSettledPayload",
+    "ProfileDuplicatePayload",
+    "ProfileMergeConfirmPayload",
+    "ProfileMergeRequestedPayload",
     "RecapReadyPayload",
     "RegistrationDecisionPayload",
     "RegistrationInvitePayload",
@@ -249,6 +252,40 @@ class WorkspaceCreatedPayload(_Payload):
     workspace_name: str
     workspace_slug: str
     owner_name: str
+
+
+class ProfileDuplicatePayload(_Payload):
+    """``profile.duplicate``: asks somebody who proved a BattleTag whether the other profile it is typed into is theirs
+    too. The figures count only tournaments anybody may see."""
+
+    player_id: int
+    player_name: str
+    battle_tag: str
+    tournaments: int = Field(ge=1)
+    #: A UTC calendar day, like every tournament date; absent when none of the tournaments has one.
+    last_played: date | None = None
+
+
+class ProfileMergeConfirmPayload(_Payload):
+    """``profile.merge_confirm``: somebody said yes to ``profile.duplicate`` about the reader's profile, which has a
+    sign-in of its own, so the reader has to say yes too. The player is the asker, the BattleTag the one they proved."""
+
+    player_id: int
+    player_name: str
+    battle_tag: str
+
+
+class ProfileMergeRequestedPayload(_Payload):
+    """``profile.merge_requested``: everybody whose sign-in the merge touches said yes; a superuser decides and merges.
+    ``player_id`` is the asker's own profile, ``other_player_id`` the one that keeps its history."""
+
+    player_id: int
+    player_name: str
+    other_player_id: int
+    other_player_name: str
+    battle_tag: str
+    #: False: the other profile had no sign-in account to ask, so the merge gives nobody's sign-in away.
+    confirmed_by_both: bool
 
 
 class TournamentReservePayload(_Payload):
@@ -498,6 +535,9 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "predictions.settled": PredictionsSettledPayload,
     "tournament.finished": TournamentFinishedPayload,
     "workspace.created": WorkspaceCreatedPayload,
+    "profile.duplicate": ProfileDuplicatePayload,
+    "profile.merge_confirm": ProfileMergeConfirmPayload,
+    "profile.merge_requested": ProfileMergeRequestedPayload,
 }
 
 #: Kinds ``broadcast()`` may post to a workspace channel. Everything else is
@@ -530,6 +570,9 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "registration.rejected": "tournament",
     "registration.incomplete": "tournament",
     "tournament.reserve": "tournament",
+    # Both are about whose tournament history that is.
+    "profile.duplicate": "tournament",
+    "profile.merge_confirm": "tournament",
     "encounter.scheduled": "matches",
     "encounter.soon": "matches",
     "encounter.logs_missing": "matches",
@@ -549,6 +592,7 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "favorite.placed": "favorites",
     "registration.invite": "invites",
     "workspace.created": "platform",
+    "profile.merge_requested": "platform",
 }
 
 #: The permission that makes somebody an organizer of a workspace for the

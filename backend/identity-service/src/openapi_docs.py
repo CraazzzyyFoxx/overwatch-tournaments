@@ -319,4 +319,8 @@ DOCS: dict[str, dict] = {
         "summary": "List linked players",
         "description": "Permission: authenticated (active) user; self-service — only the caller's own link. Returns all game players linked to the active user.",
     },
+    "rpc.identity.player.request_merge": {
+        "summary": "Ask for a profile merge",
+        "description": "Permission: authenticated (active) user; self-service — 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player; or unless that player's account asked the caller the same (`profile.merge_confirm`) and those conditions still hold for it. Merges nothing: a player with a sign-in account of its own is asked to confirm first (`needs_confirmation: true`), otherwise, and after that confirmation, the superusers are notified once per pair (`profile.merge_requested`).",
+    },
 }

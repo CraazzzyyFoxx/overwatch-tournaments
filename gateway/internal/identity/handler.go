@@ -79,9 +79,10 @@ const (
 	queueRbacListSessions       = "rpc.identity.rbac.list_sessions"
 	queueRbacDeleteOAuthConn    = "rpc.identity.rbac.delete_oauth_connection"
 
-	queuePlayerLink   = "rpc.identity.player.link"
-	queuePlayerUnlink = "rpc.identity.player.unlink"
-	queuePlayerLinked = "rpc.identity.player.linked"
+	queuePlayerLink         = "rpc.identity.player.link"
+	queuePlayerUnlink       = "rpc.identity.player.unlink"
+	queuePlayerLinked       = "rpc.identity.player.linked"
+	queuePlayerRequestMerge = "rpc.identity.player.request_merge"
 
 	// maxJSONBody caps the request body before it is buffered into an RPC
 	// message, matching edge.maxBody. Without it a slowloris/oversized body could
@@ -640,6 +641,11 @@ func (h *Handler) PlayerUnlink(w http.ResponseWriter, r *http.Request) {
 // PlayerLinked mirrors GET /player/linked -> 200 [LinkedPlayer].
 func (h *Handler) PlayerLinked(w http.ResponseWriter, r *http.Request) {
 	h.authedNoBody(w, r, queuePlayerLinked, http.StatusOK)
+}
+
+// PlayerRequestMerge mirrors POST /player/merge-request/{player_id} -> 200 PlayerMergeRequestResult.
+func (h *Handler) PlayerRequestMerge(w http.ResponseWriter, r *http.Request) {
+	h.authedFields(w, r, queuePlayerRequestMerge, http.StatusOK, map[string]any{"player_id": r.PathValue("player_id")})
 }
 
 // authedFields handles a bearer-authenticated endpoint with no JSON request body,
