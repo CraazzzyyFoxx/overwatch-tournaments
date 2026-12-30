@@ -162,7 +162,7 @@ class Field:
         seat = models.EncounterTeam
         rows = await self.session.scalars(
             sa.select(seat)
-            .where(seat.encounter_id == encounter.id)
+            .where(seat.encounter_id == encounter.id, seat.active.is_(True))
             .order_by(seat.slot)
             .execution_options(populate_existing=True)
         )

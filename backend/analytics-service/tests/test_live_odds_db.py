@@ -53,7 +53,7 @@ async def _register_model(session: AsyncSession) -> None:
         storage_uri="file:///nowhere",
         feature_version="test",
         training_cutoff_tournament_id=None,
-        metrics=None,
+        metrics={"trained_through": "2000-01-01"},
         feature_importance=None,
     )
 
@@ -140,6 +140,37 @@ def test_the_series_are_read_in_order_and_a_technical_loss_counts_only_its_maps(
 
         rosters = await load_rosters(session, [field.tournament.id])
         assert {team: len(people) for team, people in rosters.items()} == {red: 2, blue: 2, green: 2}
+
+    run_rolled_back(check)
+
+
+def test_a_map_of_a_lineup_that_was_replaced_says_nothing_about_the_new_one() -> None:
+    """A beat B on a map; a correction upstream put C in B's seat, and C forfeited."""
+
+    async def check(session) -> None:
+        field = await Field(session).open()
+        a, b, c = [await field.team(3000) for _ in range(3)]
+        stage = await field.stage("single_elimination")
+        series = await field.series(stage, 1, (a, b))
+        await field.confirmed_map(series, 1, 1, 2, places=True)
+        (_, old) = await field.seats(series)
+        old.active = False
+        await session.flush()
+        await field.add(
+            models.EncounterTeam(
+                encounter_id=series.id, tournament_id=field.tournament.id, slot=2, team_id=c, name=str(c)
+            ),
+            models.EncounterRoomEvent(
+                encounter_id=series.id, action="technical_loss", source="admin", created_at=datetime.now(UTC)
+            ),
+        )
+        await field.finish(series, 2, 0)
+        assert (await load_series(session, [field.tournament.id])).empty
+
+        # A map the two of them did play counts.
+        await field.confirmed_map(series, 2, 2, 1, places=True)
+        rows = (await load_series(session, [field.tournament.id])).itertuples(index=False)
+        assert [tuple(row[1:]) for row in rows] == [(a, c, 0, 1)]
 
     run_rolled_back(check)
 

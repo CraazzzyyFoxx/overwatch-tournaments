@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import date
 
 import pandas as pd
 import sqlalchemy as sa
@@ -28,13 +29,17 @@ _COLUMNS = ("tournament_id", "home_team_id", "away_team_id", "home_maps", "away_
 async def _maps_before_technical_loss(
     session: AsyncSession, tournament_ids: Sequence[int]
 ) -> dict[int, dict[int, int]]:
-    """``encounter -> participation -> maps really won`` of every series whose standing result is a technical loss."""
+    """``encounter -> participation -> maps really won`` of every series whose standing result is a technical loss.
+
+    A map of a lineup that was replaced since is nobody's (``shared.services.encounter.result.refresh_from_games``).
+    """
     event, audit, encounter = models.EncounterRoomEvent, models.EncounterResultAudit, models.Encounter
-    game, line = models.EncounterGame, models.EncounterGameTeam
+    game, line, seat = models.EncounterGame, models.EncounterGameTeam, models.EncounterTeam
     rows = await session.execute(
-        sa.select(encounter.id, game.id, line.encounter_team_id, line.placement, line.score)
+        sa.select(encounter.id, game.id, seat.id, line.placement, line.score)
         .outerjoin(game, sa.and_(game.encounter_id == encounter.id, game.state == enums.EncounterGameState.CONFIRMED))
         .outerjoin(line, line.game_id == game.id)
+        .outerjoin(seat, sa.and_(seat.id == line.encounter_team_id, seat.active.is_(True)))
         .where(
             encounter.tournament_id.in_(tournament_ids),
             sa.exists().where(
@@ -45,7 +50,7 @@ async def _maps_before_technical_loss(
             ),
         )
     )
-    games: defaultdict[tuple[int, int | None], list[tuple[int, tuple[int, int]]]] = defaultdict(list)
+    games: defaultdict[tuple[int, int | None], list[tuple[int | None, tuple[int, int]]]] = defaultdict(list)
     for encounter_id, game_id, seat_id, placement, score in rows:
         # A place decides the map; without one its score does (more is better, a smaller place is).
         games[encounter_id, game_id].append((seat_id, (-(placement or 0), score or 0)))
@@ -54,7 +59,7 @@ async def _maps_before_technical_loss(
         maps = won.setdefault(encounter_id, {})
         best = max(result for _, result in lines)
         winners = [seat_id for seat_id, result in lines if result == best]
-        if len(lines) == 2 and len(winners) == 1:
+        if len(lines) == 2 and len(winners) == 1 and all(seat_id is not None for seat_id, _ in lines):
             maps[winners[0]] = maps.get(winners[0], 0) + 1
     return won
 
@@ -121,11 +126,14 @@ async def load_rosters(session: AsyncSession, tournament_ids: Sequence[int]) -> 
     return {team_id: tuple(players) for team_id, players in rosters.items()}
 
 
-def replay_elo(series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], order: Sequence[int]) -> dict[int, float]:
+def replay_elo(
+    series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], days: Mapping[int, tuple[date, date]]
+) -> dict[int, float]:
     """``team -> mean Elo of its people`` as it stood before the team's own tournament.
 
-    ``order`` lists the tournaments from first to last; series of others are not replayed. A team without a series in them
-    is about to play, so it gets the ratings after the last one.
+    ``days`` are the first and the last day of every tournament that counts; series of others are not replayed. A
+    tournament changes the ratings only of those that start after its last day. A team without a series in them is about
+    to play, so it gets the ratings after the last one.
     """
     rating: defaultdict[int, float] = defaultdict(float)
 
@@ -138,9 +146,13 @@ def replay_elo(series: pd.DataFrame, rosters: Mapping[int, Sequence[int]], order
         for tournament_id, rows in series.groupby("tournament_id", sort=False)
     }
     before: dict[int, float] = {}
-    for tournament_id in order:
+    events = [(first, 0, tournament_id) for tournament_id, (first, _) in days.items()]
+    events += [(last, 1, tournament_id) for tournament_id, (_, last) in days.items()]
+    for _, is_over, tournament_id in sorted(events):
         played = by_tournament.get(tournament_id, [])
-        before |= {team: team_elo(team) for home, away, *_ in played for team in (home, away)}
+        if not is_over:
+            before |= {team: team_elo(team) for home, away, *_ in played for team in (home, away)}
+            continue
         for home, away, home_maps, away_maps in played:
             result = 0.5 * (1 + (home_maps > away_maps) - (home_maps < away_maps))
             share = home_maps / (home_maps + away_maps)

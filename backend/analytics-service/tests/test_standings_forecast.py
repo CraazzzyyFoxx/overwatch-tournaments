@@ -23,6 +23,7 @@ import pandas as pd
 import sqlalchemy as sa
 
 from shared import models
+from shared.core import enums
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -36,6 +37,7 @@ from tests.ow_analytics import module as ow_module  # noqa: E402
 
 standings_forecast = ow_module("models.standings_forecast")
 runner = importlib.import_module("src.services.ml.inference.runner")
+orchestrator = importlib.import_module("src.services.ml.training.orchestrator")
 
 
 class ScheduleLeakageTests(TestCase):
@@ -115,7 +117,7 @@ class ForecastFrameTests(TestCase):
         self.assertTrue(self._build((10, 3000.0, 0.0)).empty)
 
 
-async def _artifact(session, version: str) -> models.MLModelArtifact:
+async def _artifact(session, version: str, *, trained_through: str = "2000-01-01") -> models.MLModelArtifact:
     algorithm = await runner.registry_service.ensure_algorithm(session, STANDINGS.algorithm_name)
     return await runner.registry_service.register_artifact(
         session,
@@ -127,7 +129,7 @@ async def _artifact(session, version: str) -> models.MLModelArtifact:
         storage_uri=f"file:///nowhere/{version}",
         feature_version="test",
         training_cutoff_tournament_id=None,
-        metrics=None,
+        metrics={"trained_through": trained_through},
         feature_importance=None,
     )
 
@@ -173,17 +175,101 @@ def test_the_forecast_is_frozen_once_a_series_is_finished() -> None:
     run_rolled_back(check)
 
 
-def test_a_missing_forecast_is_written_late_and_an_artifact_of_another_version_is_never_opened() -> None:
+def test_an_artifact_of_another_version_or_one_that_saw_the_tournament_is_never_opened() -> None:
     async def check(session) -> None:
-        field = await Field(session).open()
-        teams = await field.team(3500), await field.team(2500)
-        await field.series(await field.stage("round_robin"), 1, teams, (2, 0))
-        await _artifact(session, "2.2.0")
-        with patch.object(runner, "load_artifact_or_none", return_value=MODEL) as opened:
-            assert await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20) == 0
-            opened.assert_not_called()
-            await _artifact(session, STANDINGS.model_version)
-            assert await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20) == 2
+        field = await Field(session).open(start_date=datetime(2034, 1, 5, tzinfo=UTC))
+        await field.team(3500), await field.team(2500)
+        for version, trained_through, rows in (
+            ("2.2.0", "2034-01-01", 0),
+            (STANDINGS.model_version, "2034-01-05", 0),
+            (STANDINGS.model_version, "2034-01-04", 2),
+        ):
+            await _artifact(session, version, trained_through=trained_through)
+            with patch.object(runner, "load_artifact_or_none", return_value=MODEL) as opened:
+                # Not even by an operator: the coefficients would know the results they forecast.
+                for refreeze in (False, True):
+                    written = await runner.run_standings_for_tournament(
+                        session, field.tournament.id, n_iter=20, refreeze=refreeze
+                    )
+                    assert written == rows, (version, trained_through)
+            assert opened.called is bool(rows)
+
+    run_rolled_back(check)
+
+
+def _day(first: int, last: int | None = None) -> dict[str, datetime]:
+    return {
+        "start_date": datetime(2034, 1, first, 12, tzinfo=UTC),
+        "end_date": datetime(2034, 1, last or first, tzinfo=UTC),
+    }
+
+
+def test_a_tournament_that_overlaps_is_no_history_even_after_it_ended() -> None:
+    async def check(session) -> None:
+        people = [models.User(name="overlap-red"), models.User(name="overlap-blue")]
+        session.add_all(people)
+        await session.flush()
+
+        async def played(*score: int, **columns) -> Field:
+            field = await Field(session).open(**{"is_finished": True} | columns)
+            teams = [await field.team(3000, people=[person]) for person in people]
+            await field.series(await field.stage("round_robin"), 1, tuple(teams), score)
+            return field
+
+        async def elo() -> list[list[float]]:
+            target = later.tournament.id
+            priors = await standings_features.build_team_priors(session, target, discipline="overwatch")
+            frame = await standings_features.build_series_frame(session, [target], discipline="overwatch")
+            assert frame[["home_elo", "away_elo"]].to_numpy().tolist() == [priors["elo"].tolist()]
+            return priors["elo"].tolist()
+
+        await played(2, 0, **_day(1, 10))
+        later = await played(0, 2, **_day(5, 6))
+        assert await elo() == [0.0, 0.0]
+        await played(2, 0, **_day(1, 5))  # its last day is the later one's first
+        await played(2, 0, **_day(1, 2), is_finished=False)  # over by its dates, still open
+        assert await elo() == [0.0, 0.0]
+        await played(2, 0, **_day(3, 4))
+        assert await elo() == [0.125, -0.125]
+
+    run_rolled_back(check)
+
+
+def test_the_model_is_trained_on_tournaments_over_before_the_cutoff_began() -> None:
+    """The runbook's cutoff is the latest tournament: a running one would be in the middle of the training."""
+
+    async def check(session) -> None:
+        async def played(**columns) -> int:
+            field = await Field(session).open(**columns)
+            teams = await field.team(3000), await field.team(2500)
+            await field.series(await field.stage("round_robin"), 1, teams, (2, 0))
+            return field.tournament.id
+
+        over = {"is_finished": True, "status": enums.TournamentStatus.COMPLETED}
+        first, second = await played(**_day(1), **over), await played(**_day(2), **over)
+        running = await played(**_day(5, 9))
+        overlapping = await played(**_day(4, 7), **over)
+        validation = await played(**_day(10), **over)
+        await played(**_day(20))
+        announced = await played(**_day(21))
+        seen: dict[int, tuple[set[int], str]] = {}
+
+        for cutoff in (announced, running):
+            with (
+                patch.object(orchestrator, "save_artifact", return_value="file:///nowhere"),
+                patch.object(orchestrator, "WIN_MODEL_TOURNAMENTS", 10),
+                patch.object(orchestrator, "build_series_frame", wraps=orchestrator.build_series_frame) as frames,
+            ):
+                outcome = await orchestrator.train_standings_v2_for_cutoff(session, cutoff)
+            assert outcome is not None
+            seen[cutoff] = (
+                set(frames.call_args.args[1]) & {first, second, running, overlapping, validation},
+                (outcome.metrics["trained_through"]),
+            )
+        assert seen == {
+            announced: ({first, second, overlapping, validation}, "2034-01-07"),
+            running: ({first, second}, "2034-01-01"),  # the second one is its validation
+        }
 
     run_rolled_back(check)
 
@@ -194,7 +280,7 @@ def test_priors_know_the_people_from_every_open_community_and_nothing_of_the_tou
             return {"start_date": datetime(2034, 1, n, tzinfo=UTC), "end_date": datetime(2034, 1, n, tzinfo=UTC)}
 
         async def played(*score: int, **columns) -> Field:
-            field = await Field(session).open(**columns)
+            field = await Field(session).open(is_finished=True, **columns)
             teams = [await field.team(3000, people=[person]) for person in people]
             await field.series(await field.stage("round_robin"), 1, tuple(teams), score)
             return field

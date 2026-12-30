@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import typing
+from datetime import date
 
 import pandas as pd
 import sqlalchemy as sa
@@ -26,6 +27,7 @@ from ..features.shift_features import build_shift_feature_frame
 from ..features.standings_features import build_forecast_frame, build_team_priors
 from ..models.base import load_artifact_or_none
 from ..training.registry import registry_service
+from ..training.splits import first_day
 from .player_anomaly_runner import run_player_anomalies_for_tournament
 
 logger = logging.getLogger(__name__)
@@ -240,6 +242,12 @@ async def _forecast_is_frozen(session: AsyncSession, tournament_id: int, algorit
     )
 
 
+async def _predates(session: AsyncSession, artifact: models.MLModelArtifact, tournament_id: int) -> bool:
+    """Whether everything the model was fitted on was over before the tournament started."""
+    trained_through = (artifact.metrics or {}).get("trained_through")
+    return trained_through is not None and date.fromisoformat(trained_through) < await first_day(session, tournament_id)
+
+
 async def run_standings_for_tournament(
     session: AsyncSession,
     tournament_id: int,
@@ -286,6 +294,12 @@ async def run_standings_for_tournament(
     )
     if artifact is None:
         logger.warning("No active Standings v2 artifact; run training first")
+        return 0
+    if not await _predates(session, artifact, tournament_id):
+        logger.warning(
+            "The active Standings v2 artifact knows results from after tournament %d started; train with it as the cutoff",
+            tournament_id,
+        )
         return 0
     model: StandingsModel | None = load_artifact_or_none(artifact.storage_uri)
     if model is None:
