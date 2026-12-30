@@ -36,7 +36,7 @@ export const tournamentQueryKeys = {
   /** Every public hero ban and map pick/ban of the tournament's series. */
   pickBanOutcomes: (tournamentId: number) =>
     ["tournament", tournamentId, "pick-ban-outcomes"] as const,
-  /** Title and place odds of a live tournament. */
+  /** Every team's title odds: live, or as they were before the start once it is finished. */
   odds: (tournamentId: number) => ["tournament", tournamentId, "odds"] as const,
   /** The prefix of everything about the podium predictions. */
   predictions: (tournamentId: number) => ["tournament", tournamentId, "predictions"] as const,

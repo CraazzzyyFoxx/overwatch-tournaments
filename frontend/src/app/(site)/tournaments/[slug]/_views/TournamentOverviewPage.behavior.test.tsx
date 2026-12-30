@@ -64,6 +64,7 @@ const getMyRegistration = vi.fn();
 const getStandings = vi.fn();
 const getPlayerStats = vi.fn();
 const getPickBanOutcomes = vi.fn();
+const getOdds = vi.fn();
 const getTournamentBoard = vi.fn();
 const getTeams = vi.fn();
 const getCharacterPlaytime = vi.fn();
@@ -87,7 +88,8 @@ vi.mock("@/services/tournament.service", () => ({
     getStandings: (...args: unknown[]) => getStandings(...args),
     getPlayerStats: (...args: unknown[]) => getPlayerStats(...args),
     getMoments: (...args: unknown[]) => getMoments(...args),
-    getPickBanOutcomes: (...args: unknown[]) => getPickBanOutcomes(...args)
+    getPickBanOutcomes: (...args: unknown[]) => getPickBanOutcomes(...args),
+    getOdds: (...args: unknown[]) => getOdds(...args)
   }
 }));
 vi.mock("@/services/draft.service", () => ({
@@ -623,6 +625,7 @@ beforeEach(() => {
   getStandings.mockResolvedValue([]);
   getPlayerStats.mockResolvedValue({ players: [], total_players: 0 });
   getPickBanOutcomes.mockResolvedValue(NO_BANS);
+  getOdds.mockResolvedValue({ state: "none", teams: [], updated_at: null });
   getTournamentBoard.mockResolvedValue(null);
   getTeams.mockResolvedValue({
     results: [ALPHA, BETA, GAMMA, DELTA],
@@ -703,6 +706,7 @@ function encounterList(results: Encounter[]) {
 }
 
 const COPY = en.tournamentDetail.overview;
+const ODDS = en.tournamentDetail.odds;
 
 /** The finished tournament's result: the champion, the final, who stood beside them. */
 const podium = () =>
@@ -907,6 +911,20 @@ describe("while it is being played", () => {
     await mount();
 
     expect(container.querySelector("#phases li .aqt-tnum")?.textContent).toBe(text);
+  });
+
+  it("puts the title odds between what is on and the bracket", async () => {
+    getOdds.mockResolvedValue({ state: "waiting", teams: [], updated_at: null });
+    getAllEncounters.mockResolvedValue(
+      encounterList([
+        ...playedBracket(),
+        makeEncounter(9, 1, ALPHA, GAMMA, [1, 1], { status: "in_progress", ended_at: null, is_live: true })
+      ])
+    );
+    await mount();
+
+    const order = [COPY.live.now, ODDS.title, COPY.bracketMini.title.replace("{stage}", "Playoff")];
+    expect(headings().filter((title) => order.includes(title))).toEqual(order);
   });
 
   it("shows the latest results and no live block when nothing is on", async () => {
@@ -1149,6 +1167,20 @@ describe("once it is over", () => {
     expect(text).toContain("Kenny");
     expect(text).toContain(COPY.result.finalScore.replace("{score}", "2–3"));
     expect(text).toContain(COPY.result.exitedIn.replace("{round}", "LB Final"));
+  });
+
+  it("puts the chances before the start right after the result", async () => {
+    const row = { title: null, place_low: null, place_high: null };
+    getOdds.mockResolvedValue({
+      state: "finished",
+      teams: [{ ...row, team_id: ALPHA.id, title_start: 0.4, place: 1 }],
+      updated_at: null
+    });
+    await mount();
+
+    const odds = card(ODDS.finishedTitle);
+    expect(odds?.textContent).toContain("40%");
+    expect(odds?.previousElementSibling?.contains(podium())).toBe(true);
   });
 
   it("shows the playoff standings' third place, not the lower-final loser or another stage's third", async () => {
