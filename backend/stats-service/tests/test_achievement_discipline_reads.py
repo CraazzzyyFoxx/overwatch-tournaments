@@ -364,6 +364,34 @@ class RuleDetailTests(_TwoGames):
                 self.assertEqual(expected_count, detail.count)
                 self.assertAlmostEqual(expected_count / players_in_game, detail.rarity)
 
+    async def test_the_detail_shows_the_rarity_its_list_shows(self) -> None:
+        self.slug = f"unearned-{self.tag}"
+        unearned = await self.rule(self.wo1, OW)
+        for workspace_id, rules in ((None, (self.ow1, self.lol1, unearned)), (self.wo1.id, (self.ow1, unearned))):
+            listed = {row.id: row.rarity for row in (await self._catalogue(workspace_id)).results}
+            for rule in rules:
+                with self.subTest(workspace_id=workspace_id, rule=rule.slug):
+                    detail = await achievements.get(
+                        self.session, rule.id, [], workspace_id=workspace_id, merge_slugs=workspace_id is None
+                    )
+                    self.assertEqual(listed[rule.id], detail.rarity)
+
+    async def test_the_pooled_detail_reuses_the_catalogues_rarity(self) -> None:
+        await self._catalogue()
+        statements: list[str] = []
+
+        def record(_conn, _cursor, statement, *_args) -> None:
+            statements.append(statement)
+
+        sa.event.listen(self.engine.sync_engine, "before_cursor_execute", record)
+        self.addCleanup(sa.event.remove, self.engine.sync_engine, "before_cursor_execute", record)
+        await achievements.get(self.session, self.ow2.id, [], merge_slugs=True)
+        self.assertEqual([], [sql for sql in statements if "evaluation_result" in sql])
+
+    async def test_an_unscoped_detail_divides_its_own_copy_by_every_player_of_the_game(self) -> None:
+        detail = await achievements.get(self.session, self.lol2.id, [])
+        self.assertAlmostEqual(2 / (self.baseline[LOL] + 5), detail.rarity)
+
     async def test_a_workspace_detail_counts_only_its_own_copy(self) -> None:
         detail = await achievements.get(self.session, self.lol2.id, ["count"], workspace_id=self.wl2.id)
         self.assertEqual(2, detail.count)

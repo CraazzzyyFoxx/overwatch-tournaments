@@ -27,7 +27,7 @@ class AchievementService:
     async def bulk_to_achievement_read(
         self,
         session: AsyncSession,
-        rules: typing.Sequence[tuple[AchievementRule, float]],
+        rules: typing.Sequence[tuple[AchievementRule, float | None]],
         entities: list[str],
         *,
         merge_slugs: bool = False,
