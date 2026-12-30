@@ -29,6 +29,7 @@ def _item(item_id: int, teams: Iterable[int], kind: StageItemType = StageItemTyp
 
 def _stage(stage_type: StageType, *items: Any, stage_id: int = 1, **settings: Any) -> Any:
     defaults: dict[str, Any] = {
+        "tournament_id": 1,
         "order": stage_id,
         "max_rounds": 5,
         "seed_ranking": "slot",
@@ -509,3 +510,63 @@ def test_a_run_out_of_time_gives_what_it_has_or_says_that_it_is_too_little(monke
         assert refused.value.status == "failed"
     clock = iter(range(10**9))
     assert refusal(plan, deadline=3) == "failed"
+
+
+def test_a_match_seated_before_its_feeder_is_played_is_no_bracket_to_simulate() -> None:
+    """Tournament 117 on the dev stand: the playoff was taken back to before its start and kept the teams that had gone
+    through. Every match looked seated, so one finalist took the title or fell to 7th, and nobody won in a third of the
+    runs. Production empties those seats with the result and refuses another team in a taken one."""
+    upper, lower = (1, 2, 3, 4), tuple(range(5, 13))
+    stage = _stage(
+        StageType.DOUBLE_ELIMINATION,
+        _item(1, upper, StageItemType.BRACKET_UPPER),
+        _item(2, lower, StageItemType.BRACKET_LOWER, order=1),
+    )
+    skeleton = generate_bracket(stage.stage_type, list(upper), lower_bracket_team_ids=list(lower))
+    links = [OddsLink(e.source_local_id, e.source_position, e.target_local_id, e.target_slot)
+             for e in skeleton.advancement_edges]  # fmt: skip
+    seats = {p.local_id: list(p.team_ids) for p in skeleton.pairings}
+    rounds = {p.local_id: p.round_number for p in skeleton.pairings}
+    done: list[int] = []
+    while len(done) < len(seats):
+        match = next(i for i, pair in seats.items() if i not in done and None not in pair)
+        done.append(match)
+        for link in links:
+            if link.source_id == match:  # the first slot always wins
+                seats[link.target_id][link.target_slot - 1] = seats[match][link.source_position - 1]
+
+    def bracket(finished: int, *, leftovers: bool) -> OddsPlan:
+        encounters = []
+        for i, match in enumerate(done):
+            fed = {
+                link.target_slot for link in links if link.target_id == match and link.source_id not in done[:finished]
+            }
+            teams = [t if leftovers or slot not in fed else None for slot, t in enumerate(seats[match], 1)]
+            encounters.append(_encounter(match, rounds[match], teams, (2, 0) if i < finished else None))
+        one = OddsStage(stage, status="live", encounters=encounters, best_of=dict.fromkeys(seats, 3), links=links)
+        return _plan((*upper, *lower), one)
+
+    for finished in (0, 3, 6):
+        places = _places(bracket(finished, leftovers=False), sims=200)
+        assert ((places == 1).sum(axis=1) == 1).all()
+        assert len({tuple(sorted(row)) for row in places.tolist()}) == 1
+        assert refusal(bracket(finished, leftovers=True)) == "waiting"
+    assert refusal(bracket(len(done), leftovers=True)) is None
+
+
+def test_a_run_that_does_not_give_everybody_one_place_is_no_answer() -> None:
+    """Somebody seated team 1 in both semifinals: one of its two places would overwrite the other."""
+    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, (1, 2, 3, 4), StageItemType.SINGLE_BRACKET))
+    drawn = _drawn(stage, (1, 2, 3, 4))
+    twice = [
+        replace(e, seats=(replace(e.seats[0], team_id=1), e.seats[1])) if e.round == 1 else e for e in drawn.encounters
+    ]
+    broken = _plan((1, 2, 3, 4), replace(drawn, encounters=twice))
+    assert refusal(broken) == "failed"
+    with pytest.raises(NoOdds, match="place") as refused:
+        _places(broken)
+    assert refused.value.status == "failed"
+
+    # A finished bracket without a champion: an old import lost one of its finalists.
+    lost = [_encounter(1, 1, (1, 4), (2, 0)), _encounter(2, 1, (2, 3), (2, 0)), _encounter(3, 2, (None, 2), (2, 0))]
+    assert refusal(_plan((1, 2, 3, 4), OddsStage(stage, status="completed", encounters=lost))) == "failed"

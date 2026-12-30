@@ -350,6 +350,44 @@ def test_without_a_model_or_an_honest_simulation_there_are_no_numbers() -> None:
     run_rolled_back(check)
 
 
+def test_a_bracket_that_gives_a_team_two_places_has_no_numbers_until_it_is_put_right(caplog) -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        a, b, c, d = [await field.team(3000 + 100 * i) for i in range(4)]
+        stage = await field.stage("single_elimination")
+        first, second = await field.series(stage, 1, (a, b)), await field.series(stage, 1, (a, c))
+        final = await field.series(stage, 2, (None, None))
+        await field.add(
+            *(
+                models.EncounterLink(
+                    tournament_id=field.tournament.id,
+                    source_encounter_id=source.id,
+                    source_position=1,
+                    target_encounter_id=final.id,
+                    target_slot=slot,
+                )
+                for slot, source in enumerate((first, second), 1)
+            )
+        )
+        await _register_model(session)
+        with _trained(session):
+            await _tick(session, field)
+            broken = await _odds(session, field)
+            assert (broken.status, broken.teams) == ("failed", [])
+            assert f"Tournament {field.tournament.id} has no odds" in caplog.text
+
+            seat = models.EncounterTeam
+            await session.execute(
+                sa.update(seat).where(seat.encounter_id == second.id, seat.team_id == a).values(team_id=d)
+            )
+            await _tick(session, field)
+            right = await _odds(session, field)
+            assert right.status == "ready"
+            assert sum(row["title"] for row in right.teams) == pytest.approx(1)
+
+    run_rolled_back(check)
+
+
 def test_the_plan_follows_the_flow_from_the_formation_to_the_playoff() -> None:
     async def check(session) -> None:
         field = await Field(session).open()
