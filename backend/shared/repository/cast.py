@@ -238,6 +238,12 @@ class CastRepository(BaseRepository[models.CastState]):
         ).all()
         return [row.id for row in rows if row.named] or [row.id for row in rows]
 
+    async def catalog_name(self, session: AsyncSession, *, discipline: str, kind: str, name: str) -> str | None:
+        """What the site calls the hero or map a match log calls ``name``."""
+        ids = await self.catalog_ids(session, discipline=discipline, kind=kind, name=name)
+        entity = models.CatalogEntity
+        return await session.scalar(sa.select(entity.name).where(entity.id == ids[0])) if ids else None
+
     async def public_picks(self, session: AsyncSession, tournament_id: int) -> CastPicksRow | None:
         """The matches picked in the broadcast that shows this tournament.
 

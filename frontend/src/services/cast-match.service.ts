@@ -18,7 +18,8 @@ const castMatchService = {
 
   /**
    * The log of the map in play, told by whoever made the game lobby: a captain
-   * of the match on air, or the caster. 409 once another match is on air.
+   * of the match, or the caster. A streak or a win is 409 once another match is
+   * on air; a state is taken of any match.
    */
   async reportLive(workspaceId: number, encounterId: number, report: CastLiveReport): Promise<void> {
     await apiFetch(`${base(workspaceId, encounterId)}/live`, {

@@ -93,12 +93,14 @@ DOCS: dict[str, dict] = {
         "summary": "Report the game's log",
         "description": (
             "Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). "
-            "What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over "
-            "the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by "
+            "What the Workshop log of the map in play has just told: a kill streak, which puts a plate over "
+            "the scenes for 8 seconds and is kept as a moment, a win, which marks the map, or the state of the map "
+            "(`state`), which the match page shows after the delay. The team is found by "
             "its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is "
             "told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A "
             "player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 "
-            "`cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the "
+            "`cast_match_changed` when the match is not on air, except for a state: it is taken of any match of the "
+            "community's tournaments (404 for another's). Over 30 reports per match in 10 seconds the "
             "rest are ignored."
         ),
     },
@@ -129,6 +131,19 @@ DOCS: dict[str, dict] = {
             "both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one "
             "whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, "
             "answers an empty list."
+        ),
+    },
+    "rpc.stream.encounter_live": {
+        "summary": "Get the map in play",
+        "description": (
+            "Permission: public; no authentication required (identity is optional and only used for "
+            "visibility). Where the map of the encounter stood `delay_s` seconds ago, as the game's log told it: map, "
+            "round, score, kills, who had a full ultimate, the last 8 kills. The delay is 120 seconds, or the "
+            "tournament's stream delay when that is longer, and it is the same for everybody, captains and organizers "
+            "included. `silent_s` says how long the lobby had told nothing by then. `state` is null while no report is "
+            "old enough, and again 16 minutes after the last one. Both sides are team ids; a player the rosters do not "
+            "know is left out, and a map the catalog does not know is null. An unknown encounter answers 404, as does "
+            "one whose tournament is hidden from the viewer; a mix encounter never has a state."
         ),
     },
     "rpc.stream.repoll": {

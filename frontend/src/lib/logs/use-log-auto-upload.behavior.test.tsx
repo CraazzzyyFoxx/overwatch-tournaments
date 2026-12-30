@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogDirectoryHandle, LogFileHandle } from "./browser-directory";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import WorkshopLogReader from "@/disciplines/overwatch/live-log";
 import { ApiError } from "@/lib/api/error";
 import type { CastLiveReport } from "@/types/cast.types";
 import { useLogAutoUpload, useLogAutoUploadStore } from "./use-log-auto-upload";
@@ -164,7 +165,7 @@ it("targets a mix lobby and keeps watching when the host re-renders with an equa
 });
 
 describe("while the match is on air", () => {
-  const LIVE = { workspaceId: 3, encounterId: 7, discipline: "overwatch" };
+  const LIVE = { workspaceId: 3, encounterId: 7, discipline: "overwatch", onAir: true };
   const row = (...fields: (string | number)[]) => `[00:00:00],${fields.join(",")}\n`;
   const START =
     row("match_start", 0, "Ilios", "Control", "Red", "Blue") +
@@ -179,8 +180,12 @@ describe("while the match is on air", () => {
     files.set(name, { lastModified: Date.now(), body: before + body });
   };
   const tick = async (ms = 2_000) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-  const told = () =>
-    reportLive.mock.calls.map(([, , report]: [number, number, CastLiveReport]) => (report.won ? "won" : report.kills?.count));
+  const reports = () => reportLive.mock.calls.map(([, , report]: [number, number, CastLiveReport]) => report);
+  /** What the scenes show. */
+  const events = () => reports().filter(({ state }) => !state);
+  const told = () => events().map(({ won, kills }) => (won ? "won" : kills?.count));
+  /** What the match page shows, by match time. */
+  const states = () => reports().flatMap(({ state }) => (state ? [state.time] : []));
 
   let root: ReturnType<typeof createRoot>;
   function Probe({ live }: { live: typeof LIVE | null }) {
@@ -224,19 +229,16 @@ describe("while the match is on air", () => {
 
     files.set("live.log", { lastModified: 3, body: START + streak(10, 12, 14) });
     await tick();
-    expect(reportLive.mock.calls).toEqual([
-      [
-        3,
-        7,
-        {
-          log: "live.log",
-          map: "Ilios",
-          team: ["Аня"],
-          opponents: ["Bob"],
-          kills: { player: "Аня", hero: "Ana", count: 3, at: 10, seconds: 4 }
-        }
-      ]
+    expect(events()).toEqual([
+      {
+        log: "live.log",
+        map: "Ilios",
+        team: ["Аня"],
+        opponents: ["Bob"],
+        kills: { player: "Аня", hero: "Ana", count: 3, at: 10, seconds: 4 }
+      }
     ]);
+    expect(reportLive).toHaveBeenCalledWith(3, 7, events()[0]);
 
     // Half a minute without a row is a quiet map, not its end.
     await tick(30_000);
@@ -276,7 +278,7 @@ describe("while the match is on air", () => {
     write(END);
     await tick();
     expect(told()).toEqual(["won"]);
-    expect(reportLive.mock.calls[0][2]).toMatchObject({ team: ["Аня"] });
+    expect(events()[0]).toMatchObject({ team: ["Аня"] });
   });
 
   it("tells the winner to a page opened just before the end", async () => {
@@ -308,7 +310,7 @@ describe("while the match is on air", () => {
     reportLive.mockRejectedValue(failure);
     write(streak(10, 12, 14));
     await tick(8_000);
-    expect(reportLive).toHaveBeenCalledTimes(asked);
+    expect(events()).toHaveLength(asked);
     reportLive.mockReset().mockResolvedValue(undefined);
     write(END);
     await tick(4_000);
@@ -336,8 +338,10 @@ describe("while the match is on air", () => {
       await tick();
       reportLive.mockImplementation(service.reportLive);
       write(streak(10, 12, 14));
-      await tick(40_000);
-      expect(silent).toHaveBeenCalledTimes(3);
+      await tick(50_000);
+      expect(events()).toHaveLength(3);
+      // And the state once.
+      expect(silent).toHaveBeenCalledTimes(4);
       reportLive.mockReset().mockResolvedValue(undefined);
       write(END);
       await tick(4_000);
@@ -417,8 +421,10 @@ describe("while the match is on air", () => {
     await tick();
     expect(told()).toEqual([3]);
 
-    await act(async () => root.render(<Probe live={null} />));
+    await act(async () => root.render(<Probe live={{ ...LIVE, onAir: false }} />));
     await tick(5_000);
+    // The match page goes on: only the scenes have moved to another match.
+    expect(states()).toEqual([0, 16]);
     await act(async () => root.render(<Probe live={LIVE} />));
     await tick(5_000);
     write(END);
@@ -461,5 +467,162 @@ describe("while the match is on air", () => {
     await tick(60_000);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "rejected" });
+  });
+
+  describe("or only played", () => {
+    const PLAYED = { ...LIVE, onAir: false };
+
+    it("tells where the map stands every five seconds and at the end, and no streaks", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      expect(reports()).toEqual([
+        {
+          log: "live.log",
+          map: "Ilios",
+          team: ["Аня"],
+          opponents: ["Bob"],
+          state: { time: 0, round: 0, finished: false, score: [0, 0], kills: [0, 0], ready: [], feed: [] }
+        }
+      ]);
+      // A row every two seconds for twenty.
+      for (let time = 2; time <= 20; time += 2) {
+        write(streak(time));
+        await tick();
+      }
+      expect(states()).toEqual([0, 6, 12, 18]);
+
+      write(END);
+      await tick();
+      expect(states()).toEqual([0, 6, 12, 18, 600]);
+      expect(reports().at(-1)?.state).toMatchObject({ finished: true, score: [2, 1], kills: [10, 0] });
+      write(row("player_stat", 600, 1, "Red", "Аня", "Ana"));
+      await tick(10_000);
+      expect(states()).toHaveLength(5);
+      expect(told()).toEqual([]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("says nothing while the file does not grow, and does not lose what came within the five seconds", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(streak(10));
+      await tick();
+      expect(states()).toEqual([0]);
+      await tick(60_000);
+      expect(states()).toEqual([0, 10]);
+    });
+
+    // The server takes such a log: the game may leave out the last line break.
+    const CUT = END.trimEnd();
+
+    it("uploads a log whose last row has no line break, once it has been quiet", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(CUT);
+      await tick(16_000);
+      expect(upload).not.toHaveBeenCalled();
+      await tick(10_000);
+      expect(upload).toHaveBeenCalledTimes(1);
+      // The cut row is growth, but says nothing until the file is quiet.
+      expect(states()).toEqual([0, 0, 600]);
+      expect(reports().at(-1)?.state).toMatchObject({ finished: true, score: [2, 1] });
+    });
+
+    it("uploads such a log that was finished when it was first seen, and tells nothing", async () => {
+      await open(PLAYED);
+      write(START + CUT);
+      await tick(30_000);
+      expect(upload).toHaveBeenCalledTimes(1);
+      expect(reportLive).not.toHaveBeenCalled();
+    });
+
+    it("tells the end to the match page when the room is left before the next look", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(END);
+      await act(async () => root.render(<Probe live={{ ...PLAYED, encounterId: 8 }} />));
+      await tick(30_000);
+      expect(states()).toEqual([0, 600]);
+      expect(reportLive.mock.calls.map(([, encounterId]) => encounterId)).toEqual([7, 7]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not tell the end twice when the room is left after it", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(END);
+      await tick();
+      await act(async () => root.unmount());
+      await tick(30_000);
+      expect(states()).toEqual([0, 600]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("looks for the end of a quiet log once, until it grows", async () => {
+      const settle = vi.spyOn(WorkshopLogReader.prototype, "settle");
+      await open(PLAYED);
+      write(START);
+      await tick();
+      settle.mockClear();
+      write(streak(10));
+      await tick(120_000);
+      expect(settle).toHaveBeenCalledTimes(1);
+      write(streak(200));
+      await tick(120_000);
+      expect(settle).toHaveBeenCalledTimes(2);
+      settle.mockRestore();
+    });
+
+    it("says nothing more of a map once the next one is told of, and still uploads its log", async () => {
+      await open(PLAYED);
+      write(START, "one.log");
+      await tick();
+      // Its end is seen only after twenty quiet seconds, and by then the next map is on.
+      write(CUT, "one.log");
+      await tick(10_000);
+      write(START, "two.log");
+      await tick(30_000);
+      expect(reports().map(({ log }) => log)).toEqual(["one.log", "one.log", "two.log"]);
+      expect(upload.mock.calls.map(([{ files: sent }]) => (sent[0] as File).name)).toEqual(["one.log"]);
+    });
+
+    it("does not read a file the server would refuse for its size", async () => {
+      const slice = vi.spyOn(Blob.prototype, "slice");
+      await open(PLAYED);
+      files.set("huge.txt", { lastModified: Date.now(), body: new Uint8Array(25 * 1024 * 1024 + 1) });
+      await tick(30_000);
+      expect(slice).not.toHaveBeenCalled();
+      // Sent as before, and the server says why it does not take it.
+      expect(upload).toHaveBeenCalledTimes(1);
+      slice.mockRestore();
+    });
+
+    it("reads nothing for an account that uploads by hand", async () => {
+      setting.autoUpload = false;
+      const list = vi.spyOn(folder, "values");
+      await open(PLAYED);
+      write(START + streak(10, 12, 14) + END);
+      await tick(60_000);
+      expect(list).not.toHaveBeenCalled();
+      expect(reportLive).not.toHaveBeenCalled();
+      list.mockRestore();
+    });
+
+    it("does not repeat a state the server has not taken, except the last one", async () => {
+      reportLive.mockRejectedValue(new TypeError("Failed to fetch"));
+      await open(PLAYED);
+      write(START);
+      await tick(4_000);
+      expect(states()).toEqual([0]);
+      write(END);
+      await tick(10_000);
+      expect(states()).toEqual([0, 600, 600, 600]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
   });
 });
