@@ -449,11 +449,15 @@ describe("while the match is on air", () => {
       expect(upload).not.toHaveBeenCalled();
     });
 
-    it("uploads in the next room a map begun while the last one still waits for its log", async () => {
+    it.each(["before", "after"])("uploads in the next room a map begun %s the last one is left", async (begun) => {
       await played();
+      if (begun === "before") {
+        write(START, "next.log");
+        await tick();
+      }
       await act(async () => root.render(<Probe live={{ ...LIVE, encounterId: 8 }} />));
       await tick(3_000);
-      write(START, "next.log");
+      if (begun === "after") write(START, "next.log");
       await tick(40_000);
       write(END, "next.log");
       await tick(30_000);
