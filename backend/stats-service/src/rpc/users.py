@@ -75,6 +75,8 @@ def _user_ids(data: dict[str, Any]) -> list[int]:
         user_ids = list(dict.fromkeys(int(raw) for raw in c.q(data, "user_id") or ()))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="user_id must be an integer") from exc
+    if any(not 0 < user_id < 2**63 for user_id in user_ids):
+        raise HTTPException(status_code=422, detail="Invalid user_id")
     if not user_ids or len(user_ids) > MAX_SUB_ROLE_USERS:
         raise HTTPException(status_code=422, detail=f"between 1 and {MAX_SUB_ROLE_USERS} user_id values")
     return user_ids

@@ -78,8 +78,10 @@ class SubRolesTests(IsolatedAsyncioTestCase):
 
 class UserIdsTests(TestCase):
     def test_bad_id_lists_are_refused(self) -> None:
-        for raw in (None, [], ["x"], [str(n) for n in range(MAX_SUB_ROLE_USERS + 1)]):
+        too_many = [str(n) for n in range(1, MAX_SUB_ROLE_USERS + 2)]
+        for raw in (None, [], ["x"], ["0"], ["-1"], ["1", str(2**63)], too_many):
             with self.subTest(raw=raw), self.assertRaises(BaseAPIException) as refused:
                 _user_ids({"query": {} if raw is None else {"user_id": raw}})
             self.assertEqual(422, refused.exception.status_code)
         self.assertEqual([1], _user_ids({"query": {"user_id": ["1", "1"]}}))
+        self.assertEqual([2**63 - 1], _user_ids({"query": {"user_id": [str(2**63 - 1)]}}))

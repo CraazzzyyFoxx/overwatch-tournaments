@@ -72,6 +72,21 @@ def test_the_walk_forward_never_reads_the_future():
     pd.testing.assert_series_equal(known, after[after.tournament_id == first].set_index("person").p)
 
 
+def test_the_walk_forward_gives_a_rare_hero_no_weight():
+    even = [HITSCAN, PROJECTILE] * 20
+    roster = pd.concat(
+        [_roster(n, even, f"2022-0{n}-01", f"2022-0{n}-02") for n in (1, 2, 3, 6)],
+        ignore_index=True,
+    )
+    hero = _hero(roster)
+    # Two players of opposite sub-roles, each alone on a hero with two hours behind it.
+    hero.loc[hero.wm == 1, "hero"] = "rare-hitscan"
+    hero.loc[hero.wm == 2, "hero"] = "rare-projectile"
+    p = fit.walk_forward(roster, hero, "damage").set_index("person").p
+    assert p[1] == p[2]
+    assert p[3] < 0.25 and p[4] > 0.75
+
+
 def test_the_checks_refuse_a_model_no_better_than_guessing():
     result = pd.DataFrame({"y": [1, 1, 1, 0], "p": [0.9, 0.9, 0.9, 0.9]})
     assert fit.checks(result) == {"beats_constant": False, "named_right": False}

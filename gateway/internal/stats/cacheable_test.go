@@ -54,8 +54,12 @@ func TestDraftCardRouteIsPublicAndWorkspaceScoped(t *testing.T) {
 }
 
 // Dispatch forwards only the query params a route declares, and the worker
-// refuses this read with 422 without either of them.
-func TestSubRolesRouteIsPublicAndForwardsItsQuery(t *testing.T) {
+// refuses this read with 422 without either of them. Uncached: see
+// PublicCacheableReads.
+func TestSubRolesRouteIsPublicUncachedAndForwardsItsQuery(t *testing.T) {
+	if _, cached := PublicCacheableReads["/api/v1/users/sub-roles"]; cached {
+		t.Error("sub-roles must not be cached at the gateway")
+	}
 	for _, r := range PublicReadRoutes {
 		if r.Pattern != "/api/v1/users/sub-roles" {
 			continue

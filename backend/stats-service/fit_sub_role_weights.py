@@ -83,11 +83,12 @@ def _shares(seconds: pd.DataFrame, heroes: pd.Index) -> np.ndarray:
     return seconds.reindex(columns=heroes, fill_value=0.0).div(total, axis=0).fillna(0.0).to_numpy()
 
 
-def _fit(seconds: pd.DataFrame, heroes: pd.Index, y: pd.Series) -> tuple[float, np.ndarray]:
-    """``(intercept, weights)``; positive is the pair's second sub-role."""
+def _fit(seconds: pd.DataFrame, y: pd.Series) -> tuple[pd.Index, float, np.ndarray]:
+    """``(heroes, intercept, weights)`` over the heroes with enough time; positive is the pair's second sub-role."""
+    heroes = seconds.columns[seconds.sum() >= MIN_HERO_SECONDS]
     x = np.column_stack([np.ones(len(seconds)), _shares(seconds, heroes)])
     w = ridge_logistic(x, y.to_numpy(float), np.zeros(x.shape[1]), RIDGE)
-    return float(w[0]), w[1:]
+    return heroes, float(w[0]), w[1:]
 
 
 def _training(labels: pd.DataFrame, seconds: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
@@ -118,8 +119,7 @@ def walk_forward(roster: pd.DataFrame, hero: pd.DataFrame, role: str) -> pd.Data
         train, y = _training(labels[labels.end < cut], seconds)
         if len(train) < MIN_TRAIN_ROSTERS:
             continue
-        heroes = train.columns[train.sum() > 0]
-        intercept, weights = _fit(train, heroes, y)
+        heroes, intercept, weights = _fit(train, y)
         past = play[(play.end < cut) & (play.start >= cut - PLAY_WINDOW) & play.person.isin(test.person)]
         mine = past.groupby(["person", "hero"]).sec.sum().unstack(fill_value=0.0)
         mine = mine[mine.sum(axis=1) >= MIN_SECONDS]
@@ -131,8 +131,7 @@ def walk_forward(roster: pd.DataFrame, hero: pd.DataFrame, role: str) -> pd.Data
 def final_model(roster: pd.DataFrame, hero: pd.DataFrame, role: str) -> tuple[SubRoleModel, int]:
     """The weights to ship, from every trusted label, and the number of rosters behind them."""
     train, y = _training(_role_labels(roster, role), _roster_seconds(hero, role))
-    heroes = train.columns[train.sum() >= MIN_HERO_SECONDS]
-    intercept, weights = _fit(train, heroes, y)
+    heroes, intercept, weights = _fit(train, y)
     table = {slug: round(float(weight), 3) for slug, weight in zip(heroes, weights, strict=True)}
     return SubRoleModel(*PAIRS[role], round(intercept, 3), table), len(train)
 
