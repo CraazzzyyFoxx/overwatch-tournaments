@@ -7,7 +7,8 @@ Revises: factdrop01
 rejects every log with a stat that has no active row, so the two rows come with the migration. The projection finds the
 same values later and changes nothing.
 
-The ``impact_v2`` baselines stay: the previous release reads them if this one is rolled back.
+The previous release retires both stats when it starts after a rollback, so the upgrade also reactivates rows it finds;
+they keep their id and slot. The ``impact_v2`` baselines stay for that release to read.
 """
 
 from collections.abc import Sequence
@@ -31,7 +32,7 @@ def upgrade() -> None:
                    AS v (code, name, aggregation, sort_order)
         WHERE d.code = 'overwatch'
         ORDER BY v.sort_order
-        ON CONFLICT (discipline, code) DO NOTHING
+        ON CONFLICT (discipline, code) DO UPDATE SET active = true
         """
     )
 

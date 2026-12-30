@@ -713,6 +713,26 @@ derived non-character fact codes (kill-feed event counts, decisive kills among t
 Fight metadata is reassigned as complete JSON values. Each match has its own flush/evidence/commit
 boundary. Objectiveless resolution adjusts native score facts, not accepted live-game results.
 
+Rolling back past `impactv301` (`impact_v3`): the previous tag's `alembic upgrade head` does not know that revision, so
+its deploy stops at the migrations. In this order:
+
+1. On the host, while the new tag is still checked out and running, downgrade with **its** image to the previous tag's
+   head. This keeps both decisive kills stats and the `impact_v2` baselines, and the running services go on working:
+
+   ```
+   IMAGE_TAG=<new tag> flock -w 900 /run/lock/owt-db.lock \
+       docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc alembic downgrade factdrop01
+   ```
+
+2. Deploy the previous tag as usual. Its `app-svc` retires the two stats when it starts.
+3. In its `stats-worker`, run `python backfill_impact.py`: it scores the maps again with the `impact_v2` baselines. Then
+   re-evaluate the achievements of each workspace.
+
+On the way back, deploy the new tag as usual: its migration reactivates both stats under their old id and slot before
+any service restarts. Then recompute the baselines and run `python backfill_impact.py` in `stats-worker`, because every
+map holds `impact_v2` facts by then, and re-evaluate the achievements. A log parked as `awaiting_link` by
+either release can be bound by the other.
+
 In compose, `stats-svc` and `stats-worker` are built from `backend/` with `APP_PATH=stats` (image
 `owt-stats`) and depend on healthy `redis`, `rabbitmq` and `proxy`. Dev runs
 `faststream run serve_rpc:app --reload` / `serve_worker:app --reload` with the service and `shared/`
