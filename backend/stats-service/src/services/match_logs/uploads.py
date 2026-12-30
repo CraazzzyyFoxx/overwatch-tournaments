@@ -322,7 +322,8 @@ class UploadService:
                 uploaded.append(
                     schemas.LogUploadItem(
                         record_id=record.id,
-                        filename=record.filename,
+                        # Not the job's: the same bytes sent before may have come under another name.
+                        filename=filename,
                         attached_encounter_id=record.hint_encounter_id,
                         missing_events=discipline(record.discipline).missing_events(row_types),
                     )

@@ -83,6 +83,8 @@ it("says so even when another file of the upload was refused", async () => {
 
   expect(notify.warning).toHaveBeenCalledOnce();
   expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  // Only the refused file is left to send again.
+  expect([...document.querySelectorAll("button")].map((button) => button.textContent)).toContain("Upload 1 file");
 });
 
 it("only confirms complete logs, an older worker's reply included", async () => {

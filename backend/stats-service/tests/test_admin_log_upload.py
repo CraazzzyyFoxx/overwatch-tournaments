@@ -219,6 +219,10 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
             [["kills", "ultimates"], ["ultimates"], ["kills"], []],
             [item["missing_events"] for item in envelope["data"]["uploaded"]],
         )
+        # The stored job keeps the name its bytes first came under; the answer names the file that was sent.
+        self.assertEqual(
+            ["0.log", "1.log", "2.log", "3.log"], [item["filename"] for item in envelope["data"]["uploaded"]]
+        )
 
     async def _upload_without_log_create(
         self, *, captain: bool = False, caster_of: int | None = None, encounter_id: int | None = 9

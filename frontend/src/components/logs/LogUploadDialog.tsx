@@ -142,7 +142,7 @@ function DirectoryUploadDialog({
     },
     onSuccess: (result) => {
       const uploadedCount = result.uploaded.length;
-      const uploadedNames = new Set(result.uploaded.map((item) => item.filename.split(/[\\/]/).at(-1) ?? item.filename));
+      const uploadedNames = new Set(result.uploaded.map((item) => item.filename));
       setSelectedKeys((keys) => new Set(Array.from(keys).filter((key) => !uploadedNames.has(key.slice(key.indexOf(":") + 1)))));
       setListing((current) => current ? { ...current, files: current.files.filter((file) => !uploadedNames.has(file.name)) } : null);
       setPicked((current) => ({ ...current, files: current.files.filter((file) => !uploadedNames.has(file.name)) }));
@@ -155,7 +155,7 @@ function DirectoryUploadDialog({
           description: (
             <ul className="space-y-1">
               {incomplete.map((item) => (
-                <li key={item.record_id} className="wrap-anywhere">
+                <li key={item.filename} className="wrap-anywhere">
                   {`${item.filename}: ${t("missingEvents", { missing: item.missing_events!.join("_") })}`}
                 </li>
               ))}
