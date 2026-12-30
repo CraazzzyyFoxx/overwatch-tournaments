@@ -11,6 +11,7 @@ now always simulates a virtual double round robin over the registered teams.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
 from datetime import UTC, datetime
@@ -24,6 +25,7 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.services.encounter.result import reopen
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -56,7 +58,7 @@ class ScheduleLeakageTests(TestCase):
         distribution = standings_forecast.simulate_standings(
             matchups,
             teams,
-            n_iter=4000,
+            n_iter=40_000,
             rng=np.random.default_rng(0),
         )
         return {int(r.team_id): float(r.prob_top1) for r in distribution.itertuples(index=False)}
@@ -171,6 +173,48 @@ def test_the_forecast_is_frozen_once_a_series_is_finished() -> None:
         assert await _stored(session, field.tournament.id) == before
         assert await run(refreeze=True) == 2
         assert (await _stored(session, field.tournament.id))[strong][:2] == (1.2, 1.0)
+
+    run_rolled_back(check)
+
+
+def test_a_result_that_was_taken_back_or_lands_during_the_run_freezes_the_forecast() -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        teams = await field.team(3500), await field.team(2500)
+        series = await field.series(await field.stage("round_robin"), 1, teams)
+        never, late = await Field(session).open(), None
+        pair = await never.team(3500), await never.team(2500)
+        late = await never.series(await never.stage("round_robin"), 1, pair)
+        await _artifact(session, STANDINGS.model_version)
+
+        async def run(tournament: Field, **options) -> int:
+            with patch.object(runner, "load_artifact_or_none", return_value=MODEL):
+                return await runner.run_standings_for_tournament(
+                    session, tournament.tournament.id, n_iter=20, **options
+                )
+
+        assert await run(field) == 2
+        before = await _stored(session, field.tournament.id)
+        await field.confirm(series, 2, 0)
+        await reopen(session, series, actor_user_id=None, reason="wrong score")
+        await session.execute(sa.update(models.Player).where(models.Player.team_id == teams[1]).values(rank=5000))
+        assert await run(field) == 0
+        assert await _stored(session, field.tournament.id) == before
+
+        # The first result lands while the forecast is simulated: only an operator writes one after it.
+        simulate = ow_exports.simulate_standings
+
+        def then_a_result(*args, **options):
+            distribution = simulate(*args, **options)
+            asyncio.run_coroutine_threadsafe(never.confirm(late, 2, 0), loop).result()
+            return distribution
+
+        loop = asyncio.get_running_loop()
+        with patch.object(ow_exports, "simulate_standings", then_a_result):
+            assert await run(never) == 0
+        assert await _stored(session, never.tournament.id) == {}
+        assert await run(never) == 0
+        assert await run(never, refreeze=True) == 2
 
     run_rolled_back(check)
 

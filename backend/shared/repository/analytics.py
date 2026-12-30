@@ -235,7 +235,8 @@ class AnalyticsTournamentOddsRepository:
         return await session.get(models.AnalyticsTournamentOdds, tournament_id, populate_existing=True)
 
     async def upsert(self, session: AsyncSession, row: dict[str, Any]) -> bool:
-        """Store ``row`` unless a newer generation is there; ``start`` only when the row carries one.
+        """Store ``row`` unless a newer generation is there, or it failed and this generation is ``ready``; ``start`` only
+        when the row carries one.
 
         Returns whether the row was written.
         """
@@ -252,7 +253,10 @@ class AnalyticsTournamentOddsRepository:
                     "start": sa.func.coalesce(new.start, odds.start),
                     "computed_at": new.computed_at,
                 },
-                where=odds.generation <= new.generation,
+                where=sa.or_(
+                    odds.generation < new.generation,
+                    sa.and_(odds.generation == new.generation, sa.or_(new.status != "failed", odds.status != "ready")),
+                ),
             ).returning(odds.tournament_id)
         )
         return written is not None

@@ -138,7 +138,7 @@ def test_the_standings_simulation_runs_outside_a_transaction() -> None:
             patch.object(runner, "_algorithm_id", touching(1)),
             patch.object(runner.registry_service, "load_active_artifact", touching(SimpleNamespace(storage_uri="s"))),
             patch.object(runner, "load_artifact_or_none", lambda _uri: model),
-            patch.object(runner, "_forecast_is_frozen", touching(False)),
+            patch.object(runner._audits, "ever_confirmed", touching(False)),
             patch.object(runner, "_predates", touching(True)),
             patch.object(runner, "build_team_priors", touching(priors)),
             patch.object(OW, "simulate_standings", simulate),

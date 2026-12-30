@@ -17,9 +17,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core import enums
 from shared.division_grid import DEFAULT_GRID, canonical_division_number
 from shared.domain.analytics import ShiftModel, StandingsModel
+from shared.repository import EncounterResultAuditRepository, TournamentRecalculationStateRepository
 from shared.services.workspace_scope import get_division_grid, get_tournament_workspace_id
 from src.core.analytics_exports import tournament_module
 
@@ -31,6 +31,9 @@ from ..training.splits import first_day
 from .player_anomaly_runner import run_player_anomalies_for_tournament
 
 logger = logging.getLogger(__name__)
+
+_audits = EncounterResultAuditRepository()
+_recalculations = TournamentRecalculationStateRepository()
 
 __all__ = (
     "run_performance_for_tournament",
@@ -224,24 +227,6 @@ def _build_matchups(feature_frame: pd.DataFrame, p_home) -> pd.DataFrame:
     )
 
 
-async def _forecast_is_frozen(session: AsyncSession, tournament_id: int, algorithm_id: int) -> bool:
-    """Whether a forecast is stored and the tournament has a finished series."""
-    stored, encounter = models.AnalyticsStandingsDistribution, models.Encounter
-    return bool(
-        await session.scalar(
-            sa.select(
-                sa.and_(
-                    sa.exists().where(stored.tournament_id == tournament_id, stored.algorithm_id == algorithm_id),
-                    sa.exists().where(
-                        encounter.tournament_id == tournament_id,
-                        encounter.status == enums.EncounterStatus.COMPLETED,
-                    ),
-                )
-            )
-        )
-    )
-
-
 async def _predates(session: AsyncSession, artifact: models.MLModelArtifact, tournament_id: int) -> bool:
     """Whether everything the model was fitted on was over before the tournament started."""
     trained_through = (artifact.metrics or {}).get("trained_through")
@@ -258,9 +243,9 @@ async def run_standings_for_tournament(
 ) -> int:
     """Forecast the places before the tournament, with the strengths the live odds start from.
 
-    Once a series is finished a stored forecast is frozen: over- and underperformance is measured against it, so a
-    retrained model or an edited rank must not move it. Then nothing is written and 0 returned, unless ``refreeze``
-    (the CLI and the backtest) asks for it.
+    The first confirmed result freezes the forecast for good, taken back or not: over- and underperformance is measured
+    against it, so a retrained model or an edited rank must not move it. From then on nothing is written and 0 returned,
+    not even where no forecast exists, unless ``refreeze`` (the CLI and the backtest) asks for it.
 
     Writes only ``analytics.standings_distribution``; the read API derives the
     scalar ``predicted_place`` from ``round(mean_position)`` on demand.
@@ -282,7 +267,7 @@ async def run_standings_for_tournament(
     if algorithm_id is None:
         logger.warning("No %s algorithm row; run training first", declaration.algorithm_name)
         return 0
-    if not refreeze and await _forecast_is_frozen(session, tournament_id, algorithm_id):
+    if not refreeze and await _audits.ever_confirmed(session, tournament_id):
         return 0
     artifact = await registry_service.load_active_artifact(
         session,
@@ -316,13 +301,18 @@ async def run_standings_for_tournament(
     if matchups.empty:
         return 0
     teams = sorted({int(t) for t in matchups["home_team_id"].tolist() + matchups["away_team_id"].tolist()})
-    # CPU, quadratic in teams (about 26 s for 64 at n_iter=5000): no read transaction idles across it (pgBouncer, 60 s).
+    # CPU, quadratic in teams: no read transaction idles across it (pgBouncer, 60 s).
     await session.commit()
     # In a thread: the live odds run this beside everything else on the worker's loop.
     distribution = await asyncio.to_thread(exports.simulate_standings, matchups, teams, n_iter=n_iter)
     if distribution.empty:
         return 0
 
+    # Again, with every result writer waiting: one may have been confirmed during the simulation.
+    await _recalculations.lock_requested(session, tournament_id)
+    if not refreeze and await _audits.ever_confirmed(session, tournament_id):
+        await session.commit()
+        return 0
     # Idempotent upsert: distribution table.
     await session.execute(
         sa.delete(models.AnalyticsStandingsDistribution).where(

@@ -121,10 +121,6 @@ class OddsPlan:
     #: The teams of every completed formation node, in its output order.
     formations: Mapping[int, Sequence[int]] = field(default_factory=dict)
 
-    @property
-    def started(self) -> bool:
-        return any(encounter.completed for one in self.stages for encounter in one.encounters)
-
 
 class NoOdds(ValueError):
     """There is no honest answer; ``status`` is the one to store."""

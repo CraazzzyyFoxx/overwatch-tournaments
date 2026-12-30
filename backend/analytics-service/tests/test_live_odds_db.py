@@ -5,24 +5,30 @@ Real Postgres. Everything a test writes stays in one transaction that is rolled 
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
 from shared.disciplines.overwatch.analytics.features.team_elo import load_rosters, load_series
 from shared.disciplines.overwatch.analytics.models.win_model import WinModel
 from shared.repository import AnalyticsTournamentOddsRepository
+from shared.services.encounter.result import reopen
+from shared.testing.db import real_db_sessionmaker
+from src.domain import odds
 from src.services import live_odds
 from src.services.ml.inference import runner
 from src.worker.live_odds import refresh_live_odds
-from tests.field import Field, run_rolled_back
+from tests.field import Field, run_rolled_back, sessions_on
 from tests.ow_analytics import exports as ow_exports
 
 odds_repo = AnalyticsTournamentOddsRepository()
@@ -31,10 +37,9 @@ odds_repo = AnalyticsTournamentOddsRepository()
 @contextmanager
 def _trained(session: AsyncSession, model: WinModel | None = None) -> Iterator[None]:
     """The worker on the test's connection, with this win model."""
-    sessions = async_sessionmaker(session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint")
     model = model or WinModel(rank_weight=0.24, elo_weight=0.7, spread=0.9)
     with (
-        patch("src.core.db.async_session_maker", sessions),
+        patch("src.core.db.async_session_maker", sessions_on(session.bind)),
         patch.object(runner, "load_artifact_or_none", return_value=model),
     ):
         yield
@@ -183,8 +188,23 @@ def test_an_older_generation_never_replaces_a_newer_one() -> None:
         assert not await odds_repo.upsert(session, {**row, "generation": 4, "status": "failed"})
         assert (await odds_repo.get(session, tournament.id)).status == "ready"
         # The same generation may be stored again.
-        assert await odds_repo.upsert(session, {**row, "generation": 5, "status": "failed"})
-        assert (await odds_repo.get(session, tournament.id)).status == "failed"
+        assert await odds_repo.upsert(session, {**row, "generation": 5, "status": "waiting"})
+        assert (await odds_repo.get(session, tournament.id)).status == "waiting"
+
+    run_rolled_back(check)
+
+
+def test_a_failed_run_never_replaces_the_ready_odds_of_its_generation() -> None:
+    async def check(session) -> None:
+        tournament = (await Field(session).open()).tournament
+        row = {"tournament_id": tournament.id, "generation": 8, "teams": [{"team_id": 1}]}
+        failed = {"tournament_id": tournament.id, "status": "failed", "teams": []}
+        assert await odds_repo.upsert(session, {**failed, "generation": 8})
+        assert await odds_repo.upsert(session, {**row, "status": "ready"})
+        assert not await odds_repo.upsert(session, {**failed, "generation": 8})
+        stored = await odds_repo.get(session, tournament.id)
+        assert (stored.status, stored.teams) == ("ready", [{"team_id": 1}])
+        assert await odds_repo.upsert(session, {**failed, "generation": 9})
 
     run_rolled_back(check)
 
@@ -414,5 +434,201 @@ def test_the_plan_follows_the_flow_from_the_formation_to_the_playoff() -> None:
             places = {row["team_id"]: row["place"] for row in drawn.teams}
             assert places == {a: None, b: None, c: None, d: 4, e: 5}
             assert drawn.start == planned.start
+
+    run_rolled_back(check)
+
+
+@contextmanager
+def _committed_worker(factory: Any) -> Iterator[None]:
+    """The worker on connections of its own, with a trained model nobody has to register."""
+    artifact = SimpleNamespace(storage_uri="file:///nowhere", metrics={"trained_through": "2000-01-01"})
+    with (
+        patch("src.core.db.async_session_maker", factory),
+        patch.object(runner.registry_service, "load_active_artifact", AsyncMock(return_value=artifact)),
+        patch.object(
+            runner, "load_artifact_or_none", return_value=WinModel(rank_weight=0.24, elo_weight=0.7, spread=0.9)
+        ),
+    ):
+        yield
+
+
+def test_a_result_that_lands_during_a_run_is_in_neither_half_of_it_and_the_run_is_dropped() -> None:
+    async def main() -> None:
+        async with real_db_sessionmaker() as factory, factory() as session, factory() as captain:
+            await runner.registry_service.ensure_algorithm(session, ow_exports.MODELS["standings"].algorithm_name)
+            field, (a, *_), drawn = await _group_of_four(session)
+            await field.recalculated()
+            await session.commit()
+            try:
+                with _committed_worker(factory):
+                    await refresh_live_odds()
+                    before = await _odds(session, field)
+                    assert (before.status, before.generation) == ("ready", 1)
+                    await field.recalculated()  # a round got longer
+                    await session.commit()
+
+                    load_plan, play_out = live_odds.LiveOddsService.load_plan, live_odds._play_out
+                    runs = []
+
+                    async def then_a_result(*args: Any) -> Any:
+                        plan = await load_plan(*args)
+                        if not runs:
+                            other = Field(captain)
+                            other.workspace, other.tournament = field.workspace, field.tournament
+                            await other.confirm(await captain.get_one(models.Encounter, drawn[0].id), 2, 0)
+                            await other.recalculated()
+                            await captain.commit()
+                        return plan
+
+                    def spy(plan: Any, series: Any, *args: Any, **options: Any) -> Any:
+                        finished = sum(e.completed for stage in plan.stages for e in stage.encounters)
+                        runs.append((finished, len(series)))
+                        return play_out(plan, series, *args, **options)
+
+                    with (
+                        patch.object(live_odds.LiveOddsService, "load_plan", then_a_result),
+                        patch.object(live_odds, "_play_out", spy),
+                    ):
+                        await refresh_live_odds()
+                        assert runs == [(0, 0)]
+                        assert await _odds(session, field) == before
+                        await refresh_live_odds()
+                    assert runs == [(0, 0), (1, 1)]
+                    after = await _odds(session, field)
+                    assert (after.status, after.generation, after.start) == ("ready", 3, before.start)
+                    title = {row["team_id"]: row["title"] for row in after.teams}
+                    assert title[a] > before.start[str(a)] + 0.1
+            finally:
+                await field.remove()
+
+    asyncio.run(main())
+
+
+def test_the_start_is_over_once_a_result_was_confirmed_even_if_it_was_taken_back() -> None:
+    async def check(session) -> None:
+        field, _, drawn = await _group_of_four(session)
+        await _register_model(session)
+        with _trained(session):
+            await _tick(session, field)
+            start = (await _odds(session, field)).start
+            await field.confirm(drawn[0], 2, 0)
+            await reopen(session, drawn[0], actor_user_id=None, reason="wrong score")
+            drawn[1].best_of = 1  # the odds do change
+            await _tick(session, field)
+            again = await _odds(session, field)
+            assert (again.status, again.generation, again.start) == ("ready", 2, start)
+            assert {str(row["team_id"]): row["title"] for row in again.teams} != start
+
+    run_rolled_back(check)
+
+
+def test_a_tournament_that_vanished_costs_the_others_nothing() -> None:
+    async def check(session) -> None:
+        gone, _, _ = await _group_of_four(session)
+        healthy, _, _ = await _group_of_four(session)
+        await _register_model(session)
+        stale = live_odds.live_odds_service.stale
+
+        async def then_deleted(worker: AsyncSession) -> Any:
+            rows = await stale(worker)
+            await worker.commit()
+            await session.execute(sa.delete(models.Tournament).where(models.Tournament.id == gone.tournament.id))
+            await session.commit()
+            return rows
+
+        with _trained(session), patch.object(live_odds.live_odds_service, "stale", then_deleted):
+            await _tick(session, gone, healthy)
+        assert (await _odds(session, healthy)).status == "ready"
+        assert await odds_repo.get(session, gone.tournament.id) is None
+
+        # Nor does one whose failure cannot be stored.
+        with (
+            _trained(session),
+            patch.object(live_odds.live_odds_service, "refresh", side_effect=RuntimeError("broken")) as refresh,
+            patch.object(live_odds.live_odds_service, "store", side_effect=RuntimeError("the database is away")),
+        ):
+            other, _, _ = await _group_of_four(session)
+            await _tick(session, healthy, other)
+            assert refresh.await_count == 2
+
+    run_rolled_back(check)
+
+
+def test_one_deadline_covers_the_whole_run_of_a_tournament() -> None:
+    async def check(session) -> None:
+        field, _, _ = await _group_of_four(session)
+        await _register_model(session)
+        with _trained(session):
+            # Loading alone may take it all ...
+            async def hangs(*args: Any) -> None:
+                await asyncio.sleep(60)
+
+            with patch.object(live_odds, "RUN_SECONDS", 1), patch.object(live_odds, "load_pins", hangs):
+                await _tick(session, field)
+            assert (await _odds(session, field)).status == "failed"
+
+            # ... and what the forecast took is missing for the simulations.
+            forecast = live_odds.run_standings_for_tournament
+
+            async def slow(*args: Any, **options: Any) -> int:
+                written = await forecast(*args, **options)
+                clock.monotonic.return_value += live_odds.RUN_SECONDS + 1
+                return written
+
+            clock = Mock(monotonic=Mock(return_value=1000.0))
+            with (
+                patch.object(live_odds, "time", clock),
+                patch.object(odds, "time", clock),
+                patch.object(live_odds, "run_standings_for_tournament", slow),
+            ):
+                await _tick(session, field)
+            assert (await _odds(session, field)).status == "failed"
+            await _tick(session, field)
+            assert (await _odds(session, field)).status == "ready"
+
+    run_rolled_back(check)
+
+
+def test_a_draft_stage_is_seated_from_its_formation_again_unless_an_import_named_its_seats() -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        a, b, c = [await field.team(3000) for _ in range(3)]
+        stage = await field.stage("single_elimination")
+        await field.item(stage, a, b, kind="single_bracket")
+        match = await field.series(stage, 1, (a, b))
+        kind = enums.FlowNodeKind
+        formation, node = [
+            models.FlowNode(tournament_id=field.tournament.id, name=kind_, kind=kind_, stage_id=stage_id, status=status)
+            for kind_, stage_id, status in ((kind.FORMATION, None, "completed"), (kind.STAGE, stage.id, "draft"))
+        ]
+        await field.add(formation, node)
+        await field.add(
+            models.FlowEdge(
+                tournament_id=field.tournament.id,
+                source_node_id=formation.id,
+                source_port="teams",
+                target_node_id=node.id,
+                target_port="participants",
+            ),
+            # The formation was opened again: c took the place of b.
+            *(
+                models.FlowNodeResult(node_id=formation.id, port="teams", rank=i, team_id=team, state="final")
+                for i, team in enumerate((a, c), 1)
+            ),
+        )
+        await _register_model(session)
+
+        async def contenders() -> set[int]:
+            with _trained(session):
+                await _tick(session, field)
+            row = await _odds(session, field)
+            assert row.status == "ready"
+            return {team["team_id"] for team in row.teams if team["title"] > 0}
+
+        assert await contenders() == {a, c}
+        source = models.ChallongeSource(tournament_id=field.tournament.id, stage_id=stage.id, challonge_tournament_id=1)
+        await field.add(source)
+        await field.add(models.ChallongeMatchMapping(source_id=source.id, challonge_match_id=1, encounter_id=match.id))
+        assert await contenders() == {a, b}
 
     run_rolled_back(check)

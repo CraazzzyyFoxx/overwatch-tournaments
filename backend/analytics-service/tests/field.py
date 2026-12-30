@@ -6,14 +6,30 @@ import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 
 from shared import models
 from shared.core import enums
 from shared.models.encounter import ScoringRule
+from shared.services.encounter.result import apply_result
 from shared.testing.db import real_db_sessionmaker
+
+
+class _OneTransaction(AsyncSession):
+    """A session inside the test's transaction, whose isolation nobody can change any more."""
+
+    async def connection(self, *args: Any, execution_options: Any = None, **kwargs: Any) -> AsyncConnection:
+        return await super().connection(*args, **kwargs)
+
+
+def sessions_on(connection: AsyncConnection) -> async_sessionmaker[AsyncSession]:
+    """Sessions whose commits only release savepoints of ``connection``'s transaction."""
+    return async_sessionmaker(
+        connection, class_=_OneTransaction, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
 
 
 def run_rolled_back(check: Callable[[AsyncSession], Awaitable[None]]) -> None:
@@ -22,9 +38,8 @@ def run_rolled_back(check: Callable[[AsyncSession], Awaitable[None]]) -> None:
     async def main() -> None:
         async with real_db_sessionmaker() as factory, factory.kw["bind"].connect() as conn:
             outer = await conn.begin()
-            sessions = async_sessionmaker(conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
             try:
-                async with sessions() as session:
+                async with sessions_on(conn)() as session:
                     await check(session)
             finally:
                 await outer.rollback()
@@ -52,7 +67,23 @@ class Field:
             workspace_id=self.workspace.id, preset="wins", game_formula="win", end_formula="games >= best_of"
         )
         await self.add(self.tournament, self.rule)
+        self.ids = self.tournament.id, self.workspace.id
         return self
+
+    async def remove(self) -> None:
+        """Delete a tournament that was committed, with its workspace and people."""
+        session, tournament_id, workspace_id = self.session, *self.ids
+        await session.rollback()
+        member = models.WorkspaceMember
+        people = (await session.scalars(sa.select(member.player_id).where(member.workspace_id == workspace_id))).all()
+        for table, scope in (
+            (models.WorkspaceEvent, models.WorkspaceEvent.tournament_id == tournament_id),
+            (models.Tournament, models.Tournament.id == tournament_id),
+            (models.Workspace, models.Workspace.id == workspace_id),
+            (models.User, models.User.id.in_(people)),
+        ):
+            await session.execute(sa.delete(table).where(scope).execution_options(synchronize_session=False))
+        await session.commit()
 
     async def recalculated(self) -> None:
         """The standings job finishes: the tournament is one generation further."""
@@ -176,6 +207,21 @@ class Field:
         first.score, second.score = home, away
         first.placement, second.placement = 1 if home >= away else 2, 1 if away >= home else 2
         await self.session.flush()
+
+    async def confirm(self, encounter: models.Encounter, home: int, away: int) -> None:
+        """The series' result through its real writer, which journals it."""
+        first, second = await self.seats(encounter)
+        await apply_result(
+            self.session,
+            encounter,
+            source=enums.EncounterResultSource.ADMIN,
+            totals={first.id: home, second.id: away},
+            placements={first.id: 1 if home >= away else 2, second.id: 1 if away >= home else 2},
+            action=enums.EncounterResultAuditAction.CONFIRM,
+            audit_source="admin",
+            actor_user_id=None,
+            reason=None,
+        )
 
     async def confirmed_map(self, encounter: models.Encounter, position: int, *result: int, places: bool) -> None:
         """One confirmed map; ``result`` are the seats' places or, without them, their round scores."""
