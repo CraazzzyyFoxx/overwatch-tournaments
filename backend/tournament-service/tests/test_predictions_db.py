@@ -20,10 +20,9 @@ from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result import apply_result, reopen
 from shared.services.participant_result import write_participant_results
 from shared.services.tournament.computation import request_bracket_job
+from src import schemas
 from src.rpc import _helpers as rpc_helpers
 from src.rpc import predictions
-from src.schemas.admin.stage import StageItemInputCreate
-from src.schemas.admin.standing import StandingPinsUpdate
 from src.schemas.flow import FlowChanges, FlowNodeUpsert
 from src.services.admin.stage import stage_service
 from src.services.admin.standing import standing_service
@@ -1061,7 +1060,7 @@ class SecondPredictionLifeTests(PredictionCase):
                 await stage_service.create_stage_item_input(
                     s,
                     item_id or self.item_id,
-                    StageItemInputCreate(slot=slot, input_type="final", team_id=self.teams[index]),
+                    schemas.StageItemInputCreate(slot=slot, input_type="final", team_id=self.teams[index]),
                 )
 
     async def another_bracket(self, *, order: int = 2) -> int:
@@ -1146,7 +1145,7 @@ class SecondPredictionLifeTests(PredictionCase):
             await standing_service.set_pins(
                 s,
                 await s.get_one(models.Stage, self.group_id),
-                StandingPinsUpdate(stage_item_id=self.group_item_id, pins=pins),
+                schemas.StandingPinsUpdate(stage_item_id=self.group_item_id, pins=pins),
             )
             await s.commit()
         await self.run_jobs(standings=True)
@@ -1208,7 +1207,7 @@ class SecondPredictionLifeTests(PredictionCase):
         await self.move(self.playoff_node_id, "ready")
         self.assertEqual("open", (await self.second())[0])
         async with self.Session() as s:
-            data = StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
+            data = schemas.StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
             await stage_service.create_stage_item_input(s, self.item_id, data)
         self.assertEqual("expected", (await self.second())[0])
         # Rebuilt for nine, with byes.
@@ -1374,7 +1373,7 @@ class SecondPredictionLifeTests(PredictionCase):
 
         async def add_seat() -> None:
             async with self.Session() as s:
-                data = StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
+                data = schemas.StageItemInputCreate(slot=9, input_type="final", team_id=self.teams[8])
                 await stage_service.create_stage_item_input(s, self.item_id, data)
 
         with patch.object(prediction_service, "open_team_count", broken):
