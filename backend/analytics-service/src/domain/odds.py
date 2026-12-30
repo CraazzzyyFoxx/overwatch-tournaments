@@ -875,7 +875,7 @@ class _Game:
         """Every playoff somebody played has one champion, or was ended before its final and sends the rest to a later
         stage. One ended before its first round decides nothing."""
         later: set[int] = set()
-        for one, table in reversed(tables):
+        for one, table in sorted(tables, key=lambda pair: (pair[0].stage.order, pair[0].stage.id), reverse=True):
             if one.stage.stage_type in ELIMINATION_STAGE_TYPES and any(team.matches for *_, team in table.rows):
                 champions = sum(place == 1 for _, place, _ in table.rows)
                 plays_on = any(place <= 0 and team.team_id in later for _, place, team in table.rows)
