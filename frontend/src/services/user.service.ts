@@ -286,7 +286,8 @@ export default class userService {
     return apiFetch("/api/v1/users/sub-roles", {
       query: { discipline, user_id: userIds },
       skipWorkspace: true,
-      next: { revalidate: USER_TTL_SECONDS, tags: userIds.map((id) => `user:${id}`) }
+      // A corrected roster or a hidden workspace drops its labels at once: the backend's own cache knows, a TTL would not.
+      cache: "no-store"
     }).then((res) => res.json());
   }
   static async getPlayDays(id: number, discipline: string, tz: string, day: string | null, signal?: AbortSignal): Promise<PlayDaysResponse> {

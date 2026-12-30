@@ -91,6 +91,7 @@ vi.mock("@/services/user.service", () => ({
     getUserTournamentEncounters: async () => [],
     getUserTournaments: async () => ({ results: [], division_grid_versions: [] }),
     getUserCharacters: async () => null,
+    getSubRoles: async () => ({ users: [] }),
     getUserMaps: async () => null,
     getUserEncounters: async () => ({ results: [], total: 0 }),
     getUserAchievements: async () => [],
