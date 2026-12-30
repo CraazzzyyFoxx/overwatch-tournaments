@@ -7,11 +7,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { OW_METADATA } from "@/test/discipline-metadata";
 import type { AdminRegistration, BalancerPlayerRecord, InternalBalancePayload } from "@/types/balancer-admin.types";
+import type { SubRolesByRole } from "@/types/user.types";
 
 import { BalancerPlayerInspector } from "./BalancerPlayerInspector";
 
@@ -24,9 +25,15 @@ vi.mock("@/services/registration.service", () => ({ default: { getForm: async ()
 vi.mock("@/components/balancer/registrations/_hooks/useCareerSignals", () => ({
   useCareerSignals: () => ({ byUser: new Map(), unavailable: true })
 }));
-// The entry's own sections have their suite in the registrations table; only the slot between them is ours.
+const playedSubRoles = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/usePlayerSubRoles", () => ({ usePlayerSubRoles: playedSubRoles }));
+// The entry's own sections have their suite in the registrations table; the slot between them and what they are given is ours.
+const bodyProps = vi.hoisted(() => vi.fn());
 vi.mock("@/components/balancer/registrations/_components/RegistrationInspectorBody", () => ({
-  default: ({ afterRoles }: { afterRoles?: ReactNode }) => afterRoles
+  default: (props: { afterRoles?: ReactNode; playedSubRoles?: SubRolesByRole }) => {
+    bodyProps(props);
+    return props.afterRoles;
+  }
 }));
 
 const REGISTRATION = {
@@ -81,10 +88,16 @@ async function mount(props: Partial<ComponentProps<typeof BalancerPlayerInspecto
   return container;
 }
 
+beforeEach(() => {
+  playedSubRoles.mockReturnValue(new Map());
+});
+
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
   cardQuery.mockReset();
+  playedSubRoles.mockReset();
+  bodyProps.mockReset();
 });
 
 describe("BalancerPlayerInspector", () => {
@@ -112,6 +125,23 @@ describe("BalancerPlayerInspector", () => {
     const scope = await mount({ registration: { ...REGISTRATION, user_id: null } });
     expect(cardQuery).toHaveBeenLastCalledWith(null, "overwatch");
     expect(scope.textContent).toContain("No account on the platform");
+  });
+
+  it("reads the played sub-roles of the whole pool, and hands the entry its own player's", async () => {
+    cardQuery.mockReturnValue({ isPending: true });
+    playedSubRoles.mockReturnValue(
+      new Map([
+        [50, { damage: "hitscan" }],
+        [51, { support: "main_heal" }]
+      ])
+    );
+    await mount({ poolUserIds: [50, 51] });
+    expect(playedSubRoles).toHaveBeenLastCalledWith([50, 51], "overwatch");
+    expect(bodyProps.mock.lastCall?.[0].playedSubRoles).toEqual({ damage: "hitscan" });
+    await act(async () => root.unmount());
+
+    await mount({ registration: { ...REGISTRATION, user_id: null } });
+    expect(bodyProps.mock.lastCall?.[0].playedSubRoles).toBeUndefined();
   });
 
   it("excludes a pooled player, and offers an excluded one no include", async () => {
