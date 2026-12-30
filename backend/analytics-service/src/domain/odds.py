@@ -260,7 +260,9 @@ def _drawn_bracket(one: OddsStage, seeds: Sequence[int] | None = None) -> tuple[
     advances = {link.source_id for link in links if link.source_position == 1}
     last = max((e.round for e in encounters.values() if not e.third_place), default=0)
     matches = []
-    for encounter in sort_bracket_matches(list(encounters.values())):
+    # A finished match feeds nobody here, its teams already sit in the next one. So the finished come first: what is left
+    # is then the last match of its teams, a Grand Final of round 3 after a lower final of round -5.
+    for encounter in sorted(sort_bracket_matches(list(encounters.values())), key=lambda e: not e.completed):
         seated = {seat.slot: seat.team_id for seat in encounter.seats}
         winner = encounter.winner() if encounter.completed else None
         origins: list[_Origin] = []
@@ -862,14 +864,24 @@ class _Game:
             places = _overall_places(tables)
         if not places:
             raise _Waiting("nobody has a place")
-        # A leaderboard may share the first place; without one it is one team's, or one of every parallel playoff.
-        firsts = list(places.values()).count(1)
-        playoffs = sum(one.stage.stage_type in ELIMINATION_STAGE_TYPES for one, _ in tables)
-        if firsts < 1 or (self.sink is None and firsts > max(1, playoffs)):
-            raise _Broken(f"{firsts} teams have the first place")
+        self._assert_champions(tables)
+        if 1 not in places.values():
+            raise _Broken("nobody has the first place")
         # A team nothing places never played: behind everybody who did.
         last = sum(place > 0 for place in places.values()) + 1
         return [places.get(team_id) or last for team_id in self.team_ids]
+
+    def _assert_champions(self, tables: Sequence[tuple[OddsStage, _Table]]) -> None:
+        """Every playoff somebody played has one champion, or was ended before its final and sends the rest to a later
+        stage. One ended before its first round decides nothing."""
+        later: set[int] = set()
+        for one, table in reversed(tables):
+            if one.stage.stage_type in ELIMINATION_STAGE_TYPES and any(team.matches for *_, team in table.rows):
+                champions = sum(place == 1 for _, place, _ in table.rows)
+                plays_on = any(place <= 0 and team.team_id in later for _, place, team in table.rows)
+                if champions > 1 or (not champions and not plays_on):
+                    raise _Broken(f"stage {one.stage.id} has {champions} champions")
+            later.update(team.team_id for *_, team in table.rows)
 
 
 def _sink(plan: OddsPlan) -> int | None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import random
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from types import SimpleNamespace
@@ -67,9 +68,19 @@ def _encounter(
     return StageEncounter(encounter_id, round_number, 1, item, score is not None, seats, third_place)
 
 
-def _drawn(stage: Any, teams: Sequence[int], *, first_id: int = 1, best_of: int = 3, **options: Any) -> OddsStage:
+def _drawn(
+    stage: Any,
+    teams: Sequence[int],
+    lower: Sequence[int] = (),
+    *,
+    first_id: int = 1,
+    best_of: int = 3,
+    **options: Any,
+) -> OddsStage:
     """The stage with the matches its format gives, as production stores them, nothing played."""
-    skeleton = generate_bracket(stage.stage_type, list(teams), third_place_match=stage.third_place_match)
+    skeleton = generate_bracket(
+        stage.stage_type, list(teams), lower_bracket_team_ids=list(lower), third_place_match=stage.third_place_match
+    )
     third = skeleton.third_place_ids
     item = stage.items[0].id if stage.stage_type == StageType.ROUND_ROBIN else None
     return OddsStage(
@@ -85,6 +96,19 @@ def _drawn(stage: Any, teams: Sequence[int], *, first_id: int = 1, best_of: int 
         ],
         **options,
     )
+
+
+def _after(one: OddsStage, match: StageEncounter, score: tuple[int, int]) -> OddsStage:
+    """The stage once this match is finished: its teams move on along the links, as production moves them."""
+    teams = [seat.team_id for seat in match.seats]
+    order = teams if score[0] > score[1] else teams[::-1]
+    done = {match.id: _encounter(match.id, match.round, teams, score, third_place=match.third_place)}
+    for link in one.links:
+        if link.source_id == match.id:
+            target = done.get(link.target_id) or next(e for e in one.encounters if e.id == link.target_id)
+            seat = Seat(order[link.source_position - 1], link.target_slot, 0.0, None)
+            done[target.id] = replace(target, seats=tuple(sorted((*target.seats, seat), key=lambda s: s.slot)))
+    return replace(one, encounters=[done.get(e.id, e) for e in one.encounters])
 
 
 def _plan(teams: Iterable[int], *stages: OddsStage, nodes=(), edges=(), formations: Mapping | None = None) -> OddsPlan:
@@ -253,6 +277,63 @@ def test_the_upper_finalist_who_loses_the_grand_final_plays_a_second_one() -> No
     assert single[[upper, lower]] == pytest.approx([1 / 2, 1 / 2], abs=margin)
     assert double[[upper, lower]] == pytest.approx([3 / 4, 1 / 4], abs=margin)  # the upper finalist has to lose twice
     assert (np.sort(_places(_before_the_grand_final("with_reset")), axis=1) == [1, 2, 3, 4]).all()
+
+
+@pytest.mark.parametrize("linked", [True, False], ids=["linked", "imported without links"])
+@pytest.mark.parametrize(
+    ("stage_type", "settings", "sizes"),
+    [
+        (StageType.SINGLE_ELIMINATION, {}, [(6, 0), (13, 0)]),
+        (StageType.SINGLE_ELIMINATION, {"third_place_match": True}, [(6, 0), (8, 0)]),
+        (StageType.DOUBLE_ELIMINATION, {}, [(6, 0), (13, 0), (4, 8), (2, 6)]),
+        (StageType.DOUBLE_ELIMINATION, {"de_grand_final_type": "with_reset"}, [(6, 0), (13, 0), (4, 8), (2, 6)]),
+    ],
+    ids=["single", "bronze", "double", "double with a reset"],
+)
+def test_a_bracket_has_honest_odds_after_every_match(
+    stage_type: StageType, settings: dict[str, Any], sizes: list[tuple[int, int]], linked: bool
+) -> None:
+    """A finished match leads nowhere for the simulator, its teams already sit in the next one. What is left to play
+    still comes after everything its teams played: a Grand Final of round 3 after a lower final of round -5."""
+    for upper, lower in sizes:
+        _replay(stage_type, settings, upper, lower, linked=linked)
+
+
+def _replay(stage_type: StageType, settings: dict[str, Any], upper: int, lower: int, *, linked: bool) -> None:
+    ids = [*range(1, upper + lower + 1)]
+    stage = _stage(
+        stage_type,
+        _item(1, ids[:upper], StageItemType.BRACKET_UPPER),
+        _item(2, ids[upper:], StageItemType.BRACKET_LOWER, order=1),
+        **settings,
+    )
+    one = _drawn(stage, ids[:upper], ids[upper:])
+    rng = random.Random(len(ids))
+    final = max(one.best_of)
+    while True:
+        left = [e for e in one.encounters if not e.completed]
+        # Without links only the last match can be played out: nothing says where its winner would go.
+        if linked or len(left) <= 1:
+            places = _places(_plan(ids, one if linked else replace(one, links=[])), sims=30)
+            assert ((places == 1).sum(axis=1) == 1).all()
+            assert len({tuple(sorted(row)) for row in places.tolist()}) == 1
+        if len(left) == 1 and not left[0].third_place:
+            finalists = {seat.team_id for seat in left[0].seats}
+            assert {ids[i] for i in np.flatnonzero((places == 1).any(axis=0))} == finalists
+        if not left:
+            break
+        match = next(e for e in left if len(e.seats) == 2)
+        one = _after(one, match, rng.choice([(2, 0), (0, 2)]))
+        if len(left) == 1 and match.id <= final and _won_by_the_lower_champion(one, match.id):
+            again = _encounter(final + 1, match.round + 1, [seat.team_id for seat in match.seats])
+            links = [*one.links, OddsLink(final, 1, final + 1, 1), OddsLink(final, 2, final + 1, 2)]
+            one = replace(one, encounters=[*one.encounters, again], links=links, best_of=one.best_of | {final + 1: 3})
+
+
+def _won_by_the_lower_champion(one: OddsStage, match_id: int) -> bool:
+    return one.stage.de_grand_final_type == "with_reset" and one.encounters[-1].winner() == next(
+        seat.team_id for e in one.encounters if e.id == match_id for seat in e.seats if seat.slot == 2
+    )
 
 
 @pytest.mark.parametrize("ids", [(1, 2, 3, 4), (4, 3, 2, 1)])
@@ -522,28 +603,16 @@ def test_a_match_seated_before_its_feeder_is_played_is_no_bracket_to_simulate() 
         _item(1, upper, StageItemType.BRACKET_UPPER),
         _item(2, lower, StageItemType.BRACKET_LOWER, order=1),
     )
-    skeleton = generate_bracket(stage.stage_type, list(upper), lower_bracket_team_ids=list(lower))
-    links = [OddsLink(e.source_local_id, e.source_position, e.target_local_id, e.target_slot)
-             for e in skeleton.advancement_edges]  # fmt: skip
-    seats = {p.local_id: list(p.team_ids) for p in skeleton.pairings}
-    rounds = {p.local_id: p.round_number for p in skeleton.pairings}
-    done: list[int] = []
-    while len(done) < len(seats):
-        match = next(i for i, pair in seats.items() if i not in done and None not in pair)
-        done.append(match)
-        for link in links:
-            if link.source_id == match:  # the first slot always wins
-                seats[link.target_id][link.target_slot - 1] = seats[match][link.source_position - 1]
+    fresh = _drawn(stage, upper, lower)
+    states = [fresh]
+    while left := [e for e in states[-1].encounters if not e.completed]:
+        states.append(_after(states[-1], next(e for e in left if len(e.seats) == 2), (2, 0)))
+    full = {e.id: tuple(replace(s, score=0.0, placement=None) for s in e.seats) for e in states[-1].encounters}
 
     def bracket(finished: int, *, leftovers: bool) -> OddsPlan:
-        encounters = []
-        for i, match in enumerate(done):
-            fed = {
-                link.target_slot for link in links if link.target_id == match and link.source_id not in done[:finished]
-            }
-            teams = [t if leftovers or slot not in fed else None for slot, t in enumerate(seats[match], 1)]
-            encounters.append(_encounter(match, rounds[match], teams, (2, 0) if i < finished else None))
-        one = OddsStage(stage, status="live", encounters=encounters, best_of=dict.fromkeys(seats, 3), links=links)
+        one = states[finished]
+        if leftovers:
+            one = replace(one, encounters=[e if e.completed else replace(e, seats=full[e.id]) for e in one.encounters])
         return _plan((*upper, *lower), one)
 
     for finished in (0, 3, 6):
@@ -551,7 +620,7 @@ def test_a_match_seated_before_its_feeder_is_played_is_no_bracket_to_simulate() 
         assert ((places == 1).sum(axis=1) == 1).all()
         assert len({tuple(sorted(row)) for row in places.tolist()}) == 1
         assert refusal(bracket(finished, leftovers=True)) == "waiting"
-    assert refusal(bracket(len(done), leftovers=True)) is None
+    assert refusal(bracket(len(states) - 1, leftovers=True)) is None
 
 
 def test_a_run_that_does_not_give_everybody_one_place_is_no_answer() -> None:
@@ -569,4 +638,26 @@ def test_a_run_that_does_not_give_everybody_one_place_is_no_answer() -> None:
 
     # A finished bracket without a champion: an old import lost one of its finalists.
     lost = [_encounter(1, 1, (1, 4), (2, 0)), _encounter(2, 1, (2, 3), (2, 0)), _encounter(3, 2, (None, 2), (2, 0))]
-    assert refusal(_plan((1, 2, 3, 4), OddsStage(stage, status="completed", encounters=lost))) == "failed"
+    broken = OddsStage(stage, status="completed", encounters=lost)
+    assert refusal(_plan((1, 2, 3, 4), broken)) == "failed"
+    # A sound parallel playoff does not speak for it.
+    other = _stage(StageType.SINGLE_ELIMINATION, _item(2, (5, 6, 7, 8), StageItemType.SINGLE_BRACKET), stage_id=2)
+    sound = _drawn(other, (5, 6, 7, 8), first_id=10)
+    assert refusal(_plan(range(1, 9), sound)) is None
+    assert refusal(_plan(range(1, 9), broken, sound)) == "failed"
+
+    # A qualifier may end before its final: both finalists play on.
+    qualifier = _stage(StageType.SINGLE_ELIMINATION, _item(1, (1, 2, 3, 4), StageItemType.SINGLE_BRACKET))
+    semis = [_encounter(1, 1, (1, 4), (2, 0)), _encounter(2, 1, (2, 3), (2, 0)), _encounter(3, 2, (1, 2))]
+    main = _stage(StageType.SINGLE_ELIMINATION, _item(2, (1, 2, 5, 6), StageItemType.SINGLE_BRACKET), stage_id=2)
+    open_end = OddsStage(qualifier, status="completed", encounters=semis)
+    places = _places(_plan(range(1, 7), open_end, _drawn(main, (1, 2, 5, 6), first_id=10)))
+    assert ((places == 1).sum(axis=1) == 1).all()
+    assert refusal(_plan((1, 2, 3, 4), open_end)) == "failed"
+
+    # A playoff that was called off before its first round ended leaves the title to the group.
+    group, playoff = _finished().stages
+    called_off = [playoff.encounters[0], *(replace(e, completed=False) for e in playoff.encounters[1:])]
+    plan = _plan(range(1, 7), group, replace(playoff, status="completed", encounters=called_off))
+    assert refusal(plan) is None
+    assert (_places(plan, sims=5) == [1, 2, 3, 4, 5, 6]).all()
