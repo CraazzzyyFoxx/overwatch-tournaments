@@ -51,7 +51,7 @@ const HeroVsAverage = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNote
                     {t(row.labelKey as Parameters<typeof t>[0])}
                   </dt>
                   <dd className="aqt-tnum text-right text-body font-semibold text-[color:var(--aqt-fg)]">
-                    {formatStatValue(format, row.name, row.value)}
+                    {row.value == null ? "—" : formatStatValue(format, row.name, row.value)}
                     {average ? <span className="sr-only">, {average}</span> : null}
                   </dd>
                   <dd

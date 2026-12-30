@@ -791,8 +791,11 @@ consume native observations (`stats.match_line`) through the match's
 workspace member and bound encounter game. Removed memberships and inactive historical game participants retain
 their observations; no current-roster activation is required to read a recorded fact. OW statistics explicitly
 select the Overwatch discipline, and workspace-scoped aggregates cannot combine another membership's facts.
-Existing endpoint-specific hidden-tournament policies remain unchanged; the overview's has-logs indicator is
+Hidden-tournament policies are endpoint-specific; the overview's has-logs indicator is
 explicitly global over its scoped candidate players.
+
+A hidden workspace's tournaments and achievements count in no all-workspaces read about a player, whoever asks. A
+read scoped to that workspace answers its members and superusers; everybody else gets a 404.
 
 Hero qualification remains strictly over 60 seconds per match/member/character. Profile and comparison per-10
 rates use match duration, while hero leaderboards use character playtime and require at least 600 seconds.

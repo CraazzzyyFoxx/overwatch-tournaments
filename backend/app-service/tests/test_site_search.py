@@ -255,6 +255,9 @@ class SiteSearchTests(IsolatedAsyncioTestCase):
         assert await self._search(m, workspace_id=hidden.id) == schemas.SearchRead()
         found = await self._search(m, viewer=member, workspace_id=hidden.id)
         assert (found.players.total, found.tournaments.total) == (1, 1)
+        # Site-wide the player is found, but the tournament counts for nobody, a member included.
+        everywhere = await self._search(m, viewer=member)
+        assert [group.results[0].tournaments_count for group in (found.players, everywhere.players)] == [1, 0]
 
     async def test_inside_a_community_nothing_of_another_is_found(self) -> None:
         m = self.marker

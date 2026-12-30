@@ -591,9 +591,11 @@ class CharacterStat(BaseModel):
     name: str
     overall: float
     best: CharacterStatBest
-    avg_10: float
+    #: Per 10 minutes of the matches; ``None`` when no match has a length, which is not a zero. ``avg_10_all`` is
+    #: everyone's, ``None`` too before the global view has the character.
+    avg_10: float | None
     best_all: CharacterStatBest | None
-    avg_10_all: float
+    avg_10_all: float | None
 
 
 class CharacterRecord(BaseModel):

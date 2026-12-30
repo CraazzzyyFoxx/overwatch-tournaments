@@ -35,8 +35,8 @@ const LOWER_IS_BETTER = new Set<string>([
 
 export const isRevertedStat = (name: string) => LOWER_IS_BETTER.has(name);
 
-export const computeDelta = (userAvg: number, globalAvg: number, reversed: boolean) => {
-  if (!Number.isFinite(userAvg) || !Number.isFinite(globalAvg) || globalAvg <= 0) {
+export const computeDelta = (userAvg: number | null, globalAvg: number | null, reversed: boolean) => {
+  if (userAvg == null || globalAvg == null || !Number.isFinite(userAvg) || !Number.isFinite(globalAvg) || globalAvg <= 0) {
     return null;
   }
   const raw = reversed ? (globalAvg - userAvg) / globalAvg : (userAvg - globalAvg) / globalAvg;

@@ -8,13 +8,9 @@ Usage (need grid/normalizer), from typed-RPC read handlers:
     ws = await resolve_workspace_context(session, workspace_id, discipline=discipline)  # no game: grid is None
     return await flow(..., workspace_id=ws.id, grid=ws.grid, normalizer=ws.normalizer)
 
-Usage in services:
-    from src.core.workspace import workspace_filter
-
-    # Returns list of conditions to unpack into .where()
-    query = query.where(*workspace_filter(workspace_id))
-
-    # For queries that don't already join Tournament — use apply_workspace_filter
+Reads about one player filter with ``shared.services.tournament.visibility.community_scope``, which leaves hidden
+workspaces out of the all-workspaces read. Other usage in services:
+    # For queries that don't already join Tournament
     query = apply_workspace_filter(query, workspace_id, root=models.Encounter)
 """
 
@@ -27,7 +23,6 @@ from shared.services.workspace_scope import (
     get_division_grid_version,
     require_workspace_scope,
     resolve_workspace_context,
-    workspace_filter,
 )
 
 __all__ = (
@@ -36,7 +31,6 @@ __all__ = (
     "require_workspace_scope",
     "WorkspaceContext",
     "resolve_workspace_context",
-    "workspace_filter",
     "apply_workspace_filter",
     "get_division_grid",
     "get_division_grid_version",
