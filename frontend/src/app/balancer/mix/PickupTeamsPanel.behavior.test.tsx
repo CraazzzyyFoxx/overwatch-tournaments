@@ -556,6 +556,15 @@ describe("where a dragged seat can land", () => {
     expect(handlers.onSwapSeats).toHaveBeenCalledWith(0, "1", "3");
   });
 
+  it("gives a finger a grip on a board with lanes only, and keeps it off the shared picture", async () => {
+    const lanes = { lane_matchup: { teams: [[["1", "2"], ["3", "4"]], [["5", "6"], ["7", "8"]]] } };
+    const grips = (scope: ParentNode) => scope.querySelectorAll(".lucide-grip-vertical").length;
+    expect(grips(await mountDeadlock(lanes))).toBe(8);
+    expect(grips(await mountDeadlock())).toBe(0);
+    captureSpies.capturing = true;
+    expect(grips(await mountDeadlock(lanes))).toBe(0);
+  });
+
   it("takes only opponents when the option has no lanes", async () => {
     await mountDeadlock();
     expect(targetsOf("1")).toEqual(new Set(["5", "6", "7", "8"]));

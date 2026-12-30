@@ -2,7 +2,7 @@
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useTranslations } from "next-intl";
-import { Crown } from "lucide-react";
+import { Crown, GripVertical } from "lucide-react";
 
 import { lineupSeatKey, playerTransitionName } from "@/app/balancer/mix/_room/room-model";
 import { AWAY_TEXT_CLASS } from "@/app/balancer/mix/pickup-chrome";
@@ -88,7 +88,7 @@ export function SeatRow({
   const droppable = useDroppable({
     id: seat.uuid,
     data: dragData,
-    disabled: activeDrag == null || !canSwap(activeDrag, dragData)
+    disabled: !canDrag || activeDrag == null || !canSwap(activeDrag, dragData)
   });
   const slotLabel = useSlotLabel(owner.ontology);
   const isDropReady = droppable.isOver;
@@ -117,7 +117,7 @@ export function SeatRow({
       className={cn(
         SEAT_CLASS,
         "group/seat transition-colors",
-        // Up and down stays the page's scroll: a swap is a sideways drag.
+        // Up and down stays the page's scroll: between teams a swap is a sideways drag, between lanes it has the grip.
         canDrag && "touch-pan-y active:cursor-grabbing",
         draggable.isDragging
           ? "border-[color:var(--aqt-border)] opacity-40"
@@ -198,6 +198,15 @@ export function SeatRow({
         seat={seat}
         className={cn("@max-xl/lobby:row-start-2", owner.showsRoles ? "@max-xl/lobby:col-start-3" : "@max-xl/lobby:col-start-2")}
       />
+      {canDrag && lane != null ? (
+        // A finger's way to a teammate's lane, above or below: the rest of the row scrolls the page.
+        <span
+          aria-hidden="true"
+          className="-m-2 hidden shrink-0 touch-none p-2 text-[color:var(--aqt-fg-faint)] pointer-coarse:block @max-xl/lobby:col-start-4 @max-xl/lobby:row-start-2 @max-xl/lobby:justify-self-end"
+        >
+          <GripVertical className="size-4" />
+        </span>
+      ) : null}
     </li>
   );
 }

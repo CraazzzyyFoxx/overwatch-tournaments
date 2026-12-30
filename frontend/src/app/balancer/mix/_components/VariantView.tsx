@@ -64,7 +64,7 @@ export function VariantView({
 }>) {
   const t = useTranslations("mixes.teams");
   const slotLabel = useSlotLabel(owner.ontology);
-  const canDrag = canWrite && onSwapSeats != null;
+  const canDrag = canWrite && !capturing && onSwapSeats != null;
   const [activeDrag, setActiveDrag] = useState<ActiveSeatDrag | null>(null);
   // A plain click on a seat must stay a click, so the drag waits for the house
   // 6px of intent -- see `useDragSensors`.
