@@ -131,6 +131,11 @@ class _World:
             account = await session.get(models.AuthUser, player.auth_user_id)
             await oauth_accounts.link_to_user(session, account, self._identity(battle_tag, subject, avatar_url), TOKEN)
 
+    async def hand_over(self, player: models.User, to: models.AuthUser) -> None:
+        async with self.maker() as session:
+            await session.execute(sa.update(models.User).where(models.User.id == player.id).values(auth_user_id=to.id))
+            await session.commit()
+
     async def told(self, kind: str) -> list[tuple[int, dict]]:
         """``(account, payload)`` of the rows of this kind that this test's accounts got."""
         row = models.Notification
@@ -357,6 +362,7 @@ def test_a_yes_about_a_profile_without_a_sign_in_tells_the_superusers_once(monke
                 "other_player_name": other.name,
                 "battle_tag": world.battle_tag,
                 "confirmed_by_both": False,
+                "auth_user_id": me.auth_user_id,
             }
             assert sorted(await world.told(REQUESTED), key=lambda row: row[0]) == [
                 (admin.id, request) for admin in admins
@@ -402,6 +408,8 @@ def test_a_profile_with_its_own_sign_in_has_to_agree_before_the_superusers_hear(
                 "other_player_name": other.name,
                 "battle_tag": world.battle_tag,
                 "confirmed_by_both": True,
+                "auth_user_id": me.auth_user_id,
+                "other_auth_user_id": other.auth_user_id,
             }
             assert await world.told(REQUESTED) == [(admin.id, request)]
 
@@ -513,5 +521,64 @@ def test_a_new_provider_avatar_follows_a_link_repeated_and_the_sign_in_after_it(
             await avatar("https://own/upload")
             await world.link(me, avatar_url="https://bnet/4")
             assert await avatar() == "https://own/upload"
+
+    asyncio.run(scenario())
+
+
+def _accounts(told: list[tuple[int, dict]]) -> list[tuple[int, int | None]]:
+    return [(row["auth_user_id"], row.get("other_auth_user_id")) for _, row in told]
+
+
+def test_a_profile_claimed_since_the_request_needs_its_owners_own_yes(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", battle_tag=world.battle_tag)
+            await world.played(other)
+            await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+            assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": False}
+
+            owner = await world.account("owner")
+            await world.hand_over(other, owner)
+            for _ in range(2):
+                assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": True}
+            assert _accounts(await world.told(REQUESTED)) == [(me.auth_user_id, None)]
+            for _ in range(2):
+                assert (await say(owner.id, me.id))["data"] == {"needs_confirmation": False}
+
+            assert _accounts(await world.told(REQUESTED)) == [(me.auth_user_id, None), (me.auth_user_id, owner.id)]
+
+    asyncio.run(scenario())
+
+
+def test_a_confirmation_is_worth_nothing_once_the_asking_player_changed_hands(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", owned=True, battle_tag=world.battle_tag)
+            await world.played(other)
+            await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+            assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": True}
+
+            # The next owner proves the same BattleTag, so only the account that asked tells the two apart.
+            heir = await world.account("heir")
+            await world.hand_over(me, heir)
+            async with world.maker() as session:
+                connection = models.OAuthConnection
+                await session.execute(
+                    sa.update(connection).where(connection.auth_user_id == me.auth_user_id).values(auth_user_id=heir.id)
+                )
+                await session.commit()
+            assert _refused(await say(other.auth_user_id, me.id))
+            assert await world.told(REQUESTED) == []
+
+            assert (await say(heir.id, other.id))["data"] == {"needs_confirmation": True}
+            assert len(await world.told(CONFIRM)) == 2
+            assert (await say(other.auth_user_id, me.id))["data"] == {"needs_confirmation": False}
+            assert _accounts(await world.told(REQUESTED)) == [(heir.id, other.auth_user_id)]
 
     asyncio.run(scenario())

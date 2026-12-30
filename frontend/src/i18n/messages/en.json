@@ -15561,6 +15561,7 @@
       "merging": "Merging…",
       "mergeAndDelete": "Merge and delete source",
       "none": "None",
+      "approvalVoid": "The sign-in of one of the profiles has changed since this request. It is no longer valid.",
       "previewMismatchSelected": "The preview does not match the selected profiles. Run Preview merge again.",
       "previewMismatchSubmitted": "The preview does not match the submitted account choices. Run Preview merge again.",
       "resolveAuthIssues": "Resolve the auth issues below before merging.",

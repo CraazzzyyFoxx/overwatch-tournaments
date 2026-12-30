@@ -128,10 +128,21 @@ describe("notification destinations", () => {
 
   it("opens a requested merge on the asking person's admin page", () => {
     const requested = { ...item, kind: "profile.merge_requested" };
-    expect(notificationHref({ ...requested, payload: { player_id: 5, other_player_id: 9 } })).toBe(
-      "/admin/people/5?merge=9"
+    const both = { player_id: 5, other_player_id: 9, confirmed_by_both: true, auth_user_id: 21, other_auth_user_id: 22 };
+    const one = { ...both, confirmed_by_both: false, other_auth_user_id: null };
+    expect(notificationHref({ ...requested, payload: both })).toBe(
+      "/admin/people/5?merge=9&account=21&merge_account=22"
     );
-    expect(notificationHref({ ...requested, payload: { player_id: 5, other_player_id: "9&tab=x" } })).toBeNull();
+    expect(notificationHref({ ...requested, payload: one })).toBe(
+      "/admin/people/5?merge=9&account=21&merge_account=none"
+    );
+    for (const broken of [
+      { other_player_id: "9&tab=x" },
+      { auth_user_id: undefined },
+      { other_auth_user_id: null }
+    ]) {
+      expect(notificationHref({ ...requested, payload: { ...both, ...broken } })).toBeNull();
+    }
   });
 
   it("opens the prediction table for a settled prediction", () => {

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import type { AuthMergePolicy, UserMergePreviewRequest, UserMergePreviewResponse } from "@/types/admin.types";
 import type { MinimizedUser, User } from "@/types/user.types";
-import { UserMergeDialog } from "./UserMergeDialog";
+import { UserMergeDialog, type MergeApproval } from "./UserMergeDialog";
 
 for (const [name, value] of Object.entries({
   hasPointerCapture: () => false,
@@ -131,11 +131,11 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-async function render(open = true, sourceUser = source) {
+async function render(open = true, sourceUser = source, approval?: MergeApproval) {
   await act(async () => root.render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={en}>
-      <UserMergeDialog sourceUser={sourceUser} open={open} onOpenChange={() => {}} />
+      <UserMergeDialog sourceUser={sourceUser} approval={approval} open={open} onOpenChange={() => {}} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   ));
@@ -298,6 +298,42 @@ describe("profile/auth merge review boundaries", () => {
     previewMerge.mockRejectedValueOnce(new Error("no second preview"));
     await click(button("Preview merge"));
     expect(alerts()).toEqual(["no second preview"]);
+  });
+
+  // The preview's accounts are #11 (source) and #22 (target).
+  const approved = (sourceAuthUserId: number, targetAuthUserId: number | null): MergeApproval => ({
+    target: { id: 2, name: "Target 2" },
+    sourceAuthUserId,
+    targetAuthUserId
+  });
+
+  it.each([
+    ["the target was claimed since a request without a second sign-in", approved(11, null)],
+    ["the target was re-linked since both agreed", approved(11, 23)],
+    ["the source was re-linked since both agreed", approved(12, 22)]
+  ])("refuses a requested merge when %s", async (_what, approval) => {
+    await render(true, source, approval);
+    await click(button("Preview merge"));
+
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(en.adminPeople.merge.approvalVoid);
+    // Choosing the same person by hand is still this request.
+    await choose("Target", "2");
+    await click(button("Preview merge"));
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(en.adminPeople.merge.approvalVoid);
+    await click(button("Merge and delete source"));
+    expect(executeMerge).not.toHaveBeenCalled();
+  });
+
+  it("merges a requested pair whose accounts are the ones that agreed", async () => {
+    await render(true, source, approved(11, 22));
+    await click(button("Preview merge"));
+    await acknowledge("I reviewed the OAuth destinations");
+    await acknowledge("I understand that Source");
+    await click(button("Merge and delete source"));
+
+    expect(executeMerge).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ source_user_id: 1, target_user_id: 2 })
+    );
   });
 
   it("requires reviewed conflict choices instead of treating a draft resolution as approved", async () => {

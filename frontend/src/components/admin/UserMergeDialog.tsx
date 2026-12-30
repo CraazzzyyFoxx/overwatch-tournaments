@@ -38,10 +38,17 @@ import { FieldChoiceButtons, type FieldKey } from "./user-merge/FieldChoiceButto
 import { IdentitySelectionSection } from "./user-merge/IdentitySelectionSection";
 import { authPolicyDiverged } from "./user-merge/model";
 
+/** A merge that people asked for: with whom, and the accounts that agreed (`null`: nobody signed in to the target). */
+export interface MergeApproval {
+  target: MinimizedUser;
+  sourceAuthUserId: number;
+  targetAuthUserId: number | null;
+}
+
 interface UserMergeDialogProps {
   sourceUser: User;
-  /** The target the dialog opens with; the admin still previews and confirms. */
-  initialTarget?: MinimizedUser;
+  /** The dialog opens on its target, and refuses to merge the two once either has another account than agreed. */
+  approval?: MergeApproval;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMerged?: (targetUserId: number) => void;
@@ -53,7 +60,7 @@ export function UserMergeDialog(props: Readonly<UserMergeDialogProps>) {
 
 function UserMergeDialogSession({
   sourceUser,
-  initialTarget,
+  approval,
   open,
   onOpenChange,
   onMerged
@@ -61,7 +68,7 @@ function UserMergeDialogSession({
   const t = useTranslations("adminPeople.merge");
   const describeError = useDescribeError();
   const queryClient = useQueryClient();
-  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>(initialTarget);
+  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>(approval?.target);
   const [fieldPolicy, setFieldPolicy] = useState<UserMergeFieldPolicy>({
     name: "target",
     avatar_url: "target"
@@ -123,6 +130,15 @@ function UserMergeDialogSession({
       if (!alive.current || sequence !== previewSequence.current) return;
       if (result.source.id !== submittedRequest.source_user_id || result.target.id !== submittedRequest.target_user_id) {
         setPreviewError(t("previewMismatchSelected"));
+        return;
+      }
+      if (
+        approval &&
+        result.target.id === approval.target.id &&
+        (result.source.auth_user_id !== approval.sourceAuthUserId ||
+          result.target.auth_user_id !== approval.targetAuthUserId)
+      ) {
+        setPreviewError(t("approvalVoid"));
         return;
       }
       const normalizedPolicy = result.auth_merge?.policy;

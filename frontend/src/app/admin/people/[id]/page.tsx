@@ -34,6 +34,11 @@ const TABS = [
 ] as const;
 type PersonTab = (typeof TABS)[number];
 
+/** The id an address parameter holds, `null` for anything else. */
+function idParam(value: string | null): number | null {
+  return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
 /**
  * One person: who they are, what they played, who signs in as them.
  *
@@ -76,17 +81,29 @@ export default function PersonHubPage() {
     enabled: canRead && Number.isFinite(personId)
   });
 
-  // `?merge=<id>`, the link of a merge request: the dialog opens with that person as the target. Anything that names
-  // nobody else is ignored.
-  const mergeId = Number(searchParams.get("merge"));
-  const mergeRequested = canMerge && Number.isSafeInteger(mergeId) && mergeId > 0 && mergeId !== personId;
-  const mergeTargetQuery = useQuery({ ...personOptions(mergeId), enabled: mergeRequested });
-  const mergeTarget = (mergeRequested && mergeTargetQuery.data) || undefined;
+  // The link of a merge request: `?merge=<id>` is the target the dialog opens on, `account` and `merge_account` are the
+  // accounts that agreed (`none`: nobody signed in to the target). Ignored unless it names somebody else and both
+  // accounts: without them the dialog could not tell that a profile has changed hands since.
+  const mergeId = idParam(searchParams.get("merge"));
+  const sourceAuthUserId = idParam(searchParams.get("account"));
+  const mergeAccount = searchParams.get("merge_account");
+  const targetAuthUserId = idParam(mergeAccount);
+  const mergeRequested =
+    canMerge &&
+    mergeId !== null &&
+    mergeId !== personId &&
+    sourceAuthUserId !== null &&
+    (targetAuthUserId !== null || mergeAccount === "none");
+  const mergeTargetQuery = useQuery({ ...personOptions(mergeId ?? 0), enabled: mergeRequested });
+  const approval =
+    mergeRequested && mergeTargetQuery.data
+      ? { target: mergeTargetQuery.data, sourceAuthUserId, targetAuthUserId }
+      : undefined;
   const closeMerge = () => {
     setMergeOpen(false);
     if (!searchParams.has("merge")) return;
     const rest = new URLSearchParams(searchParams);
-    rest.delete("merge");
+    for (const name of ["merge", "account", "merge_account"]) rest.delete(name);
     // Not the router: its round trip would keep the dialog open for as long as it takes.
     window.history.replaceState(null, "", `/admin/people/${personId}${rest.size > 0 ? `?${rest}` : ""}`);
   };
@@ -179,11 +196,11 @@ export default function PersonHubPage() {
           <PersonAccountTab personId={personId} canReadAuth={canReadAuth} />
         ) : null}
 
-        {(mergeOpen || mergeTarget) && person ? (
+        {(mergeOpen || approval) && person ? (
           <UserMergeDialog
-            key={`${person.id}:${mergeTarget?.id}`}
+            key={[person.id, approval?.target.id, sourceAuthUserId, mergeAccount].join()}
             sourceUser={person}
-            initialTarget={mergeTarget}
+            approval={approval}
             open
             onOpenChange={(open) => {
               if (!open) closeMerge();

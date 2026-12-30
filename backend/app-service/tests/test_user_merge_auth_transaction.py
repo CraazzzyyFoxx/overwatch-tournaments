@@ -148,6 +148,27 @@ class UserMergeAuthTransactionTests(IsolatedAsyncioTestCase):
         self.assertEqual(409, caught.exception.status_code)
         await self.assert_original_ownership()
 
+    async def test_an_account_changed_since_the_preview_makes_it_stale(self):
+        """Either player's: what the superuser reviewed, and compared with an approval, is whose sign-ins these are."""
+        players = {"source": self.ids["donor"], "target": self.ids["survivor"]}
+        for who in players:
+            with self.subTest(who):
+                request = await self.request(
+                    confirm_auth_changes=True, confirm_auth_deletion=True, confirm_permission_changes=True
+                )
+                column = sa.update(models.User).where(models.User.id == self.ids[who])
+                await self.session.execute(column.values(auth_user_id=None))
+                await self.session.commit()
+
+                with self.assertRaises(BaseAPIException) as caught:
+                    await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+                self.assertEqual(409, caught.exception.status_code)
+                self.assertEqual("merge_preview_stale", caught.exception.detail.code)
+
+                await self.session.execute(column.values(auth_user_id=players[who]))
+                await self.session.commit()
+                await self.assert_original_ownership()
+
     async def test_identity_outage_rolls_back_player_auth_resources_and_audit(self):
         request = await self.request(
             confirm_auth_changes=True, confirm_auth_deletion=True, confirm_permission_changes=True
