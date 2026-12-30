@@ -17,6 +17,8 @@ def register(broker: Any, logger: Any) -> None:
     async def _get(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             tournament_id = _require_id(data)
+            # One snapshot: read in turn, the two predictions could both look closed while one was open all along.
+            await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
             await ensure_tournament_viewable(session, rehydrate_user_optional(data.get("identity")), tournament_id)
             return await odds_service.read(session, tournament_id)
 
