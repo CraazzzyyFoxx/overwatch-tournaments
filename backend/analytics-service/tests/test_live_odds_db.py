@@ -20,6 +20,7 @@ from shared.disciplines.overwatch.analytics.features.team_elo import load_roster
 from shared.disciplines.overwatch.analytics.models.win_model import WinModel
 from shared.repository import AnalyticsTournamentOddsRepository
 from src.services import live_odds
+from src.services.analytics.read_queries import analytics_read_service
 from src.services.ml.inference import runner
 from src.worker.live_odds import refresh_live_odds
 from tests.field import Field, run_rolled_back
@@ -220,6 +221,7 @@ def test_every_result_and_correction_moves_the_odds_and_the_chances_before_the_s
             assert sum(start.values()) == pytest.approx(1)
             assert all(row["place"] is None for row in before.teams)
             computed_at = before.computed_at
+            assert not await analytics_read_service.has_finished_series(session, field.tournament.id)
 
             await _tick(session)  # nothing moved: nothing runs
             assert (await _odds(session, field)).computed_at == computed_at
@@ -228,6 +230,7 @@ def test_every_result_and_correction_moves_the_odds_and_the_chances_before_the_s
             await _tick(session, field)
             won = await title(a)
             assert won > start[str(a)] + 0.1
+            assert await analytics_read_service.has_finished_series(session, field.tournament.id)
 
             await field.finish(drawn[0], 0, 2)
             await _tick(session, field)

@@ -15,7 +15,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.get_analytics": {
         "summary": "Tournament analytics",
-        "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
+        "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else; until a series of the tournament is finished `predicted_place` and `placement_delta` are null for everyone else too.",
     },
     "rpc.analytics.get_streaks": {
         "summary": "Player streaks",
@@ -27,7 +27,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.standings": {
         "summary": "Standings distribution",
-        "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id.",
+        "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id. Empty until a series of the tournament is finished, unless the caller also holds `analytics.update` in the tournament's workspace.",
     },
     "rpc.analytics.match_quality": {
         "summary": "Match quality",

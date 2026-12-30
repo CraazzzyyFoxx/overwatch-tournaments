@@ -4,6 +4,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core import enums
 from shared.core.chrono import tournament_chrono_key
 from shared.repository import (
     AnalyticsAlgorithmRepository,
@@ -106,6 +107,18 @@ class AnalyticsReadService:
         )
         result = await session.execute(query)
         return result.unique().all()  # type: ignore
+
+    async def has_finished_series(self, session: AsyncSession, tournament_id: int) -> bool:
+        encounter = models.Encounter
+        return bool(
+            await session.scalar(
+                sa.select(
+                    sa.exists().where(
+                        encounter.tournament_id == tournament_id, encounter.status == enums.EncounterStatus.COMPLETED
+                    )
+                )
+            )
+        )
 
     async def get_predicted_places(
         self,

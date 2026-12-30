@@ -100,7 +100,7 @@
       "summary": "Get algorithm"
     },
     "rpc.analytics.get_analytics": {
-      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
+      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else; until a series of the tournament is finished `predicted_place` and `placement_delta` are null for everyone else too.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -367,7 +367,7 @@
       "summary": "Override player shift"
     },
     "rpc.analytics.standings": {
-      "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id.",
+      "description": "Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id. Empty until a series of the tournament is finished, unless the caller also holds `analytics.update` in the tournament's workspace.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -11517,6 +11517,14 @@
         "ref": "tournament.LookupItem"
       },
       "summary": "Lookup tournaments"
+    },
+    "rpc.tournament.odds_get": {
+      "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every team's chance to win the tournament, recomputed after each confirmed series by playing the rest of the bracket out. `state` says what `teams` hold: `live` \u2014 `title` (0 to 1), `title_start` (the same before the first series), the likely places `place_low` to `place_high` (10th to 90th percentile) and `place` once it is certain; `finished` \u2014 the final `place` and `title_start`, best place first; `hidden` \u2014 nothing, for anybody, while a podium prediction is open; `waiting` \u2014 nothing until the playoff teams are known; `none` \u2014 the tournament has no odds. Never cached.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentOdds"
+      },
+      "summary": "Get the tournament's title odds"
     },
     "rpc.tournament.pick_ban_outcomes": {
       "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every hero ban of the tournament's encounters an anonymous spectator may see in the room (`hero_bans`: one row per banned hero of a current-attempt submission to a ban step that is revealed or not blind; `first_map` when the step plays round 1, `target_player_id` the opponent roster player a per-player ban is spent on) and every map its map rooms picked or banned (`map_outcomes`). Cached up to 30 seconds: a live room's newest bans may lag that long.",
@@ -69581,6 +69589,79 @@
       "title": "TeamGroupRead",
       "type": "object"
     },
+    "tournament.TeamOdds": {
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "place_high": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place High"
+        },
+        "place_low": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place Low"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "title_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title Start"
+        }
+      },
+      "required": [
+        "team_id",
+        "title",
+        "title_start",
+        "place_low",
+        "place_high",
+        "place"
+      ],
+      "title": "TeamOdds",
+      "type": "object"
+    },
     "tournament.TeamRead": {
       "properties": {
         "avg_sr": {
@@ -70807,6 +70888,47 @@
         }
       },
       "title": "TournamentLinkUpdate",
+      "type": "object"
+    },
+    "tournament.TournamentOdds": {
+      "properties": {
+        "state": {
+          "enum": [
+            "none",
+            "hidden",
+            "waiting",
+            "live",
+            "finished"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "teams": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.TeamOdds"
+          },
+          "title": "Teams",
+          "type": "array"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "state",
+        "teams",
+        "updated_at"
+      ],
+      "title": "TournamentOdds",
       "type": "object"
     },
     "tournament.TournamentPaginationSortSearchQueryParams": {

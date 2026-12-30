@@ -50,7 +50,7 @@ from src.schemas.prediction import (
 )
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
 
-__all__ = ("PredictionService", "Settled", "predicted_team", "prediction_service")
+__all__ = ("PredictionService", "Settled", "final_places", "predicted_team", "prediction_service")
 
 _EXACT_POINTS = {1: 5, 2: 3, 3: 2}
 _MISPLACED_POINTS = 1
@@ -216,7 +216,7 @@ def _match_started() -> sa.ColumnElement[bool]:
     )
 
 
-def _final_places(scope: sa.ColumnElement[bool]) -> sa.Subquery:
+def final_places(scope: sa.ColumnElement[bool]) -> sa.Subquery:
     """``(tournament_id, team_id, place)``: each predicted team's final place in the finished tournaments of ``scope``.
 
     A place two teams share is both teams' place.
@@ -246,7 +246,7 @@ def _picks(scope: sa.ColumnElement[bool], second: Collection[int], *, scored: bo
     )
     if not scored:
         return query.add_columns(sa.cast(sa.null(), sa.Integer).label("points")).cte("picks")
-    final = _final_places(scope)
+    final = final_places(scope)
     first = pick.round == 1
     points = sa.case(
         (sa.and_(first, final.c.place == pick.place), sa.case(_EXACT_POINTS, value=pick.place)),
@@ -453,7 +453,7 @@ class PredictionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
         scope = sa.and_(models.Tournament.workspace_id == workspace_id, models.Tournament.is_hidden.is_(False))
         # Only tournaments with final places: the ones whose own page reads ``finished``.
-        scope = sa.and_(scope, models.Tournament.id.in_(sa.select(_final_places(scope).c.tournament_id)))
+        scope = sa.and_(scope, models.Tournament.id.in_(sa.select(final_places(scope).c.tournament_id)))
         seconds = sa.select(models.Prediction.tournament_id).where(models.Prediction.round == 2)
         standings = await self._standings(session, sa.and_(scope, models.Tournament.id.in_(seconds)))
         settled = [tournament_id for tournament_id, first in standings.items() if first.state == "finished"]
@@ -546,7 +546,7 @@ class PredictionService:
                     sa.exists()
                     .where(models.Prediction.tournament_id == tournament.id, models.Prediction.round == 2)
                     .label("has_second"),
-                    tournament.id.in_(sa.select(_final_places(scope).c.tournament_id)).label("placed"),
+                    tournament.id.in_(sa.select(final_places(scope).c.tournament_id)).label("placed"),
                     sa.case((tournament.is_finished, sa.false()), else_=started).label("started"),
                 ).where(scope)
             )
