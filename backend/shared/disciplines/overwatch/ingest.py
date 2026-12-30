@@ -5,10 +5,10 @@ events. It is pure CPU (no session, S3 client or roster callback) and
 creates no alias, player or row: a hero it cannot resolve is handed on under its log spelling so the one semantic
 validator reports every miss, and an unresolvable map/mode raises ``DecodeError`` carrying both misses.
 
-``derive_match`` adds the facts that need what only binding knows -- the active baselines and each seat's rank
-quintile (``rank_quintiles``): the ``impact_v3`` facts ``impact_points``, ``impact_rank``, ``overperformance_score``
-and, for the whole map, ``overperformance_badge`` and ``contrib_*`` (design 2026-10-31). It runs on decoded documents
-only; a producer's own document is never derived twice.
+``derive_match`` adds the decisive kills (``fight_swing``) and the facts that need what only binding knows -- the
+active baselines and each seat's rank quintile (``rank_quintiles``): the ``impact_v3`` facts ``impact_points``,
+``impact_rank``, ``overperformance_score`` and, for the whole map, ``overperformance_badge`` and ``contrib_*`` (design
+2026-10-31). It runs on decoded documents only; a producer's own document is never derived twice.
 
 The pandas numerics are frozen. Participants are numbered in the order the document lists them and heroes in catalog
 id order, so every reduction sums in a fixed order; every rank is computed in ``derive_match``'s scorer.
@@ -63,9 +63,12 @@ _TEAMED_EVENTS = frozenset(
     }
 )
 _STAT_BY_CODE = {stat.value: stat for stat in LogStatsName}
+#: ``FightSwing`` needs no binding, but a document waiting for its game outlives a release: without the stat in it, one
+#: decoded by either release can be bound by the other.
 _DERIVED_AFTER_BINDING = frozenset(
     stat.value
     for stat in (
+        LogStatsName.FightSwing,
         LogStatsName.ImpactPoints,
         LogStatsName.ImpactRank,
         LogStatsName.OverperformanceScore,
@@ -402,21 +405,24 @@ def _facts(
     match_derived["round"] = 0
     match_derived["hero_id"] = None
 
-    # Kill-feed counts (first picks, decisive kills, ...) are emitted per participant and round without a hero; round 0 is the
-    # match-total sentinel, so the per-round rows are the only input and the match total is their sum.
+    # Kill-feed counts (first picks, ...) are emitted per participant and round without a hero; round 0 is the
+    # match-total sentinel, so the per-round rows are the only input and the match total is their sum. A player whose
+    # kills and deaths were none of the counted ones has no row; ``derive_match`` adds the decisive kills.
     events = impact.build_event_counts(kills, heroes.types, teams=teams)
+    stat_cols = [name for name in impact_consts.EVENT_STATS if name != "FightSwing"]
     if not events.empty:
-        stat_cols = list(impact_consts.EVENT_STATS)
         events = events[events["segment"] > 0].groupby(["player_id", "segment"], as_index=False)[stat_cols].sum()
+        events = events[events[stat_cols].any(axis=1)]
     if not events.empty:
-        totals = events.groupby("player_id", as_index=False)[stat_cols].sum().assign(segment=0)
-        for frame in (events, totals):
-            # Any kill or death gives a player a ``FightSwing``; the counts stay unobserved, not 0, until one happens.
-            counted = frame[frame[[name for name in stat_cols if name != "FightSwing"]].any(axis=1)]
-            for stat_name in stat_cols:
-                member = LogStatsName[stat_name]
-                for r in (frame if stat_name == "FightSwing" else counted).itertuples(index=False):
-                    emit(member, r.player_id, int(r.segment), None, float(getattr(r, stat_name)))
+        totals = events.groupby("player_id", as_index=False)[stat_cols].sum()
+        for stat_name in stat_cols:
+            member = LogStatsName[stat_name]
+            for r in events.itertuples(index=False):
+                emit(member, r.player_id, int(r.segment), None, float(getattr(r, stat_name)))
+        for stat_name in stat_cols:
+            member = LogStatsName[stat_name]
+            for r in totals.itertuples(index=False):
+                emit(member, r.player_id, 0, None, float(getattr(r, stat_name)))
 
     playtime = final_cumulative[final_cumulative["stat_name"] == LogStatsName.HeroTimePlayed][
         ["player_id", "hero_id", "value"]
@@ -579,26 +585,32 @@ def _validated(document: dict) -> MatchDoc:
 
 
 async def derive_match(session, doc: MatchDoc, binding: BoundMatch) -> MatchDoc:  # noqa: ANN001
-    """Add the impact facts (``impact_points``, ``impact_rank``, ``overperformance_score``/``_badge``, ``contrib_*``),
-    replacing any present. Unscored players get none; no baselines, no impact facts at all."""
+    """Add ``fight_swing`` from the document's kill feed and the impact facts (``impact_points``, ``impact_rank``,
+    ``overperformance_score``/``_badge``, ``contrib_*``), replacing any present. Unscored players get no impact facts; no
+    baselines, no impact facts at all."""
     kept = [fact for fact in doc.facts if fact.stat not in _DERIVED_AFTER_BINDING]
     unbound = {f.participant for f in kept if f.participant} - binding.participants.keys()
     if unbound:
         raise ValueError(f"participant {min(unbound)!r} is not bound")
+    catalog = await baselines.hero_catalog(session, discipline=doc.discipline)
+    events = await asyncio.to_thread(_kill_events, doc, binding, catalog)
+    key_of = {seat.member_id: key for key, seat in binding.participants.items()}
+    derived = [
+        {"participant": key_of[member], "stat": LogStatsName.FightSwing.value, "value": value, "segment": segment}
+        for member, segment, value in impact.fight_swings(events)
+    ]
     baseline_set = await baselines.get_active(session, discipline=doc.discipline)
-    derived: list[dict] = []
     if baseline_set is None:
         logger.warning(f"Impact baselines missing for {doc.discipline} -- skipping impact stats")
     else:
-        catalog = await baselines.hero_catalog(session, discipline=doc.discipline)
-        stints, roles = await asyncio.to_thread(_stints, doc, kept, binding, catalog)
+        stints, roles = await asyncio.to_thread(_stints, kept, events, binding, catalog)
         quintiles = await match_quintiles(
             session, [(binding.encounter_id, member, role) for member, role in roles.items()]
         )
-        derived = await asyncio.to_thread(
+        derived += await asyncio.to_thread(
             _impact_facts,
             doc,
-            binding,
+            key_of,
             baseline_set,
             stints,
             roles,
@@ -607,20 +619,13 @@ async def derive_match(session, doc: MatchDoc, binding: BoundMatch) -> MatchDoc:
     return _validated({**doc.model_dump(), "facts": [fact.model_dump() for fact in kept] + derived})
 
 
-def _stints(
-    doc: MatchDoc, kept: list, binding: BoundMatch, catalog: dict[str, tuple[int, HeroClass | None]]
-) -> tuple[pd.DataFrame, dict[int, str]]:
-    """Hero stints of every segment (player = workspace member id) and each player's dominant role on the map."""
-    hero_types = {hero_id: hero_class for hero_id, hero_class in catalog.values() if hero_class is not None}
+def _hero_types(catalog: dict[str, tuple[int, HeroClass | None]]) -> dict[int, HeroClass]:
+    return {hero_id: hero_class for hero_id, hero_class in catalog.values() if hero_class is not None}
+
+
+def _kill_events(doc: MatchDoc, binding: BoundMatch, catalog: dict[str, tuple[int, HeroClass | None]]) -> pd.DataFrame:
+    """``impact.build_event_counts`` of the document's kill feed (player = workspace member id)."""
     member = {key: seat.member_id for key, seat in binding.participants.items()}
-    stat_rows = pd.DataFrame(
-        [
-            (member[fact.participant], fact.segment, catalog[fact.entity][0], _STAT_BY_CODE[fact.stat].name, fact.value)
-            for fact in kept
-            if fact.participant is not None and fact.entity in catalog and fact.stat in _STAT_BY_CODE
-        ],
-        columns=["player_id", "segment", "hero", "name", "value"],
-    )
     feed = [
         impact.KillRow(
             t=event.t,
@@ -635,20 +640,34 @@ def _stints(
         if event.type == "kill"
     ]
     sides = {seat.member_id: seat.encounter_team_id for seat in binding.participants.values()}
-    events = impact.build_event_counts(feed, hero_types, teams=sides)
-    stints = impact.build_stints(stat_rows, events, hero_types)
+    return impact.build_event_counts(feed, _hero_types(catalog), teams=sides)
+
+
+def _stints(
+    kept: list, events: pd.DataFrame, binding: BoundMatch, catalog: dict[str, tuple[int, HeroClass | None]]
+) -> tuple[pd.DataFrame, dict[int, str]]:
+    """Hero stints of every segment (player = workspace member id) and each player's dominant role on the map."""
+    member = {key: seat.member_id for key, seat in binding.participants.items()}
+    stat_rows = pd.DataFrame(
+        [
+            (member[fact.participant], fact.segment, catalog[fact.entity][0], _STAT_BY_CODE[fact.stat].name, fact.value)
+            for fact in kept
+            if fact.participant is not None and fact.entity in catalog and fact.stat in _STAT_BY_CODE
+        ],
+        columns=["player_id", "segment", "hero", "name", "value"],
+    )
+    stints = impact.build_stints(stat_rows, events, _hero_types(catalog))
     return stints, impact.dominant_roles(stints[stints["segment"] == 0])
 
 
 def _impact_facts(
     doc: MatchDoc,
-    binding: BoundMatch,
+    key_of: dict[int, str],
     baseline_set: impact.BaselineSet,
     stints: pd.DataFrame,
     roles: dict[int, str],
     quintiles: dict[int, int],
 ) -> list[dict]:
-    key_of = {seat.member_id: key for key, seat in binding.participants.items()}
     scored = impact.score_match(
         stints,
         baseline_set,

@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from shared import models
 from shared.core.enums import LogStatsName
-from shared.core.impact import EVENT_STATS
 from shared.disciplines.ingest import BoundMatch, BoundParticipant
 from shared.disciplines.overwatch import baselines, ingest
 from shared.disciplines.overwatch.backfill import BackfillService
@@ -27,8 +26,13 @@ from shared.disciplines.overwatch.impact_backfill import NEW_STAT_MEMBERS
 from shared.schemas.match_doc import MatchDoc
 from tests.test_stats_derived_parity import _facts, _load_players, seed_synthetic_baselines
 
-#: Event counts are written by the backfill but come out of the decoder, not ``derive_match``.
-IMPACT_CODES = {member.value for member in NEW_STAT_MEMBERS} - {LogStatsName[name].value for name in EVENT_STATS}
+#: The four older event counts are written by the backfill but come out of the decoder, not ``derive_match``.
+IMPACT_CODES = {member.value for member in NEW_STAT_MEMBERS} - {
+    "first_picks",
+    "first_deaths",
+    "ultimate_kills",
+    "support_kills",
+}
 
 
 async def stored_document(session, service: BackfillService, match_id: int) -> tuple[MatchDoc, BoundMatch]:
@@ -141,7 +145,9 @@ def test_derive_match_equals_the_backfill_facts(stats_parity_database, name):
         actual = {(members[f.participant], f.segment, f.stat): f.value for f in derived.facts if f.stat in IMPACT_CODES}
         assert written, "the fixture match scores at least one player"
         assert actual == written
-        assert {stat for _, _, stat in actual} >= {"impact_points", "impact_rank"}
+        stats = {stat for _, _, stat in actual}
+        assert stats >= {"impact_points", "impact_rank"}
+        assert ("fight_swing" in stats) == any(event.type == "kill" for event in document.events)
         replaced = IMPACT_CODES
         assert [f for f in derived.facts if f.stat not in replaced] == [
             f for f in document.facts if f.stat not in replaced

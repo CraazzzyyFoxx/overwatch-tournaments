@@ -42,6 +42,7 @@ __all__ = (
     "build_stints",
     "dominant_roles",
     "feature_terms",
+    "fight_swings",
     "kill_price",
     "score_match",
     "score_players",
@@ -166,6 +167,22 @@ def build_event_counts(
         columns=columns,
     )
     return out.sort_values(["player_id", "segment", "hero"], na_position="first", kind="stable").reset_index(drop=True)
+
+
+def fight_swings(events: pd.DataFrame) -> list[tuple[int, int, float]]:
+    """``(player, segment, swing)`` of everybody in the kill feed: per round, and for the whole map at segment 0.
+
+    ``events`` is :func:`build_event_counts` output. Nobody else gets one, so the swings of a segment add up to 0 apart
+    from the deaths without a killer.
+    """
+    if events.empty:
+        return []
+    rounds = events[events["segment"] > 0].groupby(["player_id", "segment"])["FightSwing"].sum()
+    totals = rounds.groupby(level="player_id").sum()
+    return [
+        *((int(player), int(segment), float(value)) for (player, segment), value in rounds.items()),
+        *((int(player), 0, float(value)) for player, value in totals.items()),
+    ]
 
 
 def build_stints(

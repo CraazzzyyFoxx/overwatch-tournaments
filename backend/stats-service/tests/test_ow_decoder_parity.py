@@ -58,10 +58,9 @@ MVP_STATS = {
     "impact_rank",
     "overperformance_score",
     "overperformance_badge",
+    "fight_swing",
     *CONTRIBUTIONS,
 }
-#: The decoder emits it, but the frozen reference predates it.
-UNCAPTURED_STATS = {"fight_swing"}
 CATALOG = {"ingest-ana": (1, HeroClass.support), "ingest-reaper": (2, HeroClass.damage)}
 
 
@@ -87,7 +86,7 @@ def observation(doc: MatchDoc) -> dict:
                 **bits(f.value),
             }
             for f in doc.facts
-            if f.stat not in MVP_STATS | UNCAPTURED_STATS
+            if f.stat not in MVP_STATS
         ),
         key=lambda r: (r["segment"], r["team_position"], r["handle"] or "", r["hero"] or "", r["stat"]),
     )
@@ -191,11 +190,11 @@ def bind(doc: MatchDoc, item: dict) -> BoundMatch:
     return BoundMatch(workspace_id=1, encounter_id=2, encounter_game_id=3, participants=seats)
 
 
-def test_base_case_decodes_without_any_mvp_fact_and_derives_nothing_without_baselines(monkeypatch):
+def test_base_case_decodes_without_any_mvp_fact_and_derives_only_the_decisive_kills_without_baselines(monkeypatch):
     decoded = ingest.decode((DIRECTORY / "workshop.csv").read_bytes(), CTX)
     assert not [f for f in decoded.facts if f.stat in MVP_STATS], "the decoder emits no performance/MVP fact"
     doc = derive(decoded, {"users": [], "ranks": {}}, monkeypatch, baselines_value=None)
-    assert doc.facts == decoded.facts
+    assert [f for f in doc.facts if f.stat != "fight_swing"] == decoded.facts
     assert_matches(doc, json.loads((DIRECTORY / "expected.json").read_bytes()))
 
 
@@ -209,7 +208,8 @@ def test_extra_cases_decode_and_derive_to_the_frozen_p4_observations(name, monke
     # The decoder alone never carries the baseline dependent facts; derivation adds exactly the impact ones.
     assert not [f for f in decoded.facts if f.stat in MVP_STATS]
     added = {f.stat for f in doc.facts} - {f.stat for f in decoded.facts}
-    assert added == {"impact_points", "impact_rank", "overperformance_score", "overperformance_badge", *CONTRIBUTIONS}
+    expected = MVP_STATS - {"performance", "performance_points"}
+    assert added == (expected if any(e.type == "kill" for e in doc.events) else expected - {"fight_swing"})
     assert [f for f in doc.facts if f.stat not in MVP_STATS] == [f for f in decoded.facts if f.stat not in MVP_STATS]
 
 

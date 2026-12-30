@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from shared import models
 from shared.core import enums
-from shared.core.impact import CONTRIBUTION_STATS, EVENT_STATS, FORMULA_VERSION, IMPACT_FEATURES, RANK_QUINTILES
+from shared.core.impact import CONTRIBUTION_STATS, FORMULA_VERSION, IMPACT_FEATURES, RANK_QUINTILES
 from shared.disciplines import discipline
 from shared.disciplines.overwatch import baselines as baseline_module
 from shared.disciplines.overwatch import impact_weights, rank_quintiles
@@ -43,7 +43,7 @@ from shared.services.stats_evidence import owner_scopes
 from src.services.match_logs.objectiveless import resolve_encounter_maps
 
 GOLDEN = Path(__file__).parent / "fixtures" / "stats_derived_parity.json"
-EVENT_CODES = frozenset(enums.LogStatsName[name].value for name in EVENT_STATS)
+EVENT_CODES = frozenset({"first_picks", "first_deaths", "ultimate_kills", "support_kills"})
 IMPACT_CODES = frozenset(
     {
         "impact_points",
@@ -54,9 +54,10 @@ IMPACT_CODES = frozenset(
     }
 )
 #: Codes the backfill rewrites at every non-character segment.
-DERIVED_CODES = EVENT_CODES | IMPACT_CODES
-#: Never compared with the legacy golden: the v1 numbers cannot be reproduced, the removed MVP is gone.
-MVP_CODES = IMPACT_CODES | {"performance", "performance_points"}
+DERIVED_CODES = EVENT_CODES | IMPACT_CODES | {"fight_swing"}
+#: Never compared with the legacy golden: the v1 numbers cannot be reproduced, the removed MVP is gone, and the golden
+#: predates the decisive kills.
+MVP_CODES = IMPACT_CODES | {"performance", "performance_points", "fight_swing"}
 #: What the frozen golden still pins of a match outcome.
 RETAINED = ("kills_before", "kills_first", "kills_second", "first_result", "second_result")
 
@@ -189,8 +190,7 @@ async def _load_players(session: AsyncSession, match_id: int):
 
 
 def _event_rows(rows: list[dict]) -> list[dict]:
-    """The event counts the frozen golden knows; it predates ``fight_swing``."""
-    return [row for row in rows if row["hero_id"] is None and row["stat_code"] in EVENT_CODES - {"fight_swing"}]
+    return [row for row in rows if row["hero_id"] is None and row["stat_code"] in EVENT_CODES]
 
 
 def _comparable(rows: list[dict]) -> list[dict]:
@@ -207,8 +207,9 @@ def _preserved_facts(rows: list[dict]) -> list[dict]:
 
 
 def _assert_derived_coverage(before: list[dict], after: list[dict]) -> None:
-    """Every hero-less player/segment group receives exactly the event counts, and the impact facts are
-    internally consistent: a rank for every point, contributions and badge at segment 0 only, no duplicate."""
+    """Every hero-less player/segment group receives exactly the four event counts, the decisive kills of a segment add
+    up to 0, and the impact facts are internally consistent: a rank for every point, contributions and badge at segment
+    0 only, no duplicate."""
     groups = {
         (row["match_id"], row["user_id"], row["team_id"], row["round"])
         for row in _raw(before)
@@ -219,10 +220,15 @@ def _assert_derived_coverage(before: list[dict], after: list[dict]) -> None:
     assert len(keys) == len(set(keys)), "backfill duplicated a derived player/segment fact"
     events: dict[tuple, set[str]] = {}
     impact: dict[tuple, set[str]] = {}
+    swing: dict[int, float] = defaultdict(float)
     for row in derived:
+        if row["stat_code"] == "fight_swing":
+            swing[row["round"]] += row["value"]
+            continue
         key = (row["match_id"], row["user_id"], row["team_id"], row["round"])
         (events if row["stat_code"] in EVENT_CODES else impact).setdefault(key, set()).add(row["stat_code"])
     assert events == dict.fromkeys(groups, EVENT_CODES), "backfill omitted a player/segment or event count"
+    assert all(abs(total) < 1e-9 for total in swing.values())
     assert set(impact) <= groups
     for key, codes in impact.items():
         assert {"impact_points", "impact_rank"} <= codes, key

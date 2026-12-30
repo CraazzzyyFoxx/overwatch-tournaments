@@ -193,20 +193,24 @@ class BackfillService:
     @staticmethod
     def _event_facts(stat_rows: pd.DataFrame, events: pd.DataFrame) -> list[tuple[int, int, enums.LogStatsName, float]]:
         """The kill-feed counts of every ``(member, segment)`` that has hero-less facts: per round, and the total at 0
-        (the sum of the rounds); 0 where the player has no event."""
-        cols = list(EVENT_STATS)
+        (the sum of the rounds); 0 where the player has no event. The decisive kills go to everybody in the kill feed,
+        with or without other facts, as ``derive_match`` gives them."""
+        cols = [name for name in EVENT_STATS if name != "FightSwing"]
         rounds = (
             events[events["segment"] > 0].groupby(["player_id", "segment"])[cols].sum()
             if not events.empty
             else pd.DataFrame(columns=cols)
         )
         totals = rounds.groupby(level="player_id").sum() if not rounds.empty else rounds
-        out = []
+        out = [
+            (member, segment, enums.LogStatsName.FightSwing, value)
+            for member, segment, value in impact.fight_swings(events)
+        ]
         hero_less = stat_rows[stat_rows["hero"].isna()]
         for member, segment in sorted(set(zip(hero_less["player_id"], hero_less["segment"], strict=True))):
             source = totals if segment == 0 else rounds
             key = member if segment == 0 else (member, segment)
-            for name in EVENT_STATS:
+            for name in cols:
                 value = float(source.at[key, name]) if key in source.index else 0.0
                 out.append((int(member), int(segment), enums.LogStatsName[name], value))
         return out
