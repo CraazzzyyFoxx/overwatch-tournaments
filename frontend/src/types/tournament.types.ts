@@ -59,6 +59,8 @@ export interface StageItemInput {
   team_id: number | null;
   /** The flow result row the seat came from; `null` for a hand-seeded team. */
   source_result_id: number | null;
+  /** `manual` when an admin seated the team; a `flow` seat is planned anew when the stage's input changes. */
+  seat_source: "flow" | "manual";
 }
 
 export interface StageItem {

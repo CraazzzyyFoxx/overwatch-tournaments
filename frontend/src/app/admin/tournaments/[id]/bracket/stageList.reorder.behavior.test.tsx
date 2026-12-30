@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // One claim: dragging a stage above the one that feeds it asks first, and only a
-// yes writes: the flow in one edit, then the phases. Any other drag moves the
+// yes writes, the flow and the phases in one edit. Any other drag moves the
 // phases alone.
 import { ru as kitMessages } from "@craazzzyyfoxx/admin-kit/messages";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,9 +26,15 @@ const updateStage = vi.fn(async (id: number, body: { order: number }) => {
 });
 const applyChanges = vi.fn();
 const getAdminFlow = vi.fn();
+// What the server has when a drag is planned or confirmed.
+let saved: Stage[] = [];
 
 vi.mock("@/services/admin.service", () => ({
-  default: { updateStage: (id: number, body: { order: number }) => updateStage(id, body) }
+  default: {
+    updateStage: (id: number, body: { order: number }) => updateStage(id, body),
+    getStages: async () => saved,
+    getStagesProgress: async () => []
+  }
 }));
 vi.mock("@/services/flow.service", () => ({
   default: {
@@ -63,7 +69,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const stage = (id: number, name: string, order: number, stage_type: string) =>
-  ({ id, tournament_id: 84, name, stage_type, order, node_id: id * 10, status: "draft", items: [{ id }] }) as unknown as Stage;
+  ({ id, tournament_id: 84, name, stage_type, order, node_id: id * 10, status: "draft", items: [{ id, inputs: [] }] }) as unknown as Stage;
 const playoff = stage(1, "Плей-офф", 0, "single_elimination");
 const group = stage(2, "Группа", 1, "round_robin");
 
@@ -144,6 +150,7 @@ async function answer(label: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   writes.length = 0;
+  saved = [playoff, group];
   getAdminFlow.mockResolvedValue(flowWith(PLAYOFF_FIRST));
   applyChanges.mockImplementation(async () => {
     writes.push("flow");
@@ -175,8 +182,8 @@ describe("Dragging a stage", () => {
     expect(writes).toEqual([]);
 
     await answer("Переставить");
-    expect(writes[0]).toBe("flow");
-    expect(writes.slice(1).sort()).toEqual(["stage 1 → 1", "stage 2 → 0"]);
+    expect(writes).toEqual(["flow"]);
+    expect(applyChanges.mock.calls[0][1].stage_orders).toEqual({ 2: 0, 1: 1 });
     expect(applyChanges.mock.calls[0][1].edges.map((edge: { id: number; source: number; target: number }) => [edge.id, edge.source, edge.target])).toEqual([
       [1, 5, 20],
       [2, 20, 9],
@@ -229,13 +236,41 @@ describe("Dragging a stage", () => {
     expect(writes).toEqual([]);
   });
 
-  it("refetches the stages when a phase is refused after the flow was saved", async () => {
-    updateStage.mockRejectedValueOnce(new Error("refused"));
+  it("asks again when the flow was edited while the question was open", async () => {
+    await mount();
+    await dragGroupUp();
+    const edited = flowWith(PLAYOFF_FIRST);
+    edited.nodes[2].config = { mode: "top", n: 4 };
+    getAdminFlow.mockResolvedValue(edited);
+
+    await answer("Переставить");
+    expect(writes).toEqual([]);
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain("В «Плей-офф» пройдут 4 лучшие команды.");
+    expect(dialog.querySelector('[role="status"]')?.textContent).toContain("схему турнира изменили");
+
+    await answer("Переставить");
+    expect(writes).toEqual(["flow"]);
+  });
+
+  it("refuses on confirmation what became impossible while the question was open", async () => {
+    await mount();
+    await dragGroupUp();
+    getAdminFlow.mockResolvedValue(flowWith(PLAYOFF_FIRST, "ready"));
+
+    await answer("Переставить");
+    expect(writes).toEqual([]);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(failed).toHaveBeenCalledWith(expect.stringContaining("«Плей-офф» уже вышел из черновика"));
+  });
+
+  it("puts the row back and refetches when the server refuses the edit", async () => {
+    applyChanges.mockRejectedValueOnce(new Error("refused"));
     await mount();
     await dragGroupUp();
     await answer("Переставить");
 
-    expect(applyChanges).toHaveBeenCalledTimes(1);
+    expect(writes).toEqual([]);
     expect(failed).toHaveBeenCalledWith("refused");
     expect(onChanged).toHaveBeenCalled();
     expect(listedNames()[0]).toContain("Плей-офф");

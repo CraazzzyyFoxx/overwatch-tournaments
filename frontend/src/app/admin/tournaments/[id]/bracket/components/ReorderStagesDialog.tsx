@@ -5,7 +5,14 @@ import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import type { Advance, ReorderPlan, StageChain } from "@/lib/flow/stageOrder";
 import type { Stage } from "@/types/tournament.types";
 
-export type StageMove = { moved: Stage; plan: Extract<ReorderPlan, { kind: "rewire" }> };
+export type StageMove = {
+  /** The list as it was dropped, by stage id. */
+  arrangement: number[];
+  moved: Stage;
+  plan: Extract<ReorderPlan, { kind: "rewire" }>;
+  /** The flow was edited while the question was open: this plan replaces the one asked about. */
+  replanned: boolean;
+};
 
 /** Asks before a drag that goes against the flow: what the stages' order is, what it becomes and who advances then. */
 export function ReorderStagesDialog({
@@ -66,6 +73,7 @@ export function ReorderStagesDialog({
               <dt>{t("chainNext")}</dt>
               <dd className="text-foreground">{chain(move.plan.next, move.moved)}</dd>
             </dl>
+            {move.replanned ? <p role="status">{t("replanned")}</p> : null}
             {move.plan.advance ? <p>{advances(move.plan.advance)}</p> : null}
           </div>
         ) : null,

@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { en as kitMessages } from "@craazzzyyfoxx/admin-kit/messages";
 import en from "@/i18n/messages/en.json";
 import type { FlowRead } from "@/types/flow.types";
 import type { Stage } from "@/types/tournament.types";
@@ -24,9 +25,14 @@ const createStage = vi.fn();
 const getAdminFlow = vi.fn();
 const applyChanges = vi.fn();
 const updateStage = vi.fn();
+// What the server has when the dialog is submitted.
+let saved: Stage[] = [];
 
 vi.mock("@/services/admin.service", () => ({
-  default: { createStage: (...args: unknown[]) => createStage(...args), updateStage: (...args: unknown[]) => updateStage(...args) }
+  default: { createStage: (...args: unknown[]) => createStage(...args), updateStage: (...args: unknown[]) => updateStage(...args),
+    getStages: async () => saved,
+    getStagesProgress: async () => []
+  }
 }));
 
 vi.mock("@/services/flow.service", () => ({
@@ -73,7 +79,7 @@ const groups = {
   order: 0,
   node_id: 1,
   status: "draft",
-  items: [{ id: 100 }, { id: 101 }]
+  items: [{ id: 100, inputs: [] }, { id: 101, inputs: [] }]
 } as unknown as Stage;
 
 const groupsRead = {
@@ -105,12 +111,13 @@ async function settle(times = 8) {
 }
 
 async function mount(stages: Stage[]) {
+  saved = stages;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(
-      <NextIntlClientProvider locale="en" messages={en}>
+      <NextIntlClientProvider locale="en" messages={{ ...en, ...kitMessages }}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <StageList
             tournamentId={84}
@@ -197,9 +204,10 @@ describe("Add stage", () => {
 
     await addStageNamed("Groups");
 
-    expect(updateStage.mock.calls).toEqual([[11, { order: 4 }]]);
+    expect(updateStage).not.toHaveBeenCalled();
     expect(applyChanges).toHaveBeenCalledTimes(1);
     const [, changes] = applyChanges.mock.calls[0];
+    expect(changes.stage_orders).toEqual({ 11: 4 });
     expect(changes.nodes).toEqual([
       expect.objectContaining({ ref: "stage", stage: expect.objectContaining({ name: "Groups", order: 3 }) })
     ]);
@@ -207,6 +215,47 @@ describe("Add stage", () => {
       { id: 9, source: 4, source_port: "teams", target: "stage", target_port: "participants" },
       expect.objectContaining({ source: "stage", source_port: "ranking", target: 5, target_port: "participants" })
     ]);
+  });
+
+  it("says what to clear instead of putting a stage in front of a playoff seated by hand", async () => {
+    const playoff = {
+      ...groups,
+      id: 11,
+      name: "Playoff",
+      stage_type: "single_elimination",
+      node_id: 5,
+      items: [{ id: 1, inputs: [{ id: 1, team_id: 7, seat_source: "manual" }] }]
+    } as unknown as Stage;
+    getAdminFlow.mockResolvedValue({
+      nodes: [
+        { id: 4, kind: "formation", name: "Teams", config: {}, status: "completed", position_x: 0, position_y: 0 },
+        { id: 5, kind: "stage", name: "Playoff", config: {}, status: "draft", stage_id: 11, position_x: 300, position_y: 0 }
+      ],
+      edges: [{ id: 9, source_node_id: 4, source_port: "teams", target_node_id: 5, target_port: "participants" }]
+    });
+    await mount([playoff]);
+
+    await addStageNamed("Groups");
+
+    expect(applyChanges).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("First remove the teams from “Playoff”");
+  });
+
+  it("does not add a stage while the flow cannot be read, and offers to read it again", async () => {
+    getAdminFlow.mockRejectedValueOnce(new Error("offline"));
+    await mount([groups]);
+    await addStageNamed("Playoff");
+
+    expect(document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled).toBe(true);
+    expect(applyChanges).not.toHaveBeenCalled();
+    expect(document.querySelector("#new-stage-place")).toBeNull();
+
+    const retry = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) =>
+      button.textContent?.trim() === "Retry"
+    );
+    await click(retry!);
+    expect(document.querySelector("#new-stage-place")).not.toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled).toBe(false);
   });
 
   it("keeps the plain stage create for the first stage", async () => {
