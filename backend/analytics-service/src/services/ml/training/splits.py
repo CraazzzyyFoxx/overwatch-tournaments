@@ -11,16 +11,19 @@ from __future__ import annotations
 
 import typing
 from dataclasses import dataclass
+from datetime import UTC, date
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import ChronoRow, chrono_sort_key, tournament_chrono_key
+from shared.core.chrono import ChronoRow, chrono_days, chrono_sort_key, ended_at_expr, tournament_chrono_key
 from shared.services.workspace_scope import workspace_scope_filter
 
 __all__ = (
     "TimeSeriesSplit",
+    "first_day",
+    "tournament_days",
     "tournaments_up_to",
 )
 
@@ -55,6 +58,25 @@ class TimeSeriesSplit:
         return cls(train_ids=train_ids, val_id=val_id, test_id=int(test_id))
 
 
+async def first_day(session: AsyncSession, tournament_id: int) -> date:
+    """The day the tournament starts: what a forecast of it may know was over before."""
+    start, _, tid = tournament_chrono_key()
+    return (await session.execute(sa.select(start).where(tid == tournament_id))).scalar_one().astimezone(UTC).date()
+
+
+async def tournament_days(
+    session: AsyncSession, tournament_ids: typing.Collection[int]
+) -> dict[int, tuple[date, date | None]]:
+    """``tournament -> its first and last day``; no last day where nobody knows it."""
+    tournament = models.Tournament
+    rows = await session.execute(
+        sa.select(tournament.id, tournament.start_date, tournament.created_at, ended_at_expr().label("ended_at")).where(
+            tournament.id.in_(tournament_ids)
+        )
+    )
+    return {row.id: chrono_days(row) for row in rows}
+
+
 async def tournaments_up_to(
     session: AsyncSession,
     cutoff_tournament_id: int,
@@ -65,7 +87,7 @@ async def tournaments_up_to(
 ) -> list[sa.Row]:
     """Return ``discipline`` tournaments up to and including the cutoff, in tournament chronology.
 
-    Rows carry ``id, start_date, end_date, created_at``. An unknown cutoff id
+    Rows carry ``id, start_date, end_date, created_at, is_finished``. An unknown cutoff id
     yields ``[]`` rather than a silently mis-anchored window. A cutoff that exists but belongs to another discipline,
     or to a workspace outside the requested scope, contradicts the request and raises ``ValueError``: it would anchor
     one game's (or one tenant's) history window on another's date.
@@ -94,6 +116,7 @@ async def tournaments_up_to(
             models.Tournament.start_date,
             models.Tournament.end_date,
             models.Tournament.created_at,
+            models.Tournament.is_finished,
         )
         .where(
             sa.tuple_(*tournament_chrono_key()) <= sa.tuple_(*cutoff[:3]),

@@ -216,7 +216,7 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
 | [`tournament-service`](../backend/tournament-service/README.md) | RPC worker + scheduler | Tournament lifecycle, registration, brackets/standings, Challonge + Google Sheets sync, map veto, state machine, Challonge push consumer, the organizer dashboard and tournament readiness (`rpc.tournament.{admin_dashboard,admin_dashboard_trends,tournament_readiness}`) |
 | [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api, RivalsTracker), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
 | [`balancer-service`](../backend/balancer-service/README.md) | RPC worker | Genetic team balancing (native Rust `tournament_balancer`) + live draft + draft clock |
-| [`analytics-service`](../backend/analytics-service/README.md) | 2 workers | `analytics-svc` (RPC reads/mutations/job-control) + `analytics-worker` (heavy ML: v1 OpenSkill shifts, v2 ML pipeline) |
+| [`analytics-service`](../backend/analytics-service/README.md) | 2 workers | `analytics-svc` (RPC reads/mutations/job-control) + `analytics-worker` (heavy ML: v1 OpenSkill shifts, v2 ML pipeline; the title odds of live tournaments, which `tournament-service` serves because it knows when predictions are open) |
 | [`stream-service`](../backend/stream-service/README.md) | RPC worker + scheduler | Tournament stream live-status: Twitch Helix poll tick (app token), public `rpc.stream.*` reads, POV recordings with match timestamps (`rpc.stream.{tournament,encounter}_vods`). The communities' OBS broadcasts (`rpc.stream.cast_*`): what is on air, the caster's controls, scene styles and their files in S3 (`cast/{workspace_id}/`). Live status is Redis-only; owns the `stream` schema — the participants' observed broadcasts with their Twitch VOD ids, and the broadcasts' state, on-air log, styles and files (`stream.cast_*`) |
 | [`discord-service`](../backend/discord-service/README.md) | bot, single replica | The only Discord client (OAuth aside): renders and sends every card, `rpc.discord.*` pickers + match-log channel binding, match-log upload, slash commands, voice moves |
 | [`shared`](../backend/shared/README.md) | library | Single-source ORM + cross-service kernel (models, repository, services, rpc, messaging, tenancy, rbac, observability, clients) |
@@ -425,7 +425,7 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
 
 ## 6. Deployment topology
 
-Four Compose files layer the deployments (details in [`backend/README.md`](../backend/README.md)
+Three Compose files layer the deployments (details in [`backend/README.md`](../backend/README.md)
 and [`monitoring/README.md`](../monitoring/README.md)):
 
 - `docker-compose.yml` — dev/base (hot reload, local Postgres via the `db` profile, gateway
@@ -436,7 +436,6 @@ and [`monitoring/README.md`](../monitoring/README.md)):
   limits, gateway reachable only through nginx.
 - `docker-compose.monitoring.yml` — a separate `owt-monitoring` project (Prometheus,
   Alertmanager, Grafana, Loki, Promtail, Tempo, OTel Collector, exporters).
-- `docker-compose.gpu.yml` — NVIDIA override for `analytics-worker`.
 
 Shared substrate: **PostgreSQL** (optionally behind pgBouncer), **Redis** (cache + realtime
 bus + active-user counters), **RabbitMQ** (all RPC/events/jobs), **S3/MinIO** (avatars,
@@ -470,7 +469,9 @@ moves the workers' share by itself; for the gateway and the frontend nginx is to
 (`nginx/live/`). The old copies then finish what they started and stop. WebSockets reconnect to the new
 gateway. If a copy never gets ready, the release stops there with the old copies serving: fix and deploy
 again, or deploy the previous tag; services already on that tag are skipped. discord-worker,
-stats-worker and analytics-worker run in one copy each and restart in place.
+stats-worker and analytics-worker run in one copy each and restart in place. `ANALYTICS_WORKER_REPLICAS=0` in the host's
+`.env` makes a release leave analytics-worker stopped, for one whose analytics are recomputed by hand first
+([`runbook-shift-recompute.md`](../backend/analytics-service/docs/runbook-shift-recompute.md)).
 
 Old and new code therefore work side by side for a few minutes, so migrations, RPC payloads and events
 must be additive. A release that cannot be needs a maintenance window: set `DEPLOY_FREEZE=true`, push the

@@ -1121,6 +1121,11 @@ export interface PickBanRulesPreview {
   trial: PickBanTrial | null;
 }
 
+/** The title odds: rows only while `live` or `finished`. */
+export type TournamentOdds = Omit<Schema<"tournament.TournamentOdds">, "state"> & {
+  state: "none" | "hidden" | "waiting" | "live" | "finished";
+};
+
 // ─── Predictions ────────────────────────────────────────────────────────────
 
 /** The podium prediction round of a tournament: its state, the viewer's own picks and, once theirs to see, the shares. */

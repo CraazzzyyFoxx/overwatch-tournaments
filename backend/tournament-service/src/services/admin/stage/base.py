@@ -12,6 +12,7 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
+from shared.domain.stage.seeds import SeatSource, SeedRanking, plan_seats
 from shared.repository import (
     EncounterGameTeamRepository,
     EncounterRepository,
@@ -23,7 +24,6 @@ from shared.repository import (
     TeamRepository,
     TournamentRepository,
 )
-from src.domain.stage.seeds import SeatSource, SeedRanking, plan_seats
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
 from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import (

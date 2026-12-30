@@ -12,9 +12,9 @@ from sqlalchemy.orm import aliased
 from shared import models
 from shared.core import enums
 from shared.domain.encounter_naming import build_encounter_name_from_ids
+from shared.domain.stage.seeds import SeatSource
 from shared.services.encounter.participants import active_teams, place_team, vacate_slot
 from shared.services.flow_queries import input_boundary_tied
-from src.domain.stage.seeds import SeatSource
 from src.services.admin.stage.base import StageServiceBase
 from src.services.notifications.lifecycle import lifecycle_notifier
 

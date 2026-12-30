@@ -18,7 +18,7 @@ sys.path.insert(0, str(backend_root / "analytics-service"))
 from tests.ow_analytics import exports as ow_exports  # noqa: E402
 from tests.ow_analytics import module as ow_module  # noqa: E402
 
-performance_v2 = ow_module("models.performance_v2")
+strength = ow_module("models.strength")
 shift_features = ow_module("features.shift_features")
 shift_v2 = ow_module("models.shift_v2")
 MVP_MIN_MATCHES = ow_module("features.mvp_dominance").MVP_MIN_MATCHES
@@ -192,9 +192,9 @@ class ShiftFrameTests(TestCase):
         self.assertEqual(set(frame["tournament_id"]), {self.TOURNAMENT})
 
         predicted = shift_v2.ShiftModelV2().predict_with_uncertainty(frame)
-        self.assertAlmostEqual(predicted.loc[2, "shift_v2"], 0.7 * 1.0 + 0.3 * -1.0)
-        self.assertAlmostEqual(predicted.loc[2, "shift_sd"], np.hypot(0.7 * 0.5, 0.3 * 1.0))
-        # A newcomer stays one: 0.7·2 + 0.3·2 = 2.0 is held to the newcomer range.
+        self.assertAlmostEqual(predicted.loc[2, "shift_v2"], 0.9 * 1.0 + 0.3 * -1.0)
+        self.assertAlmostEqual(predicted.loc[2, "shift_sd"], np.hypot(0.9 * 0.5, 0.3 * 1.0))
+        # A newcomer stays one: 0.9·2 + 0.3·2 = 2.4 is held to the newcomer range.
         self.assertAlmostEqual(predicted.loc[3, "shift_v2"], shift_v2.NEWCOMER_SHIFT_RANGE)
         self.assertEqual(frame["has_perf_v2"].to_dict(), {1: True, 2: False, 3: False})
         # Evidence is the maps of the results (the matches where no map was recorded), none of them logged.
@@ -207,8 +207,8 @@ class ShiftFrameTests(TestCase):
         pd.testing.assert_frame_equal(alone, everyone, check_dtype=False)
         model = shift_v2.ShiftModelV2()
         pd.testing.assert_frame_equal(model.predict_with_uncertainty(alone), model.predict_with_uncertainty(everyone))
-        # The log's individual term is in it: more than the 0.7·1 + 0.3·1 of the backbone.
-        self.assertGreater(model.predict(alone).loc[1], 1.0)
+        # The log's individual term is in it: more than the 0.9·1 + 0.3·1 of the backbone.
+        self.assertGreater(model.predict(alone).loc[1], 1.2)
 
 
 class ShiftBlendTests(TestCase):
@@ -694,7 +694,7 @@ class ShiftRunnerTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(2, written)
         rows = session.execute.await_args_list[-1].args[1]
-        self.assertAlmostEqual(np.sqrt((0.7 * 0.4) ** 2 + (0.3 * 0.3) ** 2), rows[0]["shift_sd"])
+        self.assertAlmostEqual(np.sqrt((0.9 * 0.4) ** 2 + (0.3 * 0.3) ** 2), rows[0]["shift_sd"])
         self.assertIsNone(rows[1]["shift_sd"])  # an unknown Linear sd leaves the shift sd unknown
         self.assertNotIn("confidence", rows[0])
 
@@ -724,19 +724,19 @@ class ShiftTrainTests(TestCase):
             self._frame(60, seed=1),
             w_team=0.8,
             w_os=0.2,
-            indiv_scale_top=0.1,
-            indiv_scale_bottom=0.4,
+            indiv_scale_top=0.3,
+            indiv_scale_bottom=0.6,
             indiv_clamp_top=0.5,
             indiv_clamp_bottom=2.0,
             clamp_top_grid_ref=25.0,
         )
         self.assertEqual(0.8, result.model.w_team)
-        self.assertEqual(0.1, result.model.indiv_scale_top)
-        self.assertEqual(0.4, result.model.indiv_scale_bottom)
+        self.assertEqual(0.3, result.model.indiv_scale_top)
+        self.assertEqual(0.6, result.model.indiv_scale_bottom)
         self.assertEqual(2.0, result.model.indiv_clamp_bottom)
         self.assertEqual(25.0, result.model.clamp_top_grid_ref)
         self.assertEqual(0.8, result.metrics["w_team"])
-        self.assertEqual(0.1, result.metrics["indiv_scale_top"])
+        self.assertEqual(0.3, result.metrics["indiv_scale_top"])
         self.assertEqual(25.0, result.metrics["clamp_top_grid_ref"])
 
     def test_validation_frame_produces_held_out_metric(self) -> None:
@@ -764,7 +764,7 @@ class ImpactScoreStabilizationTests(TestCase):
             }
         )
 
-        out = performance_v2.stabilize_small_cohort_impact(per_player, min_cohort=8)
+        out = strength.stabilize_small_cohort_impact(per_player, min_cohort=8)
 
         expected = ndtr(np.array([1.2, 0.0, -0.8])) * 100.0
         np.testing.assert_allclose(out["impact_score"].to_numpy(), expected, rtol=1e-6)
@@ -784,7 +784,7 @@ class ImpactScoreStabilizationTests(TestCase):
             }
         )
 
-        out = performance_v2.stabilize_small_cohort_impact(per_player, min_cohort=8)
+        out = strength.stabilize_small_cohort_impact(per_player, min_cohort=8)
 
         # Cohort of 10 >= min_cohort ⇒ empirical impact_score is untouched.
         np.testing.assert_allclose(out["impact_score"].to_numpy(), np.linspace(0, 100, n))
@@ -799,67 +799,6 @@ class ImpactScoreStabilizationTests(TestCase):
             }
         )
 
-        out = performance_v2.stabilize_small_cohort_impact(per_player)
+        out = strength.stabilize_small_cohort_impact(per_player)
 
         np.testing.assert_allclose(out["impact_score"].to_numpy(), [25.0, 75.0])
-
-
-class PerformanceBaselineTests(TestCase):
-    def test_logistic_baseline_scales_features(self) -> None:
-        frame = pd.DataFrame(
-            {
-                "team_avg_mu": [900.0, 1200.0, 1500.0, 1800.0],
-                "opp_avg_mu": [1800.0, 1500.0, 1200.0, 900.0],
-                "mu_gap": [-900.0, -300.0, 300.0, 900.0],
-                "won": [0, 0, 1, 1],
-            }
-        )
-
-        _, baseline = performance_v2.build_target(frame)
-
-        self.assertIn("standardscaler", baseline.named_steps)
-        self.assertEqual(
-            1000,
-            baseline.named_steps["logisticregression"].max_iter,
-        )
-
-    def test_single_class_falls_back_to_constant_baseline(self) -> None:
-        frame = pd.DataFrame(
-            {
-                "team_avg_mu": [1500.0, 1600.0],
-                "opp_avg_mu": [1600.0, 1500.0],
-                "mu_gap": [-100.0, 100.0],
-                "won": [1, 1],
-            }
-        )
-
-        y_perf, baseline = performance_v2.build_target(frame)
-
-        self.assertIsInstance(baseline, performance_v2._ConstantClassifier)
-        self.assertEqual(2, len(y_perf))
-
-    def test_target_uses_out_of_fold_probabilities(self) -> None:
-        rng = np.random.default_rng(0)
-        won = np.array([0] * 20 + [1] * 20)
-        mu = np.concatenate([rng.normal(-1.0, 1.0, 20), rng.normal(1.0, 1.0, 20)])
-        frame = pd.DataFrame({"team_avg_mu": mu, "opp_avg_mu": -mu, "mu_gap": 2 * mu, "won": won})
-
-        y_perf, baseline = performance_v2.build_target(frame)
-
-        # Reconstruct the expected out-of-fold residual with the same estimator,
-        # folds and seed; build_target must match it (i.e. not be in-sample).
-        from sklearn.model_selection import StratifiedKFold, cross_val_predict
-
-        X = frame[["team_avg_mu", "opp_avg_mu", "mu_gap"]].to_numpy()
-        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
-        expected_oof = cross_val_predict(
-            performance_v2._make_logistic_baseline(),
-            X,
-            won,
-            cv=cv,
-            method="predict_proba",
-        )[:, 1]
-
-        np.testing.assert_allclose(y_perf.to_numpy(), won - expected_oof, rtol=1e-6)
-        # Baseline is still fit on all rows (usable for inference).
-        self.assertEqual((40, 2), baseline.predict_proba(X).shape)

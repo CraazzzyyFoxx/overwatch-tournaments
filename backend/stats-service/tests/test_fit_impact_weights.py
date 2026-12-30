@@ -1,6 +1,10 @@
+from datetime import UTC, datetime
+
 import fit_impact_weights as fit
 import numpy as np
 import pytest
+
+from shared.core.impact import FORMULA_VERSION
 
 
 def _logistic_sample(weights: np.ndarray, n: int = 4000, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
@@ -26,11 +30,11 @@ def test_ridge_logistic_converges_on_separable_data():
     assert np.isfinite(w).all() and w[0] > 0
 
 
-def test_lambda_is_the_smallest_that_keeps_every_v1_sign():
+def test_lambda_is_the_smallest_that_keeps_every_prior_sign():
     rng = np.random.default_rng(1)
     prior = np.asarray([fit.PRIOR_WEIGHTS[feature] for _, feature in fit._COLUMNS])
     truth = prior.copy()
-    truth[fit._COLUMNS.index(("damage", "Eliminations"))] = -2.0  # the data disagree with v1 on one weight
+    truth[fit._COLUMNS.index(("damage", "Eliminations"))] = -2.0  # the data disagree with the prior on one weight
     x = rng.normal(size=(3000, len(prior)))
     y = (rng.random(3000) < 1.0 / (1.0 + np.exp(-(x @ truth)))).astype(float)
     result = fit.fit_weights(x, y)
@@ -46,6 +50,39 @@ def test_auc_counts_ties_half():
     assert fit.auc(np.array([3.0, 2.0, 1.0]), np.array([1.0, 1.0, 0.0])) == 1.0
     assert fit.auc(np.array([1.0, 1.0]), np.array([1.0, 0.0])) == 0.5
     assert np.isnan(fit.auc(np.array([1.0]), np.array([1.0])))
+
+
+def _report(**overrides) -> fit.Report:
+    shares = dict.fromkeys(fit.IMPACT_ROLES, 1 / 3)
+    fields = {
+        "auc_new": 0.97,
+        "auc_stored": 0.96,
+        "role_mvp_share": shares,
+        "role_slot_share": shares,
+        "hero_fit": 0.01,
+        "hero_holdout": (0.4, 0.1),
+        "hero_holdout_role_only": (0.6, 0.2),
+        "worst_hero": (103, -0.4),
+    }
+    return fit.Report(**{**fields, **overrides})
+
+
+def test_the_fit_must_predict_wins_as_well_as_the_stored_points():
+    assert all(_report().checks.values())
+    assert _report(auc_new=0.95).checks == {**_report().checks, "auc": False}
+
+
+def test_the_rendered_weights_module_is_fitted_and_names_the_formula():
+    weights = {role: dict.fromkeys(fit.IMPACT_FEATURES, 0.5) for role in fit.IMPACT_ROLES}
+    module: dict = {}
+    exec(
+        fit.render_weights_module(
+            fit.Fit(weights, 300.0, 0.18, 100), _report(), maps=120, since=datetime(2026, 1, 1, tzinfo=UTC)
+        ),
+        module,
+    )
+    assert module["FITTED"] is True and module["IMPACT_WEIGHTS"] == weights
+    assert f"``{FORMULA_VERSION}``" in module["__doc__"]
 
 
 def test_only_decisive_two_team_maps_are_outcomes():

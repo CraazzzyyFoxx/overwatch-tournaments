@@ -133,14 +133,6 @@ export default class analyticsService {
     }).then((response) => response.json());
   }
 
-  static async getAnomalyFeedback(
-    tournamentId: number,
-  ): Promise<AnomalyFeedback[]> {
-    return apiFetch("/api/v1/analytics/player-anomalies/feedback", {
-      query: { tournament_id: tournamentId },
-    }).then((response) => response.json());
-  }
-
   static async submitAnomalyFeedback(
     body: AnomalyFeedbackInput,
   ): Promise<AnomalyFeedback> {

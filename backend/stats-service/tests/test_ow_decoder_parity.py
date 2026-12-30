@@ -6,12 +6,12 @@ hex (signed zero and the last ulp are compared). The decoder's document is proje
 exactly: no tolerance. Events are a multiset; an empty ``data`` object is the same observation as no data.
 
 The reference is frozen legacy output, so the MVP facts (``performance*``, ``impact_*``, ``overperformance_*``) are
-filtered out of both sides: ``impact_v2`` replaced the legacy MVP and its numbers are pinned by
+filtered out of both sides: ``impact_v3`` replaced the legacy MVP and its numbers are pinned by
 ``test_overwatch_impact_scoring.py``. What is asserted about them here is their *shape* (``MVP_SHAPE`` tests): which
 facts exist for whom at which segment.
 
 Case inputs the P4 path read from the database are rebuilt here: the catalog names, the roster of each seat
-(``manifest.cases.items.*.ranks``) and, for the derive cases, hand-built ``impact_v2`` baselines scaled from
+(``manifest.cases.items.*.ranks``) and, for the derive cases, hand-built ``impact_v3`` baselines scaled from
 ``baselines.json``.
 """
 
@@ -50,7 +50,7 @@ CTX = DecodeContext(
 SEEDED_USERS = ["IngestH0", "IngestH1", "IngestH2", "IngestA0", "IngestA1", "IngestA2", "IngestEventOnly"]
 ROSTER_RANK = 800
 CONTRIBUTIONS = {stat.value for stat in CONTRIBUTION_STATS.values()}
-#: The facts the frozen legacy reference holds of the MVP and ``impact_v2`` replaced, plus the new ones: never compared.
+#: The facts the frozen legacy reference holds of the MVP and ``impact_v3`` replaced, plus the new ones: never compared.
 MVP_STATS = {
     "performance",
     "performance_points",
@@ -58,6 +58,7 @@ MVP_STATS = {
     "impact_rank",
     "overperformance_score",
     "overperformance_badge",
+    "fight_swing",
     *CONTRIBUTIONS,
 }
 CATALOG = {"ingest-ana": (1, HeroClass.support), "ingest-reaper": (2, HeroClass.damage)}
@@ -140,7 +141,7 @@ def assert_matches(doc: MatchDoc, expected: dict) -> None:
 
 
 def baseline_set() -> impact.BaselineSet:
-    """``impact_v2`` baselines at the capture cohort's scale: per-role rates from the all-rank cells, an identity role
+    """``impact_v3`` baselines at the capture cohort's scale: per-role rates from the all-rank cells, an identity role
     scale and a unit expectation."""
     spec = json.loads((DIRECTORY / "baselines.json").read_bytes())
     stats = {
@@ -189,11 +190,11 @@ def bind(doc: MatchDoc, item: dict) -> BoundMatch:
     return BoundMatch(workspace_id=1, encounter_id=2, encounter_game_id=3, participants=seats)
 
 
-def test_base_case_decodes_without_any_mvp_fact_and_derives_nothing_without_baselines(monkeypatch):
+def test_base_case_decodes_without_any_mvp_fact_and_derives_only_the_decisive_kills_without_baselines(monkeypatch):
     decoded = ingest.decode((DIRECTORY / "workshop.csv").read_bytes(), CTX)
     assert not [f for f in decoded.facts if f.stat in MVP_STATS], "the decoder emits no performance/MVP fact"
     doc = derive(decoded, {"users": [], "ranks": {}}, monkeypatch, baselines_value=None)
-    assert doc.facts == decoded.facts
+    assert [f for f in doc.facts if f.stat != "fight_swing"] == decoded.facts
     assert_matches(doc, json.loads((DIRECTORY / "expected.json").read_bytes()))
 
 
@@ -204,10 +205,11 @@ def test_extra_cases_decode_and_derive_to_the_frozen_p4_observations(name, monke
     doc = derive(decoded, item, monkeypatch, baselines_value=baseline_set())
 
     assert_matches(doc, json.loads((DIRECTORY / item["expected"]["file"]).read_bytes()))
-    # The decoder alone never carries the baseline dependent facts; derivation adds exactly the v2 ones.
+    # The decoder alone never carries the baseline dependent facts; derivation adds exactly the impact ones.
     assert not [f for f in decoded.facts if f.stat in MVP_STATS]
     added = {f.stat for f in doc.facts} - {f.stat for f in decoded.facts}
-    assert added == {"impact_points", "impact_rank", "overperformance_score", "overperformance_badge", *CONTRIBUTIONS}
+    expected = MVP_STATS - {"performance", "performance_points"}
+    assert added == (expected if any(e.type == "kill" for e in doc.events) else expected - {"fight_swing"})
     assert [f for f in doc.facts if f.stat not in MVP_STATS] == [f for f in decoded.facts if f.stat not in MVP_STATS]
 
 

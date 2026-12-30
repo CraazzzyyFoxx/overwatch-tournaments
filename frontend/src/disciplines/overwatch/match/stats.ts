@@ -52,6 +52,7 @@ const META: StatMeta[] = [
   { name: LogStatsName.FirstDeaths, abbr: "FD", labelKey: "matches.stat.firstDeaths", format: "int", group: "combat", reverted: true },
   { name: LogStatsName.UltimateKills, abbr: "ULT K", labelKey: "matches.stat.ultimateKills", format: "int", group: "combat" },
   { name: LogStatsName.SupportKills, abbr: "SUP K", labelKey: "matches.stat.supportKills", format: "int", group: "combat" },
+  { name: LogStatsName.FightSwing, abbr: "SWING", labelKey: "matches.stat.fightSwing", format: "float", group: "combat" },
 
   // ── Damage ──────────────────────────────────────────────────────────────
   { name: LogStatsName.HeroDamageDealt, abbr: "DMG", labelKey: "matches.stat.heroDamageDealt", format: "thousands", group: "damage", bar: true },

@@ -4,9 +4,10 @@ The HTTP routes were decommissioned (FastAPI removed from analytics-service);
 the mutations now run as ``rpc.analytics.*`` FastStream subscribers in
 ``serve_rpc.py``. This test drives the real ``src.rpc.mutations.register``
 through a fake broker and asserts that the ``shift`` handler still gates on the
-``analytics.update`` permission — the same contract the old
-``POST /analytics/shift`` route enforced. The permission check fires before any
-DB access, so a no-op session factory keeps this a pure unit test.
+global ``analytics.update`` permission — the same contract the old
+``POST /analytics/shift`` route enforced — and that ``feedback_submit`` asks for
+it in the tournament's own workspace, once the caller may see the tournament. No
+database is queried: the sessions are stand-ins.
 """
 
 from __future__ import annotations
@@ -15,7 +16,9 @@ import asyncio
 import logging
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import AsyncMock, patch
 
 # Ensure the analytics-service ``src`` package resolves regardless of pytest
 # collection order / invocation cwd (matches how the suite is run).
@@ -55,6 +58,20 @@ class _NoopSession:
     async def __aexit__(self, *exc):
         return False
 
+    async def refresh(self, row: object) -> None: ...
+
+    async def commit(self) -> None: ...
+
+
+class _TournamentSession(_NoopSession):
+    """Knows tournament 1 of workspace 7; nobody is on its preview list, and it holds no scrim rooms."""
+
+    def __init__(self, *, hidden: bool) -> None:
+        row = SimpleNamespace(id=1, workspace_id=7, is_hidden=hidden, workspace_is_hidden=False)
+        found = SimpleNamespace(one_or_none=lambda: row, scalars=lambda: SimpleNamespace(all=list))
+        self.execute = AsyncMock(return_value=found)
+        self.scalar = AsyncMock(return_value=None)
+
 
 def _no_permission_user() -> AuthUser:
     user = AuthUser(email="x@example.com", username="x", is_active=True, is_superuser=False)
@@ -93,3 +110,39 @@ class AnalyticsMutationPermissionTests(TestCase):
 
         self.assertFalse(envelope["ok"])
         self.assertEqual(envelope["error"]["code"], "forbidden")
+
+    def test_feedback_needs_the_permission_in_the_workspace_of_the_tournament(self) -> None:
+        """The tournament is in workspace 7. A hidden one does not exist for those who may not see it, whatever they may
+        change in its workspace."""
+        answer = {"tournament_id": 1, "player_id": 42, "kind": "underrated", "verdict": "confirmed"}
+        grant = [{"resource": "analytics", "action": "update"}]
+        for workspace_id, roles, is_active, hidden, refusal in (
+            (8, [], True, False, "forbidden"),
+            (7, [], False, False, "forbidden"),
+            (7, [], True, False, None),
+            (7, [], True, True, "not_found"),
+            (8, ["admin"], True, True, "not_found"),
+            (7, ["admin"], True, True, None),
+        ):
+            identity = {
+                "user_id": 1,
+                "is_active": is_active,
+                "workspaces": [{"workspace_id": workspace_id, "rbac_roles": roles, "rbac_permissions": grant}],
+            }
+            row = SimpleNamespace(id=5, reviewer_user_id=1, note=None, **answer)
+            write = AsyncMock(return_value=row)
+            with (
+                self.subTest(workspace=workspace_id, roles=roles, active=is_active, hidden=hidden),
+                patch.object(db, "async_session_maker", lambda hidden=hidden: _TournamentSession(hidden=hidden)),
+                patch.object(mutations, "get_tournament_workspace_id", AsyncMock(return_value=7)),
+                patch.object(mutations.flows_service, "upsert_feedback", write),
+            ):
+                broker = _FakeBroker()
+                mutations.register(broker, logging.getLogger("test"))
+                handler = broker.handlers["rpc.analytics.feedback_submit"]
+                envelope = asyncio.run(handler({"identity": identity, "payload": answer}, msg=None))
+
+                self.assertEqual(refusal is None, envelope["ok"], envelope)
+                self.assertEqual(int(refusal is None), write.await_count)
+                if refusal is not None:
+                    self.assertEqual(refusal, envelope["error"]["code"])

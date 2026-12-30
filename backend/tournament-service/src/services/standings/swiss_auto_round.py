@@ -20,17 +20,17 @@ from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.core import enums
+from shared.domain.bracket.swiss import stage_max_rounds
+from shared.domain.stage_ranking import StageEncounter
 from shared.domain.tournament_utils import (
     completed_encounters_in_finished_rounds,
     has_incomplete_playable_rounds,
 )
 from shared.repository import EncounterRepository, StageRepository
 from shared.services.flow_queries import stage_node_status
+from shared.services.stage_encounters import load_stage_encounters
 from src.services.admin.stage import _collect_item_team_ids, stage_service
 from src.services.notifications.lifecycle import lifecycle_notifier
-from src.services.standings.service import StageEncounter, standings_service
-
-DEFAULT_STAGE_MAX_ROUNDS = 5
 
 
 def stage_item_ready_for_next_round(
@@ -49,15 +49,6 @@ def next_round_number(encounters: list[StageEncounter]) -> int | None:
     if not rounds:
         return None
     return max(rounds) + 1
-
-
-def stage_max_rounds(stage: models.Stage) -> int:
-    raw_value = getattr(stage, "max_rounds", DEFAULT_STAGE_MAX_ROUNDS)
-    try:
-        value = int(raw_value)
-    except TypeError, ValueError:
-        return DEFAULT_STAGE_MAX_ROUNDS
-    return max(1, value)
 
 
 def stage_allows_next_round(stage: models.Stage, next_round: int | None) -> bool:
@@ -113,7 +104,7 @@ class SwissRoundsService:
         for stage in swiss_stages:
             stage_encounters = encounters.get(stage.id) if encounters is not None else None
             if stage_encounters is None:
-                stage_encounters = await standings_service.load_stage_encounters(session, stage.id)
+                stage_encounters = await load_stage_encounters(session, stage.id)
             for encounter in stage_encounters:
                 encounters_by_key[(stage.id, encounter.stage_item_id)].append(encounter)
 
@@ -282,7 +273,7 @@ class SwissRoundsService:
     ) -> list[StageEncounter]:
         return [
             encounter
-            for encounter in await standings_service.load_stage_encounters(session, stage_id)
+            for encounter in await load_stage_encounters(session, stage_id)
             if encounter.stage_item_id == stage_item_id
         ]
 

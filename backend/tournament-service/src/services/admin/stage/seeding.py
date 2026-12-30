@@ -9,7 +9,7 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from src.domain.stage.seeds import (
+from shared.domain.stage.seeds import (
     SeedRanking,
     group_for_index,
     parse_seed_mode,

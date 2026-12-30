@@ -347,7 +347,7 @@ Caps: 6 lobbies (`MAX_LOBBIES`), 8 teams, 16 co-hosts, 100 roster rows for a sel
 
 Stage lifecycle: `DRAFT` (no encounters) → `PREVIEW` (encounters exist, not published) → `LIVE` (published/active) → `DONE`.
 
-Generation (`backend/shared/services/bracket/engine.py`):
+Generation (`backend/shared/domain/bracket/engine.py`):
 
 - Round-robin: circle method, BYE skipped, **no** advancement edges.
 - SE/DE: skeleton + `EncounterLink` (the team in position *k* of the source encounter fills a numbered slot of the target). The bracket **is** those edges, not an implied tree.
@@ -535,9 +535,10 @@ Dedup: `(tournament_id, filename, content_hash)` — identical bytes skipped. Sa
 
 Mix logs: the upload takes `custom_game_id` + exactly one of `encounter_id` / `lobby_index` instead of `tournament_id` (lobby → its live match, else its newest recorded one; neither → 422 `no_mix_match`). Gate: mix host / co-host / superuser **or** workspace `log.create`; the mix's status is not checked. Job `hint_tournament_id = NULL`, S3 `logs/mix/{custom_game_id}/{hash}`. A re-upload of the same bytes to the same mix re-points a job left without a `stats.match` (DONE after a mix Undo/Cancel cascaded the match away, FAILED, AWAITING_LINK) and re-parses it; the same bytes under another mix (or across tournament ↔ mix) → 409 `stats_upload_scope_conflict`. Mix stats are read only inside the mix (public `GET /matches/{id}`, history row `stats_match_id`/`log_state`); every other stats reader — profile, compare, encounter history, achievements, hero/map stats, `mv_entity_global_stats` (`mixstatsmv01`) — requires `encounter.tournament_id IS NOT NULL`.
 
-Impact `impact_v2` (pure, `shared/disciplines/overwatch/impact.py`; design `docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md`):
+Impact `impact_v3` (pure, `shared/disciplines/overwatch/impact.py`; design `docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md`):
 
 - A fight starts on round change or a gap > 15s; FirstPick / FirstDeath from fight boundaries, counted on the killer's (victim's) hero.
+- `FightSwing` (decisive kills): each kill gives the killer, and costs the victim, 0.305 / 0.15 / 0.036 / 0.009 at a lead of 0 / 1 / 2 / 3+ kills in that fight; behind mirrors ahead (−1 = 0.305, … −4 and below = 0.009). A self-kill or a death without a killer only costs the victim and still moves the lead.
 - Scored per hero stint: winsorized z vs the hero's baseline (≥ 30 stints) else the role's, × per-role fitted weights, standardised per role.
 - Quality = time-weighted stint mean, × `M/(M+3 min)` shrinkage × time share = `ImpactPoints`; `ImpactRank` = competition rank, scored players only (< 60 s or no hero class: no impact facts).
 - `OverperformanceScore` = quality vs the expectation for the dominant role's rank quintile within the tournament/mix; the `overperformance_badge` fact marks the map's top one past the baseline p95.
@@ -567,7 +568,17 @@ At most one pending/running job per workspace (partial unique → 409).
 
 Shift (`actual div − predicted`) feeds achievement `div_change` / `div_level`.
 
-Match quality scores an encounter (competitiveness, predictability, skill balance) from series scores + pre-encounter team µ.
+Match quality scores an encounter (competitiveness, predictability, skill balance) from series scores + the teams' strength before the tournament.
+
+### Predicted place and title odds
+
+Two different numbers, both built on a team's strength before the tournament (ranks and an Elo of past series).
+
+- **Predicted place** (`analytics.standings_distribution`): a virtual double round robin, so it is about the team, not its draw. Rewritten until the first series is finished, then frozen. Until then `get_analytics` returns no `predicted_place` and `standings` no rows, except to who may update the tournament's analytics.
+- **Title odds** (`analytics.tournament_odds`): the real bracket from its current state, 1000 times, after every confirmed series. Computed by `analytics-worker`; a series in progress counts as not played, a tie at the cut is a coin toss, and a team that left is still playing unless technical losses, a pinned last place or a new seat say otherwise.
+- **Formats without odds**: FFA lobbies, aggregates, rankings of people, an individual Swiss while it is played (`unsupported`: no block). `waiting` until the next stage is wired or seated and every manual filter has its choice.
+- **Shown** (`tournament-service/src/services/odds.py`): `hidden`, with no number, while either podium prediction is open, for everybody; `finished` with the final places and the chances from before the start, and no block when none were stored. Neither the gateway nor the browser keeps a copy, and the server render does not read them.
+- **Known limits**: whoever looked just before the second prediction opened has seen odds one series old. The frozen predicted place stays public through that window, and also while a new formation's teams are predicted after a played qualifier: the qualifier's first finished series has released it.
 
 Feature extraction reads players' whole-match totals (`stats.match_line`, `entity_id IS NULL`) joined to `tournament.player` — a tournament-scoped roster, not `workspace_member`.
 
@@ -642,7 +653,7 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Playable role | `backend/shared/domain/roster.py` |
 | Rank layers | `backend/shared/domain/member_rank.py` |
 | Team eligibility | `backend/shared/domain/team_eligibility.py` |
-| Bracket gen / advance | `backend/shared/services/bracket/` |
+| Bracket gen / advance | `backend/shared/domain/bracket/` / `tournament-service/src/services/bracket/` |
 | Individual Swiss rules / services | `tournament-service/src/domain/individual_swiss/`, `tournament-service/src/services/individual_swiss/` |
 | Result writer, scoring | `backend/shared/services/encounter/result.py`, `backend/shared/domain/encounter_scoring.py` |
 | Log evidence acceptance | `tournament-service/src/services/encounter/log_evidence.py`, `…/log_evidence_events.py` |
@@ -656,7 +667,7 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Visibility | `backend/shared/services/tournament/visibility.py` |
 | Impact | `stats-service/src/domain/match_logs/impact.py` |
 | Achievements | `stats-service/src/services/achievement/engine/`, `backend/shared/services/achievement_effective.py` |
-| Standings | `tournament-service/src/services/standings/service.py` |
+| Standings | `backend/shared/domain/stage_ranking.py` (ranking), `tournament-service/src/services/standings/service.py` |
 | Match row | `backend/shared/models/matches/match.py` |
 
 ---

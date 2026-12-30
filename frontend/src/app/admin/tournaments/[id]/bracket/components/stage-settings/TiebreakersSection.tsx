@@ -29,7 +29,7 @@ import {
 import type { SectionProps } from "./types";
 import { ScoringPart } from "./ScoringSection";
 
-/** What the engine pays for a result where the stage sets no points (`standings/service.py` `_scoring`). */
+/** What the engine pays for a result where the stage sets no points (`shared/domain/stage_ranking.py` `_scoring`). */
 const DEFAULT_POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
 
 export function TiebreakersSection({ form, onChange }: SectionProps) {

@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.enums import StageType
+from shared.domain import stage_ranking
+from shared.domain.bracket.swiss import generate_round
+from shared.domain.flow.compute import ResultRow, compute_filter
 from shared.domain.flow.config import FilterNodeConfig
-from src.domain.bracket.swiss import generate_round
-from src.domain.flow.compute import ResultRow, compute_filter
 from src.services.admin.stage import generation, stage_service
 from src.services.standings import service
 
@@ -18,13 +19,13 @@ ORDER = ["points", "median_buchholz", "buchholz", "progressive_score", "match_wi
 
 
 def _match(round_number, home, away, *, draw=False):
-    return service.StageEncounter(
+    return stage_ranking.StageEncounter(
         id=round_number * 100 + home,
         round=round_number,
         stage_id=7,
         stage_item_id=None,
         completed=True,
-        seats=(service.Seat(home, 1, 1, 1), service.Seat(away, 2, int(draw), 1 if draw else 2)),
+        seats=(stage_ranking.Seat(home, 1, 1, 1), stage_ranking.Seat(away, 2, int(draw), 1 if draw else 2)),
     )
 
 
@@ -78,7 +79,7 @@ def test_opt_in_only_and_order_can_put_wins_first():
     assert all(r.progressive_rounds is None for r in _rows(stage, games))
     stage.stage_type = StageType.ROUND_ROBIN
     stage.tiebreak_order = ORDER
-    assert "progressive_score" not in service._tiebreak_order(stage)
+    assert "progressive_score" not in stage_ranking._tiebreak_order(stage)
     assert all(r.progressive_rounds is None for r in _rows(stage, games))
 
 
@@ -99,7 +100,9 @@ def test_progress_breaks_qualification_tie_but_not_swiss_pairing_or_bye():
     byes = [(5, 1), (4, 2), (2, 3), (1, 4), (3, 5)]
     stage = _stage()
     rows = _rows(stage, games, byes)
-    assert [(r.team_id, service.progressive_score(r.progressive_rounds)) for r in rows if r.progressive_rounds] == [
+    assert [
+        (r.team_id, stage_ranking.progressive_score(r.progressive_rounds)) for r in rows if r.progressive_rounds
+    ] == [
         (2, 12),
         (5, 10),
         (4, 9),

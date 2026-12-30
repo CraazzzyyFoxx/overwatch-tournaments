@@ -34,8 +34,8 @@ __all__ = (
 
 logger = logging.getLogger(__name__)
 
-#: Module path of the concrete model classes in the pre-conversion layout: a pickle naming it was never converted
-#: (``scripts/convert_discipline_artifacts.py``).
+#: Module path of the concrete model classes before they moved to ``shared.disciplines``: a pickle naming it is from then
+#: and needs a retrain.
 _OLD_MODEL_MODULES = "src.services.ml.models"
 
 _models_dir: ContextVar[str | None] = ContextVar("analytics_models_dir_override", default=None)

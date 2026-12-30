@@ -29,6 +29,7 @@ from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.tournament.events import (
     enqueue_achievement_evaluation,
     enqueue_flow_node_state_changed,
+    enqueue_tournament_recalculation,
     enqueue_tournament_state_changed,
     publish_tournament_invalidation,
 )
@@ -120,9 +121,13 @@ class FlowNodeService:
         target: FlowNodeStatus,
         *,
         automated: bool = False,
+        recalculate: bool = True,
         actor: models.AuthUser | None,
     ) -> models.FlowNode:
-        """Move a node to ``target``; locks the node row, flushes, never commits."""
+        """Move a node to ``target``; locks the node row, flushes, never commits.
+
+        ``recalculate=False`` only for the standings job itself: it completes its generation after the move.
+        """
         # Lock order is tournament, then node: the guards below read other nodes, so two moves of one tournament
         # must not interleave. The unlocked read only finds the tournament; the node is re-read under the locks.
         tournament_id = await session.scalar(
@@ -158,9 +163,11 @@ class FlowNodeService:
         if current == _S.DRAFT and node.started_at is None:
             node.started_at = now
         if target in _COMPLETE:
-            node.completed_at = now
+            node.completed_at, node.reopened_at = now, None
         elif current in _COMPLETE:
             node.completed_at = None
+            if kind == FlowNodeKind.STAGE and not automated:
+                node.reopened_at = now
         if (kind, current, target) in _ANNOUNCED:
             await lifecycle_notifier.on_node_entered(session, tournament, node)
         workspace_id = await session.scalar(
@@ -176,6 +183,10 @@ class FlowNodeService:
         # A last stage that finished the tournament is already covered by the finish's own run.
         if kind == FlowNodeKind.STAGE and target == _S.COMPLETED and not tournament.is_finished:
             await enqueue_achievement_evaluation(session, tournament, [], reason="stage_completed")
+        # Which stages still play and who is seated is part of what the title odds simulate. Last: every result write
+        # takes the row this locks.
+        if recalculate:
+            await enqueue_tournament_recalculation(session, node.tournament_id)
         await publish_tournament_invalidation(
             session, node.tournament_id, (Resource.TOURNAMENT_FLOW, Resource.TOURNAMENT_STRUCTURE)
         )
@@ -233,23 +244,30 @@ class FlowNodeService:
     ) -> list[int]:
         """Move stage nodes along the standings (§5.3); returns the moved node ids.
 
-        ``live`` and in ``completed_stage_ids`` → ``completed``. ``completed`` → ``live`` only when an encounter of the
+        ``live`` and in ``completed_stage_ids`` → ``completed``, but one a person took back only once one of its encounters
+        changed after that: they are about to extend or correct it. ``completed`` → ``live`` only when an encounter of the
         stage is not completed AND changed after the node completed: a correction reopened it. A manual completion
         over older unfinished matches therefore stays. Individual Swiss completes by its qualification lock, never here.
         The worker holds the tournament lock, so the order is tournament → node; each node is re-read before its move.
         """
-        reopened = (
+        encounter = (
             sa.exists()
             .where(
                 models.BracketEncounter.stage_id == models.FlowNode.stage_id,
                 models.Encounter.id == models.BracketEncounter.encounter_id,
-                models.Encounter.status != EncounterStatus.COMPLETED,
-                models.Encounter.updated_at > models.FlowNode.completed_at,
             )
             .correlate(models.FlowNode)
         )
+        reopened = encounter.where(
+            models.Encounter.status != EncounterStatus.COMPLETED,
+            models.Encounter.updated_at > models.FlowNode.completed_at,
+        )
+        held = sa.and_(
+            models.FlowNode.reopened_at.is_not(None),
+            ~encounter.where(models.Encounter.updated_at > models.FlowNode.reopened_at),
+        )
         rows = await session.execute(
-            sa.select(models.FlowNode.id, models.FlowNode.status, models.FlowNode.stage_id, reopened)
+            sa.select(models.FlowNode.id, models.FlowNode.status, models.FlowNode.stage_id, reopened, held)
             .join(models.Stage, models.Stage.id == models.FlowNode.stage_id)
             .where(
                 models.FlowNode.tournament_id == tournament_id,
@@ -259,8 +277,8 @@ class FlowNodeService:
             .order_by(models.FlowNode.id)
         )
         moved: list[int] = []
-        for node_id, node_status, stage_id, was_reopened in rows.all():
-            if node_status == _S.LIVE and stage_id in completed_stage_ids:
+        for node_id, node_status, stage_id, was_reopened, is_held in rows.all():
+            if node_status == _S.LIVE and stage_id in completed_stage_ids and not is_held:
                 target = _S.COMPLETED
             elif node_status == _S.COMPLETED and was_reopened and stage_id not in completed_stage_ids:
                 target = _S.LIVE
@@ -273,7 +291,7 @@ class FlowNodeService:
             )
             if current == target.value:
                 continue
-            await self.transition(session, node_id, target, automated=True, actor=None)
+            await self.transition(session, node_id, target, automated=True, recalculate=False, actor=None)
             moved.append(node_id)
         return moved
 

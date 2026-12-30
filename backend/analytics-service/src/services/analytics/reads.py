@@ -28,7 +28,7 @@ from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.resolution import resolve_tournament_division
 from shared.services.person_display import load_person_displays
-from shared.services.workspace_scope import get_division_grid
+from shared.services.workspace_scope import get_division_grid, get_tournament_workspace_id
 from src import schemas
 from src.core.analytics_exports import supports_analytics, tournament_discipline
 from src.core.config import settings
@@ -163,6 +163,7 @@ def _anomaly_to_pydantic(
             confidence=(float(payload["confidence"]) if payload.get("confidence") is not None else None),
             reasons=reasons,
             encounter_id=int(raw_encounter_id) if raw_encounter_id is not None else None,
+            verdict=payload.get("verdict"),
         )
     except TypeError, ValueError:
         return None
@@ -192,6 +193,17 @@ def _average(values: typing.Iterable[float]) -> float:
     if not values_list:
         return 0.0
     return round(sum(values_list) / len(values_list), 4)
+
+
+def _may_update(viewer: models.AuthUser | None, workspace_id: int | None) -> bool:
+    """Whether ``viewer`` runs the analytics of the tournament's own workspace. The request's ``workspace_id`` is the
+    caller's word and must not decide."""
+    return (
+        viewer is not None
+        and workspace_id is not None
+        and viewer.is_active
+        and viewer.has_workspace_permission(workspace_id, "analytics", "update")
+    )
 
 
 class AnalyticsReadFlowsService:
@@ -310,21 +322,20 @@ class AnalyticsReadFlowsService:
                 cache_teams_losses[team.id] = analytics.losses
 
         grid = await get_division_grid(session, workspace_id, tournament_id=tournament_id)
-        predicted_places = await analytics_read_service.get_predicted_places(session, tournament_id, algorithm.id)
         tournament = next(iter(cache_teams.values())).tournament if cache_teams else None
-        # The flags accuse named players, so they leave only for those who run the tournament's own workspace; the
-        # request's ``workspace_id`` is the caller's word and must not decide.
-        may_see_flags = (
-            tournament is not None
-            and viewer is not None
-            and viewer.is_active
-            and viewer.has_workspace_permission(tournament.workspace_id, "analytics", "update")
+        may_update = _may_update(viewer, tournament.workspace_id if tournament is not None else None)
+        # Before the first result the forecast would tell people what to predict.
+        predicted_places = (
+            await analytics_read_service.get_predicted_places(session, tournament_id, algorithm.id)
+            if may_update or await analytics_read_service.has_finished_series(session, tournament_id)
+            else {}
         )
+        # The flags accuse named players, so they leave only for those who run the tournament's own workspace.
         anomalies_by_player = (
             _build_anomalies_by_player(
                 await analytics_read_service.get_match_quality_anomalies(session, tournament_id, algorithm.id)
             )
-            if may_see_flags
+            if may_update
             else {}
         )
         threshold = settings.forecast_confidence_threshold
@@ -524,9 +535,15 @@ class AnalyticsReadFlowsService:
         tournament_id: int,
         *,
         algorithm_id: int | None = None,
+        viewer: models.AuthUser | None = None,
     ) -> typing.Sequence[models.AnalyticsStandingsDistribution]:
+        """The stored forecast; empty until a series is finished, except for who may update the tournament's analytics."""
         owned, declared = await self._owned(session, tournament_id, STANDINGS_MODEL, algorithm_id)
         if not owned:
+            return []
+        if not await analytics_read_service.has_finished_series(session, tournament_id) and not _may_update(
+            viewer, await get_tournament_workspace_id(session, tournament_id)
+        ):
             return []
         return await self.standings.list_by_tournament(session, tournament_id, algorithm_id=declared)
 
@@ -596,6 +613,11 @@ class AnalyticsReadFlowsService:
             raise errors.ApiHTTPException(
                 status_code=404,
                 detail=[errors.ApiExc(code="not_found", msg="Analytics is not available for this tournament.")],
+            )
+        if not await self.player_anomalies.list_by_tournament(session, tournament_id, player_id=player_id, kind=kind):
+            raise errors.ApiHTTPException(
+                status_code=404,
+                detail=[errors.ApiExc(code="not_found", msg="There is no such flag.")],
             )
         existing = await self.feedback.get_by_key(
             session,

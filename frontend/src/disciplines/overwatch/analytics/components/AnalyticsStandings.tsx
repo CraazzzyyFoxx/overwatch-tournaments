@@ -63,7 +63,7 @@ interface AnalyticsStandingsProps {
   ontology: RoleOntology;
   /** Trailing control on the toolbar row (the list/table view toggle). */
   headerEnd?: ReactNode;
-  /** The viewer may read the v2 model: the Impact and vs-similar columns exist only then. */
+  /** The viewer may read the v2 model: the Strength and vs-similar columns exist only then. */
   canReadV2: boolean;
   /** The viewer is sent the players' flags: their column exists only then. */
   canSeeFlags: boolean;
@@ -327,8 +327,14 @@ function TeamRows({
                       {performance ? (
                         <span className="inline-flex items-center gap-1">
                           {decimal(performance.impact_score, 0)}
-                          {/* No algorithmId: SHAP explanations come from the Performance ML v2
-                              algorithm, not the selected shift algorithm, so the latest one is right. */}
+                          <span
+                            className="text-[color:var(--aqt-fg-dim)]"
+                            title={t("analytics.standings.precisionTitle")}
+                          >
+                            {percent(performance.confidence)}
+                          </span>
+                          {/* No algorithmId: the explanation belongs to the strength, not to the selected
+                              shift algorithm, so the latest one is right. */}
                           <ExplanationPopover playerId={player.id} tournamentId={player.tournament_id} />
                         </span>
                       ) : null}
@@ -383,6 +389,7 @@ function TeamRows({
                             key={`${player.id}-${anomaly.kind}-${index}`}
                             kind={anomaly.kind}
                             reasons={anomaly.reasons}
+                            score={anomaly.score}
                             label="short"
                           />
                         ))}

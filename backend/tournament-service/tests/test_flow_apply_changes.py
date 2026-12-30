@@ -68,6 +68,18 @@ class ApplyChangesTests(FlowCase):
         await self.edge(flt, "passed", form, "players")
         self.assertEqual((409, "node_frozen"), await self._refusal(FlowChanges(delete_node_ids=[flt])))
 
+    async def test_a_changed_filter_requests_a_recalculation(self) -> None:
+        """What is computed from the tournament's state is stale once the cut moves."""
+        flt = await self.node("filter", config={"mode": "top", "n": 4})
+
+        await self._apply(
+            FlowChanges(nodes=[FlowNodeUpsert(id=flt, kind="filter", name="Cut", config={"mode": "top", "n": 8})])
+        )
+
+        async with self.Session() as s:
+            state = await s.get_one(models.TournamentRecalculationState, self.tournament_id)
+            self.assertGreater(state.requested_generation, state.completed_generation)
+
     async def test_appending_a_node_after_a_started_one_is_allowed(self) -> None:
         reg = await self.node("registration", "open")
         read = await self._apply(

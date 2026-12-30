@@ -15,17 +15,7 @@ dependencies = [
     # ML stack (Phase 1+) — kept here so Docker builds for analytics-service
     # install them; not consumed by stats-service.
     "scikit-learn>=1.5",
-    "lightgbm>=4.3",
-    # CPU-only build: same `xgboost` module, a 5.6 MiB wheel instead of the
-    # 125 MiB CUDA one plus its ~290 MiB nvidia-nccl dependency. Production is
-    # GPU-less; analytics-worker.gpu.Dockerfile swaps the CUDA build back in.
-    "xgboost-cpu>=3.2",
     "scipy>=1.13",
-    "shap>=0.46",
-    # Transitive dep of shap; numba<0.67 lacks a Python 3.14 build (its own
-    # setup.py refuses to install rather than being absent a wheel), and its
-    # PyPI metadata doesn't declare the cap, so the resolver can't see it.
-    "numba>=0.67",
     "ruptures>=1.1",
     "pydantic[email]>=2.10.5",
     "sentry-sdk>=2.20.0",

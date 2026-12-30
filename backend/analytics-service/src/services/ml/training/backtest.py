@@ -391,7 +391,7 @@ class BacktestService:
             # Train on everything strictly before the fold: the previous tournament by start date, never ``id - 1``.
             await train_all_models(session, all_ids[position - 1], workspace_id=workspace_id)
             await session.commit()
-            await run_for_tournament(session, fold_tid, workspace_id=workspace_id)
+            await run_for_tournament(session, fold_tid, workspace_id=workspace_id, refreeze=True)
             # The Points, Linear and OpenSkill baselines are the fold's own v1 recalculation.
             await flows_service.recalculate_analytics(session, fold_tid, workspace_id=workspace_id)
 
