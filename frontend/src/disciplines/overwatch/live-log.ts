@@ -1,10 +1,11 @@
-import type { CastLiveReport } from "@/types/cast.types";
+import type { CastLiveReport, CastLiveState } from "@/types/cast.types";
 
 import type { LiveLogEvent, LiveLogReader } from "../types";
 
 /** Each kill of a streak comes at most this long after the one before it. */
 const STREAK_GAP_S = 6;
 const STREAK_KILLS = 3;
+const FEED_KILLS = 8;
 /** Rows that start with a team and its player. */
 const TEAMED_ROWS = new Set([
   "hero_spawn",
@@ -41,6 +42,23 @@ export default class WorkshopLogReader implements LiveLogReader {
   /** Player to his team; the last row that names him is right. */
   private readonly sides = new Map<string, string>();
   private readonly streaks = new Map<string, { count: number; first: number; last: number }>();
+  private round = 0;
+  private score: CastLiveState["score"] = [0, 0];
+  private readonly kills: CastLiveState["kills"] = [0, 0];
+  /** Who has a full ultimate. */
+  private readonly ready = new Set<string>();
+  private readonly feed: CastLiveState["feed"] = [];
+
+  get standing(): LiveLogReader["standing"] {
+    if (this.teams === null) return null;
+    const rosters = this.rosters(this.teams[0]);
+    if (rosters.team.length === 0 || rosters.opponents.length === 0) return null;
+    const { time, round, finished, score } = this;
+    return {
+      ...rosters,
+      state: { time, round, finished, score, kills: [...this.kills], ready: [...this.ready], feed: [...this.feed] }
+    };
+  }
 
   /** The next piece of the file, cut anywhere. */
   push(text: string): LiveLogEvent[] {
@@ -54,8 +72,10 @@ export default class WorkshopLogReader implements LiveLogReader {
     const time = Number.parseFloat(stamp);
     // One file is one map: whatever follows its end is not about it.
     if (this.finished || Number.isNaN(time)) return null;
-    this.time = time;
-    switch (type.trim()) {
+    // Our lobby code writes `owt_state` two minutes late, with the time it was taken at.
+    this.time = Math.max(this.time, time);
+    const kind = type.trim();
+    switch (kind) {
       case "match_start":
         if (this.teams === null && data.length >= 4) {
           this.map = data[0] || null;
@@ -70,16 +90,35 @@ export default class WorkshopLogReader implements LiveLogReader {
         return null;
       case "kill":
         return this.kill(time, data);
+      case "round_start":
+      case "round_end":
+        // Between the round and the score: the side that attacks.
+        this.stand(data[0], data[2], data[3]);
+        return null;
+      case "owt_score":
+        this.stand(data[0], data[1], data[2]);
+        return null;
       case "match_end":
+        this.stand(data[0], data[1], data[2]);
         return this.end(time, Number(data[1]), Number(data[2]));
       default:
-        if (TEAMED_ROWS.has(type.trim())) this.join(data[0], data[1]);
+        if (!TEAMED_ROWS.has(kind)) return null;
+        this.join(data[0], data[1]);
+        if (kind === "ultimate_charged") this.ready.add(data[1]);
+        else if (kind === "ultimate_start" || kind === "hero_swap") this.ready.delete(data[1]);
         return null;
     }
   }
 
   private join(team: string | undefined, player: string | undefined) {
     if (team && player && this.teams?.includes(team)) this.sides.set(player, team);
+  }
+
+  /** An older lobby code writes a round without its score. */
+  private stand(...row: (string | undefined)[]) {
+    const [round, home, away] = row.map((field) => Number.parseInt(field ?? "", 10));
+    if (!Number.isNaN(round)) this.round = round;
+    if (!Number.isNaN(home) && !Number.isNaN(away)) this.score = [home, away];
   }
 
   private rosters(team: string): Pick<CastLiveReport, "team" | "opponents"> {
@@ -95,6 +134,9 @@ export default class WorkshopLogReader implements LiveLogReader {
     this.join(victimTeam, victim);
     // A kill of one's own, or of oneself, neither counts nor breaks a streak.
     if (team === victimTeam || this.sides.get(player) !== team) return null;
+    this.kills[team === this.teams?.[0] ? 0 : 1] += 1;
+    this.feed.push({ at: time, player, victim });
+    if (this.feed.length > FEED_KILLS) this.feed.shift();
     const known = this.streaks.get(player);
     const streak =
       known && secondsBetween(known.last, time) <= STREAK_GAP_S

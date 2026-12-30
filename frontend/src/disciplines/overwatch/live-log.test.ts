@@ -106,3 +106,75 @@ it("moves a player who has changed sides", () => {
   const { events } = read(START + row("player_joined", 5, "H2", "Away") + row("match_end", 60, "Away", 0, 1));
   expect(events[0].report.team).toEqual(["H2", "A1"]);
 });
+
+describe("where the map stands", () => {
+  const standing = (text: string) => read(START + text).reader.standing;
+  const ult = (type: string, time: number, player: string, team = "Home") => row(type, time, team, player, "Ana", "", 1);
+
+  it("is the final score of the sample log", () => {
+    expect(read(SAMPLE).reader.standing).toMatchObject({
+      team: HOME,
+      opponents: ["IngestA0", "IngestA1", "IngestA2"],
+      state: { time: 120, round: 2, finished: true, score: [3, 2], ready: [] }
+    });
+  });
+
+  it("is unknown until each side has a player", () => {
+    const { reader } = read(row("match_start", 0, "Ilios", "Control", "Home", "Away"));
+    expect(reader.standing).toBeNull();
+    reader.push(row("player_joined", 0, "H1", "Home"));
+    expect(reader.standing).toBeNull();
+    reader.push(row("hero_spawn", 0, "Away", "A1", "Ana", "", 0));
+    expect(reader.standing).toEqual({
+      team: ["H1"],
+      opponents: ["A1"],
+      state: { time: 0, round: 0, finished: false, score: [0, 0], kills: [0, 0], ready: [], feed: [] }
+    });
+  });
+
+  it("takes the score from whichever row told it last", () => {
+    let text = "";
+    const after = (line: string) => {
+      text += line;
+      const { round, score } = standing(text)!.state;
+      return [round, ...score];
+    };
+    expect(after(row("round_start", 1, 1, "Home", 0, 0, 0))).toEqual([1, 0, 0]);
+    expect(after(row("owt_score", 90, 1, 1, 0))).toEqual([1, 1, 0]);
+    expect(after(row("round_end", 200, 1, "Home", 2, 0, 1, 0, 0, 0))).toEqual([1, 2, 0]);
+    expect(after(row("round_start", 201, 2, "Away", 2, 0, 0))).toEqual([2, 2, 0]);
+    // A code that writes only the round says nothing about the score.
+    expect(after(row("round_start", 300, 3))).toEqual([3, 2, 0]);
+    expect(after(row("match_end", 400, 3, 2, 3))).toEqual([3, 2, 3]);
+  });
+
+  it("counts the kills of each side, not those of one's own team", () => {
+    const text =
+      kill(10, "H1") + kill(11, "A1", "Away", "Home", "H1") + kill(12, "H1", "Home", "Home", "H2") + kill(13, "H2");
+    expect(standing(text)?.state).toMatchObject({
+      kills: [2, 1],
+      feed: [
+        { at: 10, player: "H1", victim: "A1" },
+        { at: 11, player: "A1", victim: "H1" },
+        { at: 13, player: "H2", victim: "A1" }
+      ]
+    });
+  });
+
+  it("remembers the last eight kills", () => {
+    const { feed, kills } = standing(Array.from({ length: 10 }, (_, i) => kill(i * 10, "H1")).join(""))!.state;
+    expect(kills).toEqual([10, 0]);
+    expect(feed.map(({ at }) => at)).toEqual([20, 30, 40, 50, 60, 70, 80, 90]);
+  });
+
+  it("holds an ultimate until it is used or its hero is swapped", () => {
+    const charged = ult("ultimate_charged", 10, "H1") + ult("ultimate_charged", 11, "A1", "Away");
+    expect(standing(charged)?.state.ready).toEqual(["H1", "A1"]);
+    expect(standing(charged + ult("ultimate_start", 12, "H1"))?.state.ready).toEqual(["A1"]);
+    expect(standing(charged + row("hero_swap", 12, "Away", "A1", "Mercy", "Ana", 5))?.state.ready).toEqual(["H1"]);
+  });
+
+  it("does not go back in time with a row the lobby wrote late", () => {
+    expect(standing(kill(200, "H1") + row("owt_state", 80, 1, 60, 90))?.state.time).toBe(200);
+  });
+});

@@ -3,7 +3,7 @@ import type { ComponentType, LazyExoticComponent, ReactNode } from "react";
 
 import type { PickBanClassGroup, PickBanClassItem } from "@/components/pick-ban/pick-ban-model";
 import type { PickBanItemLike } from "@/components/pick-ban/PickBanGrid";
-import type { CastLiveReport } from "@/types/cast.types";
+import type { CastLiveReport, CastLiveState } from "@/types/cast.types";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type {
   DisciplineCapabilities,
@@ -291,6 +291,8 @@ export interface LiveLogReader {
   readonly finished: boolean;
   /** Match time of the last row. */
   readonly time: number;
+  /** Both line-ups and the state; null until each side has a player. */
+  readonly standing: (Pick<CastLiveReport, "team" | "opponents"> & { state: CastLiveState }) | null;
   /** The next piece of the file, cut anywhere. */
   push(text: string): LiveLogEvent[];
 }
