@@ -645,6 +645,9 @@ services:
     image: ghcr.io/craazzzyyfoxx/owt-analytics:${IMAGE_TAG:-latest}
     logging: *log-rotate
     deploy:
+      # 1, never more. 0 in the host's .env keeps it stopped through a release whose analytics have to be recomputed
+      # by hand first (backend/analytics-service/docs/runbook-shift-recompute.md).
+      replicas: ${ANALYTICS_WORKER_REPLICAS:-1}
       resources:
         limits:
           # Training is the only CPU-hungry thing in the stack, so the ceiling
