@@ -185,7 +185,8 @@ def detect_trolls(
     df: pd.DataFrame,
     *,
     window: int = 3,
-    z_threshold: float = -1.35,
+    # Strength is steadier than the score it replaced: at -1.35 a third more players were low three times in a row.
+    z_threshold: float = -1.5,
     single_tournament_z_threshold: float = -1.9,
     single_tournament_impact_threshold: float = 18.0,
 ) -> list[dict[str, typing.Any]]:

@@ -281,7 +281,7 @@ class AnalyticsExports(typing.Protocol):
         df: pd.DataFrame,
         *,
         window: int = 3,
-        z_threshold: float = -1.35,
+        z_threshold: float = -1.5,
         single_tournament_z_threshold: float = -1.9,
         single_tournament_impact_threshold: float = 18.0,
     ) -> list[dict[str, typing.Any]]: ...

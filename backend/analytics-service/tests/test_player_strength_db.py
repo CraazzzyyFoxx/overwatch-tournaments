@@ -73,3 +73,35 @@ def test_the_played_role_is_the_hero_class_with_the_most_playtime(stats_parity_d
         assert await ow.load_played_roles(session, [tournament]) == {damage_player: "damage", removed_player: "damage"}
 
     _run(url, check)
+
+
+def test_a_role_swap_on_the_roster_alone_keeps_one_history(stats_parity_database) -> None:
+    url, ids = stats_parity_database
+    player = ids["roster_tournament_member"]
+
+    async def check(session: AsyncSession) -> None:
+        async def profile() -> dict:
+            frame = await ow.load_player_signal_profile(session, ids["tournament"], workspace_id=ids["workspace"])
+            return frame.set_index("player_id").loc[player].to_dict()
+
+        before = await profile()
+        assert before["role"] == "damage" and len(before["local_zscore_history"]) > 2
+
+        # The organizer listed them as support in an earlier tournament and in this one; they played damage in both.
+        for roster in (player, ids["roster_tournament_career_2_member"]):
+            await session.execute(
+                sa.update(models.PlayerRole)
+                .where(models.PlayerRole.player_id == roster)
+                .values(role_id=ids["role_support"])
+            )
+        session.expire_all()
+        after = await profile()
+        assert after["role"] == "damage"
+        assert after["local_zscore_history"] == before["local_zscore_history"]
+
+        # Playing support now is another cohort, with a history of its own.
+        await _play(session, ids, "hero_other", 100_000.0)
+        swapped = await profile()
+        assert swapped["role"] == "support" and swapped["local_zscore_history"] == [before["local_zscore"]]
+
+    _run(url, check)
