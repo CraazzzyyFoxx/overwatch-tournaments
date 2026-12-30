@@ -86,6 +86,15 @@ describe("DraftClockRing", () => {
     expect(html).toContain("var(--aqt-live)");
   });
 
+  test("a pause shows what the server says is left, whatever deadline the page last knew", () => {
+    const html = renderToStaticMarkup(
+      <DraftClockRing pick={pick({ clock_expires_at: null, clock_remaining_ms: 42_000 })} paused totalSeconds={60} size="sm" />
+    );
+
+    expect(html).toContain("0:42");
+    expect(html).toContain("draft.clock.paused");
+  });
+
   test("the main clock never claims overtime", () => {
     const html = renderActiveClock(Date.parse("2026-01-01T00:00:00.000Z"));
 

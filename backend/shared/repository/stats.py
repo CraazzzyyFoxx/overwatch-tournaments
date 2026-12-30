@@ -886,6 +886,7 @@ class IngestJobRepository:
         hint_tournament_id: int | None,
         hint_encounter_id: int | None,
         hint_encounter_game_id: int | None,
+        lobby_encounter_id: int | None = None,
         classify_existing: Callable[[models.IngestJob], Awaitable[Literal["canonical", "raw"]]] | None = None,
     ) -> tuple[models.IngestJob, bool]:
         """Reserve one pending job per idempotency key; ``False`` returns the existing row untouched.
@@ -1047,6 +1048,7 @@ class IngestJobRepository:
                 hint_encounter_id=hint_encounter_id,
                 api_key_id=api_key_id,
                 hint_encounter_game_id=hint_encounter_game_id,
+                lobby_encounter_id=lobby_encounter_id,
                 status=models.IngestJobStatus.PENDING,
             )
             .on_conflict_do_nothing(

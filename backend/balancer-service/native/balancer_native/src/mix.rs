@@ -116,7 +116,13 @@ struct MixVariant {
 pub(crate) struct EvaluateRequest {
     request: MixRequest,
     teams: Vec<BTreeMap<String, Vec<String>>>,
+    #[serde(default)]
+    groups: GivenGroups,
 }
+
+/// By rule kind: per team, per group, the uuids a rule must score as they are
+/// instead of searching for its cheapest groups.
+type GivenGroups = BTreeMap<String, [Vec<Vec<String>>; 2]>;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct EvaluateResponse {
@@ -463,14 +469,16 @@ impl Engine {
         TeamResponse { id, roster }
     }
 
-    /// Every rule's verdict on one seating, its groups resolved to uuids.
+    /// Every rule's verdict on one seating, its groups resolved to uuids. A
+    /// rule in `given` is scored for those groups.
     fn rule_results(
         &self,
         t1: &[usize],
         t2: &[usize],
         m1: &[u8],
         m2: &[u8],
-    ) -> BTreeMap<&'static str, RuleResult> {
+        given: &GivenGroups,
+    ) -> Result<BTreeMap<&'static str, RuleResult>, String> {
         let mut r1 = vec![0i32; self.team_size];
         let mut r2 = vec![0i32; self.team_size];
         self.seat_ratings(t1, m1, &mut r1);
@@ -479,7 +487,11 @@ impl Engine {
         self.rules
             .iter()
             .map(|rule| {
-                let mut result = rule.result(&r1, &r2, &mut scratch);
+                let seats = match given.get(rule.kind()) {
+                    Some([g1, g2]) => Some([self.group_seats(t1, g1)?, self.group_seats(t2, g2)?]),
+                    None => None,
+                };
+                let mut result = rule.result(&r1, &r2, seats.as_ref(), &mut scratch)?;
                 result.teams = [t1, t2]
                     .iter()
                     .zip(&result.groups)
@@ -495,8 +507,25 @@ impl Engine {
                             .collect()
                     })
                     .collect();
-                (rule.kind(), result)
+                Ok((rule.kind(), result))
             })
+            .collect()
+    }
+
+    /// One team's groups of uuids as indices of its seats.
+    fn group_seats(
+        &self,
+        team: &[usize],
+        groups: &[Vec<String>],
+    ) -> Result<Vec<Vec<usize>>, String> {
+        let seat = |uuid: &String| {
+            team.iter()
+                .position(|&p| self.uuids[p] == *uuid)
+                .ok_or_else(|| format!("{uuid} is grouped in a team that does not seat them"))
+        };
+        groups
+            .iter()
+            .map(|group| group.iter().map(seat).collect())
             .collect()
     }
 
@@ -598,16 +627,16 @@ pub(crate) fn run(
                 engine.role_mask(candidate.mask1),
                 engine.role_mask(candidate.mask2),
             );
-            MixVariant {
+            Ok(MixVariant {
                 teams: vec![
                     engine.team_response(1, &t1, m1),
                     engine.team_response(2, &t2, m2),
                 ],
                 metrics: candidate.metrics,
-                rules: engine.rule_results(&t1, &t2, m1, m2),
-            }
+                rules: engine.rule_results(&t1, &t2, m1, m2, &GivenGroups::new())?,
+            })
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
 
     emit_progress_event(
         progress_callback,
@@ -642,7 +671,7 @@ pub(crate) fn evaluate(request: EvaluateRequest) -> Result<EvaluateResponse, Str
         return Err("a player is seated twice".to_string());
     }
     Ok(EvaluateResponse {
-        rules: engine.rule_results(&t1, &t2, &m1, &m2),
+        rules: engine.rule_results(&t1, &t2, &m1, &m2, &request.groups)?,
     })
 }
 

@@ -7,6 +7,7 @@ Each module exposes ``register(broker, logger)``, wired from ``serve.py``.
 | ``rpc.stream.tournament_streams`` | none | ``GET /api/v1/streams/tournament/{tournament_id}`` |
 | ``rpc.stream.tournament_vods`` | none | ``GET /api/v1/streams/tournament/{tournament_id}/vods`` |
 | ``rpc.stream.encounter_vods`` | none | ``GET /api/v1/streams/encounter/{encounter_id}/vods`` |
+| ``rpc.stream.encounter_live`` | none | ``GET /api/v1/streams/encounter/{encounter_id}/live`` |
 | ``rpc.stream.repoll`` | ``stream.update`` | ``POST /api/v1/streams/tournament/{tournament_id}/repoll`` |
 | ``rpc.stream.cast_state`` | none | ``GET /api/v1/streams/cast/{workspace_id}`` |
 | ``rpc.stream.cast_obs`` | none | ``POST /api/v1/streams/cast/{workspace_id}/obs`` |

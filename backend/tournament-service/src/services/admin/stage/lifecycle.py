@@ -1,6 +1,7 @@
 """The stage hooks of ``FlowNodeService``: seat the inputs, start, revert to draft (spec §5.3)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,11 +47,7 @@ class StageLifecycleMixin(StageServiceBase):
                 ],
             )
         inputs = [inp for item in stage.items for inp in item.inputs]
-        manual = [
-            inp
-            for inp in inputs
-            if inp.seat_source == "manual" and inp.input_type == enums.StageItemInputType.FINAL and inp.team_id
-        ]
+        manual = self._manual_seats(stage.items)
         if manual:
             await self._seat_around_manual(session, stage, rows, inputs, manual)
         elif any(inp.team_id for inp in inputs) and await self._count_stage_encounters(session, stage.id):
@@ -84,11 +81,8 @@ class StageLifecycleMixin(StageServiceBase):
         inputs: Sequence[models.StageItemInput],
         manual: Sequence[models.StageItemInput],
     ) -> None:
-        """Stamp the admin's seats and seat the input teams they left out into the stage's free slots.
-
-        A free slot is an ``EMPTY`` one or the slot of a ``flow`` seat (which the replan takes over); a flow seat left
-        without a team goes. The plan fills each item's own free slots first, the overflow goes to any free slot.
-        """
+        """Stamp the admin's seats and seat the input teams they left out into the stage's free slots; a flow seat left
+        without a team goes."""
         result_of = {row.team_id: row.id for row in rows}
         outside = sorted({inp.team_id for inp in manual if inp.team_id not in result_of})
         if outside:
@@ -98,25 +92,15 @@ class StageLifecycleMixin(StageServiceBase):
                     ApiExc(code="seed_not_in_input", msg=f"Teams {outside} are seeded but not in this stage's input")
                 ],
             )
-        kept = set(manual)
         seated = {inp.team_id for inp in manual}
         plan = await self._plan_for(session, stage, [row for row in rows if row.team_id not in seated])
-        free = {item.id: [inp for inp in item.inputs if inp not in kept] for item in stage.items}
-        assignments: list[tuple[models.StageItemInput, SeatSource]] = []
-        overflow: list[SeatSource] = []
-        for item_id, seats in plan.items():
-            slots = free[item_id]
-            assignments.extend(zip(slots, seats, strict=False))
-            overflow.extend(seats[len(slots) :])
-        taken = {inp for inp, _ in assignments}
-        spare = [inp for slots in free.values() for inp in slots if inp not in taken]
-        if len(overflow) > len(spare):
-            missing = sorted(one.team_id for one in overflow[len(spare) :])
+        assignments, missing = self._plan_around_manual(plan, stage.items, manual)
+        if missing:
             raise ApiHTTPException(
                 status_code=409,
                 detail=[ApiExc(code="not_enough_slots", msg=f"Teams {missing} have no free slot in this stage")],
             )
-        assignments.extend(zip(spare, overflow, strict=False))
+        kept = set(manual)
         for inp in manual:
             inp.source_result_id = result_of[inp.team_id]
         for inp, one in assignments:
@@ -128,6 +112,39 @@ class StageLifecycleMixin(StageServiceBase):
                 inp not in kept and inp not in filled and inp.team_id is not None
             ):  # a flow seat whose team left the input
                 await self.stage_item_input_repo.delete(session, inp)
+
+    @staticmethod
+    def _manual_seats(items: Sequence[Any]) -> list[models.StageItemInput]:
+        """The seats an admin wrote: a seating keeps them."""
+        return [
+            inp
+            for item in items
+            for inp in item.inputs
+            if inp.seat_source == "manual" and inp.input_type == enums.StageItemInputType.FINAL and inp.team_id
+        ]
+
+    @staticmethod
+    def _plan_around_manual(
+        plan: Mapping[int, Sequence[SeatSource]], items: Sequence[Any], manual: Sequence[models.StageItemInput]
+    ) -> tuple[list[tuple[models.StageItemInput, SeatSource]], list[int]]:
+        """Which free slot takes which input team the admin's seats left out (``plan``), and the teams no slot is left
+        for.
+
+        A free slot is an ``EMPTY`` one or the slot of a ``flow`` seat (which the replan takes over). The plan fills
+        each item's own free slots first, the overflow goes to any free slot.
+        """
+        kept = set(manual)
+        free = {item.id: [inp for inp in item.inputs if inp not in kept] for item in items}
+        assignments: list[tuple[models.StageItemInput, SeatSource]] = []
+        overflow: list[SeatSource] = []
+        for item_id, seats in plan.items():
+            slots = free[item_id]
+            assignments.extend(zip(slots, seats, strict=False))
+            overflow.extend(seats[len(slots) :])
+        taken = {inp for inp, _ in assignments}
+        spare = [inp for slots in free.values() for inp in slots if inp not in taken]
+        assignments.extend(zip(spare, overflow, strict=False))
+        return assignments, sorted(one.team_id for one in overflow[len(spare) :])
 
     async def start_stage(self, session: AsyncSession, stage: models.Stage) -> list[models.Encounter]:
         """Hook ``ready → live``: publish the stage, generate its encounters when it has none, tell the rosters."""

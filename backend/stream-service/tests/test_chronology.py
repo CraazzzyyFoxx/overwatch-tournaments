@@ -234,6 +234,14 @@ class EncounterRoutingTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.model_dump(), {"vods": []})
         gate.assert_not_awaited()
 
+    async def test_a_mix_encounter_has_no_live_state(self) -> None:
+        with patch.object(
+            stream_chronology_reader._chronology, "encounter_owner", AsyncMock(return_value=EncounterOwnerRow(None))
+        ):
+            result = await reads.encounter_live(object(), object(), {"encounter_id": "5"})
+
+        self.assertEqual(result.model_dump(), {"delay_s": 120, "silent_s": None, "state": None})
+
     async def test_an_unknown_encounter_is_404(self) -> None:
         with patch.object(stream_chronology_reader._chronology, "encounter_owner", AsyncMock(return_value=None)):
             with self.assertRaises(HTTPException) as caught:

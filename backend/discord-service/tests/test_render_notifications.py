@@ -288,6 +288,11 @@ class RenderDiscordTests(TestCase):
             card = render_discord("predictions.opened", payload, locale=locale, site_url=SITE)
             self.assertIn("**Cup**", card.text)
             self.assertEqual(line, card.details)
+            playoff = render_discord("predictions.opened", {**payload, "playoff": True}, locale=locale, site_url=SITE)
+            self.assertIn(
+                {"ru": "Участники плей-офф **Cup** известны", "en": "playoff teams of **Cup**"}[locale], playoff.text
+            )
+            self.assertEqual(line, playoff.details)
 
     def test_the_finish_post_names_the_champion_and_what_it_knows(self) -> None:
         bare = {"tournament_id": 3, "tournament_name": "Cup", "champion": "A*"}

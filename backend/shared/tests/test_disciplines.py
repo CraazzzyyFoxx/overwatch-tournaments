@@ -72,6 +72,25 @@ def test_member_total_stats_are_declared_stats_and_no_discipline_ranks_one():
     assert discipline("chess").member_total_stats == ()
 
 
+def test_a_log_lacks_only_what_its_game_expects_and_no_event_proves():
+    lacks = discipline("overwatch").missing_events
+    assert lacks({"match_end", "player_stat"}) == ["kills", "ultimates"]
+    assert lacks({"kill", "match_end"}) == ["ultimates"]
+    assert lacks({"ultimate_charged", None}) == ["kills"]
+    assert lacks({"kill", "ultimate_start"}) == []
+    # A finished game's own events stand in for the kills (``objectives``): they are not kills.
+    assert lacks({"objective_captured", "round_end"}) == ["kills", "ultimates"]
+    for code in ("lol", "deadlock", "valorant", "marvel_rivals", "chess"):
+        assert discipline(code).missing_events(set()) == []
+
+
+def test_expected_events_are_declared_event_types():
+    for spec in DISCIPLINES.values():
+        assert {code for codes in spec.expected_events.values() for code in codes} <= {
+            event.code for event in spec.event_types
+        }
+
+
 def test_an_unknown_code_resolves_to_a_side_less_stand_in():
     """``catalog.discipline`` is the authority on which codes exist; a code
     nobody has written behaviour for simply has none."""

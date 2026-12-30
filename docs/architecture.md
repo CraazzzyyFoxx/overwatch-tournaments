@@ -278,7 +278,8 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   store it. Names and slugs are unique per discipline and kind.
   Behaviour lives under `backend/shared/disciplines/<slug>/`, reached only through the
   `shared.disciplines` registry: supported kinds and labels ("Hero", "Champion"), character classes,
-  sides, catalog sync, `native_ranks`, `native_ladder`, `native_rank_rows`, `identity_provider` and `match_fetchers`.
+  sides, catalog sync, `native_ranks`, `native_ladder`, `native_rank_rows`, `identity_provider`, `match_fetchers` and
+  `expected_events` (what a raw log always has unless the lobby switched it off).
   Overwatch declares its 45-tier ladder, OverFast native reader and `battlenet`; LoL declares its 31-tier league-v4
   ladder, a Solo/Duo native reader and `riot`; Deadlock declares its 66-tier ladder (11 tiers × 6 subranks), a
   per-account native reader, `steam` and the `deadlock_api` match fetcher; VALORANT declares its 25-tier ladder and

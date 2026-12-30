@@ -13,7 +13,8 @@ platform.
 **The service owns one Postgres schema, `stream`.** Live status is Redis-only, with a TTL;
 its durable record is `stream.session`, one row per participant POV broadcast the poller
 saw live, with its resolved VOD. The `stream.cast_*` tables hold a community's own OBS
-broadcast. Everything it reads from `tournament.*`, `players.*`,
+broadcast. Where a map in play stands is Redis-only too: the game's log is its record.
+Everything it reads from `tournament.*`, `players.*`,
 `balancer.*`, `encounter.*`, `stats.*` and `catalog.*` belongs to other services and is
 read-only. Outside its schema it writes an audit entry for the admin re-poll, and
 `notification` rows with their outbox events when a caster picks the next match.
@@ -63,6 +64,7 @@ One RPC namespace, `rpc.stream.*`:
 | `rpc.stream.tournament_streams` | `GET /api/v1/streams/tournament/{tournament_id}` | Public; hidden tournaments answer 404 |
 | `rpc.stream.tournament_vods` | `GET /api/v1/streams/tournament/{tournament_id}/vods` | Public; hidden tournaments answer 404. Every alive POV VOD with at least one chapter, newest first |
 | `rpc.stream.encounter_vods` | `GET /api/v1/streams/encounter/{encounter_id}/vods` | Public; unknown encounters and hidden tournaments answer 404, a mix encounter answers an empty list. Only that encounter's chapters, ordered by team, player, start |
+| `rpc.stream.encounter_live` | `GET /api/v1/streams/encounter/{encounter_id}/live` | Public; unknown encounters and hidden tournaments answer 404, a mix encounter answers no state. Where the map in play stood at least 120 seconds ago, for everybody alike |
 | `rpc.stream.repoll` | `POST /api/v1/streams/tournament/{tournament_id}/repoll` | `stream.update` on the owning workspace |
 | `rpc.stream.health` | `GET /api/v1/streams/health` | **Global** `stream.read` — the poller is platform-wide, so a workspace-scoped grant is not enough |
 | `rpc.stream.ticks` | `GET /api/v1/streams/health/ticks` | **Global** `stream.read`, same as health — the last 200 tick outcomes, newest first |
@@ -106,6 +108,14 @@ it is the same moment. The caster's own mark and plate are never replaced, and n
 Kill streaks and the seconds the caster marked are kept in `stream.cast_moment`. `stream.cast_match` logs
 what was on air and, as `broadcast_started_at`, since when OBS had been live. A match counts as on air for
 6 hours at most, so one nobody took off does not claim the next day's recording.
+
+**The map in play.** The same browser reports where the map stands (`state`), whether or not the match is
+on air: score, kills, who has an ultimate, the last kills. It touches neither the broadcast nor a result, and
+no event announces it. The match page reads it (`encounter_live`) once it is `max(120, pov_stream_delay_s)`
+seconds old: an ultimate known sooner would help the other team. The delay is kept here and holds for
+everybody, because a captain or an organizer may be playing. A report that is behind the last one of the same
+map is dropped for a minute after that one: it came late or from a second log. After the minute it is the same
+map played again. The end of another map is dropped for the same minute.
 
 **Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's ten
 scenes. A tournament renders its own choice, a style or one of the platform's themes, else that of the
@@ -174,7 +184,7 @@ their content plus a random suffix, and cached for a year. A file takes up to 10
 500 MB; the type comes from the file's signature (PNG, JPEG, GIF, WebP, WebM, WOFF2, TTF, OTF), never from
 the client.
 
-Live state is **Redis-only**, nine keys, all TTL'd:
+Live state is **Redis-only**, ten keys, all TTL'd:
 
 | Key | Contents |
 |---|---|
@@ -182,6 +192,7 @@ Live state is **Redis-only**, nine keys, all TTL'd:
 | `cast:obs:{workspace_id}` | The last report of a scene page about its OBS; its presence means OBS is connected (60s TTL) |
 | `cast:obs:{workspace_id}:{window}` | How many such reports the community sent in this 10-second window (10s TTL) |
 | `cast:live:{workspace_id}:{encounter_id}:{window}` | The same count for the reports of the game's log, per match |
+| `cast:match:{encounter_id}` | A sorted set of the match's reports of where its map stands, by arrival: the last 16 minutes, the longest stream delay and one more (16m TTL) |
 | `cast:broadcast:{workspace_id}` | Since when OBS has been live, kept alive by its reports (60s TTL) |
 | `stream:token` | The cached Twitch app access token, shared by every replica |
 | `stream:poll:last_run` | The tick's due-date cursor (24h TTL) |

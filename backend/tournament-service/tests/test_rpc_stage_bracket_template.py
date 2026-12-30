@@ -163,6 +163,19 @@ class StageBracketTemplateRpcTests(IsolatedAsyncioTestCase):
         self.assertEqual("forbidden", envelope["error"]["code"])
         self.assertEqual([], trace)
 
+    async def test_feed_seats_need_stage_read(self):
+        subject, attr = "rpc.tournament.stage_feed_seats", "get_feed_seats"
+        refused, _, trace, _ = await self._invoke(
+            subject, {"identity": _identity("update"), "stage_id": STAGE_ID}, service_attr=attr
+        )
+        self.assertEqual("forbidden", refused["error"]["code"])
+        self.assertEqual([], trace)
+        allowed, _, _, calls = await self._invoke(
+            subject, {"identity": _identity("read"), "stage_id": STAGE_ID}, service_attr=attr
+        )
+        self.assertTrue(allowed["ok"], allowed)
+        self.assertEqual((STAGE_ID,), calls[0][0])
+
     # ── PUT ───────────────────────────────────────────────────────────────
 
     async def test_set_stages_the_audit_row_before_the_service_commits(self):

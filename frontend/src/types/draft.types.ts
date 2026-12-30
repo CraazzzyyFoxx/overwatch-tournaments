@@ -164,6 +164,8 @@ export interface DraftPick {
    * is on its main clock (or when the session runs without overtime).
    */
   overtime_started_at: string | null;
+  /** What a paused pick has left; null while its clock runs, absent from a server older than the field. */
+  clock_remaining_ms?: number | null;
   version: number;
 }
 
@@ -298,7 +300,8 @@ export interface DraftEventData {
   overtime_started_at?: string | null;
   /** On `draft.clock_extended`: how many seconds the admin added. */
   added_seconds?: number;
-  remaining_ms?: number;
+  /** What the pick has left in a pause. */
+  clock_remaining_ms?: number | null;
   count_bucket?: string;
   /** Why the draft paused, on `draft.blocked`. */
   blocked_reason?: string;
