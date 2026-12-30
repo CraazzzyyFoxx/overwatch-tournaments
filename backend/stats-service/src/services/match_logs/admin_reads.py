@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -15,6 +16,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
+from shared.disciplines import INGESTORS, discipline
 from shared.messaging.config import (
     BALANCER_JOBS_QUEUE,
     DISCORD_COMMANDS_QUEUE,
@@ -35,6 +37,10 @@ MONITORED_QUEUES = [
     DISCORD_COMMANDS_QUEUE.name,
     BALANCER_JOBS_QUEUE.name,
 ]
+
+#: How long the console says what a log lacks: long enough to fix the lobby before the next tournament, while a third of
+#: all stored maps have no kills and nobody can add them any more.
+_MISSING_EVENTS_AGE = timedelta(days=14)
 
 
 async def _fetch_queue_depths() -> list[schemas.QueueDepth]:
@@ -202,6 +208,33 @@ async def document_teams(s3, records: Sequence[models.IngestJob]) -> dict[int, l
     return dict(await asyncio.gather(*(one(record) for record in parked)))
 
 
+async def missing_events(session: AsyncSession, records: Sequence[models.IngestJob]) -> dict[int, list[str]]:
+    """Job id -> what its log lacks, for the recent done raw logs among ``records`` whose match lacks something."""
+    from src.services.ingest.jobs import is_submitted_document
+
+    since = datetime.now(UTC) - _MISSING_EVENTS_AGE
+    recent = {
+        record.id: discipline(record.discipline)
+        for record in records
+        if record.status == IngestJobStatus.DONE
+        and record.created_at >= since
+        and (record.discipline, record.source_kind) in INGESTORS
+        # A producer's own document was never written by a game lobby, and it may name any source kind.
+        and not is_submitted_document(record.raw_ref)
+    }
+    if not recent:
+        return {}
+    match, event, kind = models.StatsMatch, models.StatsEvent, models.EventType
+    rows = await session.execute(
+        select(match.ingest_job_id, func.array_agg(kind.code.distinct()))
+        .outerjoin(event, event.match_id == match.id)
+        .outerjoin(kind, kind.id == event.type_id)
+        .where(match.ingest_job_id.in_(recent))
+        .group_by(match.ingest_job_id)
+    )
+    return {job_id: missing for job_id, codes in rows if (missing := recent[job_id].missing_events(codes))}
+
+
 def history_scope_conditions(
     *,
     tournament_id: int | None,
@@ -307,8 +340,17 @@ async def history_page(
         .offset(offset)
     )
     rows = result.all()
-    teams = await document_teams(s3, [row[0] for row in rows])
-    items = [{**_record_to_dict(*row), "teams": teams.get(row[0].id, [])} for row in rows]
+    records = [row[0] for row in rows]
+    teams = await document_teams(s3, records)
+    missing = await missing_events(session, records)
+    items = [
+        {
+            **_record_to_dict(*row),
+            "teams": teams.get(row[0].id, []),
+            "missing_events": missing.get(row[0].id, []),
+        }
+        for row in rows
+    ]
     return {"items": items, "total": int(total or 0)}
 
 

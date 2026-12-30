@@ -1246,6 +1246,7 @@
       "queuedDescription": "{count} files queued for processing",
       "partial": "Some logs could not be uploaded",
       "partialDescription": "{uploaded} queued, {failed} failed. Failed files remain selected.",
+      "missingEvents": "{missing, select, kills {The log has no kills: switch them on in the lobby settings} ultimates {The log has no ultimates: switch them on in the lobby settings} other {The log has no kills or ultimates: switch them on in the lobby settings}}",
       "tabs": {
         "label": "Upload mode",
         "manual": "Manual",

@@ -8,7 +8,7 @@ IO to answer "does this game have sides". The role ontology and the team-format 
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -256,6 +256,9 @@ class DisciplineSpec:
     #: Projected SMALLINT dictionaries; historical definitions are deactivated, never deleted.
     stat_defs: tuple[StatDefSpec, ...] = ()
     event_types: tuple[EventTypeSpec, ...] = ()
+    #: What every finished match of a raw log has, each name with the event types that prove it (any one is enough):
+    #: ``{"kills": ("kill",)}``. A log without them was written with that part switched off. Empty: nothing is expected.
+    expected_events: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     #: The whole-match member totals the game's match renderer ranks the viewer against (stat codes of ``stat_defs``);
     #: user-scoped match reads ship only these.
     member_total_stats: tuple[str, ...] = ()
@@ -327,6 +330,10 @@ class DisciplineSpec:
                 f"discipline {self.code!r} declares {len(rated)} rated dimensions; exactly one is required (D32)"
             )
         return rated[0]
+
+    def missing_events(self, present: Collection[str]) -> list[str]:
+        """The names of ``expected_events`` that a match with only the ``present`` event types lacks."""
+        return [name for name, codes in self.expected_events.items() if not any(code in present for code in codes)]
 
     def preset(self, code: str | None = None) -> TeamFormatPreset:
         """The preset called ``code``; ``None`` is the module's default, its first."""

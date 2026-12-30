@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from datetime import timedelta
 
 import discord
 import httpx
@@ -37,6 +38,9 @@ _FEEDBACK_STATES = ("ok", "warn", "error")
 #: Unicode reactions still sitting on messages processed before the application
 #: emoji existed: ``❌`` is not the current fallback for ``error`` (``⛔`` is).
 _LEGACY_REACTIONS = frozenset({"✅", "⚠️", "❌"})
+
+#: A newly watched channel is read back hundreds of messages: what an old log lacks can no longer be fixed.
+_MISSING_EVENTS_AGE = timedelta(days=1)
 
 
 class AttachmentProcessor:
@@ -174,8 +178,14 @@ class AttachmentProcessor:
             state = AttachmentFeedbackState.PROCESSED_FAILED
         # A channel message carries no reader locale: the guild's is the best guess.
         locale = copy.locale_of(message.guild.preferred_locale) if message.guild else "ru"
+        missing = tuple(event.missing_events)
+        if missing and discord.utils.utcnow() - message.created_at > _MISSING_EVENTS_AGE:
+            missing = ()
         summary = build_message_feedback(
-            AttachmentFeedbackResult(filename=event.filename, state=state, error_message=event.error_message), locale
+            AttachmentFeedbackResult(
+                filename=event.filename, state=state, error_message=event.error_message, missing_events=missing
+            ),
+            locale,
         )
 
         try:

@@ -661,6 +661,26 @@ describe("TournamentLogsTab", () => {
     expect(scope.textContent).not.toContain("Processed");
   });
 
+  it("names what a processed log lacks and stays silent about the rest", async () => {
+    getLogHistory.mockResolvedValue({
+      items: [
+        record(1, { missing_events: ["kills"] }),
+        record(2, { missing_events: ["ultimates"] }),
+        record(3, { missing_events: ["kills", "ultimates"] }),
+        record(4, { missing_events: [] }),
+        record(5)
+      ],
+      total: 5
+    });
+    const scope = await mount();
+
+    const text = scope.textContent!;
+    expect(text.split("switch them on in the lobby settings")).toHaveLength(4);
+    expect(text).toContain("The log has no kills: switch");
+    expect(text).toContain("The log has no ultimates: switch");
+    expect(text).toContain("The log has no kills or ultimates: switch");
+  });
+
   it("explains a historical observation as non-replaceable and offers no bind", async () => {
     getEncounter.mockResolvedValue(SEATED);
     getGameObservation.mockResolvedValue({

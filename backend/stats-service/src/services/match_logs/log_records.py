@@ -1,6 +1,7 @@
 """Native ingest-job lifecycle. Callers own processing transactions and commits."""
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -87,6 +88,7 @@ async def enqueue_ingest_request(
     correlation_id: str | None = None,
     channel_id: int | None = None,
     message_id: int | None = None,
+    missing_events: Sequence[str] = (),
 ) -> None:
     """Stage the work request on the transaction that made the job (or reset it) pending, on its discipline's queue."""
     await enqueue_outbox_event(
@@ -96,6 +98,7 @@ async def enqueue_ingest_request(
             correlation_id=correlation_id,
             channel_id=channel_id,
             message_id=message_id,
+            missing_events=list(missing_events),
             source_service="stats-service",
         ),
         exchange="",

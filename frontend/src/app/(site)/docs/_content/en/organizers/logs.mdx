@@ -11,6 +11,22 @@ A parsed log becomes one match per map, and it gives you:
 
 Until a series has parsed logs, its encounter page says the player statistics are unavailable instead of showing a table.
 
+## What to switch on in the lobby
+
+The log is written by the Workshop code the lobby was made with. Use the ScrimTime code: `DKEEH`. The person who made the lobby picks in its settings what goes into the log.
+
+| Setting | What to do with it |
+| --- | --- |
+| `Log Generator` | Switch on. Without it there is no log. |
+| `Kills & Deaths` | Switch on: kills and deaths. |
+| `Assists` | Switch on: assists. |
+| `Ultimates` | Switch on: ultimates charged and used. |
+| `Hero Swaps` | Switch on: hero swaps. |
+| `Player Stat Summary` | Switch on: the players' statistics. |
+| `Damage`, `Healing`, `Abilities Used` | Leave off: they load the server. Damage and healing are in `Player Stat Summary`. |
+
+A log without kills or ultimates is still parsed, but the platform says so: **The log has no kills: switch them on in the lobby settings**. Whoever uploaded the log sees it on the site or in the Discord bot's reply. The bot does not say it about a message older than a day. The log console shows it only on processed logs, for two weeks after the upload. Kills cannot be added to a finished log, so switch them on before the next map.
+
 ## Uploading in the admin
 
 In the admin, open **Tournaments**, pick the tournament, go to the **Matches** tab and then to **Logs**. That is the log processing console.
@@ -84,7 +100,7 @@ The bot reacts to the message and replies with one line per file:
 | Reaction | What it means |
 | --- | --- |
 | ✅ | The file was uploaded and processed, or uploaded and queued. |
-| ⚠️ | The file was uploaded, but processing failed or its outcome is not confirmed yet. |
+| ⚠️ | The file was uploaded but needs a look: processing failed, the log waits to be linked, or it has no kills or ultimates. The bot's reply says which. |
 | ❌ | The file could not be uploaded or queued at all. |
 
 If the bot neither replies nor reacts, check that it is allowed to post messages and add reactions in that channel.
@@ -132,6 +148,7 @@ The number of open rows shows as a badge on the **Unresolved names** tab.
 | A log is stuck on **Queued** or **Processing** | Stalled files are requeued automatically; to skip the wait, press **Requeue log**. |
 | A log is **Failed** | Expand the error text on the row and press **Retry log**. |
 | A log is **Awaiting link** | Most often the teams meet more than once and the map fits both encounters, or this is an extra map: a warm-up or a replay. Attach the log by hand, as described above. An extra log can be left as it is. |
+| A processed log says it has no kills or ultimates | Its statistics are recorded, there is no need to upload it again. Before the next map, switch on what "What to switch on in the lobby" lists. |
 | An encounter has no logs | On **Encounters**, apply the **No logs** filter and upload what is missing. |
 | A map or hero is missing from the statistics | Check the **Unresolved names** queue — the name may not have been recognised. |
 | The same map appears twice | Identical files are skipped; if maps still doubled up, check **Parsed maps** and the provenance of each row. |

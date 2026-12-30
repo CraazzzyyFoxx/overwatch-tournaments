@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogDirectoryHandle, LogFileHandle } from "./browser-directory";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { ApiError } from "@/lib/api/error";
 import type { CastLiveReport } from "@/types/cast.types";
 import { useLogAutoUpload, useLogAutoUploadStore } from "./use-log-auto-upload";
@@ -42,7 +43,7 @@ vi.mock("@/lib/realtime/background-interval", async (original) => {
   return { ...actual, backgroundInterval: actual.pageInterval };
 });
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/services/admin.service", () => ({ default: { uploadMatchLogs: (...args: unknown[]) => upload(...args) } }));
 vi.mock("@/stores/auth-profile.store", () => ({ useAuthProfileStore: { getState: () => ({ user: { id: 1 } }) } }));
 const setting = vi.hoisted(() => ({ autoUpload: true }));
@@ -95,6 +96,30 @@ it("ignores existing files, waits for quiet, uploads once, retries a rejected fi
   expect(upload).toHaveBeenCalledTimes(2);
   expect(upload.mock.calls.flatMap((call) => call[0].files.map((file: File) => file.name))).toEqual(["live.log", "live.log"]);
 
+  act(() => root.unmount());
+});
+
+it("takes a log without kills, says what to switch on, and does not call it a failure", async () => {
+  vi.useFakeTimers();
+  upload.mockReset();
+  vi.mocked(notify.success).mockClear();
+  files.clear();
+  function Probe() {
+    useLogAutoUpload({ enabled: true, scope: { tournamentId: 42, encounterId: 7 } });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Probe />));
+  const tick = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await tick(5_000);
+  files.set("bare.log", { lastModified: Date.now(), body: "0,match_end,9" });
+  upload.mockResolvedValue({ uploaded: [{ filename: "bare.log", missing_events: ["kills", "ultimates"] }], errors: [] });
+  await tick(40_000);
+
+  expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "uploaded", missing: ["kills", "ultimates"] });
+  expect(notify.warning).toHaveBeenCalledExactlyOnceWith("auto.uploadedToast", { description: "missingEvents" });
+  expect(notify.success).not.toHaveBeenCalled();
+  expect(upload).toHaveBeenCalledTimes(1);
   act(() => root.unmount());
 });
 

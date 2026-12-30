@@ -32,6 +32,8 @@ class AttachmentFeedbackResult:
     filename: str
     state: AttachmentFeedbackState
     error_message: str | None = None
+    #: What stats-service found missing in the log: ``kills``, ``ultimates``.
+    missing_events: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +44,11 @@ class MessageFeedbackSummary:
 
 
 def _format_result_line(result: AttachmentFeedbackResult, locale: copy.Locale) -> str:
+    note = f"\n{copy.text(locale, '_'.join(('log_without', *result.missing_events)))}" if result.missing_events else ""
+    if result.state is AttachmentFeedbackState.PROCESSED_OK:
+        return f"{emoji('warn')} {copy.text(locale, 'log_processed', filename=result.filename)}{note}"
     if result.state is AttachmentFeedbackState.AWAITING_LINK:
-        return f"{emoji('warn')} {copy.text(locale, 'log_awaiting_link', filename=result.filename)}"
+        return f"{emoji('warn')} {copy.text(locale, 'log_awaiting_link', filename=result.filename)}{note}"
     suffix = f": {result.error_message}" if result.error_message else ""
     if result.state is AttachmentFeedbackState.PROCESSED_FAILED:
         return f"{emoji('warn')} {copy.text(locale, 'log_processing_failed', filename=result.filename)}{suffix}"
@@ -62,8 +67,9 @@ def build_message_feedback(result: AttachmentFeedbackResult, locale: copy.Locale
     """One file's stats verdict: ``ok``, plus ``warn`` and a reply naming the file when it needs a look.
 
     ``ok`` stays on a problem too: the upload itself went through, which is all
-    that reaction ever claimed. A success replies nothing -- the reaction says it.
+    that reaction ever claimed. A success replies nothing -- the reaction says it --
+    unless the log lacks what the lobby had switched off.
     """
-    if result.state is AttachmentFeedbackState.PROCESSED_OK:
+    if result.state is AttachmentFeedbackState.PROCESSED_OK and not result.missing_events:
         return MessageFeedbackSummary(reactions=("ok",), reply_text=None)
     return MessageFeedbackSummary(reactions=("ok", "warn"), reply_text=_format_result_line(result, locale))

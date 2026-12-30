@@ -30416,6 +30416,11 @@ export interface components {
              */
             is_current_provenance: boolean;
             /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
+            /**
              * Observation Revision
              * @default null
              */
@@ -30508,6 +30513,11 @@ export interface components {
             attached_encounter_id: number | null;
             /** Filename */
             filename: string;
+            /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
             /** Record Id */
             record_id: number;
         };
