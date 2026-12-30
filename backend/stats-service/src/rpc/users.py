@@ -36,6 +36,8 @@ _ENCOUNTER_SORT = typing.Literal["id", "name", "closeness", "round", "played_at"
 _MAPS_SORT = typing.Literal["id", "count", "win", "loss", "draw", "winrate", "mode_id", "slug", "name"]
 _TEAMMATES_SORT = typing.Literal["id", "name", "winrate", "tournaments"]
 
+MAX_SUB_ROLE_USERS = 200
+
 
 def _ws_id(data: dict[str, Any]) -> int | None:
     """Fail-closed workspace scope for the ``/users/*`` domain reads.
@@ -65,6 +67,17 @@ def _compare_scope(data: dict[str, Any]) -> WorkspaceScope:
 def _stats(data: dict[str, Any]) -> UserService:
     """The user statistics of the request's explicit game (``?discipline=``, required)."""
     return UserService.of(c.require_discipline(data))
+
+
+def _user_ids(data: dict[str, Any]) -> list[int]:
+    """The distinct ``?user_id=`` values of a bulk read, 1 to ``MAX_SUB_ROLE_USERS`` of them."""
+    try:
+        user_ids = list(dict.fromkeys(int(raw) for raw in c.q(data, "user_id") or ()))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="user_id must be an integer") from exc
+    if not user_ids or len(user_ids) > MAX_SUB_ROLE_USERS:
+        raise HTTPException(status_code=422, detail=f"between 1 and {MAX_SUB_ROLE_USERS} user_id values")
+    return user_ids
 
 
 def _list_game(data: dict[str, Any], *game_bound: str) -> str | None:
@@ -122,6 +135,16 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             )
 
         return await c.envelope(logger, "users.overview_catalog", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.stats.users.sub_roles", channel=channel)
+    async def _sub_roles(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            stats = _stats(data)
+            user_ids = _user_ids(data)
+            async with c.olap(session) as olap:
+                return await stats.get_sub_roles(olap, user_ids)
+
+        return await c.envelope(logger, "users.sub_roles", op, session_factory=_SF)
 
     @broker.subscriber("rpc.stats.users.compare", channel=channel)
     async def _compare(data: dict, msg: RabbitMessage) -> dict:

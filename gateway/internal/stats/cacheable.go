@@ -45,6 +45,9 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/users/{id}/characters":      {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/teammates":       {Extract: respcache.TTLOnly(), AuthedRead: true},
 	"/api/v1/users/{id}/rivals":          {Extract: respcache.TTLOnly(), AuthedRead: true},
+	// The sub-roles of a whole draft pool: everyone in one room asks for the
+	// same id list, so the exact URL repeats.
+	"/api/v1/users/sub-roles": {Extract: respcache.TTLOnly()},
 	// Compare page: the most expensive anonymous reads (20-30s cold).
 	"/api/v1/users/{id}/compare":            {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/compare/characters": {Extract: respcache.TTLOnly()},

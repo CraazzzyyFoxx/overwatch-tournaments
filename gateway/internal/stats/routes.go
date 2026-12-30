@@ -41,6 +41,7 @@ var PublicReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/users/overview", Queue: "rpc.stats.users.overview", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/overview/stats", Queue: "rpc.stats.users.overview_stats", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/overview/catalog", Queue: "rpc.stats.users.overview_catalog", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/sub-roles", Queue: "rpc.stats.users.sub_roles", Query: []string{"user_id", "discipline"}, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare", Queue: "rpc.stats.users.compare", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare/characters", Queue: "rpc.stats.users.compare_characters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/profile", Queue: "rpc.stats.users.get_profile", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},

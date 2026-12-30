@@ -26,6 +26,8 @@ __all__ = (
     "UserDraftCardCharacter",
     "UserDraftCardRole",
     "UserDraftCardTournament",
+    "UserSubRoles",
+    "UserSubRolesResponse",
     "UserRole",
     "UserRoleSummary",
     "UserGameSummary",
@@ -575,6 +577,19 @@ class UserDraftCard(BaseModel):
     characters: list[UserDraftCardCharacter] = Field(default_factory=list)
     #: Newest first, at most 5.
     recent_tournaments: list[UserDraftCardTournament] = Field(default_factory=list)
+
+
+class UserSubRoles(BaseModel):
+    user_id: int
+    #: Role code -> sub-role slug without the role prefix: an organizer's as written, else a calculated one or
+    #: ``generalist``. A role with nothing to tell is absent.
+    sub_roles: dict[str, str]
+
+
+class UserSubRolesResponse(BaseModel):
+    """Players with nothing to show are absent."""
+
+    users: list[UserSubRoles]
 
 
 class CharacterStatBest(BaseModel):
