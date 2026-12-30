@@ -84,6 +84,7 @@ __all__ = (
     "PredictionsOpenedPayload",
     "PredictionsSettledPayload",
     "ProfileDuplicatePayload",
+    "ProfileMergeConfirmPayload",
     "ProfileMergeRequestedPayload",
     "RecapReadyPayload",
     "RegistrationDecisionPayload",
@@ -265,15 +266,26 @@ class ProfileDuplicatePayload(_Payload):
     last_played: date | None = None
 
 
+class ProfileMergeConfirmPayload(_Payload):
+    """``profile.merge_confirm``: somebody said yes to ``profile.duplicate`` about the reader's profile, which has a
+    sign-in of its own, so the reader has to say yes too. The player is the asker, the BattleTag the one they proved."""
+
+    player_id: int
+    player_name: str
+    battle_tag: str
+
+
 class ProfileMergeRequestedPayload(_Payload):
-    """``profile.merge_requested``: somebody said yes to ``profile.duplicate``; a superuser decides and merges.
-    ``player_id`` is their own profile, ``other_player_id`` the one that keeps its history."""
+    """``profile.merge_requested``: everybody whose sign-in the merge touches said yes; a superuser decides and merges.
+    ``player_id`` is the asker's own profile, ``other_player_id`` the one that keeps its history."""
 
     player_id: int
     player_name: str
     other_player_id: int
     other_player_name: str
     battle_tag: str
+    #: False: the other profile had no sign-in account to ask, so the merge gives nobody's sign-in away.
+    confirmed_by_both: bool
 
 
 class TournamentReservePayload(_Payload):
@@ -524,6 +536,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "tournament.finished": TournamentFinishedPayload,
     "workspace.created": WorkspaceCreatedPayload,
     "profile.duplicate": ProfileDuplicatePayload,
+    "profile.merge_confirm": ProfileMergeConfirmPayload,
     "profile.merge_requested": ProfileMergeRequestedPayload,
 }
 
@@ -557,8 +570,9 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "registration.rejected": "tournament",
     "registration.incomplete": "tournament",
     "tournament.reserve": "tournament",
-    # It is about whose tournament history that is.
+    # Both are about whose tournament history that is.
     "profile.duplicate": "tournament",
+    "profile.merge_confirm": "tournament",
     "encounter.scheduled": "matches",
     "encounter.soon": "matches",
     "encounter.logs_missing": "matches",

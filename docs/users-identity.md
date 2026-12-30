@@ -711,7 +711,7 @@ sequenceDiagram
 
 The next sign-in goes through `oauth_connections` / the verified subject — the fast path. Handle matching is no longer needed.
 
-If someone has already linked that virtual player to a different account, the new OAuth flow does **not** steal the player: a second `auth.user` plus a bare `ensure_player` is created. The person is then asked in the bell whether the other profile is theirs too (`OAuthAccountService._ask_about_duplicates`, `SocialAccountRepository.unproven_twins`); a "yes" (`rpc.identity.player.request_merge`) only notifies the superusers. An admin merge takes it from there.
+If someone has already linked that virtual player to a different account, the new OAuth flow does **not** steal the player: a second `auth.user` plus a bare `ensure_player` is created. The person is then asked in the bell whether the other profile is theirs too (`OAuthAccountService._ask_about_duplicates`, `SocialAccountRepository.unproven_twins`); a "yes" (`rpc.identity.player.request_merge`) only notifies the superusers, and when that profile has an account of its own, only after this account has said yes as well (`profile.merge_confirm`). An admin merge takes it from there.
 
 ### 8.3. An organizer adds a player to the pool, who later registers
 

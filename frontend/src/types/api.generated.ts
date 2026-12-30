@@ -897,7 +897,7 @@ export interface paths {
         put?: never;
         /**
          * Ask for a profile merge
-         * @description Permission: authenticated (active) user; self-service — 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player. Asks the superusers to merge the caller's player into this one (`profile.merge_requested`, once per pair); merges nothing itself. Returns 204 No Content.
+         * @description Permission: authenticated (active) user; self-service — 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player; or unless that player's account asked the caller the same (`profile.merge_confirm`) and those conditions still hold for it. Merges nothing: a player with a sign-in account of its own is asked to confirm first (`needs_confirmation: true`), otherwise, and after that confirmation, the superusers are notified once per pair (`profile.merge_requested`).
          *
          *     RPC subject: `rpc.identity.player.request_merge`
          */
@@ -17586,6 +17586,14 @@ export interface components {
             /** Message */
             message: string;
             player: components["schemas"]["identity.LinkedPlayer"];
+        };
+        /**
+         * PlayerMergeRequestResult
+         * @description What became of a "yes, that profile is mine too".
+         */
+        "identity.PlayerMergeRequestResult": {
+            /** Needs Confirmation */
+            needs_confirmation: boolean;
         };
         /**
          * QuotaLimitsPayload
@@ -40990,11 +40998,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Success */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["identity.PlayerMergeRequestResult"];
+                };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
             401: {

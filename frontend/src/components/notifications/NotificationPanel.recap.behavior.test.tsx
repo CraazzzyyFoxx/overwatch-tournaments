@@ -324,20 +324,33 @@ describe("a duplicate profile in the bell", () => {
     expect(await text("en", 1, null)).toContain("It has 1 tournament. Is this you too?");
   });
 
-  it("takes a superuser from the request to the merge of these two profiles", async () => {
+  it("asks the other sign-in to agree, and says what a yes gives", async () => {
+    const asked = await row("ru", "profile.merge_confirm", { player_id: 5, player_name: "Nova", battle_tag: "Nova#2145" });
+
+    expect(asked?.querySelector("p")?.innerHTML).toBe(
+      '<b class="block">Nova просит объединить ваши профили</b>Там вошли через Battle.net как Nova#2145, ' +
+        "этот ник указан и у вас. Отвечайте «да», только если оба профиля ваши: вход станет общим."
+    );
+  });
+
+  it.each([
+    [true, "Подтверждено с обоих входов"],
+    [false, "У второго профиля нет своего входа"]
+  ])("takes a superuser from the request to the merge, confirmed_by_both=%s", async (confirmed_by_both, who) => {
     const link = (
       await row("ru", "profile.merge_requested", {
         player_id: 5,
         player_name: "Nova",
         other_player_id: 9,
         other_player_name: "Nova#2145",
-        battle_tag: "Nova#2145"
+        battle_tag: "Nova#2145",
+        confirmed_by_both
       })
     )?.querySelector("a");
 
     expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9");
     expect(link?.textContent).toBe(
-      "Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145"
+      `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}`
     );
   });
 });

@@ -49,7 +49,8 @@ def register(broker: Any, logger: Any) -> None:
     async def _player_request_merge(data: dict, msg: RabbitMessage) -> dict:
         data = data or {}
 
-        async def op(session: Any, user: Any) -> None:
-            await players.request_merge(session, user, c.require_int(data, "player_id"))
+        async def op(session: Any, user: Any) -> dict:
+            result = await players.request_merge(session, user, c.require_int(data, "player_id"))
+            return result.model_dump(mode="json")
 
         return await c.with_active_user(logger, data.get("access_token"), op)

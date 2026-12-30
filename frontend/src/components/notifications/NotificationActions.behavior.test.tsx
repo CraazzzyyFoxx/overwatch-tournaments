@@ -52,7 +52,16 @@ it("says a refused answer even when the bell was closed before it came", async (
   );
 });
 
-it("sends a yes about a duplicate profile, keeps the question on a failure, and a no asks nobody", async () => {
+it.each([
+  ["profile.duplicate", true, "mergeNeedsConfirmation"],
+  ["profile.duplicate", false, "mergeRequested"],
+  ["profile.merge_confirm", false, "mergeRequested"]
+])("%s: a yes (needs_confirmation=%s) says %s, a failure keeps the question, a no asks nobody", async (
+  kind,
+  needs_confirmation,
+  outcome
+) => {
+  requestPlayerMerge.mockReset();
   const onResolved = vi.fn();
   const failed = vi.fn();
   const container = document.createElement("div");
@@ -68,7 +77,7 @@ it("sends a yes about a duplicate profile, keeps the question on a failure, and 
           }
         >
           <NotificationActions
-            item={{ kind: "profile.duplicate", payload: { player_id: 9 } } as unknown as NotificationItem}
+            item={{ kind, payload: { player_id: 9 } } as unknown as NotificationItem}
             done={null}
             onResolved={onResolved}
           />
@@ -86,10 +95,10 @@ it("sends a yes about a duplicate profile, keeps the question on a failure, and 
   expect(failed).toHaveBeenCalledExactlyOnceWith(mergeFailed);
   expect(onResolved).not.toHaveBeenCalled();
 
-  requestPlayerMerge.mockResolvedValueOnce(undefined);
+  requestPlayerMerge.mockResolvedValueOnce({ needs_confirmation });
   await press(mergeYes);
   expect(requestPlayerMerge.mock.calls).toEqual([[9], [9]]);
-  expect(onResolved).toHaveBeenLastCalledWith("mergeRequested");
+  expect(onResolved).toHaveBeenLastCalledWith(outcome);
 
   await press(mergeNo);
   expect(onResolved).toHaveBeenLastCalledWith("mergeDeclined");

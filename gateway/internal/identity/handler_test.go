@@ -493,8 +493,8 @@ func TestAuthedFields_StampsClientMeta(t *testing.T) {
 }
 
 func TestPlayerRequestMerge_NamesThePlayerAndNeedsABearer(t *testing.T) {
-	for bearer, status := range map[string]int{"Bearer acc": http.StatusNoContent, "": http.StatusUnauthorized} {
-		caller := &fakeCaller{resp: []byte(`{"ok":true,"data":null}`)}
+	for bearer, status := range map[string]int{"Bearer acc": http.StatusOK, "": http.StatusUnauthorized} {
+		caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{"needs_confirmation":true}}`)}
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/player/merge-request/7", nil)
 		r.SetPathValue("player_id", "7")
 		r.Header.Set("Authorization", bearer)

@@ -71,6 +71,7 @@ type NotificationMessageKey =
   | "tournamentInvite"
   | "communityCreated"
   | "profileDuplicate"
+  | "profileMergeConfirm"
   | "profileMergeRequested";
 
 const KIND_LABELS: Record<string, NotificationMessageKey> = {
@@ -101,6 +102,7 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "registration.invite": "tournamentInvite",
   "workspace.created": "communityCreated",
   "profile.duplicate": "profileDuplicate",
+  "profile.merge_confirm": "profileMergeConfirm",
   "profile.merge_requested": "profileMergeRequested"
 };
 

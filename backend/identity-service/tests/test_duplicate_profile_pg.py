@@ -6,7 +6,7 @@ Real Postgres: who is asked is one query over handles, rosters and visibility, a
 import asyncio
 import sys
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,7 +28,7 @@ from src.services.oauth_accounts import oauth_accounts  # noqa: E402
 from tests._fakes import handler, make_oauth_info  # noqa: E402
 
 TOKEN = {"access_token": "access"}
-ASKED, REQUESTED = "profile.duplicate", "profile.merge_requested"
+ASKED, CONFIRM, REQUESTED = "profile.duplicate", "profile.merge_confirm", "profile.merge_requested"
 MARCH = datetime(2025, 3, 1, tzinfo=UTC)
 
 
@@ -257,7 +257,31 @@ def test_a_failure_to_ask_is_logged_and_does_not_touch_the_sign_in(monkeypatch: 
     assert any("duplicate profile" in line for line in logged)
 
 
-def test_a_yes_tells_the_superusers_once_and_any_other_player_is_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+def _yes(world: _World, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Awaitable[dict]]:
+    """``say(account id, player id)``: the endpoint as that account calls it; ``None`` is an anonymous caller."""
+
+    async def resolve(session: Any, token: str) -> models.AuthUser:
+        return await session.get(models.AuthUser, int(token))
+
+    monkeypatch.setattr(players_rpc.c.db, "async_session_maker", world.maker)
+    monkeypatch.setattr(players_rpc.c.token_validation, "resolve_active_user", resolve)
+    request_merge = handler(players_rpc, "rpc.identity.player.request_merge")
+
+    async def say(account_id: int | None, player_id: int) -> dict:
+        credential = {} if account_id is None else {"access_token": str(account_id)}
+        return await request_merge({"player_id": str(player_id), **credential}, None)
+
+    return say
+
+
+REFUSED = {"code": "not_found", "message": "Player not found"}
+
+
+def _refused(reply: dict) -> bool:
+    return not reply["ok"] and {key: reply["error"][key] for key in REFUSED} == REFUSED
+
+
+def test_a_yes_about_a_profile_without_a_sign_in_tells_the_superusers_once(monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         async with _world() as world:
             me = await world.player("me", owned=True)
@@ -267,28 +291,19 @@ def test_a_yes_tells_the_superusers_once_and_any_other_player_is_not_found(monke
             await world.played(stranger)
             admins = [await world.account(f"admin{n}", is_superuser=True) for n in range(2)]
             await world.account("retired", is_superuser=True, is_active=False)
-
-            async def resolve(session: Any, _token: str) -> models.AuthUser:
-                return await session.get(models.AuthUser, me.auth_user_id)
-
-            monkeypatch.setattr(players_rpc.c.db, "async_session_maker", world.maker)
-            monkeypatch.setattr(players_rpc.c.token_validation, "resolve_active_user", resolve)
-            request_merge = handler(players_rpc, "rpc.identity.player.request_merge")
-
-            async def ask(player_id: int, **credential: str) -> dict:
-                return await request_merge({"player_id": str(player_id), **credential}, None)
+            say = _yes(world, monkeypatch)
 
             # Before the tag is proven the very same player is as unknown as one that does not exist.
-            refusals = [await ask(other.id, access_token="t")]
+            assert _refused(await say(me.auth_user_id, other.id))
             await world.link(me)
-            refusals += [await ask(player_id, access_token="t") for player_id in (stranger.id, me.id, 2**70)]
-            assert [reply["error"]["code"] for reply in refusals] == ["not_found"] * 4
-            assert len({reply["error"]["message"] for reply in refusals}) == 1
-            assert (await ask(other.id))["error"]["code"] == "forbidden"
+            for player_id in (stranger.id, me.id, 2**70):
+                assert _refused(await say(me.auth_user_id, player_id))
+            assert (await say(None, other.id))["error"]["code"] == "forbidden"
             assert await world.told(REQUESTED) == []
 
             for _ in range(2):
-                assert (await ask(other.id, access_token="t"))["ok"] is True
+                reply = await say(me.auth_user_id, other.id)
+                assert reply["data"] == {"needs_confirmation": False}
 
             request = {
                 "player_id": me.id,
@@ -296,9 +311,83 @@ def test_a_yes_tells_the_superusers_once_and_any_other_player_is_not_found(monke
                 "other_player_id": other.id,
                 "other_player_name": other.name,
                 "battle_tag": world.battle_tag,
+                "confirmed_by_both": False,
             }
             assert sorted(await world.told(REQUESTED), key=lambda row: row[0]) == [
                 (admin.id, request) for admin in admins
             ]
+            assert await world.told(CONFIRM) == []
+
+    asyncio.run(scenario())
+
+
+def test_a_profile_with_its_own_sign_in_has_to_agree_before_the_superusers_hear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", owned=True, battle_tag=world.battle_tag)
+            await world.played(other)
+            third = await world.player("third", owned=True)
+            admin = await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+
+            # Nobody asked it yet: there is nothing to confirm.
+            assert _refused(await say(other.auth_user_id, me.id))
+
+            replies = await asyncio.gather(*(say(me.auth_user_id, other.id) for _ in range(2)))
+            assert [reply["data"] for reply in replies] == [{"needs_confirmation": True}] * 2
+            question = {"player_id": me.id, "player_name": me.name, "battle_tag": world.battle_tag}
+            assert await world.told(CONFIRM) == [(other.auth_user_id, question)]
+            assert await world.told(REQUESTED) == []
+
+            # A third account is no side of this pair, whichever of the two it names.
+            for player in (me, other):
+                assert _refused(await say(third.auth_user_id, player.id))
+            assert await world.told(REQUESTED) == []
+
+            replies = await asyncio.gather(*(say(other.auth_user_id, me.id) for _ in range(2)))
+            assert [reply["data"] for reply in replies] == [{"needs_confirmation": False}] * 2
+            request = {
+                "player_id": me.id,
+                "player_name": me.name,
+                "other_player_id": other.id,
+                "other_player_name": other.name,
+                "battle_tag": world.battle_tag,
+                "confirmed_by_both": True,
+            }
+            assert await world.told(REQUESTED) == [(admin.id, request)]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("why", ["met", "disconnected", "verified"])
+def test_a_confirmation_is_refused_once_the_two_no_longer_match(why: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            other = await world.player("old", owned=True, battle_tag=world.battle_tag)
+            await world.played(other)
+            await world.account("admin", is_superuser=True)
+            await world.link(me)
+            say = _yes(world, monkeypatch)
+            assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": True}
+
+            if why == "met":
+                await world.played(me, other)
+            else:
+                async with world.maker() as session:
+                    connection, handle = models.OAuthConnection, models.SocialAccount
+                    await session.execute(
+                        sa.delete(connection).where(connection.auth_user_id == me.auth_user_id)
+                        if why == "disconnected"
+                        else sa.update(handle).where(handle.user_id == other.id).values(is_verified=True)
+                    )
+                    await session.commit()
+
+            assert _refused(await say(other.auth_user_id, me.id))
+            assert await world.told(REQUESTED) == []
 
     asyncio.run(scenario())

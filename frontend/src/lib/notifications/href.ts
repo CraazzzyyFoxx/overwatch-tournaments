@@ -90,6 +90,7 @@ export function notificationHref(item: NotificationItem): string | null {
     case "team_invite.answered":
     // Answered in the row itself.
     case "profile.duplicate":
+    case "profile.merge_confirm":
     default:
       return null;
   }

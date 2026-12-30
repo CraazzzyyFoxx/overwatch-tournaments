@@ -28,6 +28,7 @@ __all__ = (
     "OAuthConnectionListParams",
     "PlayerLinkRequest",
     "PlayerLinkResponse",
+    "PlayerMergeRequestResult",
     "LinkedPlayer",
 )
 
@@ -205,6 +206,14 @@ class LinkedPlayer(BaseModel):
     linked_at: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PlayerMergeRequestResult(BaseModel):
+    """What became of a "yes, that profile is mine too"."""
+
+    #: True: the other profile has a sign-in of its own, which was asked to agree first. False: the request is with the
+    #: superusers.
+    needs_confirmation: bool
 
 
 class PlayerLinkResponse(BaseModel):

@@ -77,7 +77,8 @@ ORM/kernel this service builds on.
   names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
 - **Duplicate profiles** — a proven BattleTag that another player carries unproven makes the service ask the person
   whether that profile is theirs too (`OAuthAccountService._ask_about_duplicates`); `player.request_merge` passes a
-  "yes" to the superusers. It never merges anything.
+  "yes" to the superusers, after a second "yes" from that profile's own account when it has one. It never merges
+  anything.
 - **Avatar** — set/delete the current user's avatar, stored in S3 with a 128 px WebP copy for lists
   (`shared/clients/s3/upload.py`).
 - **Service tokens** — client-credentials tokens (`service_token` / `validate_service_token`)
@@ -125,8 +126,8 @@ Besides its own RPC queues it consumes two event queues:
   every Steam account of the player, whatever the event's game.
 
 It publishes no domain events. The outbox rows it can write are that same `SteamAccountChangedEvent`, when an OAuth
-sign-in creates a Steam account without a persona name, and the delivery events of the two notifications about a
-duplicate profile (`profile.duplicate`, `profile.merge_requested`); the other services' drains relay them. A
+sign-in creates a Steam account without a persona name, and the delivery events of the notifications about a
+duplicate profile (`profile.duplicate`, `profile.merge_confirm`, `profile.merge_requested`); the other services' drains relay them. A
 notification also signals its recipient's bell over the shared realtime rail. The Redis realtime topic of its own is
 `user:{id}:rbac` (`rbac.changed`, ephemeral): every RBAC-cache drop — membership events, role,
 permission and deny edits, account deletion, profile merge, `invalidate_session` — announces it

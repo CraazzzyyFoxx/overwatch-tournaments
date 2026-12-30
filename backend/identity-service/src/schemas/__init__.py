@@ -47,6 +47,7 @@ from .oauth import (
     OAuthUserInfo,
     PlayerLinkRequest,
     PlayerLinkResponse,
+    PlayerMergeRequestResult,
 )
 from .rbac import (
     AdminSessionRead,
@@ -117,6 +118,7 @@ __all__ = [
     "OAuthConnectionListParams",
     "PlayerLinkRequest",
     "PlayerLinkResponse",
+    "PlayerMergeRequestResult",
     "LinkedPlayer",
     "AdminSessionRead",
     "AuthUserListRead",

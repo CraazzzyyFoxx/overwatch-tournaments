@@ -362,7 +362,7 @@ class SocialAccountRepository(BaseRepository[models.SocialAccount]):
         return result.unique().scalars().all()
 
     async def unproven_twins(self, session: AsyncSession, *, player_id: int, battle_tag: str) -> Sequence[sa.Row]:
-        """``(id, name, tournaments, last_played)`` of the other players who may be the same person as ``player_id``.
+        """``(id, name, auth_user_id, tournaments, last_played)`` of the other players who may be the same person as ``player_id``.
 
         They carry this BattleTag without proof, have played, and never in a tournament ``player_id`` is in: people who
         played side by side are two people, hidden tournament or not. ``tournaments`` and ``last_played`` (a UTC day,
@@ -397,13 +397,14 @@ class SocialAccountRepository(BaseRepository[models.SocialAccount]):
             sa.select(
                 player.id,
                 player.name,
+                player.auth_user_id,
                 sa.func.count().label("tournaments"),
                 sa.cast(sa.func.timezone("UTC", sa.func.max(tournament.start_date)), sa.Date).label("last_played"),
             )
             .join(seats, seats.c.player_id == player.id)
             .join(tournament, tournament.id == seats.c.tournament_id)
             .where(player.id.not_in(met), started <= sa.func.now(), visible_tournaments_predicate(None))
-            .group_by(player.id, player.name)
+            .group_by(player.id)
         )
         return result.all()
 

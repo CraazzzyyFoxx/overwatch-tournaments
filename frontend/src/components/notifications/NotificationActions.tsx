@@ -14,7 +14,13 @@ import registrationService from "@/services/registration.service";
 import type { NotificationItem } from "@/types/notification.types";
 
 /** What a resolved row says afterwards — also the message key under `notifications.actions`. */
-export type ResolvedAction = "checkedIn" | "accepted" | "declined" | "mergeRequested" | "mergeDeclined";
+export type ResolvedAction =
+  | "checkedIn"
+  | "accepted"
+  | "declined"
+  | "mergeRequested"
+  | "mergeNeedsConfirmation"
+  | "mergeDeclined";
 
 interface NotificationActionsProps {
   item: NotificationItem;
@@ -72,7 +78,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   const requestMerge = useMutation({
     mutationFn: () => authService.requestPlayerMerge(otherPlayerId as number),
     meta: { errorTitle: t("mergeFailed"), errorRow: () => otherPlayerId as number },
-    onSuccess: () => onResolved("mergeRequested")
+    onSuccess: ({ needs_confirmation }) => onResolved(needs_confirmation ? "mergeNeedsConfirmation" : "mergeRequested")
   });
 
   if (done) {
@@ -92,7 +98,8 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   const isCheckIn =
     isCheckInKind(item.kind) && typeof tournamentId === "number" && typeof registrationNodeId === "number";
   const isInvite = item.kind === "team_invite.received" && typeof inviteId === "number";
-  const isDuplicate = item.kind === "profile.duplicate" && typeof otherPlayerId === "number";
+  const isDuplicate =
+    (item.kind === "profile.duplicate" || item.kind === "profile.merge_confirm") && typeof otherPlayerId === "number";
   if (!isCheckIn && !isInvite && !isDuplicate) return null;
 
   const pending = checkIn.isPending || answerInvite.isPending;

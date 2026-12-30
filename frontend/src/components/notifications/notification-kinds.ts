@@ -51,8 +51,9 @@ export const KIND_VISUAL: Record<string, readonly [LucideIcon, string]> = {
   "registration.invite": [CalendarPlus, "var(--aqt-teal)"],
   // A superuser has to review the community before it is listed.
   "workspace.created": [Building2, "var(--aqt-amber)"],
-  // Both wait for an answer: the person's, then a superuser's.
+  // All wait for an answer: the person's, the other sign-in's, then a superuser's.
   "profile.duplicate": [Users, "var(--aqt-amber)"],
+  "profile.merge_confirm": [Users, "var(--aqt-amber)"],
   "profile.merge_requested": [Merge, "var(--aqt-amber)"],
   // Time-boxed and the reader has to act, so it wears the alert tone rather
   // than the neutral one of "registration is open".

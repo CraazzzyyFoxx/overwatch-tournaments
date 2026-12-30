@@ -3726,7 +3726,11 @@
       "summary": "List linked players"
     },
     "rpc.identity.player.request_merge": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player. Asks the superusers to merge the caller's player into this one (`profile.merge_requested`, once per pair); merges nothing itself. Returns 204 No Content.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player; or unless that player's account asked the caller the same (`profile.merge_confirm`) and those conditions still hold for it. Merges nothing: a player with a sign-in account of its own is asked to confirm first (`needs_confirmation: true`), otherwise, and after that confirmation, the superusers are notified once per pair (`profile.merge_requested`).",
+      "response": {
+        "array": false,
+        "ref": "identity.PlayerMergeRequestResult"
+      },
       "summary": "Ask for a profile merge"
     },
     "rpc.identity.player.unlink": {
@@ -29950,6 +29954,20 @@
         "player"
       ],
       "title": "PlayerLinkResponse",
+      "type": "object"
+    },
+    "identity.PlayerMergeRequestResult": {
+      "description": "What became of a \"yes, that profile is mine too\".",
+      "properties": {
+        "needs_confirmation": {
+          "title": "Needs Confirmation",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "needs_confirmation"
+      ],
+      "title": "PlayerMergeRequestResult",
       "type": "object"
     },
     "identity.QuotaLimitsPayload": {

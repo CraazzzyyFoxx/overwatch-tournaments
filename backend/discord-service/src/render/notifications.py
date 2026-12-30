@@ -71,6 +71,7 @@ _COLORS: dict[str, int] = {
     "registration.invite": TEAL,
     "workspace.created": BLUE,
     "profile.duplicate": AMBER,
+    "profile.merge_confirm": AMBER,
     "profile.merge_requested": AMBER,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
@@ -195,6 +196,12 @@ _UPLOAD_LOGS = {
     "en": "Upload the files in the match room. One file per map is enough.",
 }
 
+#: ``profile.merge_requested``: who agreed, by ``confirmed_by_both``.
+_MERGE_CONFIRMATION = {
+    "ru": {True: "Подтверждено с обоих входов", False: "У второго профиля нет своего входа"},
+    "en": {True: "Confirmed from both sign-ins", False: "The other profile has no sign-in of its own"},
+}
+
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
 #: kind's label from the workspace admin screen, or for a favourites kind who
 #: did what (its sentence then names the players, or their place); every kind in
@@ -270,11 +277,17 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "**{battle_tag}** уже есть в другом профиле. Ответьте на сайте: вопрос ждёт в колокольчике.",
             ("**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
         ),
+        "profile.merge_confirm": (
+            "{player_name} просит объединить ваши профили",
+            "Там вошли через Battle.net как **{battle_tag}**, этот ник указан и у вас. Отвечайте «да», только если оба "
+            "профиля ваши: вход станет общим. Вопрос ждёт на сайте, в колокольчике.",
+            (),
+        ),
         "profile.merge_requested": (
             "Просьба объединить профили",
             "**{player_name}** просит объединить свой профиль с профилем **{other_player_name}**. "
             "Проверьте, что это один человек.",
-            ("**BattleTag в обоих:** {battle_tag}",),
+            ("**BattleTag в обоих:** {battle_tag}", "{confirmation}"),
         ),
         "check_in.opened": (
             "Чек-ин открыт",
@@ -404,11 +417,17 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "**{battle_tag}** is already in another profile. Answer on the site: the question is in the bell.",
             ("**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
         ),
+        "profile.merge_confirm": (
+            "{player_name} asks to merge your profiles",
+            "They signed in with Battle.net as **{battle_tag}**, and your profile lists the same BattleTag. Say yes "
+            "only if both profiles are yours: they will share one sign-in. The question is on the site, in the bell.",
+            (),
+        ),
         "profile.merge_requested": (
             "Profile merge requested",
             "**{player_name}** asks to merge their profile with **{other_player_name}**. "
             "Check that they are the same person.",
-            ("**BattleTag in both:** {battle_tag}",),
+            ("**BattleTag in both:** {battle_tag}", "{confirmation}"),
         ),
         "check_in.opened": (
             "Check-in opened",
@@ -492,6 +511,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "registration.invite": "join",
     "workspace.created": "info",
     "profile.duplicate": "warn",
+    "profile.merge_confirm": "warn",
     "profile.merge_requested": "warn",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
@@ -662,7 +682,7 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         return None
     if kind == "workspace.created":
         return f"/admin/workspaces/{payload['workspace_id']}"
-    if kind == "profile.duplicate":
+    if kind in ("profile.duplicate", "profile.merge_confirm"):
         # The bell, where the answer is given, has no address of its own; this one also asks a guest to sign in.
         return "/?settings=profile"
     if kind == "profile.merge_requested":
@@ -686,7 +706,7 @@ def _destination(kind: str) -> str:
         return "sign_up"
     if kind == "workspace.created":
         return "workspace"
-    if kind == "profile.duplicate":
+    if kind in ("profile.duplicate", "profile.merge_confirm"):
         return "answer"
     if kind == "profile.merge_requested":
         return "merge"
@@ -780,6 +800,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
     if kind == "team_invite.answered":
         answer = str(payload.get("answer", ""))
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
+    if kind == "profile.merge_requested":
+        fields["confirmation"] = _MERGE_CONFIRMATION[locale][payload["confirmed_by_both"]]
     if kind == "team_invite.received":
         fields["slot"] = _slot(payload, locale, look)
     if "mvp_place" in payload:

@@ -1329,7 +1329,7 @@
       "groups": {
         "tournament": {
           "label": "Tournaments",
-          "desc": "Check-in opening, decisions on your registrations, and a question when another profile carries your BattleTag."
+          "desc": "Check-in opening, decisions on your registrations, and questions when another profile carries your BattleTag."
         },
         "matches": {
           "label": "Matches",
@@ -9817,6 +9817,7 @@
       "mergeYes": "Yes, merge them",
       "mergeNo": "No, not me",
       "mergeRequested": "Your request went to the site administrators. They decide: nothing has been merged yet.",
+      "mergeNeedsConfirmation": "Now sign in to the other profile and confirm there. After that the request goes to the site administrators.",
       "mergeDeclined": "You said this is not you",
       "mergeFailed": "Could not send the request"
     },
@@ -9899,7 +9900,8 @@
       },
       "profile": {
         "duplicate": "<title>{battle_tag} is already in another profile</title>It has {tournaments, plural, one {# tournament} other {# tournaments}}{last_played, select, none {} other {, {tournaments, plural, =1 {on } other {the last one on }}{last_played}}}. Is this you too?",
-        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}"
+        "merge_confirm": "<title>{player_name} asks to merge your profiles</title>They signed in with Battle.net as {battle_tag}, and your profile lists the same BattleTag. Say yes only if both profiles are yours: they will share one sign-in.",
+        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}. {confirmed_by_both, select, true {Confirmed from both sign-ins} other {The other profile has no sign-in of its own}}"
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
@@ -13445,7 +13447,7 @@
     "notifications": {
       "communityInvites": "Registration in communities they played in during the last year",
       "communityReview": "New communities to review, requests to merge profiles",
-      "checkInOpening": "Check-in opening, registration decisions, a question about a second profile",
+      "checkInOpening": "Check-in opening, registration decisions, questions about a second profile",
       "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
       "teamInvites": "Invites, answers, removals",
       "disputes": "Disputes awaiting a decision; ignores the tournament DM mute",
@@ -13484,6 +13486,7 @@
       "tournamentInvite": "Tournament invite",
       "communityCreated": "New community created",
       "profileDuplicate": "Question about a second profile",
+      "profileMergeConfirm": "Merge to confirm",
       "profileMergeRequested": "Profile merge requested"
     },
     "accounts": {

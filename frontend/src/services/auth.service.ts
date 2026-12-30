@@ -1,3 +1,4 @@
+import type { Schema } from "@/types/api";
 import type { AuthUser, LinkedPlayer, OAuthProviderAvailability, OAuthProviderName, TokenPair } from "@/types/auth.types";
 import { apiFetch } from "@/lib/api/fetch";
 import { parseApiError } from "@/lib/api/error";
@@ -308,9 +309,14 @@ export const authService = {
     return res.json();
   },
 
-  /** "That profile is me too": asks the superusers to merge the caller's player into this one. Merges nothing itself. */
-  async requestPlayerMerge(playerId: number): Promise<void> {
-    await apiFetch(`/api/v1/auth/player/merge-request/${playerId}`, { method: "POST", skipWorkspace: true });
+  /**
+   * "That profile is me too". Merges nothing: the superusers are asked to, or first the other profile's own sign-in
+   * is asked to agree (`needs_confirmation`).
+   */
+  async requestPlayerMerge(playerId: number): Promise<Schema<"identity.PlayerMergeRequestResult">> {
+    return apiFetch(`/api/v1/auth/player/merge-request/${playerId}`, { method: "POST", skipWorkspace: true }).then(
+      (response) => response.json()
+    );
   },
 
   async logout(accessToken?: string, refreshToken?: string, headers?: ForwardedAuthHeaders): Promise<void> {

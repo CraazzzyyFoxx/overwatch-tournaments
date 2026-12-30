@@ -327,7 +327,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/auth/oauth/providers","auth":"none","success":200,"table":"identity.PublicDocRoutes"},
   {"method":"POST","pattern":"/api/v1/auth/player/link","auth":"required","success":201,"table":"identity.PublicDocRoutes"},
   {"method":"GET","pattern":"/api/v1/auth/player/linked","auth":"required","success":200,"table":"identity.PublicDocRoutes"},
-  {"method":"POST","pattern":"/api/v1/auth/player/merge-request/{player_id}","auth":"required","success":204,"table":"identity.PublicDocRoutes"},
+  {"method":"POST","pattern":"/api/v1/auth/player/merge-request/{player_id}","auth":"required","success":200,"table":"identity.PublicDocRoutes"},
   {"method":"DELETE","pattern":"/api/v1/auth/player/unlink/{player_id}","auth":"required","success":204,"table":"identity.PublicDocRoutes"},
   {"method":"GET","pattern":"/api/v1/auth/providers","auth":"none","success":200,"table":"identity.PublicDocRoutes"},
   {"method":"GET","pattern":"/api/v1/auth/rbac/oauth-connections","auth":"required","success":200,"table":"identity.AdminDocRoutes"},

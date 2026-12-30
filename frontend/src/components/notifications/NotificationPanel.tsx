@@ -501,6 +501,9 @@ function Row({
                 .replace(/\s?г\.$/, "")
             : "none";
       }
+      if (item.kind === "profile.merge_requested") {
+        values.confirmed_by_both = String(item.payload.confirmed_by_both === true);
+      }
       if (item.kind === "encounter.scheduled") values.scheduled_at ??= "none";
       if (item.kind === "encounter.soon") values.delayed = String(item.payload.delayed === true);
       if (item.kind === "encounter.logs_missing") {
