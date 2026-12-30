@@ -80,7 +80,7 @@ from shared.services.team_format import (
     custom_game_slot_shape,
     team_format_read,
 )
-from src.domain.balancer.mix_rules import evaluate_variant_rules
+from src.domain.balancer.mix_rules import evaluate_variant_rules, exchange_lanes, lanes_set_by_hand
 from src.domain.balancer.result_serializer import as_lobby_document, seat_rating
 from src.domain.balancer.role_naming import role_slot_code
 from src.domain.draft import ranks as draft_ranks
@@ -3081,7 +3081,7 @@ class CustomGameService:
         actor_user_id: int,
         actor_is_superuser: bool = False,
     ) -> models.CustomGame:
-        """Swap two seated players between teams, same role only.
+        """Swap two seated players, same role only: between teams, or between two lanes of one team.
 
         A same-role swap can never break a team's role quota (1 tank / 2 damage /
         2 support stays exactly that on both sides), so it needs no eligibility
@@ -3094,6 +3094,10 @@ class CustomGameService:
         adjusting that one, not silently rewriting option 1.
 
         A swap that moves a team's captain re-captains both teams (``with_captains``).
+
+        A swap inside a team changes only who stands on which lane. From then on the
+        option's lanes are the host's: a later swap between teams trades the two places
+        as they are instead of seating the lanes afresh by rating.
         """
         game = await self._writable(
             session,
@@ -3125,22 +3129,33 @@ class CustomGameService:
                 detail="Can only swap two seats in the same role",
             )
         if first_team == second_team:
+            if not exchange_lanes(variant, first_uuid, second_uuid):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Two seats of one team can only swap between different lanes",
+                )
+            # The engine's total includes the lane penalty, so it no longer describes this option.
+            variant.setdefault("statistics", {})["mix_balancer_quality_total"] = None
+        else:
+            captains = {str(teams[index].get("captain_member_id")) for index in (first_team, second_team)}
+            first_bucket = teams[first_team]["roster"][first_role]
+            second_bucket = teams[second_team]["roster"][second_role]
+            first_bucket[first_pos], second_bucket[second_pos] = second_bucket[second_pos], first_bucket[first_pos]
+            if captains & {first_uuid, second_uuid}:
+                # A captain changed teams: both teams are captained afresh by their strongest seat (§7.2).
+                for index in (first_team, second_team):
+                    teams[index]["captain_member_id"] = None
+            with_captains(result)
+            _recompute_variant_stats(variant, _lobby_players(result))
+            if lanes_set_by_hand(variant):
+                exchange_lanes(variant, first_uuid, second_uuid)
+        try:
+            evaluate_variant_rules(variant, _lobby_players(result))
+        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Both seats are already on the same team",
-            )
-
-        captains = {str(teams[index].get("captain_member_id")) for index in (first_team, second_team)}
-        first_bucket = teams[first_team]["roster"][first_role]
-        second_bucket = teams[second_team]["roster"][second_role]
-        first_bucket[first_pos], second_bucket[second_pos] = second_bucket[second_pos], first_bucket[first_pos]
-        if captains & {first_uuid, second_uuid}:
-            # A captain changed teams: both teams are captained afresh by their strongest seat (§7.2).
-            for index in (first_team, second_team):
-                teams[index]["captain_member_id"] = None
-        with_captains(result)
-        _recompute_variant_stats(variant, _lobby_players(result))
-        evaluate_variant_rules(variant, _lobby_players(result))
+                detail="The lanes could not be scored, so the swap was not saved",
+            ) from exc
 
         lobby.balance_result_json = result
         await session.flush()

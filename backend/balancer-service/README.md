@@ -90,8 +90,12 @@ the split, for ~4 rating points of team-total gap). `src/domain/balancer/mix_rul
 against the format, matched by `preset_code` (an edited format whose size no longer fits gets no
 lanes). Each option stores `annotations.lane_matchup = {rule, teams}` with the spec it was scored
 with, plus `statistics.mix_balancer_rules`. A host's seat swap re-scores that frozen spec through
-`balancer_native.evaluate_mix_rules`. A new rule is a `RuleSpec` variant, a `MixRules` field and a
-branch in `resolve_mix_rules`.
+`balancer_native.evaluate_mix_rules`, which seats the lanes afresh by rating. Swapping two teammates
+of different lanes instead trades their lanes and adds `manual: true` to the annotation: from then
+on the call passes the stored lanes as `groups`, the engine scores them as given, and a swap between
+teams trades the two places in the lanes. If the engine cannot score hand-set lanes, the swap is
+refused (422) instead of dropping them. A new balance replaces the document, the mark with it.
+A new rule is a `RuleSpec` variant, a `MixRules` field and a branch in `resolve_mix_rules`.
 
 ### Role ontology and team-format checks
 
