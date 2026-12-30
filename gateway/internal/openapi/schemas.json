@@ -5210,7 +5210,7 @@
       "summary": "Read a discipline's catalog sync"
     },
     "rpc.stats.impact.recompute_baselines": {
-      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v2`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
+      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v3`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
       "summary": "Recompute impact baselines"
     },
     "rpc.stats.ingest.bind": {
@@ -35970,6 +35970,7 @@
         "first_deaths",
         "ultimate_kills",
         "support_kills",
+        "fight_swing",
         "kd",
         "kda",
         "damage_delta",
@@ -35999,7 +36000,8 @@
         "contrib_first_picks",
         "contrib_first_deaths",
         "contrib_ultimate_kills",
-        "contrib_support_kills"
+        "contrib_support_kills",
+        "contrib_fight_swing"
       ],
       "title": "LogStatsName",
       "type": "string"

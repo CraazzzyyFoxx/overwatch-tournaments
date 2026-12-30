@@ -75,6 +75,8 @@ STAT_DEFS: tuple[StatDefSpec, ...] = (
     StatDefSpec("contrib_first_deaths", "Impact: first deaths", "decimal", "avg", "impact"),
     StatDefSpec("contrib_ultimate_kills", "Impact: ultimate kills", "decimal", "avg", "impact"),
     StatDefSpec("contrib_support_kills", "Impact: support kills", "decimal", "avg", "impact"),
+    StatDefSpec("fight_swing", "Decisive kills", "decimal", "sum", "impact"),
+    StatDefSpec("contrib_fight_swing", "Impact: decisive kills", "decimal", "avg", "impact"),
 )
 
 EVENT_TYPES: tuple[EventTypeSpec, ...] = (

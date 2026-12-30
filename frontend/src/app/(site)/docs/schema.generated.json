@@ -1,6 +1,6 @@
 {
   "_generated_by": "backend/scripts/export_erd.py -- do not edit by hand",
-  "alembic_head": "lobbynum01",
+  "alembic_head": "impactv301",
   "packages": [
     {
       "key": "achievements",

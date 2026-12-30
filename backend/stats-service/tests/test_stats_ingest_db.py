@@ -23,6 +23,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.disciplines.overwatch.backfill import BackfillService
+from shared.disciplines.overwatch.baselines import baseline_service
 from shared.disciplines.overwatch.enums import log_stats_index_map
 from shared.models.stats.match import fact_rows
 from shared.repository.catalog import CatalogAliasMissRepository
@@ -37,6 +39,7 @@ from src.core import db
 from src.services.ingest import process as ingest_process
 from src.services.match_logs import admin_reads, reaper, retention, uploads
 from src.services.match_logs.log_records import compute_content_hash, log_records_service
+from tests.test_stats_derived_parity import seed_synthetic_baselines
 
 HERO = "Ingest Ana"
 MAP = "Ingest Ilios"
@@ -441,6 +444,41 @@ def test_actual_workshop_native_ingest_runs_as_a_non_owner_role(stats_parity_dat
                     )
                 )
             assert await success_events(env) == 1
+
+    asyncio.run(run())
+
+
+def test_the_backfill_keeps_the_decisive_kills_of_somebody_only_the_kill_feed_knows(stats_parity_database, monkeypatch):
+    """``IngestEventOnly`` has no ``player_stat`` row, so no fact of its own but what the kill feed gives it."""
+    kill = f"0,kill,20.5,Home,IngestEventOnly,{HERO},Away,IngestA1,{HERO},0,100,False,False\n".encode()
+    content = workshop().replace(b"0,offensive_assist", kill + b"0,offensive_assist", 1)
+
+    async def swing(session, match_id):
+        rows = await session.execute(
+            sa.select(fact_rows.c.workspace_member_id, fact_rows.c.segment, fact_rows.c.value)
+            .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+            .where(fact_rows.c.match_id == match_id, models.StatDef.code == "fight_swing")
+        )
+        return {(member, segment): value for member, segment, value in rows}
+
+    async def run():
+        async with environment(stats_parity_database, monkeypatch) as env:
+            await baseline_service.invalidate_cache(discipline="overwatch")
+            job = await upload(env, content)
+            assert await process(env, job.id) == STATUS.DONE
+            match = await match_for_game(env)
+            async with env.sf() as session:
+                parsed = await swing(session, match.id)
+                await seed_synthetic_baselines(session, {"hero": env.hero})
+                try:
+                    assert await BackfillService().backfill_match(session, match.id)
+                finally:  # the cache is process-wide, the baselines are this database's
+                    await baseline_service.invalidate_cache(discipline="overwatch")
+                await session.commit()
+                assert await swing(session, match.id) == parsed
+            for segment in (0, 1):
+                assert parsed[env.members["IngestEventOnly"], segment] == pytest.approx(0.036)  # two kills ahead
+                assert sum(value for (_, at), value in parsed.items() if at == segment) == pytest.approx(0.0)
 
     asyncio.run(run())
 

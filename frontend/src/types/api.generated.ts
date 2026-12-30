@@ -93444,6 +93444,7 @@ export enum StatsLogStatsName {
     first_deaths = "first_deaths",
     ultimate_kills = "ultimate_kills",
     support_kills = "support_kills",
+    fight_swing = "fight_swing",
     kd = "kd",
     kda = "kda",
     damage_delta = "damage_delta",
@@ -93473,7 +93474,8 @@ export enum StatsLogStatsName {
     contrib_first_picks = "contrib_first_picks",
     contrib_first_deaths = "contrib_first_deaths",
     contrib_ultimate_kills = "contrib_ultimate_kills",
-    contrib_support_kills = "contrib_support_kills"
+    contrib_support_kills = "contrib_support_kills",
+    contrib_fight_swing = "contrib_fight_swing"
 }
 export enum StatsPlayHighlightKind {
     rank = "rank",
