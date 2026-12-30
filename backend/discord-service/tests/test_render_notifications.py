@@ -138,6 +138,12 @@ class RenderDiscordTests(TestCase):
             "workspace_name": "Org",
             "workspace_slug": "org",
             "owner_name": "R",
+            "player_id": 11,
+            "player_name": "Nova",
+            "other_player_id": 12,
+            "other_player_name": "Nova#2145",
+            "battle_tag": "Nova#2145",
+            "tournaments": 24,
         }
 
         for locale in ("ru", "en"):
@@ -340,8 +346,15 @@ class RenderDiscordTests(TestCase):
             "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
             "workspace.created": "/admin/workspaces/7",
+            "profile.merge_requested": "/admin/people/11?merge=12",
         }
-        payload = {"tournament_id": 3, "encounter_id": 5, "workspace_id": 7}
+        payload = {
+            "tournament_id": 3,
+            "encounter_id": 5,
+            "workspace_id": 7,
+            "player_id": 11,
+            "other_player_id": 12,
+        }
 
         for kind, expected in cases.items():
             self.assertEqual(deep_link_path(kind, payload), expected, kind)
@@ -383,6 +396,27 @@ class RenderDiscordTests(TestCase):
             self.assertIn("org\\-1", card.details)
             self.assertIn("kate\\_", card.details)
             self.assertEqual([f"{SITE}/admin/workspaces/7", "notifications.menu:all"], _targets(card))
+
+    def test_a_duplicate_profile_is_asked_about_on_the_site(self) -> None:
+        payload = {"player_id": 12, "player_name": "Nova_", "battle_tag": "Nova_#2145", "tournaments": 24}
+        for locale in ("ru", "en"):
+            card = render_discord(
+                "profile.duplicate",
+                {**payload, "last_played": "2025-03-01"},
+                locale=locale,
+                site_url=SITE,
+                personal=True,
+            )
+
+            self.assertIn("**Nova\\_\\#2145**", card.text)
+            self.assertIn("24", card.details)
+            # Noon UTC of the day.
+            self.assertIn("<t:1740830400:D>", card.details)
+            self.assertEqual([], card.answers)
+            self.assertEqual([f"{SITE}/?settings=profile", "notifications.menu:all"], _targets(card))
+
+            undated = render_discord("profile.duplicate", payload, locale=locale, site_url=SITE, personal=True)
+            self.assertEqual(1, len(undated.details.splitlines()))
 
     def test_a_mix_captains_dm_links_the_lobby_room(self) -> None:
         """R3-3: one sentence for the captain and one button, the lobby's own room -- the inbox's href."""

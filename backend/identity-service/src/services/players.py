@@ -17,7 +17,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.core.social import SocialProvider, normalize_social_handle
+from shared.core.social import SocialProvider, normalize_social_handle, oauth_handle
 from shared.models.identity.oauth import OAuthConnection
 from shared.rbac import assign_default_member_role_if_roleless, workspace_names_blocking_player_unlink
 from shared.repository import (
@@ -26,6 +26,8 @@ from shared.repository import (
     UserRepository,
     WorkspaceMemberRepository,
 )
+from shared.repository.notification_recipients import NotificationRecipientRepository
+from shared.services.notifications import PersonalNotification, notify_users
 from src import schemas
 from src.services.session_cache import SessionCache, session_cache
 
@@ -59,12 +61,14 @@ class PlayerLinkService:
         connections: OAuthConnectionRepository = OAuthConnectionRepository(),
         socials: SocialAccountRepository = SocialAccountRepository(),
         members: WorkspaceMemberRepository = WorkspaceMemberRepository(),
+        recipients: NotificationRecipientRepository = NotificationRecipientRepository(),
         cache: SessionCache = session_cache,
     ) -> None:
         self.players = players
         self.connections = connections
         self.socials = socials
         self.members = members
+        self.recipients = recipients
         self.cache = cache
 
     # -- lookups -----------------------------------------------------------
@@ -262,6 +266,42 @@ class PlayerLinkService:
         ``players.user.auth_user_id`` (a list, for API-shape compatibility)."""
         player = await self.players.get_by_auth_user_id(session, current_user.id)
         return [player] if player is not None else []
+
+    async def request_merge(self, session: AsyncSession, current_user: models.AuthUser, other_player_id: int) -> None:
+        """Ask the superusers to merge the caller's player into ``other_player_id``: the "yes" to ``profile.duplicate``.
+
+        Nothing is merged here. The other player must still be one ``unproven_twins`` names for a Battle.net connection
+        of the caller; anything else is the same 404, so the answer tells nothing about that player.
+        """
+        player = await self.players.get_by_auth_user_id(session, current_user.id)
+        if player is not None:
+            for conn in await self.connections.list_by_user_providers(
+                session, auth_user_id=current_user.id, providers=[SocialProvider.BATTLENET]
+            ):
+                battle_tag = oauth_handle(conn.provider, conn.username, conn.provider_data)
+                twins = await self.socials.unproven_twins(session, player_id=player.id, battle_tag=battle_tag)
+                other = next((twin for twin in twins if twin.id == other_player_id), None)
+                if other is None:
+                    continue
+                request = {
+                    "player_id": player.id,
+                    "player_name": player.name,
+                    "other_player_id": other.id,
+                    "other_player_name": other.name,
+                    "battle_tag": battle_tag,
+                }
+                await notify_users(
+                    session,
+                    kind="profile.merge_requested",
+                    notifications=[
+                        PersonalNotification(superuser_id, request, f"players:{player.id}:{other.id}")
+                        for superuser_id in await self.recipients.superuser_auth_user_ids(session)
+                    ],
+                    actor_auth_user_id=current_user.id,
+                )
+                await session.commit()
+                return
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
 
     # -- admin -------------------------------------------------------------
 

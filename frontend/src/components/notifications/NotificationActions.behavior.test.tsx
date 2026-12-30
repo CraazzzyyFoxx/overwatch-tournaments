@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,6 +19,8 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const accept = vi.hoisted(() => vi.fn());
+const requestPlayerMerge = vi.hoisted(() => vi.fn());
+vi.mock("@/services/auth.service", () => ({ authService: { requestPlayerMerge } }));
 vi.mock("@/services/registration-team.service", () => ({ default: { accept } }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
 
@@ -48,4 +50,49 @@ it("says a refused answer even when the bell was closed before it came", async (
     new WordedError(en.registrationTeams.errors.invite_expired),
     { title: en.registrationTeams.offers.acceptFailed, row: 7 }
   );
+});
+
+it("sends a yes about a duplicate profile, keeps the question on a failure, and a no asks nobody", async () => {
+  const onResolved = vi.fn();
+  const failed = vi.fn();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <QueryClientProvider
+          client={
+            new QueryClient({
+              mutationCache: new MutationCache({ onError: (_error, _variables, _result, { meta }) => failed(meta?.errorTitle) })
+            })
+          }
+        >
+          <NotificationActions
+            item={{ kind: "profile.duplicate", payload: { player_id: 9 } } as unknown as NotificationItem}
+            done={null}
+            onResolved={onResolved}
+          />
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    )
+  );
+  const press = (label: string) =>
+    act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === label)!.click());
+  const { mergeYes, mergeNo, mergeFailed } = en.notifications.actions;
+
+  requestPlayerMerge.mockRejectedValueOnce(new ApiError(404, [{ code: "not_found", msg: "Player not found" }]));
+  await press(mergeYes);
+  // The shared mutation toast says it, under this title.
+  expect(failed).toHaveBeenCalledExactlyOnceWith(mergeFailed);
+  expect(onResolved).not.toHaveBeenCalled();
+
+  requestPlayerMerge.mockResolvedValueOnce(undefined);
+  await press(mergeYes);
+  expect(requestPlayerMerge.mock.calls).toEqual([[9], [9]]);
+  expect(onResolved).toHaveBeenLastCalledWith("mergeRequested");
+
+  await press(mergeNo);
+  expect(onResolved).toHaveBeenLastCalledWith("mergeDeclined");
+  expect(requestPlayerMerge).toHaveBeenCalledTimes(2);
+  await act(async () => root.unmount());
 });

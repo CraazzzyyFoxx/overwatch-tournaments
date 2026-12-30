@@ -392,6 +392,16 @@
       "remove_when": "Steam profiles come from another source"
     },
     {
+      "path": "backend/identity-service/src/services/oauth_accounts.py",
+      "rule": "identity",
+      "token": "battle_tag",
+      "context": "\"battle_tag\": battle_tag,",
+      "count": 1,
+      "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
+      "owner": "module",
+      "remove_when": "profile.duplicate asks about another provider's handle too"
+    },
+    {
       "path": "backend/identity-service/src/services/players.py",
       "rule": "identity",
       "token": "battlenet",
@@ -420,6 +430,16 @@
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
       "remove_when": "provider is removed"
+    },
+    {
+      "path": "backend/identity-service/src/services/players.py",
+      "rule": "identity",
+      "token": "battle_tag",
+      "context": "\"battle_tag\": battle_tag,",
+      "count": 1,
+      "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
+      "owner": "module",
+      "remove_when": "profile.duplicate asks about another provider's handle too"
     },
     {
       "path": "backend/shared/core/enums.py",

@@ -25,10 +25,13 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from shared import models
 from shared.core import secretbox
+from shared.core.chrono import tournament_chrono_key
 from shared.core.pagination import PaginationSortParams, SortOrder
+from shared.core.social import SocialProvider, normalize_social_handle
 from shared.core.utils import join_entity
 from shared.models.identity.rbac import user_lacks_roles
 from shared.repository.base import BaseRepository
+from shared.services.tournament.visibility import visible_tournaments_predicate
 
 #: ``players.user.name`` cap; a collision suffix is fitted inside it.
 _MAX_PLAYER_NAME = 255
@@ -357,6 +360,52 @@ class SocialAccountRepository(BaseRepository[models.SocialAccount]):
             )
         )
         return result.unique().scalars().all()
+
+    async def unproven_twins(self, session: AsyncSession, *, player_id: int, battle_tag: str) -> Sequence[sa.Row]:
+        """``(id, name, tournaments, last_played)`` of the other players who may be the same person as ``player_id``.
+
+        They carry this BattleTag without proof, have played, and never in a tournament ``player_id`` is in: people who
+        played side by side are two people, hidden tournament or not. ``tournaments`` and ``last_played`` (a UTC day,
+        None without dates) cover the started tournaments anybody may see; a player with none is left out.
+        """
+        account = models.SocialAccount
+        carriers = await session.scalars(
+            sa.select(account.user_id).where(
+                account.provider == SocialProvider.BATTLENET,
+                account.username_normalized == normalize_social_handle(SocialProvider.BATTLENET, battle_tag),
+                account.is_verified.is_(False),
+                account.user_id != player_id,
+            )
+        )
+        if not (carrier_ids := carriers.all()):
+            return []
+
+        player, member, tournament = models.User, models.WorkspaceMember, models.Tournament
+        # A roster seat, or a place in the personal table of an individual Swiss, whose teams have no roster.
+        seats = sa.union(
+            *(
+                sa.select(member.player_id, roster.tournament_id)
+                .join(roster, roster.workspace_member_id == member.id)
+                .where(member.player_id.in_([player_id, *carrier_ids]))
+                for roster in (models.Player, models.PlayerStanding)
+            )
+        ).cte("seats")
+        own_tournaments = sa.select(seats.c.tournament_id).where(seats.c.player_id == player_id)
+        met = sa.select(seats.c.player_id).where(seats.c.tournament_id.in_(own_tournaments))
+        started, _ended, _id = tournament_chrono_key()
+        result = await session.execute(
+            sa.select(
+                player.id,
+                player.name,
+                sa.func.count().label("tournaments"),
+                sa.cast(sa.func.timezone("UTC", sa.func.max(tournament.start_date)), sa.Date).label("last_played"),
+            )
+            .join(seats, seats.c.player_id == player.id)
+            .join(tournament, tournament.id == seats.c.tournament_id)
+            .where(player.id.not_in(met), started <= sa.func.now(), visible_tournaments_predicate(None))
+            .group_by(player.id, player.name)
+        )
+        return result.all()
 
     async def release_foreign_subject(
         self,

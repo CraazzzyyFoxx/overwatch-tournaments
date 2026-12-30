@@ -300,3 +300,44 @@ describe("an entry's decision in the bell", () => {
     expect(await text({})).not.toContain("Reason");
   });
 });
+
+describe("a duplicate profile in the bell", () => {
+  const row = async (locale: "en" | "ru", kind: string, payload: Record<string, unknown>) =>
+    (await render(locale, { ...recap(payload, true), kind })).querySelector("li");
+
+  it("asks with the tournaments counted and dated, the date being a UTC day", async () => {
+    const text = async (locale: "en" | "ru", tournaments: number, last_played: string | null) => {
+      const payload = { player_id: 9, player_name: "Nova", battle_tag: "Nova#2145", tournaments, last_played };
+      return (await row(locale, "profile.duplicate", payload))?.querySelector("p")?.innerHTML;
+    };
+    const title = '<b class="block">Nova#2145 уже есть в другом профиле</b>';
+
+    expect(await text("ru", 24, "2025-03-01")).toBe(
+      `${title}Там 24 турнира, последний 1 марта 2025. Это тоже вы?`
+    );
+    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Там 1 турнир, 1 марта 2025. Это тоже вы?`);
+    // The backend sends `null`, not an absent key, for tournaments without dates.
+    expect(await text("ru", 5, null)).toBe(`${title}Там 5 турниров. Это тоже вы?`);
+    expect(await text("en", 24, "2025-03-01")).toContain(
+      "It has 24 tournaments, the last one on March 1, 2025. Is this you too?"
+    );
+    expect(await text("en", 1, null)).toContain("It has 1 tournament. Is this you too?");
+  });
+
+  it("takes a superuser from the request to the merge of these two profiles", async () => {
+    const link = (
+      await row("ru", "profile.merge_requested", {
+        player_id: 5,
+        player_name: "Nova",
+        other_player_id: 9,
+        other_player_name: "Nova#2145",
+        battle_tag: "Nova#2145"
+      })
+    )?.querySelector("a");
+
+    expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9");
+    expect(link?.textContent).toBe(
+      "Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145"
+    );
+  });
+});

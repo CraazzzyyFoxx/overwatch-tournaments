@@ -70,6 +70,8 @@ _COLORS: dict[str, int] = {
     "registration.opened": TEAL,
     "registration.invite": TEAL,
     "workspace.created": BLUE,
+    "profile.duplicate": AMBER,
+    "profile.merge_requested": AMBER,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
     "encounter.on_air": AMBER,
@@ -127,6 +129,11 @@ def _timestamp(value: str) -> str:
         moment = moment.replace(tzinfo=UTC)
     unix = int(moment.timestamp())
     return f"<t:{unix}:F> (<t:{unix}:R>)"
+
+
+def _calendar_day(value: str) -> str:
+    """``<t:UNIX:D>`` for a UTC calendar day: its noon, so that no reader's timezone moves it to the day before."""
+    return f"<t:{int(datetime.fromisoformat(f'{value}T12:00+00:00').timestamp())}:D>"
 
 
 # ``answer`` is a Literal in the payload schema, so the fallback is only
@@ -258,6 +265,17 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Создано сообщество **{workspace_name}**. Проверьте его, чтобы оно появилось в каталоге.",
             ("**Адрес:** {workspace_slug}", "**Владелец:** {owner_name}"),
         ),
+        "profile.duplicate": (
+            "Это тоже вы?",
+            "**{battle_tag}** уже есть в другом профиле. Ответьте на сайте: вопрос ждёт в колокольчике.",
+            ("**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
+        ),
+        "profile.merge_requested": (
+            "Просьба объединить профили",
+            "**{player_name}** просит объединить свой профиль с профилем **{other_player_name}**. "
+            "Проверьте, что это один человек.",
+            ("**BattleTag в обоих:** {battle_tag}",),
+        ),
         "check_in.opened": (
             "Чек-ин открыт",
             "Открыт чек-ин на **{tournament_name}** — подтвердите участие.",
@@ -381,6 +399,17 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "**{workspace_name}** was created. Review it so it can appear in the directory.",
             ("**Address:** {workspace_slug}", "**Owner:** {owner_name}"),
         ),
+        "profile.duplicate": (
+            "Is this you too?",
+            "**{battle_tag}** is already in another profile. Answer on the site: the question is in the bell.",
+            ("**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
+        ),
+        "profile.merge_requested": (
+            "Profile merge requested",
+            "**{player_name}** asks to merge their profile with **{other_player_name}**. "
+            "Check that they are the same person.",
+            ("**BattleTag in both:** {battle_tag}",),
+        ),
         "check_in.opened": (
             "Check-in opened",
             "Check-in for **{tournament_name}** is open — confirm you are playing.",
@@ -462,6 +491,8 @@ _HEADING_EMOJI: dict[str, str] = {
     "registration.opened": "join",
     "registration.invite": "join",
     "workspace.created": "info",
+    "profile.duplicate": "warn",
+    "profile.merge_requested": "warn",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
     "encounter.on_air": "live",
@@ -512,6 +543,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "tournament": "Открыть турнир",
         "sign_up": "Записаться",
         "workspace": "Открыть сообщество",
+        "answer": "Ответить на сайте",
+        "merge": "Открыть объединение",
         "match_room": "Комната матча",
         "pick_ban": "Бан-пик",
         "match": "Матч",
@@ -525,6 +558,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "tournament": "Open tournament",
         "sign_up": "Sign up",
         "workspace": "Open community",
+        "answer": "Answer on the site",
+        "merge": "Open the merge",
         "match_room": "Match room",
         "pick_ban": "Pick-ban",
         "match": "Match",
@@ -627,6 +662,11 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         return None
     if kind == "workspace.created":
         return f"/admin/workspaces/{payload['workspace_id']}"
+    if kind == "profile.duplicate":
+        # The bell, where the answer is given, has no address of its own; this one also asks a guest to sign in.
+        return "/?settings=profile"
+    if kind == "profile.merge_requested":
+        return f"/admin/people/{payload['player_id']}?merge={payload['other_player_id']}"
     tournament_id = payload.get("tournament_id")
     if not isinstance(tournament_id, int):
         return None
@@ -646,6 +686,10 @@ def _destination(kind: str) -> str:
         return "sign_up"
     if kind == "workspace.created":
         return "workspace"
+    if kind == "profile.duplicate":
+        return "answer"
+    if kind == "profile.merge_requested":
+        return "merge"
     if kind in _MIX_ROOM_KINDS:
         return "mix_room"
     if kind in _PARTICIPANTS_KINDS:
@@ -721,6 +765,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
         if isinstance(value, str):
             if key in _DATE_KEYS:
                 fields[key] = _timestamp(value)
+            elif key == "last_played":
+                fields[key] = _calendar_day(value)
             else:
                 fields[key] = _escape(_clip(value.strip(), _REASON_LIMIT if key == "reason" else _NAME_LIMIT))
         else:

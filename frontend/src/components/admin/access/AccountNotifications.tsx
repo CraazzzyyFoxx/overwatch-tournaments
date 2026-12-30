@@ -69,7 +69,9 @@ type NotificationMessageKey =
   | "favoriteLive"
   | "favoritePlaced"
   | "tournamentInvite"
-  | "communityCreated";
+  | "communityCreated"
+  | "profileDuplicate"
+  | "profileMergeRequested";
 
 const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "check_in.opened": "checkInOpened",
@@ -97,7 +99,9 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "favorite.live": "favoriteLive",
   "favorite.placed": "favoritePlaced",
   "registration.invite": "tournamentInvite",
-  "workspace.created": "communityCreated"
+  "workspace.created": "communityCreated",
+  "profile.duplicate": "profileDuplicate",
+  "profile.merge_requested": "profileMergeRequested"
 };
 
 /**

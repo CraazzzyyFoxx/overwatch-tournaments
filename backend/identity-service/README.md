@@ -75,6 +75,9 @@ ORM/kernel this service builds on.
   players, and set the primary player. A self-service link needs a connected identity whose unique
   handle matches the player's: Discord `username`, BattleTag, Riot ID or Steam account id (display
   names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
+- **Duplicate profiles** — a proven BattleTag that another player carries unproven makes the service ask the person
+  whether that profile is theirs too (`OAuthAccountService._ask_about_duplicates`); `player.request_merge` passes a
+  "yes" to the superusers. It never merges anything.
 - **Avatar** — set/delete the current user's avatar, stored in S3 with a 128 px WebP copy for lists
   (`shared/clients/s3/upload.py`).
 - **Service tokens** — client-credentials tokens (`service_token` / `validate_service_token`)
@@ -95,7 +98,7 @@ bearer `access_token` (injected by the gateway) and resolve the active user befo
 | Current user | `rpc.identity.<get_me\|update_me\|…>`, `rpc.identity.me.*` | Profile read/update, self-delete, password set, avatar set/delete |
 | OAuth & cross-domain handoff | `rpc.identity.oauth_*`, `rpc.identity.sso_exchange`, `rpc.identity.link_complete` | Provider list, authorization URL, callback, link/unlink, connections, Discord guilds, ticket redemption |
 | RBAC admin | `rpc.identity.rbac.*` | Permissions, roles, assignments, deny overlay, auth-user administration, admin views of sessions and OAuth connections |
-| Player linking | `rpc.identity.player.*` | Link, unlink, list linked players, set primary |
+| Player linking | `rpc.identity.player.*` | Link, unlink, list linked players, set primary, ask for a merge |
 | API keys | `rpc.identity.<list\|create\|update\|revoke>_api_key`, `rpc.identity.api_key.self` | Per-key lifecycle and self-introspection |
 
 The full method list with request/response schemas is published at `/api/docs`, generated from
@@ -121,9 +124,10 @@ Besides its own RPC queues it consumes two event queues:
   `player.events` (a tournament registration approved or re-checked, a mix signup). The same persona-name refresh over
   every Steam account of the player, whatever the event's game.
 
-It publishes no domain events. The one outbox row it can write is that same `SteamAccountChangedEvent`, when an OAuth
-sign-in creates a Steam account without a persona name; the other services' drains relay it. Its one Redis realtime
-topic is
+It publishes no domain events. The outbox rows it can write are that same `SteamAccountChangedEvent`, when an OAuth
+sign-in creates a Steam account without a persona name, and the delivery events of the two notifications about a
+duplicate profile (`profile.duplicate`, `profile.merge_requested`); the other services' drains relay them. A
+notification also signals its recipient's bell over the shared realtime rail. The Redis realtime topic of its own is
 `user:{id}:rbac` (`rbac.changed`, ephemeral): every RBAC-cache drop — membership events, role,
 permission and deny edits, account deletion, profile merge, `invalidate_session` — announces it
 after the entry is gone, and the gateway evicts every token and workspace membership it cached
@@ -145,7 +149,8 @@ sign-up (`UserRepository.ensure_for_auth_user`) and linked/unlinked with
 `UserRepository.link_auth_user`; `players.user.avatar_url` is the account's avatar (self-service
 upload, and the provider avatar fills it on OAuth sign-in while it is empty or still the provider's
 previous one); `players.social_account` when an OAuth identity is claimed or released, and its
-`display_name` (Steam persona names). Appends to `public.audit_log` for administrative mutations.
+`display_name` (Steam persona names). Appends to `public.audit_log` for administrative mutations and to
+the `notification` table for the questions about duplicate profiles.
 
 Reads `public.workspace` and `public.workspace_member` for tenancy and membership resolution.
 

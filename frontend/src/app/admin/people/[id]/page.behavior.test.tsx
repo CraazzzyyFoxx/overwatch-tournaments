@@ -41,6 +41,7 @@ const getTournaments = vi.fn();
 const getTeams = vi.fn();
 
 let permitted = true;
+let superuser = false;
 
 vi.mock("@/lib/datetime/client", () => ({
   useFormatter: () => ({ dateTime: (value: Date) => value.toISOString() })
@@ -50,7 +51,7 @@ vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({
     canAccessPermission: () => permitted,
     hasPermission: () => permitted,
-    isSuperuser: false,
+    isSuperuser: superuser,
     isLoaded: true
   })
 }));
@@ -289,6 +290,7 @@ function headerCells(container: HTMLElement) {
 
 beforeEach(() => {
   permitted = true;
+  superuser = false;
   replace.mockClear();
   getUsers.mockReset().mockResolvedValue({ results: [PERSON], total: 1, page: 1, per_page: -1 });
   // The server answers one game's career per read.
@@ -369,6 +371,41 @@ describe("person hub", () => {
     // One read per installed game, in the person's workspace.
     expect(getUserTournaments).toHaveBeenCalledWith(42, "overwatch", 1);
     expect(getUserTournaments).toHaveBeenCalledWith(42, "lol", 1);
+  });
+
+  it("opens the merge on the person a request names, and drops them from the address when it closes", async () => {
+    const target = { ...PERSON, id: 9, name: "Nova#2145" };
+    getUsers.mockResolvedValue({ results: [PERSON, target], total: 2, page: 1, per_page: -1 });
+    superuser = true;
+    window.history.replaceState(null, "", "/admin/people/42?tab=ranks&merge=9");
+    await mount();
+
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "the merge dialog");
+    // This person is deleted, the one with the history survives.
+    expect(dialog.textContent).toContain("nnniik#2515");
+    expect(dialog.querySelector("#merge-target-user")?.textContent).toContain("Nova#2145");
+
+    await click(button("Cancel"));
+    // Next re-renders on a history change; the mocked `useSearchParams` does not.
+    await act(async () => rerender?.());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(window.location.search).toBe("?tab=ranks");
+  });
+
+  it.each([
+    ["an unknown person", "404", true],
+    ["the person themselves", "42", true],
+    ["no id at all", "nova", true],
+    ["anybody, for who may not merge", "9", false]
+  ])("ignores ?merge= that names %s", async (_who, id, mayMerge) => {
+    getUsers.mockResolvedValue({ results: [PERSON, { ...PERSON, id: 9 }], total: 2, page: 1, per_page: -1 });
+    superuser = mayMerge;
+    window.history.replaceState(null, "", `/admin/people/42?merge=${id}`);
+    await mount();
+    await settle();
+
+    expect(activeTab()).toBe("Profile");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("falls back to Profile for a tab that does not exist", async () => {

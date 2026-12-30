@@ -30,6 +30,7 @@ from shared.observability import (
 )
 from shared.quota import close as close_quota
 from shared.quota import configure as configure_quota
+from shared.services.realtime import configure_realtime
 from shared.services.scheduler import IntervalScheduler
 from src.core import db
 from src.core.config import settings
@@ -83,6 +84,8 @@ configure_quota(
     enabled=settings.quota_enabled,
     edge_workspace_metering=settings.quota_edge_workspace_metering,
 )
+# The realtime rail is a process-global too: without it a notification written here reaches the bell only on a refetch.
+configure_realtime(redis_url=settings.REDIS_URL)
 
 # IDENTITY_RPC_ROLE splits the one image into processes: production runs "credentials" (password and OAuth RPCs:
 # bcrypt and provider round trips) apart from "core" (validate_token's hot path and the rest), so a login burst cannot

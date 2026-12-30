@@ -1329,7 +1329,7 @@
       "groups": {
         "tournament": {
           "label": "Tournaments",
-          "desc": "Check-in opening, and decisions on your registrations."
+          "desc": "Check-in opening, decisions on your registrations, and a question when another profile carries your BattleTag."
         },
         "matches": {
           "label": "Matches",
@@ -1344,8 +1344,8 @@
           "desc": "The bot messages you when a community you played in during the last year opens registration."
         },
         "platform": {
-          "label": "New communities",
-          "desc": "The bot messages you when someone creates a community and it needs a review."
+          "label": "Platform",
+          "desc": "The bot messages you when a new community needs a review or someone asks to merge profiles."
         },
         "staff": {
           "label": "For organizers",
@@ -9813,7 +9813,12 @@
       "working": "Working…",
       "checkedIn": "Checked in",
       "accepted": "You accepted the invite",
-      "declined": "You declined the invite"
+      "declined": "You declined the invite",
+      "mergeYes": "Yes, merge them",
+      "mergeNo": "No, not me",
+      "mergeRequested": "Your request went to the site administrators. They decide: nothing has been merged yet.",
+      "mergeDeclined": "You said this is not you",
+      "mergeFailed": "Could not send the request"
     },
     "floatStack": {
       "label": "Important",
@@ -9891,6 +9896,10 @@
       },
       "workspace": {
         "created": "New community: <b>{workspace_name}</b>. Owner: {owner_name}"
+      },
+      "profile": {
+        "duplicate": "<title>{battle_tag} is already in another profile</title>It has {tournaments, plural, one {# tournament} other {# tournaments}}{last_played, select, none {} other {, {tournaments, plural, =1 {on } other {the last one on }}{last_played}}}. Is this you too?",
+        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}"
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
@@ -13431,12 +13440,12 @@
       "oauthRowLabel": "{provider} connection for {account}",
       "favoritePlayers": "Favourite players",
       "newTournaments": "New tournaments",
-      "newCommunities": "New communities"
+      "newCommunities": "Platform"
     },
     "notifications": {
       "communityInvites": "Registration in communities they played in during the last year",
-      "communityReview": "Someone created a community and it needs a review",
-      "checkInOpening": "Check-in opening, registration decisions",
+      "communityReview": "New communities to review, requests to merge profiles",
+      "checkInOpening": "Check-in opening, registration decisions, a question about a second profile",
       "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
       "teamInvites": "Invites, answers, removals",
       "disputes": "Disputes awaiting a decision; ignores the tournament DM mute",
@@ -13473,7 +13482,9 @@
       "favoriteLive": "Favourite player streaming",
       "favoritePlaced": "Favourite player placed",
       "tournamentInvite": "Tournament invite",
-      "communityCreated": "New community created"
+      "communityCreated": "New community created",
+      "profileDuplicate": "Question about a second profile",
+      "profileMergeRequested": "Profile merge requested"
     },
     "accounts": {
       "noAuthMatches": "No auth accounts match. Clear the filters to see every account.",

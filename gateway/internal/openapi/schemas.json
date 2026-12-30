@@ -3725,6 +3725,10 @@
       },
       "summary": "List linked players"
     },
+    "rpc.identity.player.request_merge": {
+      "description": "Permission: authenticated (active) user; self-service \u2014 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player. Asks the superusers to merge the caller's player into this one (`profile.merge_requested`, once per pair); merges nothing itself. Returns 204 No Content.",
+      "summary": "Ask for a profile merge"
+    },
     "rpc.identity.player.unlink": {
       "description": "Permission: authenticated (active) user; self-service \u2014 404 unless the player is linked to the caller. Unlinks a game player from the active user by player_id; returns 204 No Content.",
       "summary": "Unlink player"

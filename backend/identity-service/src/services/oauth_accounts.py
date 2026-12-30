@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core import secretbox
+from shared.core.db import ResilientAsyncSession
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import SocialProvider, normalize_social_handle, social_provider_for_oauth
 from shared.repository import (
@@ -28,6 +29,7 @@ from shared.repository import (
     SocialAccountRepository,
     UserRepository,
 )
+from shared.services.notifications import PersonalNotification, notify_users
 from shared.services.social_identity import SocialHandleConflict
 from shared.services.social_identity import social_identity_service as socials_writer
 from src import schemas
@@ -380,6 +382,41 @@ class OAuthAccountService:
             await session.rollback()
             return
         await session.commit()
+
+        if provider == SocialProvider.BATTLENET and player.auth_user_id == auth_user.id:
+            await self._ask_about_duplicates(session, auth_user.id, player.id, oauth_info.handle)
+
+    async def _ask_about_duplicates(
+        self, session: AsyncSession, auth_user_id: int, player_id: int, battle_tag: str
+    ) -> None:
+        """Ask the person, once per profile, whether another one with this BattleTag, typed in there, is theirs too.
+
+        Best effort, in a session of its own: a failure must not roll back or expire what the sign-in still uses.
+        """
+        try:
+            async with ResilientAsyncSession(session.bind) as own_session:
+                twins = await self.socials.unproven_twins(own_session, player_id=player_id, battle_tag=battle_tag)
+                await notify_users(
+                    own_session,
+                    kind="profile.duplicate",
+                    notifications=[
+                        PersonalNotification(
+                            auth_user_id,
+                            {
+                                "player_id": twin.id,
+                                "player_name": twin.name,
+                                "battle_tag": battle_tag,
+                                "tournaments": twin.tournaments,
+                                "last_played": twin.last_played,
+                            },
+                            f"player:{twin.id}",
+                        )
+                        for twin in twins
+                    ],
+                )
+                await own_session.commit()
+        except Exception:
+            logger.exception("Asking about a duplicate profile failed", auth_user_id=auth_user_id, player_id=player_id)
 
     async def _find_unowned_player_by_handle(
         self,
