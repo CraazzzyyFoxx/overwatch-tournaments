@@ -310,16 +310,17 @@ describe("a duplicate profile in the bell", () => {
       const payload = { player_id: 9, player_name: "Nova", battle_tag: "Nova#2145", tournaments, last_played };
       return (await row(locale, "profile.duplicate", payload))?.querySelector("p")?.innerHTML;
     };
+    const warning = "Отвечайте «да», только если профиль ваш: вход станет общим.";
     const title = '<b class="block">Nova#2145 уже есть в другом профиле</b>';
 
     expect(await text("ru", 24, "2025-03-01")).toBe(
-      `${title}Профиль Nova: 24 турнира, последний 1 марта 2025. Это тоже вы?`
+      `${title}Профиль Nova: 24 турнира, последний 1 марта 2025. Это тоже вы? ${warning}`
     );
-    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Профиль Nova: 1 турнир, 1 марта 2025. Это тоже вы?`);
+    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Профиль Nova: 1 турнир, 1 марта 2025. Это тоже вы? ${warning}`);
     // The backend sends `null`, not an absent key, for tournaments without dates.
-    expect(await text("ru", 5, null)).toBe(`${title}Профиль Nova: 5 турниров. Это тоже вы?`);
+    expect(await text("ru", 5, null)).toBe(`${title}Профиль Nova: 5 турниров. Это тоже вы? ${warning}`);
     expect(await text("en", 24, "2025-03-01")).toContain(
-      "Profile Nova: 24 tournaments, the last one on March 1, 2025. Is this you too?"
+      "Profile Nova: 24 tournaments, the last one on March 1, 2025. Is this you too? Say yes only if that profile is yours"
     );
     expect(await text("en", 1, null)).toContain("Profile Nova: 1 tournament. Is this you too?");
   });
@@ -350,7 +351,7 @@ describe("a duplicate profile in the bell", () => {
 
     expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9");
     expect(link?.textContent).toBe(
-      `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}`
+      `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}. Перед объединением убедитесь, что это один человек.`
     );
   });
 });

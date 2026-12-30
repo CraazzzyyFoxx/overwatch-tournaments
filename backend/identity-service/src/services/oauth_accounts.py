@@ -696,7 +696,12 @@ class OAuthAccountService:
         # the *same* external account to a *different* user is blocked (below).
         if existing_conn:
             if existing_conn.auth_user_id == auth_user.id:
+                previous_avatar_url = existing_conn.avatar_url
                 _refresh_connection(existing_conn, oauth_info, token_data)
+                # Moved together with the connection's, or the next sign-in takes the old one for the user's own upload.
+                await self._fill_player_avatar(
+                    session, auth_user.id, oauth_info.avatar_url, replaces=previous_avatar_url
+                )
                 await session.commit()
                 await session.refresh(existing_conn)
                 await self._attach_verified_social_account(session, auth_user, oauth_info, claim_subject=True)

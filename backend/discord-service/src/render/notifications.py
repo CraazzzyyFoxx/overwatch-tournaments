@@ -270,7 +270,8 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         ),
         "profile.duplicate": (
             "Это тоже вы?",
-            "**{battle_tag}** уже есть в другом профиле. Ответьте на сайте: вопрос ждёт в колокольчике.",
+            "**{battle_tag}** уже есть в другом профиле. Отвечайте «да», только если профиль ваш: вход станет общим. "
+            "Вопрос ждёт на сайте, в колокольчике.",
             ("**Профиль:** {player_name}", "**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
         ),
         "profile.merge_confirm": (
@@ -410,7 +411,8 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         ),
         "profile.duplicate": (
             "Is this you too?",
-            "**{battle_tag}** is already in another profile. Answer on the site: the question is in the bell.",
+            "**{battle_tag}** is already in another profile. Say yes only if that profile is yours: you will share one "
+            "sign-in. The question is on the site, in the bell.",
             ("**Profile:** {player_name}", "**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
         ),
         "profile.merge_confirm": (

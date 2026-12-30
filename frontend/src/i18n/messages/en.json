@@ -9899,9 +9899,9 @@
         "created": "New community: <b>{workspace_name}</b>. Owner: {owner_name}"
       },
       "profile": {
-        "duplicate": "<title>{battle_tag} is already in another profile</title>Profile {player_name}: {tournaments, plural, one {# tournament} other {# tournaments}}{last_played, select, none {} other {, {tournaments, plural, =1 {on } other {the last one on }}{last_played}}}. Is this you too?",
+        "duplicate": "<title>{battle_tag} is already in another profile</title>Profile {player_name}: {tournaments, plural, one {# tournament} other {# tournaments}}{last_played, select, none {} other {, {tournaments, plural, =1 {on } other {the last one on }}{last_played}}}. Is this you too? Say yes only if that profile is yours: you will share one sign-in.",
         "merge_confirm": "<title>{player_name} asks to merge your profiles</title>They signed in with Battle.net as {battle_tag}, and your profile lists the same BattleTag. Say yes only if both profiles are yours: they will share one sign-in.",
-        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}. {confirmed_by_both, select, true {Confirmed from both sign-ins} other {The other profile has no sign-in of its own}}"
+        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}. {confirmed_by_both, select, true {Confirmed from both sign-ins} other {The other profile has no sign-in of its own}}. Before merging, make sure they are the same person."
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",

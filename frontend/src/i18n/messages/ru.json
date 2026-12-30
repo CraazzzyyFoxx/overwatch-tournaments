@@ -9899,9 +9899,9 @@
         "created": "Создано сообщество <b>{workspace_name}</b>. Владелец: {owner_name}"
       },
       "profile": {
-        "duplicate": "<title>{battle_tag} уже есть в другом профиле</title>Профиль {player_name}: {tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}{last_played, select, none {} other {, {tournaments, plural, =1 {} other {последний }}{last_played}}}. Это тоже вы?",
+        "duplicate": "<title>{battle_tag} уже есть в другом профиле</title>Профиль {player_name}: {tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}{last_played, select, none {} other {, {tournaments, plural, =1 {} other {последний }}{last_played}}}. Это тоже вы? Отвечайте «да», только если профиль ваш: вход станет общим.",
         "merge_confirm": "<title>{player_name} просит объединить ваши профили</title>Там вошли через Battle.net как {battle_tag}, этот ник указан и у вас. Отвечайте «да», только если оба профиля ваши: вход станет общим.",
-        "merge_requested": "<b>{player_name}</b> просит объединить свой профиль с профилем <b>{other_player_name}</b>. В обоих указан {battle_tag}. {confirmed_by_both, select, true {Подтверждено с обоих входов} other {У второго профиля нет своего входа}}"
+        "merge_requested": "<b>{player_name}</b> просит объединить свой профиль с профилем <b>{other_player_name}</b>. В обоих указан {battle_tag}. {confirmed_by_both, select, true {Подтверждено с обоих входов} other {У второго профиля нет своего входа}}. Перед объединением убедитесь, что это один человек."
       },
       "favorite": {
         "registered": "{players} {count, plural, =1 {участвует} other {участвуют}} в турнире <b>{tournament_name}</b>",

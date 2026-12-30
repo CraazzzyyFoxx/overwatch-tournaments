@@ -96,7 +96,9 @@ class _World:
                 )
             await session.commit()
 
-    def _identity(self, battle_tag: str | None = None, subject: str = "1") -> schemas.OAuthUserInfo:
+    def _identity(
+        self, battle_tag: str | None = None, subject: str = "1", avatar_url: str | None = None
+    ) -> schemas.OAuthUserInfo:
         battle_tag = battle_tag or self.battle_tag
         return make_oauth_info(
             provider="battlenet",
@@ -104,22 +106,30 @@ class _World:
             username=battle_tag,
             display_name=self.tag,
             email=None,
+            avatar_url=avatar_url,
             raw_data={"battletag": battle_tag},
         )
 
-    async def sign_in(self) -> models.AuthUser:
+    async def sign_in(self, avatar_url: str | None = None) -> models.AuthUser:
         async with self.maker() as session:
-            account = await oauth_accounts.find_or_create_user(session, self._identity(), TOKEN)
+            account = await oauth_accounts.find_or_create_user(session, self._identity(avatar_url=avatar_url), TOKEN)
             self.accounts.add(account.id)
             own = await session.scalar(sa.select(models.User.id).where(models.User.auth_user_id == account.id))
             self.players.add(own)
             return account
 
-    async def link(self, player: models.User, battle_tag: str | None = None, *, subject: str = "1") -> None:
+    async def link(
+        self,
+        player: models.User,
+        battle_tag: str | None = None,
+        *,
+        subject: str = "1",
+        avatar_url: str | None = None,
+    ) -> None:
         """``subject`` is the Battle.net account; it keeps its connection when its BattleTag changes."""
         async with self.maker() as session:
             account = await session.get(models.AuthUser, player.auth_user_id)
-            await oauth_accounts.link_to_user(session, account, self._identity(battle_tag, subject), TOKEN)
+            await oauth_accounts.link_to_user(session, account, self._identity(battle_tag, subject, avatar_url), TOKEN)
 
     async def told(self, kind: str) -> list[tuple[int, dict]]:
         """``(account, payload)`` of the rows of this kind that this test's accounts got."""
@@ -475,5 +485,33 @@ def test_a_yes_works_after_the_battle_tag_was_renamed_and_linked_again(monkeypat
             reply = await _yes(world, monkeypatch)(me.auth_user_id, other.id)
             assert reply["data"] == {"needs_confirmation": False}
             assert [row["battle_tag"] for _, row in await world.told(REQUESTED)] == [renamed]
+
+    asyncio.run(scenario())
+
+
+def test_a_new_provider_avatar_follows_a_link_repeated_and_the_sign_in_after_it() -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+
+            async def avatar(url: str | None = None) -> str | None:
+                """The player's avatar, after putting ``url`` there when given one."""
+                async with world.maker() as session:
+                    player = await session.get(models.User, me.id)
+                    player.avatar_url = url or player.avatar_url
+                    await session.commit()
+                    return player.avatar_url
+
+            await world.link(me, avatar_url="https://bnet/1")
+            await avatar("https://bnet/1")
+
+            await world.link(me, avatar_url="https://bnet/2")
+            assert await avatar() == "https://bnet/2"
+            await world.sign_in("https://bnet/3")
+            assert await avatar() == "https://bnet/3"
+
+            await avatar("https://own/upload")
+            await world.link(me, avatar_url="https://bnet/4")
+            assert await avatar() == "https://own/upload"
 
     asyncio.run(scenario())

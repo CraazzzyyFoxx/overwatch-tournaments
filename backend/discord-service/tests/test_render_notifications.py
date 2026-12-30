@@ -411,6 +411,7 @@ class RenderDiscordTests(TestCase):
 
             self.assertIn("**Nova\\_\\#2145**", card.text)
             self.assertIn("24", card.details)
+            self.assertIn({"ru": "только если профиль ваш", "en": "only if that profile is yours"}[locale], card.text)
             self.assertIn("Nova\\_", card.details)
             self.assertIn({"ru": "1 марта 2025", "en": "March 1, 2025"}[locale], card.details)
             self.assertEqual([], card.answers)
