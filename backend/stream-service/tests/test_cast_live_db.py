@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import sqlalchemy as sa
+from pydantic import ValidationError
 
 from shared import models
 from shared.core import enums
@@ -14,9 +15,11 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.models.identity.auth_user import AuthUser
 from shared.models.stream.cast import CastMoment, CastState
 from src.rpc import cast as rpc
+from src.rpc import reads
 from src.services import cast as cast_module
 from src.services import cast_live as live_module
 from src.services.cast import REPORT_LIMIT
+from src.services.live_match import LIVE_KEEP_S
 from tests.test_cast_db import DISCIPLINE, CastDbCase
 
 
@@ -33,7 +36,7 @@ class CastLiveDbTest(CastDbCase):
         self.maps = [await self._entity("map", f"Map {n}", alias=f"Карта {n}") for n in (1, 2, 3)]
         self.hero = await self._entity("character", "Hero", alias="Герой")
         self.now = datetime.now(UTC)
-        for module in (cast_module, live_module):
+        for module in (cast_module, live_module, reads):
             patcher = patch.object(module, "datetime", wraps=datetime)
             patcher.start().now.side_effect = lambda _zone: self.now
             self.addCleanup(patcher.stop)
@@ -80,7 +83,9 @@ class CastLiveDbTest(CastDbCase):
         log: str = "1.txt",
         map_: str | None = None,
         kills: dict[str, Any] | None = None,
+        state: dict[str, Any] | None = None,
         encounter: models.Encounter | None = None,
+        workspace_id: int | None = None,
         identity: dict[str, Any] | None = None,
     ) -> None:
         request = self._request(
@@ -88,9 +93,11 @@ class CastLiveDbTest(CastDbCase):
             map=map_,
             team=team if isinstance(team, list) else self._names(team),
             opponents=opponents or self._names(self.alpha if team is self.bravo else self.bravo),
-            **({"kills": kills} if kills else {"won": True}),
+            **({"kills": kills} if kills else {"state": state} if state else {"won": True}),
         )
         request["encounter_id"] = str((encounter or self.first).id)
+        if workspace_id is not None:
+            request["workspace_id"] = str(workspace_id)
         if identity is not None:
             request["identity"] = identity
         await rpc.cast_live(self.session, self.redis, request)
@@ -110,6 +117,32 @@ class CastLiveDbTest(CastDbCase):
         self, player: str, count: int = 3, seconds: float = 4, *, hero: str | None = None, at: float = 100
     ) -> dict[str, Any]:
         return {"player": player, "hero": hero, "at": at, "count": count, "seconds": seconds}
+
+    def _state(self, **changes: Any) -> dict[str, Any]:
+        return {
+            "time": 100,
+            "round": 1,
+            "finished": False,
+            "score": [1, 0],
+            "kills": [3, 2],
+            "ready": [],
+            "feed": [],
+            **changes,
+        }
+
+    async def _live(self, encounter: models.Encounter | None = None, *, identity: dict[str, Any] | None = None) -> Any:
+        """What the match page is told."""
+        data: dict[str, Any] = {"encounter_id": str((encounter or self.first).id)}
+        if identity is not None:
+            data["identity"] = identity
+        return await reads.encounter_live(self.session, self.redis, data)
+
+    async def _captain(self) -> dict[str, Any]:
+        """The identity of the one player of Alpha who has an account, now its captain."""
+        captain = await self.session.scalar(sa.select(models.User).where(models.User.name == f"Alpha-in-{self.tag}"))
+        self.alpha.captain_id = captain.id
+        await self.session.flush()
+        return {"user_id": captain.auth_user_id}
 
     async def test_who_may_report(self) -> None:
         await self._on_air()
@@ -286,3 +319,154 @@ class CastLiveDbTest(CastDbCase):
         self.now += timedelta(seconds=10)
         await self._tell(self.alpha)
         self.assertEqual(await self._marks(), {1: self.alpha.id, 2: self.alpha.id})
+
+    async def test_a_state_is_shown_once_it_is_two_minutes_old(self) -> None:
+        captain = await self._captain()
+        (one, two), (foe, _) = self._names(self.alpha), self._names(self.bravo)
+        feed = [
+            {"at": 40, "player": one, "victim": foe},
+            {"at": 90, "player": foe, "victim": two},
+            {"at": 95, "player": "Nobody", "victim": foe},
+        ]
+        await self._tell(
+            self.alpha,
+            map_=self.maps[1].aliases[0],
+            state=self._state(ready=[two, foe, "Nobody"], feed=feed),
+            identity=captain,
+        )
+
+        self.now += timedelta(seconds=119)
+        organizer = self._request(permissions=("log.create", "cast.control"))["identity"]
+        # A captain is a player, and an organizer may be one.
+        for identity in (None, captain, organizer):
+            read = await self._live(identity=identity)
+            self.assertEqual(read.model_dump(), {"delay_s": 120, "silent_s": None, "state": None})
+
+        self.now += timedelta(seconds=1)
+        self.assertEqual(
+            (await self._live()).model_dump(),
+            {
+                "delay_s": 120,
+                "silent_s": 0,
+                "state": {
+                    "map": self.maps[1].name,
+                    "time": 100,
+                    "round": 1,
+                    "finished": False,
+                    "sides": [
+                        {"team_id": self.alpha.id, "score": 1, "kills": 3, "ready": ["out"]},
+                        {"team_id": self.bravo.id, "score": 0, "kills": 2, "ready": ["in"]},
+                    ],
+                    # A name nobody on the rosters answers to comes from a client and is never shown.
+                    "feed": [
+                        {"at": 40, "team_id": self.alpha.id, "player": "in", "victim": "in"},
+                        {"at": 90, "team_id": self.bravo.id, "player": "in", "victim": "out"},
+                    ],
+                },
+            },
+        )
+        # Neither the scenes nor their events hear of a match that is not on air.
+        self.assertEqual((self.emitted, (await self._public()).revision), ([], 0))
+
+    async def test_the_newest_state_past_the_delay_is_the_one_shown(self) -> None:
+        for time in (100, 160, 220):
+            await self._tell(self.alpha, map_="a map nobody knows", state=self._state(time=time))
+            self.now += timedelta(seconds=60)
+        # 180 s after the first, 60 s after the last.
+        read = await self._live()
+        self.assertEqual((read.state.time, read.state.map, read.silent_s), (160, None, 0))
+        self.now += timedelta(seconds=100)
+        read = await self._live()
+        self.assertEqual((read.state.time, read.silent_s), (220, 40))
+        # Sixteen minutes after the last word there is nothing more to show.
+        self.assertEqual(await self.redis.ttl(f"cast:match:{self.first.id}"), LIVE_KEEP_S)
+
+    async def test_the_same_state_told_again_does_not_hide_the_first(self) -> None:
+        await self._tell(self.alpha, state=self._state())
+        self.now += timedelta(seconds=60)
+        await self._tell(self.alpha, state=self._state())
+        self.now += timedelta(seconds=60)
+        self.assertEqual((await self._live()).silent_s, 0)
+
+    async def test_a_report_older_than_the_longest_delay_is_forgotten(self) -> None:
+        await self._tell(self.alpha, state=self._state())
+        self.now += timedelta(seconds=LIVE_KEEP_S)
+        await self._tell(self.alpha, state=self._state())
+        self.assertEqual(await self.redis.zcard(f"cast:match:{self.first.id}"), 1)
+
+    async def test_the_delay_of_the_players_streams_holds_the_state_too(self) -> None:
+        self.cup.pov_stream_delay_s = 300
+        await self.session.flush()
+        await self._tell(self.alpha, state=self._state())
+        self.now += timedelta(seconds=299)
+        read = await self._live()
+        self.assertEqual((read.delay_s, read.silent_s, read.state), (300, None, None))
+        self.now += timedelta(seconds=1)
+        self.assertEqual((await self._live()).state.time, 100)
+
+        # A shorter one does not: the page tells who has an ultimate.
+        self.cup.pov_stream_delay_s = 30
+        await self.session.flush()
+        self.assertEqual((await self._live()).delay_s, 120)
+
+    async def test_nobody_reports_a_match_he_may_not_upload_a_log_for(self) -> None:
+        await self._captain()
+        other = models.Workspace(slug=f"other-{self.tag}", name="other", disciplines_enabled=[DISCIPLINE])
+        await self._add(other)
+        account = AuthUser(email=f"o-{self.tag}@example.com", username=f"o-{self.tag}")
+        await self._add(account)
+        player = await self.session.scalar(
+            sa.select(models.User.auth_user_id).where(models.User.name == f"Bravo-in-{self.tag}")
+        )
+        organizer = self._request(permissions=("log.create", "cast.control"))["identity"]
+        organizer["workspaces"][0]["workspace_id"] = other.id
+        for identity, workspace_id, status in (
+            (organizer, self.ws.id, 403),
+            # Through his own community, where he may do it.
+            (organizer, other.id, 404),
+            ({"user_id": player}, self.ws.id, 403),
+            ({"user_id": account.id}, self.ws.id, 403),
+        ):
+            with self.subTest(identity=identity, workspace_id=workspace_id):
+                with self.assertRaises(HTTPException) as ctx:
+                    await self._tell(self.alpha, state=self._state(), workspace_id=workspace_id, identity=identity)
+                self.assertEqual(ctx.exception.status_code, status)
+        self.assertEqual(await self.redis.keys("cast:match:*"), [])
+
+    async def test_a_state_of_other_teams_changes_nothing(self) -> None:
+        alpha = self._names(self.alpha)
+        for team, opponents in ((["Nobody"], alpha), (alpha, ["Nobody"]), (alpha[:1], alpha[1:])):
+            await self._tell(team, opponents=opponents, state=self._state())
+        self.assertEqual(await self.redis.keys("cast:match:*"), [])
+
+    async def test_on_air_a_state_touches_nothing_of_the_broadcast(self) -> None:
+        await self._on_air()
+        before = await self._public()
+        await self._tell(self.alpha, state=self._state(finished=True))
+        after = await self._public()
+        self.assertEqual(before.model_dump(exclude={"server_time"}), after.model_dump(exclude={"server_time"}))
+        self.assertEqual((self.emitted, await self._moments()), ([], []))
+        self.now += timedelta(seconds=120)
+        self.assertTrue((await self._live()).state.finished)
+
+    async def test_the_match_of_a_hidden_tournament_is_404(self) -> None:
+        await self._tell(self.alpha, state=self._state())
+        self.cup.is_hidden = True
+        await self.session.flush()
+        self.now += timedelta(seconds=120)
+        with self.assertRaises(HTTPException) as ctx:
+            await self._live()
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    async def test_a_report_tells_one_thing(self) -> None:
+        streak = self._streak(self._names(self.alpha)[0])
+        for told in ({}, {"won": True, "state": self._state()}, {"kills": streak, "state": self._state()}):
+            with self.assertRaises(ValidationError):
+                await rpc.cast_live(
+                    self.session,
+                    self.redis,
+                    {
+                        **self._request(log="1.txt", map=None, team=["a"], opponents=["b"], **told),
+                        "encounter_id": str(self.first.id),
+                    },
+                )

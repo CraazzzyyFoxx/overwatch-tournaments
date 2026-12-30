@@ -23,8 +23,9 @@ import (
 const publicReadTimeout = 15 * time.Second
 
 // PublicRoutes are the spectator reads: which channels are live for a
-// tournament, and the POV recordings (Twitch VODs) with the match timestamps
-// inside them, per tournament and per encounter. Anonymous-friendly, but
+// tournament, the POV recordings (Twitch VODs) with the match timestamps
+// inside them, per tournament and per encounter, and where the map in play of
+// an encounter stood a few minutes ago. Anonymous-friendly, but
 // AuthOptional rather than AuthNone: the handlers gate with
 // ensure_tournament_viewable, and that gate needs the viewer
 // (`c.optional_actor`). Under AuthNone the dispatcher never injects
@@ -35,6 +36,7 @@ var PublicRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/streams/tournament/{tournament_id}", Queue: "rpc.stream.tournament_streams", Path: []string{"tournament_id"}, AllQuery: true, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/streams/tournament/{tournament_id}/vods", Queue: "rpc.stream.tournament_vods", Path: []string{"tournament_id"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/streams/encounter/{encounter_id}/vods", Queue: "rpc.stream.encounter_vods", Path: []string{"encounter_id"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/streams/encounter/{encounter_id}/live", Queue: "rpc.stream.encounter_live", Path: []string{"encounter_id"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 }
 
 // AdminRoutes carries the operator surfaces:

@@ -3710,6 +3710,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streams/encounter/{encounter_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the map in play
+         * @description Permission: public; no authentication required (identity is optional and only used for visibility). Where the map of the encounter stood `delay_s` seconds ago, as the game's log told it: map, round, score, kills, who had a full ultimate, the last 8 kills. The delay is 120 seconds, or the tournament's stream delay when that is longer, and it is the same for everybody, captains and organizers included. `silent_s` says how long the lobby had told nothing by then. `state` is null while no report is old enough, and again 16 minutes after the last one. Both sides are team ids; a player the rosters do not know is left out, and a map the catalog does not know is null. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter never has a state.
+         *
+         *     RPC subject: `rpc.stream.encounter_live`
+         */
+        get: operations["get__api_v1_streams_encounter__encounter_id__live"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams/encounter/{encounter_id}/vods": {
         parameters: {
             query?: never;
@@ -13031,7 +13053,7 @@ export interface paths {
         put?: never;
         /**
          * Report the game's log
-         * @description Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the rest are ignored.
+         * @description Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, a win, which marks the map, or the state of the map (`state`), which the match page shows after the delay. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air, except for a state: it is taken of any match of the community's tournaments (404 for another's). Over 30 reports per match in 10 seconds the rest are ignored.
          *
          *     RPC subject: `rpc.stream.cast_live`
          */
@@ -22040,6 +22062,54 @@ export interface components {
              */
             switch_ms: number;
         };
+        /** LiveMatchKill */
+        "stream.LiveMatchKill": {
+            /** At */
+            at: number;
+            /** Player */
+            player: string;
+            /** Team Id */
+            team_id: number;
+            /** Victim */
+            victim: string;
+        };
+        /** LiveMatchRead */
+        "stream.LiveMatchRead": {
+            /** Delay S */
+            delay_s: number;
+            /** Silent S */
+            silent_s: number | null;
+            state: components["schemas"]["stream.LiveMatchState"] | null;
+        };
+        /** LiveMatchSide */
+        "stream.LiveMatchSide": {
+            /** Kills */
+            kills: number;
+            /** Ready */
+            ready: string[];
+            /** Score */
+            score: number;
+            /** Team Id */
+            team_id: number;
+        };
+        /**
+         * LiveMatchState
+         * @description A map in play, as the match page shows it.
+         */
+        "stream.LiveMatchState": {
+            /** Feed */
+            feed: components["schemas"]["stream.LiveMatchKill"][];
+            /** Finished */
+            finished: boolean;
+            /** Map */
+            map: string | null;
+            /** Round */
+            round: number;
+            /** Sides */
+            sides: components["schemas"]["stream.LiveMatchSide"][];
+            /** Time */
+            time: number;
+        };
         /**
          * StreamChapterRead
          * @description One match inside a POV VOD, and where it starts.
@@ -30993,6 +31063,15 @@ export interface components {
             /** Invite Tag */
             invite_tag: string | null;
         };
+        /** CastLiveKill */
+        "stream.CastLiveKill": {
+            /** At */
+            at: number;
+            /** Player */
+            player: string;
+            /** Victim */
+            victim: string;
+        };
         /**
          * CastLiveKills
          * @description Several kills in a row by one player.
@@ -31024,6 +31103,8 @@ export interface components {
             map: string | null;
             /** Opponents */
             opponents: string[];
+            /** @default null */
+            state: components["schemas"]["stream.CastLiveState"] | null;
             /** Team */
             team: string[];
             /**
@@ -31031,6 +31112,32 @@ export interface components {
              * @default false
              */
             won: boolean;
+        };
+        /**
+         * CastLiveState
+         * @description Where the map stands. Pairs are ``team`` of the report, then ``opponents``.
+         */
+        "stream.CastLiveState": {
+            /** Feed */
+            feed: components["schemas"]["stream.CastLiveKill"][];
+            /** Finished */
+            finished: boolean;
+            /** Kills */
+            kills: [
+                number,
+                number
+            ];
+            /** Ready */
+            ready: string[];
+            /** Round */
+            round: number;
+            /** Score */
+            score: [
+                number,
+                number
+            ];
+            /** Time */
+            time: number;
         };
         /**
          * CastLobbyPlayerRead
@@ -51177,6 +51284,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stream.CastStyleRead"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_encounter__encounter_id__live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                encounter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.LiveMatchRead"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */

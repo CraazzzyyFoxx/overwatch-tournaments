@@ -611,6 +611,7 @@ export const ROUTES: Route[] = [
   {"method":"PUT","pattern":"/api/v1/streams/cast/{workspace_id}/styles/{style_id}","auth":"required","success":200,"table":"stream.CastAdminRoutes"},
   {"method":"GET","pattern":"/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style","auth":"required","success":200,"table":"stream.CastAdminRoutes"},
   {"method":"PUT","pattern":"/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style","auth":"required","success":200,"table":"stream.CastAdminRoutes"},
+  {"method":"GET","pattern":"/api/v1/streams/encounter/{encounter_id}/live","auth":"optional","success":200,"table":"stream.PublicRoutes"},
   {"method":"GET","pattern":"/api/v1/streams/encounter/{encounter_id}/vods","auth":"optional","success":200,"table":"stream.PublicRoutes"},
   {"method":"GET","pattern":"/api/v1/streams/health","auth":"required","success":200,"table":"stream.AdminRoutes"},
   {"method":"GET","pattern":"/api/v1/streams/health/ticks","auth":"required","success":200,"table":"stream.AdminRoutes"},

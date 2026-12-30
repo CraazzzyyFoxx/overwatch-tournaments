@@ -1,6 +1,7 @@
 """The game's log, told by a browser on the PC that made the lobby: a win marks its map, a kill streak is a plate.
 
-Every report is one transaction under the ``cast_state`` row lock, like a press in the panel (``src.services.cast``).
+Such a report is one transaction under the ``cast_state`` row lock, like a press in the panel (``src.services.cast``).
+Where the map stands is for the match page: it needs no broadcast, and goes to ``src.services.live_match``.
 """
 
 from __future__ import annotations
@@ -25,10 +26,12 @@ from src.domain.cast_live import (
     kills_banner,
     log_position,
     reported_team,
+    standing,
     streak_key,
 )
 from src.schemas.cast import CastLiveKills, CastLiveReport
 from src.services.cast import CastService, cast_service, refuse, take_report
+from src.services.live_match import LiveMatchService, live_match_service
 
 __all__ = ("CastLiveService", "cast_live_service", "live_key")
 
@@ -41,9 +44,16 @@ def live_key(workspace_id: int, encounter_id: int) -> str:
 
 
 class CastLiveService:
-    def __init__(self, *, casts: CastRepository = CastRepository(), broadcast: CastService = cast_service) -> None:
+    def __init__(
+        self,
+        *,
+        casts: CastRepository = CastRepository(),
+        broadcast: CastService = cast_service,
+        matches: LiveMatchService = live_match_service,
+    ) -> None:
         self._casts = casts
         self._broadcast = broadcast
+        self._matches = matches
 
     async def report(
         self,
@@ -58,6 +68,9 @@ class CastLiveService:
         match = await self._casts.encounter(session, encounter_id)
         await self._require_reporter(session, user, workspace_id, encounter_id, match)
         if not await take_report(redis, live_key(workspace_id, encounter_id), datetime.now(UTC)):
+            return
+        if report.state is not None:
+            await self._stand(session, redis, workspace_id, encounter_id, match, report)
             return
         state = await self._casts.lock(session, workspace_id)
         if match is None or state is None or state.encounter_id != encounter_id:
@@ -85,6 +98,36 @@ class CastLiveService:
         if announced:
             await self._broadcast.announce(session, state)
         await session.commit()
+
+    async def _stand(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        workspace_id: int,
+        encounter_id: int,
+        match: CastEncounterRow | None,
+        report: CastLiveReport,
+    ) -> None:
+        """Keep where the map stands for the match page. Nothing announces it: every reader waits for the delay."""
+        tournament = (
+            None
+            if match is None or match.tournament_id is None
+            else await self._casts.tournament(session, match.tournament_id)
+        )
+        # The reporter was checked in the path's community, and no broadcast vouches that the match is one of its own.
+        if match is None or tournament is None or tournament.workspace_id != workspace_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Encounter not found")
+        roster = await self._broadcast.roster(session, workspace_id, match)
+        team_id = reported_team(report.team, report.opponents, roster)
+        other_id = reported_team(report.opponents, report.team, roster)
+        if team_id is None or other_id is None:
+            return
+        shown = standing(report, team_id, other_id, roster)
+        if report.map:
+            shown.map = await self._casts.catalog_name(
+                session, discipline=match.discipline, kind="map", name=report.map
+            )
+        await self._matches.keep(redis, encounter_id, shown, datetime.now(UTC))
 
     async def _require_reporter(
         self,

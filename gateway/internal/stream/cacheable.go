@@ -1,6 +1,10 @@
 package stream
 
-import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
+import (
+	"time"
+
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
+)
 
 // PublicCacheableReads opts the spectator reads into the gateway's anonymous
 // response cache (see internal/respcache): a tournament page open in many tabs
@@ -30,4 +34,7 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/streams/tournament/{tournament_id}":      {Extract: respcache.TTLOnly(), AuthedRead: true},
 	"/api/v1/streams/tournament/{tournament_id}/vods": {Extract: respcache.TTLOnly(), AuthedRead: true},
 	"/api/v1/streams/encounter/{encounter_id}/vods":   {Extract: respcache.TTLOnly(), AuthedRead: true},
+	// As often as the lobby reports: one call per window however many watch. The
+	// copy only makes the state later than the worker's delay, never fresher.
+	"/api/v1/streams/encounter/{encounter_id}/live": {Extract: respcache.TTLOnly(), AuthedRead: true, TTL: 5 * time.Second},
 }
