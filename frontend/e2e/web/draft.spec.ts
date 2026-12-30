@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, openPage, test } from "../support/fixtures";
 import { listTeams } from "../support/flows";
-import { draftBoard, seedDraft } from "../support/team-formation";
+import { draftBoard, pickFirstSafe, seedDraft } from "../support/team-formation";
 
 // A rehearsal of a live draft: four captains and the organizer sit in the room at once, each in a browser context of
 // their own. Every pick and every organizer action goes through the interface, and all five pages must follow it.
@@ -181,6 +181,13 @@ test("four captains and the organizer draft in five open rooms, from the start t
     await expect(card.getByRole("button", { name: "Waiting for your turn" }), "nobody picks in a pause").toBeDisabled();
     await control("+15s").click();
     await expect(organizer.getByText("Added 15 seconds to the clock.")).toBeVisible();
+    // A page that opens the room in the pause reads the same time left as those that saw it stop.
+    await captains[1].reload();
+    await expectTurn(9, { paused: true });
+    await expect
+      .poll(async () => new Set(await Promise.all(rooms.map((room) => room.getByRole("timer").innerText()))).size, "one time left on every page")
+      .toBe(1);
+    await expect(organizer.getByRole("timer")).toHaveText(/^5:[0-5]\d$/);
     await control("Resume").click();
     await expectTurn(9);
     // The pause itself comes on top of the 45 seconds added.
@@ -273,4 +280,87 @@ test("four captains and the organizer draft in five open rooms, from the start t
       expect(team?.players.map((player) => nameOf(player.name)).sort(), `the team of ${tag}`).toEqual([nameOf(tag), ...drafted].sort());
     }
   });
+});
+
+test("an organizer's action stays on the turn it was opened on, whoever picks under it", async ({ adminApi, makeUser, page }) => {
+  const d = await seedDraft(adminApi, makeUser, { start: true });
+  const board = () => draftBoard(adminApi, d.session.id);
+  await openPage(page, `/draft/${d.tournament.id}`);
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  const controls = page.getByRole("group", { name: "Organizer controls" });
+  const more = controls.getByRole("button", { name: "More actions" });
+  const autopick = page.getByRole("menuitem", { name: /^Autopick now/ });
+  const dialog = page.getByRole("alertdialog");
+
+  /** The captain on the clock picks, and the organizer's page has heard of it; returns what it says about the pick. */
+  const captainPicks = async () => {
+    const { current_pick: pick, teams } = await board();
+    const team = teams.find(({ id }) => id === pick!.draft_team_id)!;
+    await pickFirstSafe(d.captains.find(({ id }) => id === team.captain_auth_user_id)!.api, pick!.id);
+    // An open dialog hides the room behind it from the accessibility tree.
+    const next = page.getByRole("region", { name: `Pick ${pick!.overall_no + 1} of 8`, exact: true, includeHidden: true });
+    await expect(next).toBeVisible();
+    return `Pick ${pick!.overall_no} is already made: ${nameOf(team.name)} took `;
+  };
+  const expectOnClock = async (no: number) => {
+    const { current_pick, picks } = await board();
+    expect(current_pick).toMatchObject({ overall_no: no, status: "on_clock" });
+    expect(picks.filter(({ status }) => status === "completed"), "only the captains picked").toHaveLength(no - 1);
+  };
+
+  await test.step("autopick", async () => {
+    await more.click();
+    await autopick.click();
+    await expect(dialog.getByText(`Autopick for ${nameOf(d.captainTags[0])}?`)).toBeVisible();
+    const said = await captainPicks();
+    await expect(dialog.getByText(said)).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expectOnClock(2);
+  });
+
+  await test.step("rollback", async () => {
+    await controls.getByRole("button", { name: "Roll back pick 1", exact: true }).click();
+    await expect(dialog.getByText("goes back on the clock, and the draft is paused")).toBeVisible();
+    const said = await captainPicks();
+    await expect(dialog.getByText(said)).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expectOnClock(3);
+    // The server says the same to a page that has not heard of the newer pick.
+    const { picks } = await board();
+    const late = await adminApi.raw("POST", `${d.lifecycle}/rollback`, { body: { expected_pick_id: picks[0].id } });
+    expect(late.status()).toBe(409);
+    expect(await late.text()).toContain("rollback_not_last_pick");
+    await expectOnClock(3);
+  });
+
+  await test.step("a pick for a captain", async () => {
+    // `pickFirstSafe` takes the weakest player left, `select` the strongest: the organizer's stays free.
+    const { name, card } = await select(page);
+    await card.getByRole("textbox", { name: "Override reason" }).fill("The captain is away");
+    const said = await captainPicks();
+    await expect(card.getByText(said)).toBeVisible();
+    await expect(card.getByRole("button", { name: /for the captain$/ })).toHaveCount(0);
+    await card.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(page.getByRole("dialog", { name })).toHaveCount(0);
+    await expectOnClock(4);
+  });
+
+  await test.step("in a pause the autopick and a pick for a captain wait for the resume", async () => {
+    await controls.getByRole("button", { name: "Pause", exact: true }).click();
+    await more.click();
+    await expect(autopick).toBeDisabled();
+    await expect(autopick).toContainText("The draft is paused. Resume when you're ready.");
+    await page.keyboard.press("Escape");
+    const { card } = await select(page);
+    await card.getByRole("textbox", { name: "Override reason" }).fill("The captain is away");
+    await expect(card.getByText("The draft is paused. Resume when you're ready.")).toBeVisible();
+    const override = card.getByRole("button", { name: /for the captain$/ });
+    await expect(override).toBeDisabled();
+    await controls.getByRole("button", { name: "Resume", exact: true }).click();
+    await override.click();
+    await expect.poll(async () => (await board()).picks[3]).toMatchObject({ status: "completed", is_admin_override: true });
+  });
+  await adminApi.post(`${d.lifecycle}/cancel`);
 });

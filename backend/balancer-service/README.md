@@ -246,7 +246,9 @@ Every finalizing write is an optimistic compare-and-set: the update is condition
 `status = 'on_clock'` and the caller's `expected_version`, so exactly one writer's `rowcount` is 1
 and everyone else gets a 409 (`pick_already_resolved`). This is what makes the clock safe to race
 against a human — an expired autopick that loses to a manual pick landing in the same instant is a
-no-op, not a double pick.
+no-op, not a double pick. A lifecycle move (pause, resume, rollback, cancel) locks the session's picks before it
+reads the board, so it waits out a pick in flight. A rollback with `expected_pick_id` answers 409
+(`rollback_not_last_pick`) when that pick is no longer the last.
 
 A reconnecting client re-reads the board snapshot and replays durable draft events from its cursor;
 nothing about the clock is client state, so a client that was offline across a deadline sees the

@@ -164,6 +164,11 @@ class DraftPickExtendRequest(BaseModel):
     seconds: Annotated[int, _within("seconds", 5, 300)]
 
 
+class DraftRollbackRequest(BaseModel):
+    #: The pick the organizer means to undo. A page that names none rolls back whichever is last.
+    expected_pick_id: int | None = None
+
+
 class DraftPickOverrideRequest(BaseModel):
     expected_version: int
     player_id: int | None = None
@@ -365,6 +370,8 @@ class DraftPickRead(BaseRead):
     is_admin_override: bool
     clock_started_at: datetime | None
     clock_expires_at: datetime | None
+    #: What a paused pick has left; null while its clock runs.
+    clock_remaining_ms: int | None
     # Null while the pick runs on its main clock; once set, ``clock_expires_at``
     # is the OVERTIME deadline and no further grace period is granted.
     overtime_started_at: datetime | None

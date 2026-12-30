@@ -84,7 +84,7 @@ describe("draft export advisories", () => {
   it.each(["history", "controls"])("shows skipped names and format warnings from %s", async (surface) => {
     await mount(surface === "history"
       ? <DraftHistoryPanel tournamentId={5} />
-      : <LifecycleControls tournamentId={5} board={{ session, current_pick: null, picks: [] } as unknown as DraftBoard} />);
+      : <LifecycleControls tournamentId={5} board={{ session, current_pick: null, picks: [], teams: [] } as unknown as DraftBoard} />);
     await click("actions.export");
     if (surface === "controls") await click("Confirm export");
     await vi.waitFor(() => expect(notify.warning).toHaveBeenCalled());
@@ -117,6 +117,25 @@ describe("draft history row actions", () => {
     const remove = menuItems().find((item) => item.textContent?.startsWith("history.delete"));
     expect(remove?.hasAttribute("data-disabled")).toBe(true);
     expect(remove?.textContent).toContain("history.cancelFirst");
+  });
+});
+
+describe("control room rollback", () => {
+  const made = (id: number) => ({ id, overall_no: id, draft_team_id: 1, status: "completed", picked_player_id: id });
+  const board = (...picks: ReturnType<typeof made>[]) =>
+    ({ session: { ...session, status: "live" }, current_pick: null, picks, teams: [], players: [] }) as unknown as DraftBoard;
+
+  it("is for the pick it was opened on, and does nothing once a newer one is made", async () => {
+    vi.mocked(draftService.lifecycle).mockResolvedValue(session);
+    await mount(<LifecycleControls tournamentId={5} board={board(made(1))} />);
+    await click("actions.rollback");
+    await mount(<LifecycleControls tournamentId={5} board={board(made(1), made(2))} />);
+    await click("Confirm export");
+    expect(draftService.lifecycle).not.toHaveBeenCalled();
+
+    await click("actions.rollback");
+    await click("Confirm export");
+    expect(draftService.lifecycle).toHaveBeenCalledWith(7, "rollback", { expected_pick_id: 2 });
   });
 });
 

@@ -16,10 +16,11 @@ import {
 import { useDraftJournalQuery, type DraftMutations } from "@/hooks/useDraftData";
 import { lastResolvedPick } from "@/lib/draft/room-model";
 import type { RoleOntology } from "@/lib/roster/ontology";
-import type { DraftBoard } from "@/types/draft.types";
+import type { DraftBoard, DraftPick } from "@/types/draft.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
 import { DraftJournal } from "./DraftJournal";
+import { teamNameOf, useMovedOn } from "./useMovedOn";
 
 const EXTEND_STEPS = [15, 30] as const;
 
@@ -37,7 +38,9 @@ interface AdminActionsProps {
  */
 export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenProfile }: Readonly<AdminActionsProps>) {
   const t = useTranslations("draftRedesign");
-  const [confirming, setConfirming] = useState<"autopick" | "rollback" | null>(null);
+  /** The action waiting for its confirmation, and the pick it was opened on. */
+  const [confirming, setConfirming] = useState<{ action: "autopick" | "rollback"; pick: DraftPick } | null>(null);
+  const movedOn = useMovedOn(board);
   const [journalOpen, setJournalOpen] = useState(false);
   const { session, current_pick: current } = board;
   const journal = useDraftJournalQuery(session.id, journalOpen);
@@ -49,15 +52,21 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
   const lastPick = settled ? null : lastResolvedPick(board);
   const rollbackLabel = lastPick ? t("shell.admin.rollbackPick", { pick: lastPick.overall_no }) : "";
 
-  const runLifecycle = (action: "pause" | "resume" | "rollback") => {
+  const rollingBack = confirming?.action === "rollback";
+  // Why the confirmation no longer does what it was opened for: it then only closes.
+  const refusal =
+    movedOn(rollingBack ? "rollback" : "turn", confirming?.pick ?? null) ??
+    (confirming?.action === "autopick" && paused ? t("shell.banner.pausedAdmin") : null);
+
+  const runLifecycle = (action: "pause" | "resume" | "rollback", pickId?: number) => {
     mutations.lifecycle.mutate(
-      { sessionId: session.id, action },
+      { sessionId: session.id, action, pickId },
       { onSuccess: () => notify.success(t(`admin.done.${action}`)) }
     );
   };
   const confirm = () => {
-    if (confirming === "rollback") runLifecycle("rollback");
-    else if (current) {
+    if (refusal == null && rollingBack) runLifecycle("rollback", confirming.pick.id);
+    else if (refusal == null && current) {
       mutations.autopick.mutate(
         { pickId: current.id, version: current.version },
         { onSuccess: () => notify.success(t("admin.done.autopick")) }
@@ -109,7 +118,7 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
           className="text-[color:var(--aqt-rose-text)] hover:text-[color:var(--aqt-rose-text)] max-sm:h-11 max-sm:px-2.5"
           aria-label={rollbackLabel}
           disabled={mutations.lifecycle.isPending}
-          onClick={() => setConfirming("rollback")}
+          onClick={() => setConfirming({ action: "rollback", pick: lastPick })}
         >
           {/* The words would push the menu to a second line on a phone. */}
           <Undo2 aria-hidden className="sm:hidden" />
@@ -130,11 +139,14 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
               {t("shell.admin.journal")}
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={current == null || mutations.autopick.isPending}
-              onSelect={() => setConfirming("autopick")}
+              disabled={current == null || paused || mutations.autopick.isPending}
+              onSelect={() => current && setConfirming({ action: "autopick", pick: current })}
             >
               <Zap aria-hidden />
-              {t("shell.admin.autopickNow")}
+              <span>
+                {t("shell.admin.autopickNow")}
+                {paused ? <span className="block text-caption text-muted-foreground">{t("shell.banner.pausedAdmin")}</span> : null}
+              </span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -156,7 +168,7 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
             <DropdownMenuItem
               variant="destructive"
               disabled={mutations.lifecycle.isPending}
-              onSelect={() => setConfirming("rollback")}
+              onSelect={() => setConfirming({ action: "rollback", pick: lastPick })}
             >
               <Undo2 aria-hidden />
               {rollbackLabel}
@@ -183,9 +195,11 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
         onOpenChange={(open) => !open && setConfirming(null)}
         intent={{
           tone: "neutral",
-          title: confirming === "rollback" ? t("admin.rollbackTitle") : t("admin.autopickTitle"),
-          description: confirming === "rollback" ? t("admin.rollbackDescription") : t("admin.autopickDescription"),
-          confirmLabel: confirming === "rollback" ? rollbackLabel : t("shell.admin.autopickNow")
+          title: rollingBack
+            ? t("admin.rollbackTitle")
+            : t("admin.autopickTitle", { team: teamNameOf(board, confirming?.pick ?? current) }),
+          description: refusal ?? (rollingBack ? t("admin.rollbackDescription") : t("admin.autopickDescription")),
+          confirmLabel: refusal != null ? t("island.close") : rollingBack ? rollbackLabel : t("shell.admin.autopickNow")
         }}
         onConfirm={confirm}
       />

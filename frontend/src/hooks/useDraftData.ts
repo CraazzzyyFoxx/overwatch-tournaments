@@ -462,7 +462,9 @@ export function useDraftMutations(boardKey: QueryKey) {
   });
 
   const lifecycle = useMutation({
-    mutationFn: (v: { sessionId: number; action: DraftLifecycleAction }) => draftService.lifecycle(v.sessionId, v.action),
+    /** `pickId`: the pick a rollback is meant for. */
+    mutationFn: (v: { sessionId: number; action: DraftLifecycleAction; pickId?: number }) =>
+      draftService.lifecycle(v.sessionId, v.action, v.pickId == null ? undefined : { expected_pick_id: v.pickId }),
     onSettled: invalidate,
     meta: { errorTitle: ({ action }: { action: DraftLifecycleAction }) => t(`lifecycle.${action}`) },
   });

@@ -6,7 +6,7 @@ import { remainingMs } from "@/lib/draft/logic";
 import type { DraftPick } from "@/types/draft.types";
 
 export interface PickCountdown {
-  /** `null` until mounted (SSR renders no guessed time) or without a running clock. */
+  /** `null` until mounted (SSR renders no guessed time) or without a clock to read. */
   ms: number | null;
   /** The pick is past its main clock and burning its overtime grace. */
   overtime: boolean;
@@ -22,7 +22,7 @@ export function formatClock(ms: number, overtime: boolean): string {
 /**
  * One ticking countdown for every surface that shows the pick clock (strip,
  * island, pill, banner), against the server's absolute deadline. Stops ticking
- * while paused or without a deadline.
+ * while paused, on what the server kept, or without a deadline.
  */
 export function usePickCountdown(pick: DraftPick | null, paused: boolean): PickCountdown {
   const [now, setNow] = useState<number | null>(null);
@@ -38,6 +38,7 @@ export function usePickCountdown(pick: DraftPick | null, paused: boolean): PickC
   }, [paused, expiresAt]);
 
   const overtime = pick?.overtime_started_at != null;
-  const ms = expiresAt && now != null ? remainingMs(expiresAt, now) : null;
+  const left = paused ? pick?.clock_remaining_ms : null;
+  const ms = left ?? (expiresAt && now != null ? remainingMs(expiresAt, now) : null);
   return { ms, overtime, text: ms == null ? null : formatClock(ms, overtime) };
 }

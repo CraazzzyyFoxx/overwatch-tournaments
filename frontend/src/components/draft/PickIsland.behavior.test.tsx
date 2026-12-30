@@ -181,47 +181,56 @@ interface Setup {
   /** Everyone else on the board (rostered players shape the acting team's open slots). */
   others?: DraftPlayer[];
   ontology?: typeof OW_METADATA;
+  /** The board as it stands, instead of the one built around the subject. */
+  snapshot?: DraftBoard;
 }
 
-async function open(setup: Setup = {}) {
-  const subject = setup.subject ?? player();
-  const b = board([subject, ...(setup.others ?? [])], setup.sessionPatch);
-  const views = buildTeamViews(b);
+async function open(first: Setup = {}) {
   const m = mutations();
   const onSelectRole = vi.fn();
   const onPicked = vi.fn();
+  const onClose = vi.fn();
   const container = document.createElement("div");
   document.body.appendChild(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await act(async () => {
-    createRoot(container).render(
-      <QueryClientProvider client={client}>
-        <PickIsland
-          board={b}
-          gating={setup.gating ?? SPECTATOR}
-          player={subject}
-          selection={setup.selection ?? null}
-          onSelectRole={onSelectRole}
-          onClose={() => {}}
-          actingTeam={setup.actingTeamId != null ? (views.get(setup.actingTeamId) ?? null) : null}
-          overrideMode={setup.overrideMode ?? false}
-          showTargets={false}
-          target="mine"
-          onTargetChange={() => {}}
-          canConfirm={setup.canConfirm ?? false}
-          connectionState="connected"
-          mutations={m as unknown as DraftMutations}
-          autopickPreview={null}
-          queue={setup.queue ? { ids: [], toggle: vi.fn(), move: vi.fn() } : null}
-          divisionGrid={GRID}
-          ontology={setup.ontology ?? OW_METADATA}
-          onPicked={onPicked}
-        />
-      </QueryClientProvider>
-    );
-  });
-  await settle();
-  return { body: document.body, mutations: m, onSelectRole, onPicked };
+  const root = createRoot(container);
+  /** The same card over what changed since. */
+  const show = async (patch: Setup = {}) => {
+    const setup = { ...first, ...patch };
+    const subject = setup.subject ?? player();
+    const b = setup.snapshot ?? board([subject, ...(setup.others ?? [])], setup.sessionPatch);
+    const views = buildTeamViews(b);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <PickIsland
+            board={b}
+            gating={setup.gating ?? SPECTATOR}
+            player={subject}
+            selection={setup.selection ?? null}
+            onSelectRole={onSelectRole}
+            onClose={onClose}
+            actingTeam={setup.actingTeamId != null ? (views.get(setup.actingTeamId) ?? null) : null}
+            overrideMode={setup.overrideMode ?? false}
+            showTargets={false}
+            target="mine"
+            onTargetChange={() => {}}
+            canConfirm={setup.canConfirm ?? false}
+            connectionState="connected"
+            mutations={m as unknown as DraftMutations}
+            autopickPreview={null}
+            queue={setup.queue ? { ids: [], toggle: vi.fn(), move: vi.fn() } : null}
+            divisionGrid={GRID}
+            ontology={setup.ontology ?? OW_METADATA}
+            onPicked={onPicked}
+          />
+        </QueryClientProvider>
+      );
+    });
+    await settle();
+  };
+  await show();
+  return { body: document.body, mutations: m, onSelectRole, onPicked, onClose, show };
 }
 
 async function settle() {
@@ -426,6 +435,59 @@ describe("admin override", () => {
       { pickId: 11, playerId: 7, version: 4, role: "support", dimension: "player_role", note: "captain AFK" },
       expect.anything()
     );
+  });
+
+  const NOTE = "input[aria-label='island.overrideNoteLabel']";
+  /** Captain 1 took player 8 with the pick the card was opened on; team 2 is on the clock. */
+  const movedOn = (): DraftBoard => {
+    const live = board([player(), player({ id: 8, display: { name: "Mei", tag: null, canonical: null, snapshot: null } })]);
+    const next: DraftPick = { ...live.picks[1], status: "on_clock" };
+    return { ...live, picks: [{ ...CURRENT, status: "completed", picked_player_id: 8 }, next], current_pick: next };
+  };
+
+  it("belongs to the pick the card was opened on: once the captain has picked, it only closes", async () => {
+    const { body, mutations: m, onClose, show } = await open({
+      gating: ADMIN,
+      actingTeamId: 1,
+      overrideMode: true,
+      selection: { playerId: 7, role: "support" }
+    });
+    await type(body.querySelector<HTMLInputElement>(NOTE)!, "captain AFK");
+    await show({ snapshot: movedOn(), actingTeamId: 2 });
+
+    expect(body.textContent).toContain('picked:{"pick":1,"team":"Team Rocket","player":"Mei"}');
+    expect(buttonStartingWith("island.action.override")).toBeUndefined();
+    await click(buttonStartingWith("island.close")!);
+    expect(onClose).toHaveBeenCalled();
+    expect(m.override.mutate).not.toHaveBeenCalled();
+  });
+
+  it("asks for a new reason once another player is chosen for the next captain", async () => {
+    const { body, show } = await open({
+      gating: ADMIN,
+      actingTeamId: 1,
+      overrideMode: true,
+      selection: { playerId: 7, role: "support" }
+    });
+    await type(body.querySelector<HTMLInputElement>(NOTE)!, "captain 1 is AFK");
+    await show({ snapshot: movedOn(), actingTeamId: 2, subject: player({ id: 9 }), selection: { playerId: 9, role: "support" } });
+
+    expect(body.querySelector<HTMLInputElement>(NOTE)?.value).toBe("");
+    expect(buttonStartingWith("island.action.overrideRole")?.disabled).toBe(true);
+  });
+
+  it("waits for the resume in a pause, and says so", async () => {
+    const { body } = await open({
+      gating: ADMIN,
+      actingTeamId: 1,
+      overrideMode: true,
+      selection: { playerId: 7, role: "support" },
+      sessionPatch: { status: "paused" }
+    });
+    await type(body.querySelector<HTMLInputElement>(NOTE)!, "captain AFK");
+
+    expect(body.textContent).toContain("shell.banner.pausedAdmin");
+    expect(buttonStartingWith("island.action.overrideRole")?.disabled).toBe(true);
   });
 
   it("explains instead of offering the override when the session disallows it", async () => {

@@ -2984,7 +2984,11 @@
       "summary": "Resume draft session"
     },
     "rpc.balancer.draft.rollback": {
-      "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the most recent draft action and publishes a rollback realtime event. A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
+      "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` it refuses when another pick is the last one by now (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
+      "request": {
+        "array": false,
+        "ref": "balancer.DraftRollbackRequest"
+      },
       "response": {
         "array": false,
         "ref": "balancer.DraftSessionRead"
@@ -24689,6 +24693,17 @@
           ],
           "title": "Clock Expires At"
         },
+        "clock_remaining_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clock Remaining Ms"
+        },
         "clock_started_at": {
           "anyOf": [
             {
@@ -24812,6 +24827,7 @@
         "is_admin_override",
         "clock_started_at",
         "clock_expires_at",
+        "clock_remaining_ms",
         "overtime_started_at",
         "version"
       ],
@@ -25200,6 +25216,24 @@
         "after"
       ],
       "title": "DraftRoleEditResponse",
+      "type": "object"
+    },
+    "balancer.DraftRollbackRequest": {
+      "properties": {
+        "expected_pick_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Pick Id"
+        }
+      },
+      "title": "DraftRollbackRequest",
       "type": "object"
     },
     "balancer.DraftSeedDiff": {

@@ -114,6 +114,7 @@
     "discord",
     "draft",
     "draftAdmin",
+    "draftRedesign.admin.movedOn",
     "draftRedesign.failed",
     "encounterScore",
     "encounters",

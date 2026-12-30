@@ -155,9 +155,16 @@ export default class draftService {
     return res.json();
   }
 
-  /** A session's lifecycle, for a tournament's draft and a mix lobby's alike: the server checks the session's owner. */
-  static async lifecycle(sessionId: number, action: DraftLifecycleAction): Promise<DraftSession> {
-    const res = await apiFetch(`/api/v1/balancer/draft/sessions/${sessionId}/${action}`, { method: "POST" });
+  /**
+   * A session's lifecycle, for a tournament's draft and a mix lobby's alike: the server checks the session's owner.
+   * A rollback names the pick it is meant for: the server refuses it (409) once another one is the last.
+   */
+  static async lifecycle(
+    sessionId: number,
+    action: DraftLifecycleAction,
+    body?: { expected_pick_id: number }
+  ): Promise<DraftSession> {
+    const res = await apiFetch(`/api/v1/balancer/draft/sessions/${sessionId}/${action}`, { method: "POST", body });
     return res.json();
   }
 

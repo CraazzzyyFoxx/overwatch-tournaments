@@ -1306,6 +1306,120 @@ class DraftIntegrationTests(IsolatedAsyncioTestCase):
             self.assertEqual(chosen.status, DraftPlayerStatus.AVAILABLE.value)
             self.assertIsNone(chosen.drafted_by_team_id)
 
+    async def _autopick(self, s, draft) -> DraftPick:
+        """The pick on the clock, resolved by the autopick; the caller commits."""
+        current = await s.get(DraftPick, draft.current_pick_id, populate_existing=True)
+        await selection.selection_service.autopick(s, draft, current, expected_version=current.version)
+        return current
+
+    async def _move(self, s, draft, action: str, **kwargs):
+        """A lifecycle move as the organizer's request makes it; the caller commits."""
+        return await lifecycle.lifecycle_service.transition(
+            s,
+            draft.id,
+            getattr(lifecycle.lifecycle_service, action),
+            event_type=f"draft.{action}",
+            audit_action=action,
+            actor_auth_user_id=None,
+            **kwargs,
+        )
+
+    async def test_rollback_refuses_another_pick_than_the_organizer_saw(self) -> None:
+        async with self.Session() as s:
+            draft = await self._live_draft(s)
+            first, second = await self._autopick(s, draft), await self._autopick(s, draft)
+            await s.commit()
+
+            with self.assertRaises(ApiHTTPException) as caught:
+                await self._move(s, draft, "rollback", expected_pick_id=first.id)
+            self.assertEqual(
+                (caught.exception.status_code, caught.exception.detail[0]["code"]), (409, "rollback_not_last_pick")
+            )
+            await s.rollback()
+            await s.refresh(draft)
+            await s.refresh(second)
+            self.assertEqual((draft.status, second.status), ("live", "autopicked"))
+
+            await self._move(s, draft, "rollback", expected_pick_id=second.id)
+            await s.commit()
+            self.assertEqual((draft.status, draft.current_pick_id), ("paused", second.id))
+
+    async def _move_under_a_pick(self, action: str, *, expect_first: bool = False):
+        """A move asked for while the second pick is made but not committed: its task, both picks, who was taken."""
+        async with self.Session() as s:
+            draft = await self._live_draft(s)
+            first = await self._autopick(s, draft)
+            await s.commit()
+
+        async def move() -> None:
+            async with self.Session() as other:
+                await self._move(other, draft, action, **({"expected_pick_id": first.id} if expect_first else {}))
+                await other.commit()
+
+        async with self.Session() as captain:
+            second = await self._autopick(captain, await captain.get(lifecycle.DraftSession, draft.id))
+            taken = second.picked_player_id
+            moving = asyncio.create_task(move())
+            await asyncio.sleep(0.5)
+            self.assertFalse(moving.done(), "the move waits for the pick in flight")
+            await captain.commit()
+        return moving, first, second, taken
+
+    async def test_rollback_that_loses_to_a_pick_in_flight_is_refused(self) -> None:
+        moving, _, second, taken = await self._move_under_a_pick("rollback", expect_first=True)
+        with self.assertRaises(ApiHTTPException) as caught:
+            await moving
+        self.assertEqual(caught.exception.detail[0]["code"], "rollback_not_last_pick")
+        async with self.Session() as s:
+            pick = await s.get(DraftPick, second.id)
+            draft = await s.get(lifecycle.DraftSession, second.session_id)
+            self.assertEqual((pick.status, pick.picked_player_id, draft.status), ("autopicked", taken, "live"))
+
+    async def test_rollback_from_an_old_page_undoes_the_pick_in_flight_whole(self) -> None:
+        moving, first, second, taken = await self._move_under_a_pick("rollback")
+        await moving
+        async with self.Session() as s:
+            draft = await s.get(lifecycle.DraftSession, second.session_id)
+            self.assertEqual((draft.status, draft.current_pick_id), ("paused", second.id))
+            self.assertEqual((await s.get(DraftPick, first.id)).status, "autopicked")
+            undone = await s.get(DraftPick, second.id)
+            self.assertEqual((undone.status, undone.picked_player_id), ("on_clock", None))
+            self.assertEqual((await s.get(lifecycle.DraftPlayer, taken)).status, "available")
+
+    async def test_pause_under_a_pick_in_flight_stops_the_next_ones_clock(self) -> None:
+        moving, _, second, _ = await self._move_under_a_pick("pause")
+        await moving
+        async with self.Session() as s:
+            draft = await s.get(lifecycle.DraftSession, second.session_id)
+            current = await s.get(DraftPick, draft.current_pick_id)
+            self.assertEqual((draft.status, current.overall_no), ("paused", second.overall_no + 1))
+            self.assertIsNone(current.clock_expires_at)
+            self.assertGreater(current.clock_remaining_ms, 0)
+
+    async def test_pick_that_loses_to_a_rollback_is_refused(self) -> None:
+        async with self.Session() as s:
+            draft = await self._live_draft(s)
+            first = await self._autopick(s, draft)
+            await s.commit()
+
+        async def pick() -> None:
+            async with self.Session() as other:
+                await self._autopick(other, await other.get(lifecycle.DraftSession, draft.id))
+                await other.commit()
+
+        async with self.Session() as organizer:
+            await self._move(organizer, draft, "rollback", expected_pick_id=first.id)
+            picking = asyncio.create_task(pick())
+            await asyncio.sleep(0.5)
+            self.assertFalse(picking.done(), "the pick waits for the rollback")
+            await organizer.commit()
+        with self.assertRaises(ApiHTTPException) as caught:
+            await picking
+        self.assertEqual(caught.exception.status_code, 409)
+        async with self.Session() as s:
+            again = await s.get(lifecycle.DraftSession, draft.id)
+            self.assertEqual((again.status, again.current_pick_id), ("paused", first.id))
+
     # --- Draft Room: captain queue, team fit, organizer journal -------------
 
     async def _live_draft(self, s):

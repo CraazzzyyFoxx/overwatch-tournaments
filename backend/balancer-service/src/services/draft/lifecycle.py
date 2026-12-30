@@ -846,6 +846,7 @@ class DraftLifecycleService:
                 "session_id": draft_session.id,
                 "pick_id": pick.id,
                 "clock_expires_at": expires_at,
+                "clock_remaining_ms": pick.clock_remaining_ms,
                 "added_seconds": seconds,
                 "pick_version": pick.version,
             },
@@ -899,8 +900,12 @@ class DraftLifecycleService:
         )
         await self.delete_session(session, draft)
 
-    async def rollback(self, session: AsyncSession, draft_session: DraftSession) -> DraftSession:
+    async def rollback(
+        self, session: AsyncSession, draft_session: DraftSession, *, expected_pick_id: int | None = None
+    ) -> DraftSession:
         """Rollback the last resolved pick, resetting player/pick states and pausing the draft.
+
+        409 ``rollback_not_last_pick`` when that is another pick than ``expected_pick_id``, the one the organizer saw.
 
         409 ``rollback_frees_captain`` when the pick seated the player a mix host has since crowned (Replace captain):
         freed, they would captain the team from the pool. The host crowns a player who stays on the team first."""
@@ -909,6 +914,8 @@ class DraftLifecycleService:
         last_resolved = await self.picks_repo.last_resolved(session, draft_session.id)
         if last_resolved is None:
             raise _err("no_picks_to_rollback", "There are no resolved picks to rollback")
+        if expected_pick_id is not None and last_resolved.id != expected_pick_id:
+            raise _err("rollback_not_last_pick", f"The last pick is now {last_resolved.overall_no}, not the one shown")
 
         picks_to_revert = await self.picks_repo.list_from(session, draft_session.id, last_resolved.overall_no)
 
@@ -989,6 +996,10 @@ class DraftLifecycleService:
                 raise _err(
                     "mix_draft_completed", "A finished mix draft is its lobby's lineup: re-form the lobby instead"
                 )
+        # The picks before the session, as a pick takes them: one in flight lands before the move reads the board, or
+        # loses to it.
+        await self.picks_repo.lock_by_session(session, draft.id)
+        await session.refresh(draft)
         await action(session, draft, **action_kwargs)
         current = await self.picks_repo.get(session, draft.current_pick_id) if draft.current_pick_id else None
         payload: dict[str, Any] = {"session_id": draft.id, "status": draft.status}
@@ -1000,6 +1011,7 @@ class DraftLifecycleService:
             payload["pick_id"] = current.id
             payload["draft_team_id"] = current.draft_team_id
             payload["clock_expires_at"] = current.clock_expires_at.isoformat() if current.clock_expires_at else None
+            payload["clock_remaining_ms"] = current.clock_remaining_ms
             payload["pick_version"] = current.version
         # Journalled inside the transition's own transaction: the organizer's log
         # cannot show a move the board never made, nor miss one it did.

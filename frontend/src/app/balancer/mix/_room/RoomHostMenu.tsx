@@ -18,6 +18,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import type { DraftMutations } from "@/hooks/useDraftData";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { lastResolvedPick } from "@/lib/draft/room-model";
 import adminService from "@/services/admin.service";
 import type { DraftBoard, DraftLifecycleAction } from "@/types/draft.types";
 import type { PickBanState } from "@/types/tournament.types";
@@ -81,14 +82,15 @@ export function RoomHostMenu({
 
   const session = board?.session ?? null;
   const current = board?.current_pick ?? null;
-  const lifecycle = (action: DraftLifecycleAction) => {
+  const lastPick = board == null ? null : lastResolvedPick(board);
+  /** `pickId`: the pick a rollback is meant for. */
+  const lifecycle = (action: DraftLifecycleAction, pickId?: number) => {
     if (session == null) return;
     draftMutations.lifecycle.mutate(
-      { sessionId: session.id, action },
+      { sessionId: session.id, action, pickId },
       { onSuccess: action === "cancel" ? () => notify.success(tDraft("cancelled")) : undefined }
     );
   };
-  const resolved = (board?.picks ?? []).some((pick) => pick.status === "completed" || pick.status === "autopicked");
   const draftPending = draftMutations.lifecycle.isPending;
 
   let items: ReactNode = null;
@@ -132,7 +134,7 @@ export function RoomHostMenu({
           </>
         ) : null}
         {live || paused ? (
-          <DropdownMenuItem disabled={draftPending || !resolved} onSelect={() => lifecycle("rollback")}>
+          <DropdownMenuItem disabled={draftPending || lastPick == null} onSelect={() => lifecycle("rollback", lastPick?.id)}>
             {t("rollback")}
           </DropdownMenuItem>
         ) : null}

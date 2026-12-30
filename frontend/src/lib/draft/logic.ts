@@ -203,12 +203,15 @@ export function applyDraftEvent(
       if (data.pick_id == null) return board;
       return patchPick(board, data.pick_id, {
         clock_expires_at: data.clock_expires_at ?? null,
+        clock_remaining_ms: data.clock_remaining_ms ?? null,
         version: data.pick_version ?? board.picks.find((p) => p.id === data.pick_id)?.version ?? 0,
       });
     }
 
-    case "draft.paused":
-      return { ...board, session: { ...board.session, status: "paused" } };
+    case "draft.paused": {
+      const paused = { ...board, session: { ...board.session, status: "paused" as const } };
+      return data.pick_id == null ? paused : patchPick(paused, data.pick_id, { clock_remaining_ms: data.clock_remaining_ms ?? null });
+    }
 
     case "draft.blocked":
       return {
@@ -229,6 +232,7 @@ export function applyDraftEvent(
           ? setPick(board, pickId, {
               status: "on_clock",
               clock_expires_at: data.clock_expires_at ?? null,
+              clock_remaining_ms: null,
             })
           : board.picks;
       const current = picks.find((p) => p.id === pickId) ?? board.current_pick;

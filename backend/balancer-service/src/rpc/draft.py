@@ -330,7 +330,13 @@ def register(broker: Any, logger: Any) -> None:
 
     # --- lifecycle (keyed by session_id; both owners) -----------------------
     def _make_lifecycle(
-        subject: str, action, event_type: str, audit_action: str, *, superuser_forces: bool = False
+        subject: str,
+        action,
+        event_type: str,
+        audit_action: str,
+        *,
+        superuser_forces: bool = False,
+        request: type[schemas.DraftRollbackRequest] | None = None,
     ) -> None:
         @broker.subscriber(subject)
         async def _handler(data: dict, msg: RabbitMessage) -> dict:
@@ -341,7 +347,9 @@ def register(broker: Any, logger: Any) -> None:
                 await hold_owner(session, draft)
                 await ensure_organizer(session, user, draft)
                 # Only a tournament's ``start`` has a phase gate, and only a superuser may skip it.
-                extra = {"force": bool(user.is_superuser)} if superuser_forces else {}
+                extra: dict[str, Any] = {"force": bool(user.is_superuser)} if superuser_forces else {}
+                if request is not None:
+                    extra |= request.model_validate(c.payload(data)).model_dump()
                 draft = await lifecycle_service.transition(
                     session,
                     session_id,
@@ -370,7 +378,13 @@ def register(broker: Any, logger: Any) -> None:
     _make_lifecycle("rpc.balancer.draft.pause", lifecycle_service.pause, "draft.paused", "paused")
     _make_lifecycle("rpc.balancer.draft.resume", lifecycle_service.resume, "draft.resumed", "resumed")
     _make_lifecycle("rpc.balancer.draft.cancel", lifecycle_service.cancel, "draft.cancelled", "cancelled")
-    _make_lifecycle("rpc.balancer.draft.rollback", lifecycle_service.rollback, "draft.rollback", "rollback")
+    _make_lifecycle(
+        "rpc.balancer.draft.rollback",
+        lifecycle_service.rollback,
+        "draft.rollback",
+        "rollback",
+        request=schemas.DraftRollbackRequest,
+    )
 
     @broker.subscriber("rpc.balancer.draft.session_list")
     async def _session_list(data: dict, msg: RabbitMessage) -> dict:
