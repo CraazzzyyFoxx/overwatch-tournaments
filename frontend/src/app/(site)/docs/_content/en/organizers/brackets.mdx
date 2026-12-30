@@ -4,7 +4,14 @@ It all lives in the admin: open **Tournaments**, pick the tournament and go to t
 
 ## Stage formats
 
-**Add stage** creates a stage: **Stage name**, **Stage type**, and a few extra fields for some formats. When the tournament already has stages, it also asks **Who advances from “‹last stage›”** and wires the new stage to it: the default is **Top N from each group** (2) when that stage has several groups, otherwise **Everyone**. The first stage is wired to the team formation automatically. Next to **Stages** the **Bracket** tab has **Lobbies** (FFA only) and **Flow**, the graph editor for shapes this page does not cover — see [Tournament flow](/docs/organizers/flow).
+**Add stage** creates a stage: **Stage name**, **Stage type**, and a few extra fields for some formats. The first stage is wired to the team formation automatically.
+
+When the tournament already has stages, the form asks two more things:
+
+- **Place in the tournament** — which stage the new one comes after. The default is the end of the tournament. Groups and Swiss go in front of a playoff when it is the last stage and still in **Draft**. The new stage takes in whoever used to go into the stage after it, and every stage below moves one phase later. A place in front of a stage that is past draft is not listed.
+- **Who advances from “…”** or, when the new stage goes in front of another, **Who advances to “…”**. For a stage at the end the default is **Top N from each group** (2) when the previous stage has several groups, otherwise **Everyone**.
+
+Next to **Stages** the **Bracket** tab has **Lobbies** (FFA only) and **Flow**, the graph editor for shapes this page does not cover — see [Tournament flow](/docs/organizers/flow).
 
 | Format | What it is |
 | --- | --- |
@@ -52,7 +59,9 @@ Once a stage has matches, a **Regenerate** button appears. It deletes every matc
 
 ## Parallel stages
 
-Each stage in the list shows its phase. Stages sharing a phase run in parallel — that is how a High and a Low division run side by side; a higher phase is a later wave, fed by the ones before it. Dragging a stage moves it between the existing phases; its **⋯** menu puts it **In parallel with “…”** (the stage listed above it) or **After “…”** (the stage and everything below it then move one phase later).
+Each stage in the list shows its phase. Stages sharing a phase run in parallel — that is how a High and a Low division run side by side; a higher phase is a later wave, fed by the ones before it. Dragging a stage moves it between the existing phases. Its **⋯** menu puts it **In parallel with “…”** (the stage listed above it) or **After “…”** (the stage and everything below it then move one phase later).
+
+Drag a stage above the one it takes teams from, and the platform asks whether they should trade places: it shows the order now and after the move, and who advances then. The connections and rules stay where they are, only the stages change. This works for stages in **Draft** only. If the rule between them is set for particular groups or teams, change the connections in **Flow**. A stage cannot run in parallel with the stage it takes teams from.
 
 A stage wired to earlier stages in the flow cannot be marked ready until they are completed, so its seeds never freeze against standings that can still change.
 

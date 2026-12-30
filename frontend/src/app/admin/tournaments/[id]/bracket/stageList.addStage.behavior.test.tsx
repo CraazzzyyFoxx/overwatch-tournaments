@@ -23,9 +23,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const createStage = vi.fn();
 const getAdminFlow = vi.fn();
 const applyChanges = vi.fn();
+const updateStage = vi.fn();
 
 vi.mock("@/services/admin.service", () => ({
-  default: { createStage: (...args: unknown[]) => createStage(...args), updateStage: vi.fn() }
+  default: { createStage: (...args: unknown[]) => createStage(...args), updateStage: (...args: unknown[]) => updateStage(...args) }
 }));
 
 vi.mock("@/services/flow.service", () => ({
@@ -181,6 +182,31 @@ describe("Add stage", () => {
       expect.objectContaining({ source: "filter", source_port: "passed", target: "stage", target_port: "participants" })
     ]);
     expect(onSelect).toHaveBeenCalledWith(20);
+  });
+
+  it("puts a group stage in front of a playoff that has not started: it takes the playoff's teams and phase", async () => {
+    const playoff = { ...groups, id: 11, name: "Playoff", stage_type: "single_elimination", order: 3, node_id: 5 } as Stage;
+    getAdminFlow.mockResolvedValue({
+      nodes: [
+        { id: 4, kind: "formation", name: "Teams", config: {}, status: "completed", position_x: 0, position_y: 0 },
+        { id: 5, kind: "stage", name: "Playoff", config: {}, status: "draft", stage_id: 11, position_x: 300, position_y: 0 }
+      ],
+      edges: [{ id: 9, source_node_id: 4, source_port: "teams", target_node_id: 5, target_port: "participants" }]
+    });
+    await mount([playoff]);
+
+    await addStageNamed("Groups");
+
+    expect(updateStage.mock.calls).toEqual([[11, { order: 4 }]]);
+    expect(applyChanges).toHaveBeenCalledTimes(1);
+    const [, changes] = applyChanges.mock.calls[0];
+    expect(changes.nodes).toEqual([
+      expect.objectContaining({ ref: "stage", stage: expect.objectContaining({ name: "Groups", order: 3 }) })
+    ]);
+    expect(changes.edges).toEqual([
+      { id: 9, source: 4, source_port: "teams", target: "stage", target_port: "participants" },
+      expect.objectContaining({ source: "stage", source_port: "ranking", target: 5, target_port: "participants" })
+    ]);
   });
 
   it("keeps the plain stage create for the first stage", async () => {

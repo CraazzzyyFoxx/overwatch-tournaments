@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { MoreHorizontal, Plus } from "lucide-react";
 
@@ -40,17 +40,26 @@ import { settleAll } from "@/lib/settle-all";
 import {
   groupTournamentStageFlow,
   nextStageOrder,
-  phaseOrderForArrangement,
   phasesBesideAbove
 } from "@/lib/tournament/stages";
 import adminService from "@/services/admin.service";
 import flowService from "@/services/flow.service";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { addStageChanges, defaultRule, type FeedRule } from "@/lib/flow/stageFeed";
-import type { FlowStageCreate } from "@/types/flow.types";
+import {
+  defaultPlace,
+  insertStageChanges,
+  linkInPhase,
+  planReorder,
+  stagePlaces,
+  type StagePlace
+} from "@/lib/flow/stageOrder";
+import { WordedError } from "@/lib/worded-error";
+import type { FlowChanges, FlowStageCreate } from "@/types/flow.types";
 import type { Stage, StagePairingMode, StageType } from "@/types/tournament.types";
 
 import {
+  BRACKET_STAGE_TYPES,
   getProgressPercent,
   getStageStatus,
   getStageStatusTone,
@@ -58,7 +67,8 @@ import {
   STAGE_TYPE_LABELS,
   type StageProgress
 } from "@/lib/bracket/projection";
-import { FeedRuleFields, type FeedField } from "./stage-settings/FeedRuleFields";
+import { ReorderStagesDialog, type StageMove } from "./ReorderStagesDialog";
+import { FeedRuleFields, modesFor, type FeedField } from "./stage-settings/FeedRuleFields";
 
 interface StageListProps {
   tournamentId: number;
@@ -107,13 +117,54 @@ export function StageList({
   const [grandFinalType, setGrandFinalType] = useState<"no_reset" | "with_reset">("no_reset");
   const [pairingMode, setPairingMode] = useState<StagePairingMode>("score");
   const [playoffTeamCount, setPlayoffTeamCount] = useState(4);
-  // Who advances from the last stage; untouched until the organizer edits it, so the default follows that stage.
-  const [rule, setRule] = useState<FeedRule | null>(null);
-  const last = stages.at(-1);
-  const feedRule = rule ?? defaultRule(last);
+  const listed = useMemo(
+    () => [...stages].sort((left, right) => left.order - right.order || left.id - right.id),
+    [stages]
+  );
+  // Both untouched until the organizer edits them, so the default place follows the type and the default rule the place.
+  const [placeKey, setPlaceKey] = useState<string | null>(null);
+  const [edited, setEdited] = useState<{ place: string; rule: FeedRule } | null>(null);
+  const flowQuery = useQuery({
+    queryKey: adminQueryKeys.tournamentFlow(tournamentId),
+    queryFn: () => flowService.getAdmin(tournamentId),
+    enabled: stages.length > 0
+  });
+  const places = stagePlaces(flowQuery.data, listed, stageType);
+  const place = places.find((each) => each.key === placeKey) ?? defaultPlace(places, stageType);
+  // The rule reads the stage above it: the one this stage goes after, or this stage when it is put in front of another.
+  // It has no groups yet, so a rule per group is offered to every type that can get them.
+  const ruleSource: Pick<Stage, "items" | "stage_type"> | undefined = place?.before
+    ? { items: BRACKET_STAGE_TYPES.includes(stageType) ? [] : new Array(2), stage_type: stageType }
+    : (place?.after ?? undefined);
+  const ruleTargetType = place?.before?.stage_type ?? stageType;
+  const feedRule =
+    edited && ruleSource && edited.place === place?.key && modesFor(ruleSource).includes(edited.rule.mode)
+      ? edited.rule
+      : (place?.rule ?? defaultRule(place?.before ? undefined : ruleSource));
   // Applied while the reorder PATCHes are in flight, so the row stays where it
   // was dropped instead of snapping back until the refetch lands.
   const [pendingOrder, setPendingOrder] = useState<number[] | null>(null);
+  // A drag against the flow, waiting for the organizer's yes.
+  const [move, setMove] = useState<StageMove | null>(null);
+
+  // Fresh, not cached: what gets rewired is decided from it.
+  const readFlow = () =>
+    queryClient.fetchQuery({
+      queryKey: adminQueryKeys.tournamentFlow(tournamentId),
+      queryFn: () => flowService.getAdmin(tournamentId),
+      staleTime: 0
+    });
+  const applyFlow = async (changes: FlowChanges) => {
+    const saved = await flowService.applyChanges(tournamentId, changes);
+    queryClient.setQueryData(adminQueryKeys.tournamentFlow(tournamentId), saved);
+    return saved;
+  };
+
+  const placeLabel = ({ after, before, key }: StagePlace): string => {
+    const label = after ? t("after", { name: after.name }) : t(stageType === "individual_swiss" ? "afterRegistration" : "afterTeams");
+    const shared = places.some((other) => other.after === after && other.key !== key);
+    return before && shared ? t("afterBefore", { place: label, name: before.name }) : label;
+  };
 
   const resetForm = () => {
     setName("");
@@ -122,7 +173,8 @@ export function StageList({
     setGrandFinalType("no_reset");
     setPairingMode("score");
     setPlayoffTeamCount(4);
-    setRule(null);
+    setPlaceKey(null);
+    setEdited(null);
   };
 
   const createMutation = useMutation({
@@ -133,30 +185,35 @@ export function StageList({
         name: name.trim(),
         stage_type: stageType,
         max_rounds: normalizeMaxRounds(maxRounds),
-        order: nextStageOrder(stages),
+        order: place?.before?.order ?? nextStageOrder(stages),
         de_grand_final_type: stageType === "double_elimination" ? grandFinalType : "no_reset",
         ...(stageType === "individual_swiss"
           ? { pairing_mode: pairingMode, playoff_team_count: playoffTeamCount }
           : {})
       };
       // The first stage is wired by the server; a later one is created with its input in one flow edit.
-      if (!last) return (await adminService.createStage(tournamentId, body)).id;
-      const read = await queryClient.fetchQuery({
-        queryKey: adminQueryKeys.tournamentFlow(tournamentId),
-        queryFn: () => flowService.getAdmin(tournamentId),
-        staleTime: 0
-      });
-      const saved = await flowService.applyChanges(
-        tournamentId,
-        addStageChanges({
-          name: body.name,
-          stage: body as FlowStageCreate,
-          source: read.nodes.find((node) => node.id === last.node_id) ?? null,
-          rule: { ...feedRule, upper: stageType === "double_elimination" ? feedRule.upper : null },
-          filterName: tFeed("filterName")
-        })
+      if (!place) return (await adminService.createStage(tournamentId, body)).id;
+      const read = await readFlow();
+      const spot = stagePlaces(read, listed, stageType).find((each) => each.key === place.key);
+      if (!spot) throw new WordedError(t("placeGone"));
+      const added = {
+        name: body.name,
+        stage: body as FlowStageCreate,
+        rule: { ...feedRule, upper: ruleTargetType === "double_elimination" ? feedRule.upper : null },
+        filterName: tFeed("filterName")
+      };
+      const { after, before } = spot;
+      if (before) {
+        // Phases first and the last one first: whichever write is refused, no two stages have ended up in one phase.
+        for (const stage of listed.slice(listed.indexOf(before)).reverse()) {
+          await adminService.updateStage(stage.id, { order: stage.order + 1 });
+        }
+      }
+      const saved = await applyFlow(
+        before
+          ? insertStageChanges({ ...added, graph: read, before })
+          : addStageChanges({ ...added, source: read.nodes.find((node) => node.id === after?.node_id) ?? null })
       );
-      queryClient.setQueryData(adminQueryKeys.tournamentFlow(tournamentId), saved);
       const created = saved.nodes.find(
         (node) => node.stage_id !== null && !stages.some((stage) => stage.id === node.stage_id)
       );
@@ -167,43 +224,61 @@ export function StageList({
       if (stageId !== null) onSelect(stageId);
       setCreateOpen(false);
       resetForm();
-    }
+    },
+    // The phases may have moved already.
+    onError: () => onChanged()
   });
 
   const reorderMutation = useMutation({
     meta: { errorTitle: t("reorderError") },
-    mutationFn: (arrangement: Stage[]) => {
-      const phases = phaseOrderForArrangement(arrangement);
-      return settleAll(
-        arrangement
-          .filter((stage) => phases.get(stage.id) !== stage.order)
-          .map((stage) => adminService.updateStage(stage.id, { order: phases.get(stage.id) ?? stage.order }))
+    mutationFn: async ({ orders, changes }: { orders: Map<number, number>; changes?: FlowChanges }) => {
+      if (changes) await applyFlow(changes);
+      await settleAll(
+        listed
+          .filter((stage) => orders.get(stage.id) !== stage.order)
+          .map((stage) => adminService.updateStage(stage.id, { order: orders.get(stage.id) ?? stage.order }))
       );
     },
     // Refused or not, some of the updates may be in: the list shows what the server has.
     onSettled: () => {
+      setMove(null);
       setPendingOrder(null);
       onChanged();
     }
   });
 
+  const planMutation = useMutation({
+    meta: { errorTitle: t("reorderError") },
+    mutationFn: async ({ next, moved }: { next: Stage[]; moved: Stage }) => {
+      const plan = planReorder(await readFlow(), listed, next, moved);
+      if (plan.kind === "started") throw new WordedError(t("startedStays", { name: plan.stage.name }));
+      if (plan.kind === "unsupported") throw new WordedError(t("reorderInFlow"));
+      return plan;
+    },
+    onError: () => setPendingOrder(null)
+  });
+
   const phaseMutation = useMutation({
     meta: { errorTitle: t("phaseError") },
-    mutationFn: (phases: Map<number, number>) =>
-      settleAll([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
+    mutationFn: async ({ stage, mode }: { stage: Stage; mode: "parallel" | "after" }) => {
+      // "After" keeps the order of the list, so it cannot go against the flow.
+      const link = mode === "parallel" ? linkInPhase(await readFlow(), listed, stage.id) : null;
+      if (link) throw new WordedError(t("parallelLinked", { fed: link.fed.name, feeder: link.feeder.name }));
+      await settleAll(
+        [...phasesBesideAbove(listed, stage.id, mode)].map(([id, order]) => adminService.updateStage(id, { order }))
+      );
+    },
     onSettled: () => onChanged()
   });
 
   const ordered = useMemo(() => {
-    if (!pendingOrder) {
-      return [...stages].sort((left, right) => left.order - right.order || left.id - right.id);
-    }
+    if (!pendingOrder) return listed;
     const byId = new Map(stages.map((stage) => [stage.id, stage]));
     const moved = pendingOrder
       .map((id) => byId.get(id))
       .filter((stage): stage is Stage => stage !== undefined);
     return moved.length === stages.length ? moved : stages;
-  }, [pendingOrder, stages]);
+  }, [listed, pendingOrder, stages]);
 
   // `order` keeps gaps after a delete or a split, so the organizer sees the phase's place in the flow instead.
   const phaseNumbers = useMemo(
@@ -221,7 +296,8 @@ export function StageList({
     grandFinalType !== "no_reset" ||
     pairingMode !== "score" ||
     playoffTeamCount !== 4 ||
-    rule !== null;
+    placeKey !== null ||
+    edited !== null;
 
   return (
     <Card>
@@ -239,9 +315,17 @@ export function StageList({
             className="flex flex-col gap-1 p-2"
             items={ordered}
             getId={(stage) => String(stage.id)}
-            onReorder={(next) => {
+            onReorder={(next, moved) => {
               setPendingOrder(next.map((stage) => stage.id));
-              reorderMutation.mutate(next);
+              planMutation.mutate(
+                { next, moved },
+                {
+                  onSuccess: (plan) => {
+                    if (plan.kind === "order") reorderMutation.mutate({ orders: plan.orders });
+                    else setMove({ moved, plan });
+                  }
+                }
+              );
             }}
           >
             {(stage) => {
@@ -255,7 +339,7 @@ export function StageList({
                   progress={progressByStageId.get(stage.id)}
                   selected={selectedStageId === stage.id}
                   onSelect={() => onSelect(stage.id)}
-                  onPhase={(mode) => phaseMutation.mutate(phasesBesideAbove(ordered, stage.id, mode))}
+                  onPhase={(mode) => phaseMutation.mutate({ stage, mode })}
                 />
               );
             }}
@@ -267,6 +351,18 @@ export function StageList({
           ) : null}
         </>
       ) : null}
+
+      <ReorderStagesDialog
+        move={move}
+        pending={reorderMutation.isPending}
+        onCancel={() => {
+          setMove(null);
+          setPendingOrder(null);
+        }}
+        onConfirm={() => {
+          if (move) reorderMutation.mutate(move.plan);
+        }}
+      />
 
       <EntityFormDialog
         open={createOpen}
@@ -286,6 +382,7 @@ export function StageList({
           createMutation.mutate();
         }}
         isSubmitting={createMutation.isPending}
+        submitDisabled={stages.length > 0 && flowQuery.isPending}
         errorMessage={
           createMutation.isError ? describeError(createMutation.error).message : undefined
         }
@@ -385,19 +482,35 @@ export function StageList({
             </div>
           ) : null}
 
-          {last ? (
+          {place && ruleSource ? (
             <>
               <Separator />
+              <DialogField id="new-stage-place" label={t("place")}>
+                <Select value={place.key} disabled={flowQuery.isPending} onValueChange={setPlaceKey}>
+                  <SelectTrigger id="new-stage-place">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {places.map((each) => (
+                      <SelectItem key={each.key} value={each.key}>
+                        {placeLabel(each)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </DialogField>
               <p className="text-sm font-semibold text-foreground">
-                {tFeed("advanceFrom", { stage: last.name })}
+                {place.before
+                  ? tFeed("advanceInto", { stage: place.before.name })
+                  : tFeed("advanceFrom", { stage: place.after?.name ?? "" })}
               </p>
               <FeedRuleFields
                 ids="new-stage-feed"
                 rule={feedRule}
-                source={last}
-                targetStageType={stageType}
+                source={ruleSource}
+                targetStageType={ruleTargetType}
                 Field={DialogField}
-                onChange={(patch) => setRule({ ...feedRule, ...patch })}
+                onChange={(patch) => setEdited({ place: place.key, rule: { ...feedRule, ...patch } })}
               />
             </>
           ) : null}
