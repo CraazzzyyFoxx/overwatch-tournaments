@@ -25,7 +25,7 @@ interface ExplanationPopoverProps {
 /**
  * Per-player explanation popover. Instead of raw stat codes and numbers, it tells
  * a normal reader, in plain language, which stats put the player above or below
- * the others with the same map results.
+ * everyone with the same map result.
  */
 export default function ExplanationPopover({
   playerId,
