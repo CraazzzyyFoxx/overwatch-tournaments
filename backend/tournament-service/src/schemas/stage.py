@@ -240,6 +240,8 @@ class StageItemInputRead(BaseRead):
     input_type: enums.StageItemInputType
     team_id: int | None
     source_result_id: int | None
+    #: ``manual`` when an admin seated the team: such a seat survives a new input, a ``flow`` one is replanned.
+    seat_source: Literal["flow", "manual"]
 
 
 class StageItemRead(BaseRead):

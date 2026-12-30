@@ -9038,7 +9038,7 @@ export interface paths {
         get: operations["get__api_v1_admin_tournaments__tournament_id__flow"];
         /**
          * Change a tournament's flow graph
-         * @description Permission: workspace `tournament.update`. Replaces part of the tournament's node graph in one transaction: `nodes` creates (`ref`) or updates (`id`) nodes, `edges` wires them (an endpoint is a node id or a new node's `ref`), `delete_node_ids` / `delete_edge_ids` remove. A started node, or a pure node with a started lifecycle node downstream, cannot be deleted, re-configured or re-wired (`node_frozen`, 409); a draft registration or formation node that still owns entries, registration teams, sheet feeds, teams or players cannot be deleted (`node_has_dependents`, 409, the message names what blocks); a new `stage` node carries a `stage` payload and the save creates its stage, renaming a saved stage node renames its stage, and deleting a draft stage node deletes its stage; an invalid graph answers 422 `flow_invalid`. Answers the admin flow read.
+         * @description Permission: workspace `tournament.update`. Replaces part of the tournament's node graph in one transaction: `nodes` creates (`ref`) or updates (`id`) nodes, `edges` wires them (an endpoint is a node id or a new node's `ref`), `delete_node_ids` / `delete_edge_ids` remove. A started node, or a pure node with a started lifecycle node downstream, cannot be deleted, re-configured or re-wired (`node_frozen`, 409); a draft registration or formation node that still owns entries, registration teams, sheet feeds, teams or players cannot be deleted (`node_has_dependents`, 409, the message names what blocks); a new `stage` node carries a `stage` payload and the save creates its stage, renaming a saved stage node renames its stage, and deleting a draft stage node deletes its stage; `stage_orders` (stage id to phase number) moves stages of the tournament between phases with the same write, 404 `stage_not_found` for any other stage; an invalid graph answers 422 `flow_invalid`. Answers the admin flow read.
          *
          *     RPC subject: `rpc.tournament.flow_apply`
          */
@@ -25115,6 +25115,11 @@ export interface components {
             /** Id */
             id: number;
             input_type: components["schemas"]["tournament.StageItemInputType"];
+            /**
+             * Seat Source
+             * @enum {string}
+             */
+            seat_source: TournamentStageItemInputReadSeat_source;
             /** Slot */
             slot: number;
             /** Source Result Id */
@@ -34195,6 +34200,10 @@ export interface components {
             edges?: components["schemas"]["tournament.FlowEdgeUpsert"][];
             /** Nodes */
             nodes?: components["schemas"]["tournament.FlowNodeUpsert"][];
+            /** Stage Orders */
+            stage_orders?: {
+                [key: string]: number;
+            };
         };
         /**
          * FlowConfigDefaults
@@ -93513,6 +93522,10 @@ export enum TournamentScrimPoolCustomSource {
 export enum TournamentSortOrder {
     asc = "asc",
     desc = "desc"
+}
+export enum TournamentStageItemInputReadSeat_source {
+    flow = "flow",
+    manual = "manual"
 }
 export enum TournamentStageItemInputType {
     final = "final",

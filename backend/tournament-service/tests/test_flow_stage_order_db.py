@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
 from shared.core.enums import FlowNodeStatus as S
-from shared.core.errors import BaseAPIException
-from src.schemas.admin.stage import StageCreate
+from shared.core.errors import ApiHTTPException, BaseAPIException
+from src import schemas
 from src.schemas.flow import FlowChanges, FlowEdgeUpsert, FlowNodeUpsert
 from src.services.admin.stage import stage_service
 from src.services.flow.lifecycle import flow_node_service
@@ -45,6 +47,13 @@ class StageOrderTests(FlowCase):
             await s.commit()
             return node.status
 
+    async def _orders(self) -> dict[str, int]:
+        async with self.Session() as s:
+            rows = await s.execute(
+                sa.select(models.Stage.name, models.Stage.order).where(models.Stage.tournament_id == self.tournament_id)
+            )
+            return dict(rows.all())
+
     async def _group(self) -> tuple[int, int]:
         stage_id, node_id = await self.stage(name="Group", order=1)
         async with self.Session() as s:
@@ -53,8 +62,8 @@ class StageOrderTests(FlowCase):
         return stage_id, node_id
 
     async def test_swapping_a_playoff_wired_before_its_group_lets_the_group_start(self) -> None:
-        _, playoff = await self.stage(enums.StageType.SINGLE_ELIMINATION, name="Playoff", order=0)
-        _, group = await self._group()
+        playoff_stage, playoff = await self.stage(enums.StageType.SINGLE_ELIMINATION, name="Playoff", order=0)
+        group_stage, group = await self._group()
         top = await self.node("filter", "pending", config={"mode": "top", "n": 8})
         async with self.Session() as s:  # the first stage is wired to the formation by the server
             teams = await s.scalar(sa.select(models.FlowEdge.id).where(models.FlowEdge.target_node_id == playoff))
@@ -72,9 +81,12 @@ class StageOrderTests(FlowCase):
                     FlowEdgeUpsert(
                         id=passed, source=top, source_port="passed", target=playoff, target_port="participants"
                     ),
-                ]
+                ],
+                stage_orders={group_stage: 0, playoff_stage: 1},
             )
         )
+
+        self.assertEqual({"Group": 0, "Playoff": 1}, await self._orders())
 
         self.assertEqual("input_not_final", await self._move(playoff))
         self.assertEqual("ready", await self._move(group))
@@ -130,7 +142,7 @@ class StageOrderTests(FlowCase):
                         ref="stage",
                         kind="stage",
                         name="Group 2",
-                        stage=StageCreate(name="Group 2", stage_type=enums.StageType.SWISS, order=2),
+                        stage=schemas.StageCreate(name="Group 2", stage_type=enums.StageType.SWISS, order=2),
                     ),
                     FlowNodeUpsert(ref="filter", kind="filter", name="Top", config={"mode": "top", "n": 8}),
                 ],
@@ -152,3 +164,45 @@ class StageOrderTests(FlowCase):
             await s.commit()
         self.assertEqual("ready", await self._move(created.id))
         self.assertEqual("input_not_final", await self._move(playoff))
+
+    async def test_a_refused_edit_leaves_the_phases_alone(self) -> None:
+        playoff_stage, playoff = await self.stage(enums.StageType.SINGLE_ELIMINATION, name="Playoff", order=0)
+        group_stage, _ = await self._group()
+        self.assertEqual("ready", await self._move(playoff))
+        async with self.Session() as s:
+            wire = await s.scalar(sa.select(models.FlowEdge.id).where(models.FlowEdge.target_node_id == playoff))
+        with self.assertRaises(ApiHTTPException) as caught:
+            await self._apply(FlowChanges(delete_edge_ids=[wire], stage_orders={group_stage: 0, playoff_stage: 1}))
+        self.assertEqual("node_frozen", caught.exception.detail[0]["code"])
+        self.assertEqual({"Group": 1, "Playoff": 0}, await self._orders())
+
+    async def test_phases_of_another_tournaments_or_a_deleted_stage_are_not_found(self) -> None:
+        group_stage, group = await self._group()
+        async with self.Session() as s:
+            other = models.Tournament(
+                workspace_id=self.workspace_id,
+                discipline="overwatch",
+                name=f"{self.tag}-other",
+                slug=f"{self.tag}-other",
+                start_date=datetime(2026, 11, 5, tzinfo=UTC),
+                end_date=datetime(2026, 11, 6, tzinfo=UTC),
+            )
+            s.add(other)
+            await s.commit()
+            foreign = (
+                await stage_service.create_stage(
+                    s, other.id, schemas.StageCreate(name="F", stage_type=enums.StageType.ROUND_ROBIN, order=4)
+                )
+            ).id
+        for changes in (
+            FlowChanges(stage_orders={group_stage: 5, foreign: 0}),
+            FlowChanges(delete_node_ids=[group], stage_orders={group_stage: 5}),
+        ):
+            with self.assertRaises(ApiHTTPException) as caught:
+                await self._apply(changes)
+            self.assertEqual(
+                (404, "stage_not_found"), (caught.exception.status_code, caught.exception.detail[0]["code"])
+            )
+        self.assertEqual({"Group": 1}, await self._orders())
+        async with self.Session() as s:
+            self.assertEqual(4, await s.scalar(sa.select(models.Stage.order).where(models.Stage.id == foreign)))

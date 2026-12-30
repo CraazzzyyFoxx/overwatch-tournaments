@@ -10301,7 +10301,7 @@
       "summary": "Get FFA stage lobbies (organizer view)"
     },
     "rpc.tournament.flow_apply": {
-      "description": "Permission: workspace `tournament.update`. Replaces part of the tournament's node graph in one transaction: `nodes` creates (`ref`) or updates (`id`) nodes, `edges` wires them (an endpoint is a node id or a new node's `ref`), `delete_node_ids` / `delete_edge_ids` remove. A started node, or a pure node with a started lifecycle node downstream, cannot be deleted, re-configured or re-wired (`node_frozen`, 409); a draft registration or formation node that still owns entries, registration teams, sheet feeds, teams or players cannot be deleted (`node_has_dependents`, 409, the message names what blocks); a new `stage` node carries a `stage` payload and the save creates its stage, renaming a saved stage node renames its stage, and deleting a draft stage node deletes its stage; an invalid graph answers 422 `flow_invalid`. Answers the admin flow read.",
+      "description": "Permission: workspace `tournament.update`. Replaces part of the tournament's node graph in one transaction: `nodes` creates (`ref`) or updates (`id`) nodes, `edges` wires them (an endpoint is a node id or a new node's `ref`), `delete_node_ids` / `delete_edge_ids` remove. A started node, or a pure node with a started lifecycle node downstream, cannot be deleted, re-configured or re-wired (`node_frozen`, 409); a draft registration or formation node that still owns entries, registration teams, sheet feeds, teams or players cannot be deleted (`node_has_dependents`, 409, the message names what blocks); a new `stage` node carries a `stage` payload and the save creates its stage, renaming a saved stage node renames its stage, and deleting a draft stage node deletes its stage; `stage_orders` (stage id to phase number) moves stages of the tournament between phases with the same write, 404 `stage_not_found` for any other stage; an invalid graph answers 422 `flow_invalid`. Answers the admin flow read.",
       "request": {
         "array": false,
         "ref": "tournament.FlowChanges"
@@ -57908,6 +57908,13 @@
           },
           "title": "Nodes",
           "type": "array"
+        },
+        "stage_orders": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Stage Orders",
+          "type": "object"
         }
       },
       "title": "FlowChanges",
@@ -66978,6 +66985,14 @@
         "input_type": {
           "$ref": "#/components/schemas/tournament.StageItemInputType"
         },
+        "seat_source": {
+          "enum": [
+            "flow",
+            "manual"
+          ],
+          "title": "Seat Source",
+          "type": "string"
+        },
         "slot": {
           "title": "Slot",
           "type": "integer"
@@ -67015,7 +67030,8 @@
         "slot",
         "input_type",
         "team_id",
-        "source_result_id"
+        "source_result_id",
+        "seat_source"
       ],
       "title": "StageItemInputRead",
       "type": "object"
