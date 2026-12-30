@@ -1,7 +1,7 @@
-"""``derive_match`` and the history backfill agree on every ``impact_v2`` fact, bit for bit.
+"""``derive_match`` and the history backfill agree on every ``impact_v3`` fact, bit for bit.
 
 The legacy golden (``fixtures/stats_derived_parity.json``) pins the v1 impact numbers and cannot be reproduced by
-``impact_v2`` (see ``test_stats_derived_parity``); what must hold now is that the two writers of the impact facts -- the
+``impact_v3`` (see ``test_stats_derived_parity``); what must hold now is that the two writers of the impact facts -- the
 live derivation of a decoded document and the backfill over stored facts -- produce the same values. Each fixture match
 is backfilled, read back as the document the decoder would have produced (per-hero facts, kill feed with its fights),
 bound to the same members, and derived against the same hand-built baselines and the real rank quintiles.
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from shared import models
 from shared.core.enums import LogStatsName
+from shared.core.impact import EVENT_STATS
 from shared.disciplines.ingest import BoundMatch, BoundParticipant
 from shared.disciplines.overwatch import baselines, ingest
 from shared.disciplines.overwatch.backfill import BackfillService
@@ -27,12 +28,7 @@ from shared.schemas.match_doc import MatchDoc
 from tests.test_stats_derived_parity import _facts, _load_players, seed_synthetic_baselines
 
 #: Event counts are written by the backfill but come out of the decoder, not ``derive_match``.
-IMPACT_CODES = {member.value for member in NEW_STAT_MEMBERS} - {
-    "first_picks",
-    "first_deaths",
-    "ultimate_kills",
-    "support_kills",
-}
+IMPACT_CODES = {member.value for member in NEW_STAT_MEMBERS} - {LogStatsName[name].value for name in EVENT_STATS}
 
 
 async def stored_document(session, service: BackfillService, match_id: int) -> tuple[MatchDoc, BoundMatch]:

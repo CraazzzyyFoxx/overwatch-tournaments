@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from shared.core import enums
 from shared.core.impact import CONTRIBUTION_STATS, EVENT_STATS
@@ -32,6 +33,7 @@ def _events() -> pd.DataFrame:
                 "FirstDeaths": 0,
                 "UltimateKills": 0,
                 "SupportKills": 1,
+                "FightSwing": 0.305,
             },
             {
                 "player_id": 1,
@@ -41,6 +43,7 @@ def _events() -> pd.DataFrame:
                 "FirstDeaths": 1,
                 "UltimateKills": 2,
                 "SupportKills": 0,
+                "FightSwing": -0.15,
             },
             {
                 "player_id": 1,
@@ -50,6 +53,7 @@ def _events() -> pd.DataFrame:
                 "FirstDeaths": 0,
                 "UltimateKills": 0,
                 "SupportKills": 0,
+                "FightSwing": 0.305,
             },
         ]
     )
@@ -72,6 +76,7 @@ def test_event_facts_are_written_per_round_and_total_for_every_hero_less_segment
     assert len(facts) == 5 * len(EVENT_STATS)  # (1,1) (1,2) (1,0) (2,1) (2,0); the per-hero row opens nothing
     assert facts[(1, 1, "UltimateKills")] == 2.0 and facts[(1, 1, "FirstPicks")] == 1.0
     assert facts[(1, 0, "FirstPicks")] == 2.0 and facts[(1, 0, "SupportKills")] == 1.0
+    assert facts[(1, 1, "FightSwing")] == pytest.approx(0.155) and facts[(1, 0, "FightSwing")] == pytest.approx(0.46)
     assert facts[(2, 1, "FirstPicks")] == 0.0 and facts[(2, 0, "FirstDeaths")] == 0.0  # no event: dense zeros
 
 

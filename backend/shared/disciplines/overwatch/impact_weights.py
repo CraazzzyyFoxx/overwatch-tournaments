@@ -4,11 +4,13 @@ Fitted 2026-10-31 on 2364 decisive training maps (2956 maps since 2024-10-31);
 ridge λ=300.0, prior scale 0.1825. Holdout: AUC v2 0.9720 vs v1 0.9694;
 MVP share by role tank 0.191, damage 0.380, support 0.429 vs slots tank 0.199, damage 0.398, support 0.402;
 hero bias: in-sample max 0.013 σ; holdout max/mean 0.422/0.125 σ vs role-only 0.648/0.172 σ (largest: hero 103, -0.422 σ).
+
+``FightSwing`` holds its prior: ``impact_v3`` is not fitted yet.
 """
 
 from typing import Final
 
-FITTED: Final = True
+FITTED: Final = False
 
 IMPACT_WEIGHTS: Final[dict[str, dict[str, float]]] = {
     "tank": {
@@ -32,6 +34,7 @@ IMPACT_WEIGHTS: Final[dict[str, dict[str, float]]] = {
         "FirstDeaths": -0.4036,
         "UltimateKills": 0.4455,
         "SupportKills": 0.2554,
+        "FightSwing": 1.0,
     },
     "damage": {
         "Eliminations": 1.3084,
@@ -54,6 +57,7 @@ IMPACT_WEIGHTS: Final[dict[str, dict[str, float]]] = {
         "FirstDeaths": -0.2717,
         "UltimateKills": 0.4496,
         "SupportKills": 0.2717,
+        "FightSwing": 1.0,
     },
     "support": {
         "Eliminations": 1.0285,
@@ -76,5 +80,6 @@ IMPACT_WEIGHTS: Final[dict[str, dict[str, float]]] = {
         "FirstDeaths": -0.2609,
         "UltimateKills": 0.5001,
         "SupportKills": 0.1295,
+        "FightSwing": 1.0,
     },
 }

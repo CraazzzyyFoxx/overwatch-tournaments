@@ -6,7 +6,7 @@ creates no alias, player or row: a hero it cannot resolve is handed on under its
 validator reports every miss, and an unresolvable map/mode raises ``DecodeError`` carrying both misses.
 
 ``derive_match`` adds the facts that need what only binding knows -- the active baselines and each seat's rank
-quintile (``rank_quintiles``): the ``impact_v2`` facts ``impact_points``, ``impact_rank``, ``overperformance_score``
+quintile (``rank_quintiles``): the ``impact_v3`` facts ``impact_points``, ``impact_rank``, ``overperformance_score``
 and, for the whole map, ``overperformance_badge`` and ``contrib_*`` (design 2026-10-31). It runs on decoded documents
 only; a producer's own document is never derived twice.
 
@@ -348,7 +348,12 @@ def _stat_rows(log: _Log, pid_of: dict[str, int], heroes: _Heroes) -> pd.DataFra
 
 
 def _facts(
-    log: _Log, pid_of: dict[str, int], heroes: _Heroes, kills: list[impact.KillRow], emit: Emit
+    log: _Log,
+    pid_of: dict[str, int],
+    teams: dict[int, str],
+    heroes: _Heroes,
+    kills: list[impact.KillRow],
+    emit: Emit,
 ) -> dict[int, str]:
     """Every player/hero/round fact except the baseline-dependent ones; returns observed roles (role codes)."""
     cumulative = _stat_rows(log, pid_of, heroes)
@@ -397,22 +402,21 @@ def _facts(
     match_derived["round"] = 0
     match_derived["hero_id"] = None
 
-    # Kill-feed counts (first picks, ...) are emitted per participant and round without a hero; round 0 is the
+    # Kill-feed counts (first picks, decisive kills, ...) are emitted per participant and round without a hero; round 0 is the
     # match-total sentinel, so the per-round rows are the only input and the match total is their sum.
-    events = impact.build_event_counts(kills, heroes.types, member_user_ids={pid: pid for pid in pid_of.values()})
+    events = impact.build_event_counts(kills, heroes.types, teams=teams)
     if not events.empty:
         stat_cols = list(impact_consts.EVENT_STATS)
         events = events[events["segment"] > 0].groupby(["player_id", "segment"], as_index=False)[stat_cols].sum()
     if not events.empty:
-        totals = events.groupby("player_id", as_index=False)[stat_cols].sum()
-        for stat_name in impact_consts.EVENT_STATS:
-            member = LogStatsName[stat_name]
-            for r in events.itertuples(index=False):
-                emit(member, r.player_id, int(r.segment), None, float(getattr(r, stat_name)))
-        for stat_name in impact_consts.EVENT_STATS:
-            member = LogStatsName[stat_name]
-            for r in totals.itertuples(index=False):
-                emit(member, r.player_id, 0, None, float(getattr(r, stat_name)))
+        totals = events.groupby("player_id", as_index=False)[stat_cols].sum().assign(segment=0)
+        for frame in (events, totals):
+            # Any kill or death gives a player a ``FightSwing``; the counts stay unobserved, not 0, until one happens.
+            counted = frame[frame[[name for name in stat_cols if name != "FightSwing"]].any(axis=1)]
+            for stat_name in stat_cols:
+                member = LogStatsName[stat_name]
+                for r in (frame if stat_name == "FightSwing" else counted).itertuples(index=False):
+                    emit(member, r.player_id, int(r.segment), None, float(getattr(r, stat_name)))
 
     playtime = final_cumulative[final_cumulative["stat_name"] == LogStatsName.HeroTimePlayed][
         ["player_id", "hero_id", "value"]
@@ -478,7 +482,8 @@ def decode(raw: bytes, ctx: DecodeContext) -> MatchDoc:
     def emit(stat: LogStatsName, pid: int, segment: int, hero: int | None, value: float) -> None:
         cells.append((stat.value, int(pid), int(segment), None if hero is None else int(hero), float(value)))
 
-    roles = _facts(log, pid_of, heroes, [kill for kill, _, _ in kills], emit)
+    sides = {pid_of[name]: team for name, team in handles}
+    roles = _facts(log, pid_of, sides, heroes, [kill for kill, _, _ in kills], emit)
     codes, by_pid = heroes.codes(), {index: name for name, index in pid_of.items()}
 
     facts = [
@@ -629,7 +634,8 @@ def _stints(
         for event in doc.events
         if event.type == "kill"
     ]
-    events = impact.build_event_counts(feed, hero_types, member_user_ids={m: m for m in member.values()})
+    sides = {seat.member_id: seat.encounter_team_id for seat in binding.participants.values()}
+    events = impact.build_event_counts(feed, hero_types, teams=sides)
     stints = impact.build_stints(stat_rows, events, hero_types)
     return stints, impact.dominant_roles(stints[stints["segment"] == 0])
 

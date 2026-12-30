@@ -1,6 +1,6 @@
 """Idempotent native OW backfill at every non-character segment.
 
-Raw and character facts remain untouched. The kill-feed event counts and every ``impact_v2`` fact are recomputed from
+Raw and character facts remain untouched. The kill-feed event counts and every ``impact_v3`` fact are recomputed from
 the stored per-hero facts, the stored kill feed (fights are re-assigned deterministically) and the active baselines;
 ownership always comes from match_player, even after a roster change or removal. Each caller's per-match commit
 includes complete evidence and tracked JSON fight updates.
@@ -152,7 +152,7 @@ class BackfillService:
         if baselines is None:
             raise RuntimeError("Impact baselines are not computed — run recompute first")
 
-        events = impact.build_event_counts(kill_feed, hero_types, member_user_ids={m: m for m in ownership})
+        events = impact.build_event_counts(kill_feed, hero_types, teams=ownership)
         stints = impact.build_stints(stat_rows, events, hero_types)
         roles = impact.dominant_roles(stints[stints["segment"] == 0])
         by_encounter = await match_quintiles(session, [(match.encounter_id, m, role) for m, role in roles.items()])

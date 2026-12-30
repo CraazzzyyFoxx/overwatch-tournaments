@@ -1,11 +1,11 @@
-"""Backfill and baseline persistence with real database mutations (``impact_v2``).
+"""Backfill and baseline persistence with real database mutations (``impact_v3``).
 
 The frozen-P3 golden (``fixtures/stats_derived_parity.json``) proves equality with the LEGACY implementation, which
-cannot produce ``impact_v2`` values. What it still pins -- and what is compared here, exactly -- is everything the
+cannot produce ``impact_v3`` values. What it still pins -- and what is compared here, exactly -- is everything the
 impact formula never touches: the raw and character facts, the kill-feed event counts, the fight assignments, the
 audit evidence and the score resolution. The MVP outputs (``performance*``, ``impact_*``, ``overperformance_*``,
-``contrib_*``) are filtered out of both sides; their numbers are covered by ``test_overwatch_impact_scoring.py`` and by
-the derive/backfill agreement test ``test_ow_derive_parity.py``.
+``contrib_*``) and ``fight_swing`` are filtered out of both sides; their numbers are covered by
+``test_overwatch_impact_scoring.py`` and by the derive/backfill agreement test ``test_ow_derive_parity.py``.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from shared import models
 from shared.core import enums
-from shared.core.impact import CONTRIBUTION_STATS, FORMULA_VERSION, IMPACT_FEATURES, RANK_QUINTILES
+from shared.core.impact import CONTRIBUTION_STATS, EVENT_STATS, FORMULA_VERSION, IMPACT_FEATURES, RANK_QUINTILES
 from shared.disciplines import discipline
 from shared.disciplines.overwatch import baselines as baseline_module
 from shared.disciplines.overwatch import impact_weights, rank_quintiles
@@ -43,7 +43,7 @@ from shared.services.stats_evidence import owner_scopes
 from src.services.match_logs.objectiveless import resolve_encounter_maps
 
 GOLDEN = Path(__file__).parent / "fixtures" / "stats_derived_parity.json"
-EVENT_CODES = frozenset({"first_picks", "first_deaths", "ultimate_kills", "support_kills"})
+EVENT_CODES = frozenset(enums.LogStatsName[name].value for name in EVENT_STATS)
 IMPACT_CODES = frozenset(
     {
         "impact_points",
@@ -189,7 +189,8 @@ async def _load_players(session: AsyncSession, match_id: int):
 
 
 def _event_rows(rows: list[dict]) -> list[dict]:
-    return [row for row in rows if row["hero_id"] is None and row["stat_code"] in EVENT_CODES]
+    """The event counts the frozen golden knows; it predates ``fight_swing``."""
+    return [row for row in rows if row["hero_id"] is None and row["stat_code"] in EVENT_CODES - {"fight_swing"}]
 
 
 def _comparable(rows: list[dict]) -> list[dict]:
@@ -206,7 +207,7 @@ def _preserved_facts(rows: list[dict]) -> list[dict]:
 
 
 def _assert_derived_coverage(before: list[dict], after: list[dict]) -> None:
-    """Every hero-less player/segment group receives exactly the four event counts, and the impact facts are
+    """Every hero-less player/segment group receives exactly the event counts, and the impact facts are
     internally consistent: a rank for every point, contributions and badge at segment 0 only, no duplicate."""
     groups = {
         (row["match_id"], row["user_id"], row["team_id"], row["round"])
@@ -572,7 +573,7 @@ async def _scores(session: AsyncSession, ids: dict[str, int]) -> dict:
 
 
 async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict:
-    """Seed hand-built ``impact_v2`` baselines through the production recompute, then backfill the fixture matches."""
+    """Seed hand-built ``impact_v3`` baselines through the production recompute, then backfill the fixture matches."""
     await baseline_module.baseline_service.invalidate_cache(discipline="overwatch")
     recomputed = await seed_synthetic_baselines(session, ids)
     assert await baseline_module.baseline_service.get_active(session, discipline="overwatch") is not None
