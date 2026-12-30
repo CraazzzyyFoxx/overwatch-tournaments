@@ -199,11 +199,10 @@ docker exec db_postgres psql -U system -d postgres -c 'SELECT line_number, datab
   -c 'SHOW max_slot_wal_keep_size'
 ```
 
-**5. Production: the slot.** From here on production keeps WAL for the other side, so go on with step 6 at once. The first
-command must show 25 GB or more available:
+**5. Production: the slot.** First `df -h /`: go on only with 25 GB or more available. From here on production keeps WAL
+for the other side, so go on with step 6 at once.
 
 ```bash
-df -h /
 docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)
   WHERE current_setting('max_slot_wal_keep_size') = '8GB'"
 ```
