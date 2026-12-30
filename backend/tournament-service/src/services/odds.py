@@ -26,9 +26,8 @@ class OddsService:
         """The odds of an existing tournament; no number while either prediction is open, whoever asks."""
         # Read before the check: odds stored after it could belong to a prediction that opened meanwhile.
         row = await self.repo.get(session, tournament_id)
-        for round_number in (1, 2):
-            if await prediction_service.open_team_count(session, tournament_id, round_number) is not None:
-                return _without_numbers("hidden")
+        if await prediction_service.is_open(session, tournament_id):
+            return _without_numbers("hidden")
         if row is None or row.status == "unsupported":
             return _without_numbers("none")
         start = row.start or {}

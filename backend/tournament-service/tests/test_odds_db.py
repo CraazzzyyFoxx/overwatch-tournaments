@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import sqlalchemy as sa
 
 from shared import models
 from shared.repository import AnalyticsTournamentOddsRepository
 from src.rpc import odds
+from src.services.prediction import prediction_service
 from tests._rpc_fakes import CapturingBroker, make_identity
 from tests.test_predictions_db import NOW, GroupCase
 
@@ -91,6 +93,22 @@ class OddsTests(GroupCase):
 
         await self.encounter(0, 1, started_at=NOW)
         self.assertEqual("live", await self.state())
+
+    async def test_a_group_deleted_during_the_read_does_not_free_the_numbers(self) -> None:
+        """Without its only started matches the first prediction is open again, which must not hide the open second."""
+        await self.store()
+        await self.play_group()
+        await self.move(self.group_node_id, "completed")
+        await self.move(self.playoff_node_id, "ready")
+        standing = prediction_service._standing
+
+        async def then_delete(session: Any, tournament_id: int) -> Any:
+            found = await standing(session, tournament_id)
+            await self.change(sa.delete(models.Encounter).where(models.Encounter.tournament_id == tournament_id))
+            return found
+
+        with patch.object(prediction_service, "_standing", then_delete):
+            self.assertEqual("hidden", await self.state())
 
     async def test_nothing_to_show(self) -> None:
         await self.play_group()

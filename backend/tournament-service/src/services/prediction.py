@@ -493,6 +493,13 @@ class PredictionService:
         standing = first if round_number == 1 else await self._second_standing(session, tournament_id, first)
         return len(standing.team_ids) if standing is not None and standing.state == "open" else None
 
+    async def is_open(self, session: AsyncSession, tournament_id: int) -> bool:
+        """Whether either prediction is open. Both are judged by one reading of the first: read twice, it could reopen
+        in between and hide the second."""
+        first = await self._standing(session, tournament_id)
+        second = await self._second_standing(session, tournament_id, first)
+        return first.state == "open" or (second is not None and second.state == "open")
+
     async def settled(self, session: AsyncSession, tournament_id: int) -> list[Settled]:
         """What everybody earned, once the final places are known; empty before that."""
         first = await self._standing(session, tournament_id)
