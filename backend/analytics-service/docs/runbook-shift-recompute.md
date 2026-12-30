@@ -6,7 +6,7 @@ The final methodology (after reverting the merit rewrite):
 - **OpenSkill** — the encounter-level Plackett-Luce replay over the 10 most recent tournaments by start date; `shift` = current division − the division of μ, `shift_sd` = σ in canonical divisions (σ/100 on the canonical grid).
 - **OpenSkill + ML** — a team-dominant backbone (`shift_w_team`·Linear-team + `shift_w_os`·OpenSkill-mu) **plus an additive, clamped individual skill term** (player strength's `local_zscore` vs the same role + the adjacent division). Everyone the v1 ratings score gets a row; a player without a match log gets the backbone alone (`log_coverage` 0). A tournament with no log at all gets no rows. The strength/ceiling of the individual term are **rank-dependent**: they decay linearly with the canonical division number (1 = top … 40 = bottom) — small at the ceiling (the same +N up there is rare, noisy and pinned against the claim cap), large at the bottom. There is no NNLS fit. The backbone carries all of the team result: strength has it removed, so the individual scales are small and only a clear outlier moves. The individual term is symmetric: without an MVP lift a negative `local_zscore` lowers the shift; with one, the larger term applies. The MVP lift counts only with ≥ 5 logged matches. `shift_sd`² = (w_team·sd_team)² + (w_os·sd_os)² + sd_indiv², sd_indiv = the active individual term's per-match scale / √(logged matches); a positive shift scaled by the placement gate scales its sd too; newcomers keep the backbone sd only. An unknown component sd leaves `shift_sd` NULL (the forecast holds).
 - **Player strength** (`analytics.performance`, algorithm row `Performance ML v2`: the names are storage keys) — over a tournament's scored maps, the playtime-weighted mean of a map's impact minus the usual impact of everyone with the same result (win, loss, draw), times `n/(n+3)`; `confidence` = `n/(n+3)`. Computed at inference from the stored `impact_points`: there is nothing to train and no artifact. Its cohort, and the key of the flag histories, is the role the player **played** (hero class with the most playtime), not the one on the roster.
-- **The smurf flag** additionally catches a strong outlier within the cohort (`local_zscore ≥ SMURF_STRONG_LOCAL_Z`) at any rank; its MVP-dominance rule needs ≥ 5 logged matches.
+- **The low-rank estimate** (`analytics.player_anomaly`, `kind = 'underrated'`) — the chance that at the next tournament in the workspace the player's rank is raised by 200 or more beyond the median change: a logistic regression over the team's map balance, the first appearance in the role, strength, the rank percentile in the role and the rank scale. Stored from 0.15, for at most a fifth of the players with a strength row. Its weights are code (`underrated_weights.py`), fitted by hand: [README](../README.md#data-owned).
 - **The forecast division is read-time and probabilistic** (`src/domain/forecast.py`): the player's mis-rating is taken as N(`shift`, `shift_sd`²) in canonical divisions; the shown move is the largest k ≤ 3 with P(m ≥ k − 0.5) ≥ `FORECAST_CONFIDENCE_THRESHOLD` (promote), else the same for a drop, else hold. The API `confidence` is the probability of the shown outcome (for hold P(−0.5 < m < 0.5)); a row without `shift_sd` holds with confidence 0. The move is applied on the canonical ladder and maps back to the nearest tier of the tournament's grid (never outside it).
 
 ## After a release that changes strength or the impact formula
@@ -20,6 +20,7 @@ the impact formula (`FORMULA_VERSION`) does its steps 1 and 2 before step 4.
 | 3 | Shift weights (right after the rollout when steps 1 and 2 do not apply) | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
 | 4 | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
 | 5 | Achievements, per workspace | `POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, discipline in the body | the impact formula changed |
+| 6 | Weights of the low-rank estimate, for the next release | from a checkout, in `backend/analytics-service`: `uv run python fit_underrated_weights.py --write` | strength or the impact formula changed; after step 4 |
 
 `$ML` and `$LATEST` are defined under "Recompute on the prod host". Before step 3 check that `backend/env/analytics.env` does
 not set `SHIFT_W_TEAM` or `SHIFT_INDIV_SCALE_*`: the environment wins over the defaults.
@@ -69,8 +70,6 @@ run its `backfill --models performance` and `train --models shift`.
 | `SHIFT_CLAMP_TOP_GRID_REF` (20.0) | output clamp: top = `grid_n_div/REF` divisions (20-tier→±1, 40-tier→±2), bottom = ±3; cuts +3 for high ranks from ANY source (incl. os_shift) | snapshotted at train → retrain shift |
 | `SHIFT_DOMINANCE_GAIN` (6.0), `SHIFT_DOMINANCE_CAP` (3.0) | raw MVP-dominance lift (≥ 5 logged matches): `(mvp_dominance−0.5)·gain` clamped to `cap`, max-blended with the local term (without a lift the local term applies alone, both signs), limited ONLY by the output clamp (bypassing the soft individual clamp) → an obvious hard carry reaches the rank ceiling | snapshotted at train → retrain shift |
 | `SHIFT_PLACEMENT_FLOOR` (0.0) | gates the POSITIVE individual lift by the team's final placement: factor ∈[floor,1] (1.0 champion → floor last place); 0.0 = no + at all for last place, even with excellent personal play | snapshotted at train → retrain shift |
-| `SMURF_STRONG_LOCAL_Z` (1.5) | strong-outlier threshold for the flag | read at infer → backfill anomalies |
-| `SMURF_MVP_DOMINANCE` (0.75) | raw MVP-dominance threshold (average `impact_rank` place across the match log, ≥ 5 logged matches) for the `raw_mvp_dominance` smurf flag | read at infer → backfill anomalies |
 | `STANDINGS_PROB_SHARPENING` (1.5) | spread of predicted placements | snapshotted at train standings |
 | `FORECAST_CONFIDENCE_THRESHOLD` (0.8) | certainty a shown climb/drop needs | read-time (no recompute) |
 
@@ -98,7 +97,7 @@ ML="$COMPOSE exec -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src
 #    shifts of finished tournaments
 $ML train --cutoff $LATEST --models shift
 $ML backfill --from $SINCE --to $(date -u +%F)
-#   ^ backfill (without --models) updates strength + player_anomalies (smurf) + shift + standings + match_quality
+#   ^ backfill (without --models) updates strength + player_anomalies + shift + standings + match_quality
 
 # 2) v1 Points/Linear/OpenSkill — a compute job (v1 recalc + v2 infer together) via the API (analytics.update
 #    permission). The v1 recalc of a tournament also rewrites the v1 rows of every later (by start date) tournament of
@@ -110,7 +109,7 @@ curl -X POST https://<api-host>/api/v1/analytics/jobs -H "Authorization: Bearer 
 ```
 
 ## Tuning
-Individual-skill strength/ceiling (rank-dependent) / flag threshold / output clamp — via env (`SHIFT_INDIV_SCALE_TOP|BOTTOM`/`SHIFT_INDIV_CLAMP_TOP|BOTTOM`/`SHIFT_CLAMP_TOP_GRID_REF`/`SMURF_STRONG_LOCAL_Z`), then `train --models shift` (for the weights) + backfill. `LINEAR_SHIFT_SCALE` — v1 recompute only (compute job), no retrain.
+Individual-skill strength/ceiling (rank-dependent) / output clamp — via env (`SHIFT_INDIV_SCALE_TOP|BOTTOM`/`SHIFT_INDIV_CLAMP_TOP|BOTTOM`/`SHIFT_CLAMP_TOP_GRID_REF`), then `train --models shift` (for the weights) + backfill. `LINEAR_SHIFT_SCALE` — v1 recompute only (compute job), no retrain.
 
 ## Verification (read-only)
 ```bash
@@ -121,8 +120,8 @@ $COMPOSE exec analytics-worker python -m src.services.ml.cli --discipline overwa
   tournament) and `no_moves`. A method earns the default only if it beats `organizer`; agreement with organizer moves
   (`backtest`) is secondary — organizers move players while looking at this analytics.
 - UI spot check: climb/drop appear only at confidence ≥ `FORECAST_CONFIDENCE_THRESHOLD`; a player promoted last time
-  gets no renewed climb from the same results; a strong skill outlier is flagged (smurf) at any rank; manual admin
-  shifts are intact.
+  gets no renewed climb from the same results; at most a fifth of the players with a strength row carry the low-rank
+  estimate; manual admin shifts are intact.
 
 ## Safety / rollback
 - The recompute **does not touch** the manual shift (`AnalyticsPlayer.shift`, an admin-panel field) — only `change_shift`.

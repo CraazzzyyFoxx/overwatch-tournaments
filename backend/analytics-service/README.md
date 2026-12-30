@@ -55,8 +55,15 @@ sets 9108 and is consistent. This is a defect, not a convention.
 - **Anomaly review** — reviewer verdicts on flagged performances, unique per
   `(tournament, player, kind)`, so a reviewed anomaly is not raised again on recompute.
   The public tournament read carries flags only for a viewer with `analytics.update` in the
-  tournament's own workspace; everyone else gets empty `anomalies`. The player-anomaly and
-  feedback reads, and `anomaly_flags` of match quality, need the global `analytics.update`.
+  tournament's own workspace; everyone else gets empty `anomalies`. The same right answers
+  them (`feedback_submit`), and only a flag that exists takes an answer. The player-anomaly
+  and feedback reads, and `anomaly_flags` of match quality, need the global `analytics.update`.
+- **The low-rank estimate** (`kind = 'underrated'`) — `score` is the chance that at the
+  player's next tournament in the workspace the rank is raised by 200 or more beyond the
+  median change. `confirmed` answers "raise the rank", `dismissed` "the rank is right". The
+  stored score is the one before the answer; the reads add the answer
+  (`DisciplineSpec.answered_estimate`, which needs no analytics module). No answer changes a
+  rank. How it is fitted: "Fitting the low-rank estimate" below.
 - **Hidden tournaments** — the public reads of one tournament, its analytics and streaks,
   answer 404 to a viewer who may not see it.
 
@@ -155,6 +162,14 @@ direct connection (`-e POSTGRES_HOST=postgres -e POSTGRES_PORT=5432 -e DB_PGBOUN
 stored shift) on who wins the duel encounters of the next tournament: per method k of P(home wins) = σ(−k·Δlevel),
 log-loss, Brier, AUC and coverage of stored rows.
 
+**Fitting the low-rank estimate.** The weights are constants in
+`shared/disciplines/overwatch/underrated_weights.py`, one set for all workspaces; nothing learns at runtime.
+`uv run python fit_underrated_weights.py`, run from this directory against the production database, only reads: it fits
+on every known outcome and on the answers given before the next tournament started, and prints four checks and the number
+of new outcomes since the last fit. `--write` rewrites the file when every check passes; review and release it like code.
+Refit when the script says a refit is due (300 new outcomes, about twice a year) and after a change of the impact or
+strength formula, once the strength of past tournaments is recomputed.
+
 The P4 regression oracle (`tests/fixtures/stats_feature_parity.json`) covers the encounter, round,
 dominance and profile families; it supplies no fitted artifact. The frozen pre-move evidence for
 standings/shift prediction frames and the predictions of small fitted fixture estimators is
@@ -201,9 +216,8 @@ Settings that change behaviour:
   `SHIFT_DOMINANCE_*` keep their meaning after `impact_v2`: dominance is now derived from
   `impact_rank`. New weights need one retrain of Shift v2 and apply to active and future
   tournaments only (historical shifts are not recomputed).
-- `LINEAR_SHIFT_SCALE` and `SMURF_STRONG_LOCAL_Z` / `SMURF_MVP_DOMINANCE` — v1 linear scale
-  (applied at read time; recompute v1 shifts to refresh stored rows) and the smurf flag
-  thresholds.
+- `LINEAR_SHIFT_SCALE` — v1 linear scale (applied at read time; recompute v1 shifts to refresh
+  stored rows).
 - `FORECAST_CONFIDENCE_THRESHOLD` (0.8) — the probability a climb/drop needs before the
   forecast shows it; applied at read time, no recompute.
 - `WORKER_METRICS_PORT` — Prometheus exposition only, not an API.
