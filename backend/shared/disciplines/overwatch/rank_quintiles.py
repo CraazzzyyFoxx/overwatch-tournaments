@@ -1,4 +1,4 @@
-"""Rank quintiles of the expectation axis (``impact_v2`` design §5).
+"""Rank quintiles of the expectation axis (the impact design §5).
 
 A player's quintile is the mid-rank percentile of their rank for the role they played, among the players of that role
 in the same owner (a tournament, or a pickup mix). ``quintile_of`` is the pure rule; ``match_quintiles`` reads the

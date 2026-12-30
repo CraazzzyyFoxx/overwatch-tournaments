@@ -4,7 +4,10 @@ Host knobs (``AlgorithmConfig.mix_rules``) plus the run's format become the engi
 ``config.mix_rules``; the engine's per-variant verdicts become
 ``statistics.mix_balancer_rules`` and ``variant.annotations[kind]``. An annotation keeps
 the spec it was scored with, so a host's seat swap re-scores exactly the rule the run
-used (:func:`evaluate_variant_rules`), whatever the host's preferences say by then.
+used (:func:`evaluate_variant_rules`), whatever the host's preferences say by then. Once
+the host moves a player between lanes (:func:`exchange_lanes`) the annotation carries
+``manual: true`` and its groups are scored as they stand instead of searched again. The
+mark sits beside ``rule``, not in it: the engine refuses a spec with an unknown field.
 
 A new rule is a ``RuleSpec`` variant in Rust, a field of ``MixRules`` and a branch in
 :func:`resolve_mix_rules`; everything downstream is keyed by the rule's ``kind``.
@@ -22,7 +25,14 @@ from shared.domain.team_format import TeamFormat
 from src.domain.balancer import native
 from src.domain.balancer.config.defaults import AlgorithmConfig
 
-__all__ = ("evaluate_variant_rules", "lane_layout", "resolve_mix_rules", "variant_annotations")
+__all__ = (
+    "evaluate_variant_rules",
+    "exchange_lanes",
+    "lane_layout",
+    "lanes_set_by_hand",
+    "resolve_mix_rules",
+    "variant_annotations",
+)
 
 
 def lane_layout(team_format: TeamFormat | None) -> tuple[int, ...]:
@@ -72,18 +82,40 @@ def variant_annotations(
     }
 
 
+def _lane_annotation(variant: Mapping[str, typing.Any]) -> dict[str, typing.Any]:
+    return (variant.get("annotations") or {}).get("lane_matchup") or {}
+
+
+def lanes_set_by_hand(variant: Mapping[str, typing.Any]) -> bool:
+    return _lane_annotation(variant).get("manual") is True
+
+
+def exchange_lanes(variant: Mapping[str, typing.Any], first_uuid: str, second_uuid: str) -> bool:
+    """Put two players in each other's lane and mark the lanes set by hand; ``False`` when no two lanes hold them."""
+    annotation = _lane_annotation(variant)
+    lanes = [lane for team in annotation.get("teams", ()) for lane in team]
+    first = next((lane for lane in lanes if first_uuid in lane), None)
+    second = next((lane for lane in lanes if second_uuid in lane), None)
+    if first is None or second is None or first is second:
+        return False
+    first[first.index(first_uuid)], second[second.index(second_uuid)] = second_uuid, first_uuid
+    annotation["manual"] = True
+    return True
+
+
 def evaluate_variant_rules(variant: dict[str, typing.Any], players: Mapping[str, typing.Any]) -> None:
     """Re-score a hand-edited variant's rules in place: its annotations and ``mix_balancer_rules``.
 
     ``players`` is the lobby document's ``players`` map; ratings are the document's,
     which for a ranker mix are the open ranks shown, not the hidden ones the run used.
     A variant the engine cannot read loses its rule verdicts: stale lanes would be
-    worse than none.
+    worse than none. Unless they were set by hand: those are not dropped, ``ValueError``.
     """
     annotations = variant.get("annotations")
     if not isinstance(annotations, dict) or not annotations:
         return
     statistics = variant.setdefault("statistics", {})
+    by_hand = {kind: a["teams"] for kind, a in annotations.items() if a.get("manual") is True}
     try:
         rosters = [team["roster"] for team in variant["teams"]]
         seated = sorted({str(uuid) for roster in rosters for uuids in roster.values() for uuid in uuids})
@@ -112,9 +144,14 @@ def evaluate_variant_rules(variant: dict[str, typing.Any], players: Mapping[str,
             },
             "teams": rosters,
         }
+        if by_hand:
+            # Only then: a balancer_native older than the field refuses it.
+            request["groups"] = by_hand
         verdicts = native.evaluate_mix_rules(request)["rules"]
-    except KeyError, TypeError, ValueError:
-        logger.exception("Mix rules could not re-score a hand-edited variant; dropping its rule verdicts")
+    except (KeyError, TypeError, ValueError) as exc:
+        logger.exception("Mix rules could not re-score a hand-edited variant")
+        if by_hand:
+            raise ValueError("lanes set by hand could not be scored") from exc
         variant.pop("annotations", None)
         statistics.pop("mix_balancer_rules", None)
         return

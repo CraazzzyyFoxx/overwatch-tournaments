@@ -14,13 +14,17 @@ __all__ = (
     "PredictionPick",
     "PredictionShare",
     "PredictionState",
+    "PredictionSummary",
     "PredictionWrite",
+    "SecondPredictionState",
+    "SecondPredictions",
     "TournamentPredictionRow",
     "TournamentPredictions",
     "WorkspacePredictionRow",
 )
 
 PredictionState = Literal["unavailable", "open", "closed", "finished"]
+SecondPredictionState = Literal["expected", "open", "closed", "finished"]
 
 
 class PredictionPick(BaseModel):
@@ -32,8 +36,11 @@ class PredictionPick(BaseModel):
 
 class MyPrediction(BaseModel):
     picks: list[PredictionPick]
+    #: The person's result in the tournament, ``rank`` too: over both of their predictions.
     points: int | None
     rank: int | None
+    #: How many people the rank is out of.
+    people: int | None
 
 
 class PredictionShare(BaseModel):
@@ -44,9 +51,8 @@ class PredictionShare(BaseModel):
     count: int
 
 
-class TournamentPredictions(BaseModel):
-    state: PredictionState
-    #: How many places are predicted: min(3, teams); 0 while ``unavailable``.
+class PredictionSummary(BaseModel):
+    #: How many places are predicted: min(3, teams); 0 while nothing can be.
     places: int
     team_ids: list[int]
     #: How many people made a prediction.
@@ -56,9 +62,22 @@ class TournamentPredictions(BaseModel):
     shares: list[PredictionShare] | None
 
 
+class SecondPredictions(PredictionSummary):
+    #: ``expected``: they open once the group is over and the playoff teams are known.
+    state: SecondPredictionState
+
+
+class TournamentPredictions(PredictionSummary):
+    state: PredictionState
+    #: The predictions made between the group and the playoff; null when there are none to make or to show.
+    second: SecondPredictions | None
+
+
 class PredictionWrite(BaseModel):
     #: The team on the first place, then the second, then the third; exactly ``places`` of them.
     team_ids: list[int]
+    #: 1 is the prediction made before the first match, 2 the one made before the playoff.
+    round: Literal[1, 2] = 1
 
 
 class PredictionLeaderboardQueryParams(BaseModel):
@@ -72,6 +91,8 @@ class TournamentPredictionRow(BaseModel):
     person: PersonDisplayRead
     points: int | None
     picks: list[PredictionPick]
+    #: The second prediction; empty while it is open.
+    second_picks: list[PredictionPick]
 
 
 class WorkspacePredictionRow(BaseModel):

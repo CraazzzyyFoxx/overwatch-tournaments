@@ -107,7 +107,7 @@ def call_engine(function: str, request_json: str, progress_callback: ProgressCal
 
 
 def evaluate_mix_rules(request: Mapping[str, Any]) -> dict[str, Any]:
-    """The mix engine's rules on a fixed seating: ``{request, teams}`` -> ``{rules}``."""
+    """The mix engine's rules on a fixed seating: ``{request, teams, groups?}`` -> ``{rules}``."""
     return json.loads(load_native_module().evaluate_mix_rules(json.dumps(request)))
 
 

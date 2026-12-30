@@ -9,6 +9,7 @@ def test_new_log_stats_members_exist():
         "FirstDeaths",
         "UltimateKills",
         "SupportKills",
+        "FightSwing",
         "ImpactPoints",
         "ImpactRank",
         "OverperformanceScore",

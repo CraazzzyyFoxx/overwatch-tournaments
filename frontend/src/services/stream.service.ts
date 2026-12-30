@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/fetch";
-import type { EncounterVods, StreamVods, TournamentStreams } from "@/types/stream.types";
+import type { EncounterLive, EncounterVods, StreamVods, TournamentStreams } from "@/types/stream.types";
 
 export default class streamService {
   /**
@@ -28,6 +28,17 @@ export default class streamService {
   static async getEncounterVods(encounterId: number): Promise<EncounterVods> {
     return apiFetch(`/api/v1/streams/encounter/${encounterId}/vods`, {
       skipWorkspace: true,
+    }).then((response) => response.json());
+  }
+
+  /** Where the map in play stood a few minutes ago; the server holds back anything fresher. Public read, as above. */
+  static async getEncounterLive(
+    encounterId: number,
+    opts: { timeout?: number } = {}
+  ): Promise<EncounterLive> {
+    return apiFetch(`/api/v1/streams/encounter/${encounterId}/live`, {
+      skipWorkspace: true,
+      timeout: opts.timeout,
     }).then((response) => response.json());
   }
 

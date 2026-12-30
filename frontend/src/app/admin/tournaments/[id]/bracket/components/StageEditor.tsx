@@ -40,6 +40,7 @@ import { useFlowPath } from "@/hooks/useFlowPath";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { stepsTo } from "@/lib/tournament/flow-path";
 import adminService from "@/services/admin.service";
+import { mayTakeFromStage } from "@/lib/flow/stageFeed";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import type { Stage, StageNodeStatus, Tournament } from "@/types/tournament.types";
@@ -69,6 +70,7 @@ import { StageItemsSection } from "./StageItemsSection";
 import { BestOfSection } from "./stage-settings/BestOfSection";
 import { ScoringSection } from "./stage-settings/ScoringSection";
 import { GeneralSection } from "./stage-settings/GeneralSection";
+import { FeedSeatsSection } from "./stage-settings/FeedSeatsSection";
 import { SeedingSection } from "./stage-settings/SeedingSection";
 import { SwissSection } from "./stage-settings/SwissSection";
 import { TiebreakersSection } from "./stage-settings/TiebreakersSection";
@@ -528,6 +530,7 @@ export function StageEditor({
             >
               <AdvancementRows stage={stage} stageType={form.stageType} advancement={advancement} />
             </GeneralSection>
+            {isBracket && mayTakeFromStage(advancement.feed) ? <FeedSeatsSection stage={stage} /> : null}
             <SeedingSection form={form} onChange={patchForm} />
             {isFfaForm ? <FfaScoringSection form={form} onChange={patchForm} saveError={saveError} /> : null}
             {/* Under the advance count it checks, over the Points part's bye. */}

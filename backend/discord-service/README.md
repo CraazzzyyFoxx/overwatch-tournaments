@@ -125,7 +125,8 @@ uploader is told to ask an administrator to select the encounter/game and retry.
 one durable `match_log_result` work queue; any replica can consume one, because the event says which
 message it answers. The handler fetches that message (a message deleted or hidden since is acked and
 logged) and **adds** the verdict: `ok` for a processed file; `ok` + `warn` and a reply naming the
-file and its error for anything else — `ok` stays, since the upload itself went through. It never
+file and its error for anything else, or what a processed or parked log lacks (`missing_events`; not on a
+message older than a day, so a newly watched channel's history gets no advice) — `ok` stays, since the upload itself went through. It never
 removes a reaction, so on a message with several logs a later success cannot take back an earlier
 file's `warn`, and adding a reaction the bot already has is a no-op.
 
@@ -349,8 +350,8 @@ at once. Every click logs one line with `action`, `target`, `status` and `code`.
 
 **Match logs.** Passive: post a `.txt`, `.log`, or `.json` file in a monitored channel and the bot
 reacts `owt_ok` / `owt_warn` / `owt_error`. Failures include the correlated error text, and
-awaiting-link includes an actionable administrator-link-and-retry reply, even for a single
-attachment, in the guild's preferred locale (ru/en). Reactions are reconciled so a reprocessed
+awaiting-link includes an actionable administrator-link-and-retry reply, and a log without kills or
+ultimates says what to switch on in the lobby, even for a single attachment, in the guild's preferred locale (ru/en). Reactions are reconciled so a reprocessed
 message reflects its current result.
 
 ### Operator tools

@@ -400,11 +400,16 @@ def team_fit_config(
     return FitConfig(role_impact=impact)
 
 
-def validate_current_pick(draft_session: DraftSession, pick: DraftPick, *, expected_version: int) -> None:
+def validate_current_pick(
+    draft_session: DraftSession, pick: DraftPick, *, expected_version: int, expected_team_id: int | None = None
+) -> None:
     if draft_session.status != DraftStatus.LIVE.value:
         raise _err("draft_not_live", "Draft is not live")
     if pick.id != draft_session.current_pick_id or pick.status != DraftPickStatus.ON_CLOCK.value:
         raise _err("pick_not_on_clock", "This is not the current on-clock pick")
+    # A round seated by team average may hand the same pick to another team after a rollback.
+    if expected_team_id is not None and pick.draft_team_id != expected_team_id:
+        raise _err("pick_not_on_clock", "Another team is on the clock for this pick now")
     if pick.version != expected_version:
         raise pick_conflict(pick)
 

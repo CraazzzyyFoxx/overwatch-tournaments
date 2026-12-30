@@ -257,15 +257,19 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         self.session.add_all(teams)
         await self.session.flush()
 
-        def predict(auth, tournament, *picks):
+        def predict(auth, tournament, *picks, **columns):
             self.session.add_all(
-                models.Prediction(tournament_id=tournament.id, auth_user_id=auth.id, place=place, team_id=team.id)
+                models.Prediction(
+                    tournament_id=tournament.id, auth_user_id=auth.id, place=place, team_id=team.id, **columns
+                )
                 for place, team in picks
             )
 
         predict(self.donor, clash, (1, teams[0]), (2, teams[1]), (3, teams[2]))
         predict(self.survivor, clash, (1, teams[2]), (2, teams[0]))
         predict(self.donor, donors_only, (1, teams[3]), (2, teams[4]), (3, teams[5]))
+        # The second prediction of a tournament is another one: the survivor made none.
+        predict(self.donor, clash, (1, teams[0]), (2, teams[1]), round=2)
         await self.session.flush()
 
         preview = await self.preview()
@@ -274,12 +278,14 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         rows = await self.session.execute(
             sa.select(models.Prediction.team_id, models.Prediction.auth_user_id, models.Prediction.place)
             .where(models.Prediction.tournament_id.in_([clash.id, donors_only.id]))
-            .order_by(models.Prediction.tournament_id, models.Prediction.place)
+            .order_by(models.Prediction.tournament_id, models.Prediction.round, models.Prediction.place)
         )
         self.assertEqual(
             [
                 (team.id, self.survivor.id, place)
-                for team, place in zip((teams[2], teams[0], *teams[3:]), (1, 2, 1, 2, 3), strict=True)
+                for team, place in zip(
+                    (teams[2], teams[0], teams[0], teams[1], *teams[3:]), (1, 2, 1, 2, 1, 2, 3), strict=True
+                )
             ],
             [tuple(row) for row in rows],
         )

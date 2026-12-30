@@ -253,6 +253,8 @@ pruning; none are sent unless a rule fits the run, and without them the engine i
 
 The returned seating per variant is stored as `annotations.lane_matchup.teams` (lanes per team, in
 `variant.teams` order, lane `i` facing lane `i`), the penalty as `statistics.mix_balancer_rules`.
+Once the host swaps two teammates' lanes, the annotation carries `manual: true`: the penalty is then
+the same formula for those lanes, without the min, until the next balance.
 
 ## Parameters
 

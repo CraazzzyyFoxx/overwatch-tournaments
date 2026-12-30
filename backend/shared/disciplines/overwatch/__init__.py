@@ -238,6 +238,11 @@ SPEC = DisciplineSpec(
     identity_provider=SocialProvider.BATTLENET,
     stat_defs=STAT_DEFS,
     event_types=EVENT_TYPES,
+    # The lobby code writes each only when its host switched it on. A Workshop row type is the code of its event.
+    expected_events={
+        "kills": ("kill",),
+        "ultimates": ("ultimate_charged", "ultimate_start", "ultimate_end"),
+    },
     # The MVP badge is a stored fact (``overperformance_badge``): no member totals are ranked at read time.
     member_total_stats=(),
     configure_runtime=_configure_runtime,

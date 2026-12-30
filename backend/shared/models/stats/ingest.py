@@ -132,6 +132,8 @@ class IngestJob(db.TimeStampIntegerMixin):
         ),
         nullable=True,
     )
+    #: The match number our lobby code wrote into the log: the file's claim, so it may name nothing.
+    lobby_encounter_id: Mapped[int | None] = mapped_column(sa.Integer(), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 

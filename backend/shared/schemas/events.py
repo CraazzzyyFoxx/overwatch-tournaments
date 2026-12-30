@@ -114,6 +114,9 @@ class ProcessIngestJobEvent(BaseEvent):
     # A Discord upload's message, threaded from ``UploadMatchLogEvent`` to the job's ``MatchLogProcessedEvent``.
     channel_id: int | None = Field(default=None, description="Discord channel of the upload, echoed on the result")
     message_id: int | None = Field(default=None, description="Discord message of the upload, echoed on the result")
+    missing_events: list[str] = Field(
+        default_factory=list, description="What the uploaded log lacks, echoed on the result"
+    )
 
 
 class UploadMatchLogEvent(BaseEvent):
@@ -164,6 +167,10 @@ class MatchLogProcessedEvent(BaseEvent):
     error_message: str | None = None
     channel_id: int | None = Field(default=None, description="Echoed from the upload event")
     message_id: int | None = Field(default=None, description="Echoed from the upload event")
+    missing_events: list[str] = Field(
+        default_factory=list,
+        description="``DisciplineSpec.missing_events`` of the uploaded log: ``kills``, ``ultimates``",
+    )
 
     @model_validator(mode="after")
     def require_completed_job(self):

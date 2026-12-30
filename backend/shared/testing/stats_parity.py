@@ -152,8 +152,9 @@ _VALUES.update(
     OverperformanceScore=8.0,
 )
 
-#: The MVP surface the frozen legacy golden cannot reproduce (impact_v2 replaced it): stat codes, and the API keys
-#: that carry a placement or a per-match MVP value. The parity proofs compare everything else exactly.
+#: The MVP surface the frozen legacy golden cannot reproduce (the impact formula replaced it, and ``fight_swing`` came
+#: with it): stat codes, and the API keys that carry a placement or a per-match MVP value. The parity proofs compare
+#: everything else exactly.
 MVP_STATS = frozenset(
     {
         "performance",
@@ -162,6 +163,7 @@ MVP_STATS = frozenset(
         "impact_rank",
         "overperformance_score",
         "overperformance_badge",
+        "fight_swing",
     }
 )
 _MVP_KEYS = MVP_STATS | {"avg_mvp", "mvp_maps", "mvp_score_avg", "mvp", "mvp_no_stats"}

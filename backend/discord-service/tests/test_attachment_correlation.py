@@ -8,6 +8,7 @@ reacts on that message. A history walk starts at the channel's cursor and moves 
 import base64
 import sys
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -68,7 +69,7 @@ def _result_handler(processor: module.AttachmentProcessor):
     return handlers["handle_match_log_result"]
 
 
-def _verdict(status: str, *, job_id: int | None = 7, **ids: int | None) -> dict:
+def _verdict(status: str, *, job_id: int | None = 7, **ids: object) -> dict:
     return {
         "event_type": "match_log_processed",
         "tournament_id": 3,
@@ -130,6 +131,17 @@ class ResultConsumerTests(IsolatedAsyncioTestCase):
         self.assertEqual([call.args[0] for call in target.add_reaction.await_args_list], [EMOJI["ok"]])
         target.reply.assert_not_awaited()
         target.remove_reaction.assert_not_awaited()
+
+    async def test_a_fresh_message_hears_what_its_log_lacks_and_an_old_one_does_not(self) -> None:
+        """A newly watched channel is read back: its old logs get their verdict without a pile of advice."""
+        for age, replies in ((timedelta(hours=1), 1), (timedelta(days=2), 0)):
+            with self.subTest(age=age):
+                target = MagicMock(
+                    id=55, created_at=discord.utils.utcnow() - age, add_reaction=AsyncMock(), reply=AsyncMock()
+                )
+                handle, _ = self._fixture(target)
+                await handle(_verdict("done", channel_id=44, message_id=55, missing_events=["kills"]), delivery())
+                self.assertEqual(target.reply.await_count, replies)
 
     async def test_a_verdict_with_nowhere_to_land_is_acked(self) -> None:
         handle, channel = self._fixture(discord.NotFound(MagicMock(status=404), "gone"))

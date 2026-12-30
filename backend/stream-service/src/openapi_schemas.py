@@ -20,6 +20,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.stream.tournament_streams": Op(response=stream_schemas.TournamentStreamsRead),
     "rpc.stream.tournament_vods": Op(response=stream_schemas.StreamVodsRead),
     "rpc.stream.encounter_vods": Op(response=stream_schemas.StreamVodsRead),
+    "rpc.stream.encounter_live": Op(response=cast_schemas.LiveMatchRead),
     # ── admin: force the next poll ─────────────────────────────────────────
     "rpc.stream.repoll": Op(
         response=stream_schemas.StreamRepollRead,

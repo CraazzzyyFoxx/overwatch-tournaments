@@ -357,11 +357,13 @@ class MixRoomOpenedPayload(_Payload):
 
 
 class PredictionsOpenedPayload(_Payload):
-    """``predictions.opened``: the channel post that the podium may be predicted. ``teams`` is how many there are."""
+    """``predictions.opened``: the channel post that the podium may be predicted. ``teams`` is how many there are;
+    ``playoff`` marks the second prediction, made between the group and the playoff."""
 
     tournament_id: int
     tournament_name: str
     teams: int
+    playoff: bool | None = None
 
 
 class PredictionsSettledPayload(_Payload):

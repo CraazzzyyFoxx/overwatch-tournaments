@@ -13,16 +13,19 @@ from typing import Any, NamedTuple
 
 from shared.core.social import SocialProvider, normalize_social_handle
 from shared.repository.cast import CastAccountRow, CastGameRow
+from src.schemas.cast import CastLiveReport, LiveMatchKill, LiveMatchSide, LiveMatchState
 
 __all__ = (
     "KILLS_BANNER_TIME",
     "LIVE_LOGS_LIMIT",
     "RosterPlayer",
+    "falls_behind",
     "killer",
     "kills_banner",
     "lobby_tag",
     "log_position",
     "reported_team",
+    "standing",
     "streak_key",
 )
 
@@ -82,6 +85,46 @@ def killer(name: str, team_id: int, roster: Iterable[RosterPlayer]) -> RosterPla
     bare = _bare(name)
     known = [player for player in roster if player.team_id == team_id and player.answers_to(bare)]
     return known[0] if len(known) == 1 else None
+
+
+def standing(report: CastLiveReport, team_id: int, other_id: int, roster: Collection[RosterPlayer]) -> LiveMatchState:
+    """The state with the names the site shows. A name nobody on the rosters answers to comes from a client: left out."""
+    state = report.state
+    assert state is not None  # the caller has a report of this kind
+    sides = dict.fromkeys(report.opponents, other_id) | dict.fromkeys(report.team, team_id)
+    names = {name: player.name for name, side in sides.items() if (player := killer(name, side, roster))}
+    return LiveMatchState(
+        map=report.map,
+        time=state.time,
+        round=state.round,
+        finished=state.finished,
+        sides=[
+            LiveMatchSide(
+                team_id=side,
+                score=score,
+                kills=kills,
+                ready=[names[name] for name in state.ready if name in names and sides[name] == side],
+            )
+            for side, score, kills in zip((team_id, other_id), state.score, state.kills, strict=True)
+        ],
+        feed=[
+            LiveMatchKill(at=kill.at, team_id=sides[kill.player], player=names[kill.player], victim=names[kill.victim])
+            for kill in state.feed
+            if kill.player in names and kill.victim in names
+        ],
+    )
+
+
+def falls_behind(state: LiveMatchState, last: LiveMatchState) -> bool:
+    """Whether ``state`` is from before ``last``: earlier on the same map, or the end of another one.
+
+    Match time stands still between rounds.
+    """
+
+    def reached(of: LiveMatchState) -> tuple[float, bool, int, int]:
+        return of.time, of.finished, sum(side.score for side in of.sides), sum(side.kills for side in of.sides)
+
+    return reached(state) < reached(last) if state.map == last.map else state.finished
 
 
 def streak_key(log: str, player: RosterPlayer, at: float) -> str:

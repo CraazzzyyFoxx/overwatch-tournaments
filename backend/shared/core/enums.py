@@ -188,6 +188,7 @@ class LogStatsName(StrEnum):
     FirstDeaths = "first_deaths"
     UltimateKills = "ultimate_kills"
     SupportKills = "support_kills"
+    FightSwing = "fight_swing"
 
     KD = "kd"  # self calculated
     KDA = "kda"  # self calculated
@@ -221,6 +222,7 @@ class LogStatsName(StrEnum):
     ContribFirstDeaths = "contrib_first_deaths"
     ContribUltimateKills = "contrib_ultimate_kills"
     ContribSupportKills = "contrib_support_kills"
+    ContribFightSwing = "contrib_fight_swing"
 
 
 StatDirection = Literal["asc", "desc"]
