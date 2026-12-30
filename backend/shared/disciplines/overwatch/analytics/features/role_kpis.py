@@ -13,9 +13,6 @@ aggregated columns produced by
 
 from __future__ import annotations
 
-#: The role axes of the Overwatch analytics frames, in column order (``tank_mu``, ``damage_mu``, ``support_mu``, ...).
-ROLES: tuple[str, ...] = ("tank", "damage", "support")
-
 # Per-role feature lists (sub-roles map to these top-level roles).
 # Keys match shared.core.enums.PlayerRole string values.
 ROLE_KPIS: dict[str, list[str]] = {

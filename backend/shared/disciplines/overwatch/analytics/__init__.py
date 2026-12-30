@@ -28,6 +28,7 @@ from .features.mvp_dominance import compute_mvp_dominance
 from .features.opponent_strength import summarize_team_strength
 from .features.player_profile import load_player_signal_profile
 from .features.role_kpis import COARSE_FEATURES, features_for_role
+from .features.roles import load_played_roles
 from .features.shift_features import (
     assemble_shift_tournament_frame,
     concat_shift_frames,
@@ -90,6 +91,7 @@ __all__ = (
     "features_for_role",
     "impact_score_within_role",
     "load_performance_features",
+    "load_played_roles",
     "load_player_rank_history",
     "load_player_signal_profile",
     "simulate_standings",

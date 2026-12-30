@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.services.workspace_scope import workspace_scope_filter
 
-from .role_kpis import ROLES
+from .roles import ROLES
 
 __all__ = (
     "standings_forecast_frame",

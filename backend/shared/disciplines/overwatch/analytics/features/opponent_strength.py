@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 import pandas as pd
 
-from .role_kpis import ROLES
+from .roles import ROLES
 
 if typing.TYPE_CHECKING:
     from openskill.models import PlackettLuceRating

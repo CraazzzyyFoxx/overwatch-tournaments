@@ -80,6 +80,8 @@ class AnalyticsExports(typing.Protocol):
     # --- Enrichment --------------------------------------------------------------------------------------------
     async def compute_mvp_dominance(self, session: AsyncSession, tournament_id: int) -> pd.DataFrame: ...
 
+    async def load_played_roles(self, session: AsyncSession, tournament_ids: Sequence[int]) -> dict[int, str]: ...
+
     async def load_player_signal_profile(
         self,
         session: AsyncSession,
