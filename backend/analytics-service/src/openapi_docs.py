@@ -67,7 +67,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.analytics.feedback_submit": {
         "summary": "Submit anomaly feedback",
-        "description": 'Permission: `analytics.update` in the tournament\'s workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament has no such anomaly for this player. For `kind=underrated`, `confirmed` answers "raise the rank" and `dismissed` "the rank is right": the answer moves the estimate shown by later reads and never changes a rank.',
+        "description": 'Permission: `analytics.update` in the tournament\'s workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers "raise the rank" and `dismissed` "the rank is right": the answer moves the estimate shown by later reads and never changes a rank.',
     },
     "rpc.analytics.create_job": {
         "summary": "Create analytics job",
