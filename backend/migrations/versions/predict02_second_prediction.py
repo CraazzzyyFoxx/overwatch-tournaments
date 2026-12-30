@@ -4,8 +4,11 @@ Revision ID: predict02
 Revises: factdrop01
 
 ``round`` joins both unique keys. A row written without it is a first prediction, so the previous release keeps
-writing beside this one. It reads every row as a first prediction, though: do not release this (or roll it back) while a
-second window is open, or its copies would show and score the second predictions as first ones.
+writing beside this one. It reads every row as a first prediction, though, and shows and scores it as one:
+
+* release this while no second window is open, so that no second prediction is made beside the old copies;
+* once any second prediction exists, rolling the code back is wrong whether a window is open or not, and the downgrade
+  deletes the second predictions. Fix forward, or copy the rows with ``round = 2`` aside first.
 """
 
 from collections.abc import Sequence
