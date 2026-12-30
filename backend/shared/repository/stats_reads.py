@@ -292,10 +292,10 @@ async def get_match_segments(session: AsyncSession, *, match_ids: Sequence[int])
 async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) -> Sequence[sa.Row]:
     """Every fact at every grain, inactive stats and entities included; never summed across grains.
 
-    Columns: ``match_id, encounter_team_id, workspace_member_id, entity_id, segment, stat_code, value, entity``. A
-    member grain needs the member in the match's workspace, an entity grain an entity of the match's discipline; a
-    fact failing either is dropped, never relabelled. ``entity`` is the character row (or ``None`` without an entity
-    grain). Ordered by ``(match, segment, team, member NULLS FIRST, entity NULLS FIRST, stat_code)``.
+    Columns: ``match_id, encounter_team_id, workspace_member_id, entity_id, segment, stat_code, value``. A member
+    grain needs the member in the match's workspace, an entity grain a character of the match's discipline; a fact
+    failing either is dropped, never relabelled, so every ``entity_id`` returned names such a character. Ordered by
+    ``(match, segment, team, member NULLS FIRST, entity NULLS FIRST, stat_code)``.
     """
     if not match_ids:
         return []
@@ -311,7 +311,6 @@ async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) ->
                 f.segment,
                 d.code.label("stat_code"),
                 f.value,
-                entity,
             )
             .select_from(fact_rows)
             .join(m, m.id == f.match_id)

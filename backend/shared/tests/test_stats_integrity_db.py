@@ -21,7 +21,7 @@ from shared.models.stats.match import fact_rows
 from shared.repository import CatalogRoleRepository
 from shared.repository.stats import EventTypeRepository, IngestJobRepository, StatDefRepository, StatsMatchRepository
 from shared.repository.stats_queries import match_context, player_facts, team_scores
-from shared.repository.stats_reads import get_match_reads
+from shared.repository.stats_reads import get_match_facts, get_match_reads
 from shared.services.stats_evidence import EvidenceError, capture_stats_evidence, owner_scopes, stage_stats_evidence
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.testing import create_test_async_engine
@@ -241,6 +241,29 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
                         .where(team.c.match_id == fact["match_id"], team.c.source_position == 2)
                         .values(source_position=position)
                     )
+
+    async def test_a_fact_of_a_foreign_or_non_character_entity_is_dropped_not_relabelled(self) -> None:
+        fact = self.mine["observations"]["facts"][0]
+        game_map, character = self.mine["catalog"]
+        # The entity foreign key already refuses a map; without it the reader still has to.
+        await self.session.execute(sa.text("SET LOCAL session_replication_role = replica"))
+        await self.session.run_sync(
+            put_facts,
+            [
+                {**fact, "entity_id": entity.id, "value": value}
+                for value, entity in enumerate((character, self.foreign["catalog"][1], game_map), start=1)
+            ],
+        )
+        self.assertEqual(
+            {None, character.id, self.foreign["catalog"][1].id, game_map.id},
+            set(
+                await self.session.scalars(
+                    sa.select(fact_rows.c.entity_id).where(fact_rows.c.match_id == fact["match_id"])
+                )
+            ),
+        )
+        rows = await get_match_facts(self.session, match_ids=[fact["match_id"]])
+        self.assertEqual([(None, 17.5), (character.id, 1.0)], [(row.entity_id, row.value) for row in rows])
 
     async def test_repository_rejects_foreign_owners_before_removing_prior_observations(self) -> None:
         before = await self._snapshot()
