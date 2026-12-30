@@ -22,7 +22,9 @@ __all__ = ("LIVE_DELAY_S", "LIVE_KEEP_S", "LIVE_LATE_S", "LiveMatchService", "li
 LIVE_DELAY_S = 120
 #: The longest ``pov_stream_delay_s`` (900) and a minute.
 LIVE_KEEP_S = 960
-#: A report that falls behind the last one of its map is late, or of a second log; after this long the map is played again.
+#: A report that falls behind the last one of its map is late, or of a second log; after this long the map is played
+#: again. No report is that late: the browser gives a request up after 10 s, the gateway's deadline drops it from the
+#: queue after 15 s more, and a report of the middle of a map is never sent twice.
 LIVE_LATE_S = 60
 
 

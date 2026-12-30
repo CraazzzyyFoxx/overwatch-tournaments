@@ -22,6 +22,12 @@ import (
 // value and same reason as balancer's fastReadTimeout.
 const publicReadTimeout = 15 * time.Second
 
+// liveReportTimeout is how long a report of the game's log may wait for a
+// worker. The browser gives up after 10 s, but its report stays queued until
+// this deadline, and stream-service takes one that comes over 60 s late for the
+// same map played again (LIVE_LATE_S).
+const liveReportTimeout = 15 * time.Second
+
 // PublicRoutes are the spectator reads: which channels are live for a
 // tournament, the POV recordings (Twitch VODs) with the match timestamps
 // inside them, per tournament and per encounter, and where the map in play of
@@ -85,7 +91,7 @@ var CastAdminRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_control", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_update", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite", Queue: "rpc.stream.cast_invite", Path: []string{"workspace_id", "encounter_id"}, Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live", Queue: "rpc.stream.cast_live", Path: []string{"workspace_id", "encounter_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired, Success: 204},
+	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live", Queue: "rpc.stream.cast_live", Path: []string{"workspace_id", "encounter_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired, Success: 204, Timeout: liveReportTimeout},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_styles", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_style_create", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastStyleBody, Auth: edge.AuthRequired, Success: 201},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles/{style_id}", Queue: "rpc.stream.cast_style", Path: []string{"workspace_id", "style_id"}, Auth: edge.AuthRequired},
