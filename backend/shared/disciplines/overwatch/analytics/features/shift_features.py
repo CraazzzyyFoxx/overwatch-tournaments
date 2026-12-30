@@ -2,12 +2,13 @@
 
 Joins, per tournament:
 
-- per-(player, tournament) tournament features (rates, mu features)
+- per-(player, tournament) roster context and log coverage
 - the v1 OpenSkill shift map (``os_shift``)
 - the v1 linear metrics as the conservative baseline
 - per-player tournament chronology to derive ``prior_div``, ``tournaments_played``, ``tournaments_at_current_div``,
   ``next_tournament_div`` on the canonical Overwatch division scale
-- per-player Performance v2 row (``raw_value``, ``confidence``) if already materialised
+- per-player strength row (``raw_value``, ``confidence``, ``local_*``) if already materialised; the frame columns keep
+  their ``performance_v2_*`` names
 - raw match-log MVP dominance
 
 The service loads the cache/history/OpenSkill frames and passes them in; this module owns the module SQL, the
@@ -145,7 +146,7 @@ async def load_performance_features(
     session: AsyncSession,
     tournament_ids: typing.Sequence[int],
 ) -> pd.DataFrame:
-    """Return already-materialised Performance v2 rows for shift enrichment."""
+    """Return already-materialised strength rows for shift enrichment."""
     if not tournament_ids:
         return pd.DataFrame()
 
@@ -260,7 +261,7 @@ def assemble_shift_tournament_frame(
         merged.get("mvp_dominance", pd.Series(index=merged.index, dtype=float)),
         errors="coerce",
     ).fillna(0.5)
-    # Flag rows that actually carry a Performance v2 row BEFORE the fillna
+    # Flag rows that actually carry a strength row BEFORE the fillna
     # below masks missing perf as 0.0 — the merit target trains only on these
     # (treating "no perf data" as "average performance" would poison it).
     merged["has_perf_v2"] = (
@@ -288,7 +289,7 @@ def assemble_shift_tournament_frame(
 
 
 def concat_shift_frames(frames: typing.Sequence[pd.DataFrame]) -> pd.DataFrame:
-    """Stack the per-tournament frames; ``inf`` becomes NaN so LightGBM doesn't complain."""
+    """Stack the per-tournament frames; ``inf`` becomes NaN."""
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)

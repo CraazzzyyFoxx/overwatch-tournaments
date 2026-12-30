@@ -236,7 +236,7 @@ def standings_training_frame(
 
     # Coerce numeric columns from object → float64. PostgreSQL returns
     # ``AVG(...)`` / ``STDDEV_SAMP(...)`` as ``Decimal`` which pandas keeps as
-    # ``object`` dtype. XGBoost / LightGBM both reject ``object`` columns.
+    # ``object`` dtype. XGBoost rejects ``object`` columns.
     numeric_cols = (
         "home_avg_rank",
         "away_avg_rank",

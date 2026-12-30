@@ -122,8 +122,8 @@ FROM base AS runtime
 
 ARG APP_PATH
 
-# analytics: LightGBM + XGBoost link against the GCC OpenMP runtime (libgomp1),
-# which the slim base image does not ship. Without it, importing lightgbm fails
+# analytics: XGBoost links against the GCC OpenMP runtime (libgomp1),
+# which the slim base image does not ship. Without it, importing xgboost fails
 # with: ``OSError: libgomp.so.1: cannot open shared object file``.
 RUN if [ "${APP_PATH}" = "analytics" ]; then \
         set -eux; \

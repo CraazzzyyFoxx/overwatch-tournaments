@@ -82,7 +82,7 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
 
         async def fail_train(*_args, **_kwargs) -> None:
             job.expire()
-            raise RuntimeError("lightgbm exploded")
+            raise RuntimeError("trainer exploded")
 
         with (
             patch.object(job_runner.runner_service.runtime, "get", AsyncMock(return_value=job)),
@@ -95,7 +95,7 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
 
         mark_failed.assert_awaited_once()
         self.assertEqual(10, mark_failed.await_args.args[1])
-        self.assertIn("lightgbm exploded", mark_failed.await_args.kwargs["error"])
+        self.assertIn("trainer exploded", mark_failed.await_args.kwargs["error"])
 
     async def test_run_job_skips_a_finished_job_and_resumes_a_running_one(self) -> None:
         # Outbox replay must not run a finished job again; a redelivered ``running`` job is a crashed attempt.

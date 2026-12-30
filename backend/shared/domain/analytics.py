@@ -24,8 +24,6 @@ __all__ = (
     "MLModel",
     "MLTrainDevice",
     "ModelDeclaration",
-    "PerformanceModel",
-    "PerformanceTrainingResult",
     "ShiftModel",
     "ShiftTrainingResult",
     "StandingsModel",
@@ -45,7 +43,9 @@ class ModelDeclaration:
     model_version: str
 
 
-PERFORMANCE_MODEL = ModelDeclaration("Performance ML v2", "performance", "2.0.0")
+#: Player strength. The name and the kind are storage keys no screen shows: they date from the trained model strength
+#: replaced. Computed from the match logs at inference time, nothing is serialized under this declaration.
+PERFORMANCE_MODEL = ModelDeclaration("Performance ML v2", "performance", "3.0.0")
 SHIFT_MODEL = ModelDeclaration("OpenSkill + ML", "shift", "2.0.0")
 STANDINGS_MODEL = ModelDeclaration("Standings MC v2", "standings", "2.2.0")
 #: Computed deterministically at inference time: nothing is serialized under this declaration.
@@ -71,7 +71,7 @@ class MLModel(typing.Protocol):
 def align_features(df: pd.DataFrame, feature_order: Sequence[str]) -> pd.DataFrame:
     """Reorder/fill ``df`` to match ``feature_order`` exactly.
 
-    Missing columns are inserted as ``NaN`` (LightGBM and XGBoost handle this natively); extra columns are silently
+    Missing columns are inserted as ``NaN`` (XGBoost handles this natively); extra columns are silently
     dropped. The index is preserved so the caller can re-align predictions to the original rows.
     """
     import pandas as pd
@@ -85,26 +85,12 @@ def align_features(df: pd.DataFrame, feature_order: Sequence[str]) -> pd.DataFra
     return out
 
 
-class PerformanceModel(MLModel, typing.Protocol):
-    role: str
-    booster: typing.Any
-
-    def predict_match(self, df: pd.DataFrame) -> pd.DataFrame: ...
-
-
 class ShiftModel(MLModel, typing.Protocol):
     def predict_with_uncertainty(self, df: pd.DataFrame) -> pd.DataFrame: ...
 
 
 class StandingsModel(MLModel, typing.Protocol):
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray: ...
-
-
-class PerformanceTrainingResult(typing.Protocol):
-    role: str
-    model: PerformanceModel
-    metrics: dict[str, float]
-    feature_importance: dict[str, float]
 
 
 class StandingsTrainingResult(typing.Protocol):

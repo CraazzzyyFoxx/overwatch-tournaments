@@ -50,7 +50,6 @@ def _run(check) -> None:
 
 def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
     frame = pd.DataFrame({"current_div": [1.0], "next_tournament_div": [2.0]})
-    roles = {"tank": SimpleNamespace(id=1), "support": SimpleNamespace(id=2)}
     fits: list[tuple[str, bool]] = []
 
     async def check(session) -> None:
@@ -58,7 +57,7 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
 
         def fit(kind: str):
             def call(df, **kwargs):
-                fits.append((kwargs.get("role", kind), session.in_transaction()))
+                fits.append((kind, session.in_transaction()))
                 return SimpleNamespace(model={}, metrics={}, feature_importance={})
 
             return call
@@ -81,20 +80,17 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
                     ]
                 ),
             ),
-            patch.object(orchestrator, "_build_training_frame", touching(frame)),
             patch.object(orchestrator, "build_shift_feature_frame", touching(frame)),
             patch.object(orchestrator, "build_standings_training_frame", touching(frame)),
             patch.object(registry_service, "ensure_algorithm", touching(SimpleNamespace(id=1))),
-            patch.object(registry_service, "rated_roles", touching(roles)),
             patch.object(registry_service, "register_artifact", touching(SimpleNamespace(id=1))),
-            patch.object(OW, "train_performance_v2", fit("performance")),
             patch.object(OW, "train_shift_v2", fit("shift")),
             patch.object(OW, "train_standings_v2", fit("standings")),
         ):
             await orchestrator.train_all_models(session, 3)
 
     _run(check)
-    assert fits == [("tank", False), ("support", False), ("shift", False), ("standings", False)]
+    assert fits == [("shift", False), ("standings", False)]
 
 
 def test_the_points_and_linear_pass_runs_outside_a_transaction() -> None:

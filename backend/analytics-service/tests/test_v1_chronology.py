@@ -12,10 +12,9 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
 
-import numpy as np
 import pandas as pd
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -34,7 +33,6 @@ from tests.ow_analytics import module as ow_module  # noqa: E402
 models = importlib.import_module("shared.models")
 analytics_flows = importlib.import_module("src.services.analytics.flows")
 ratings = importlib.import_module("src.domain.ratings")
-drift = importlib.import_module("src.services.ml.training.drift")
 shift_features = ow_module("features.shift_features")
 player_profile = ow_module("features.player_profile")
 
@@ -164,25 +162,6 @@ class AtomicRecalculationTests(IsolatedAsyncioTestCase):
         self.assertIn("add", calls)
         # The read transaction ends before the CPU pass and any write; every write then commits at once, last.
         self.assertEqual([0, len(calls) - 1], [i for i, c in enumerate(calls) if c == "commit"])
-
-
-class DriftChronologyTests(TestCase):
-    def test_recent_window_is_the_chronologically_latest_tournaments(self) -> None:
-        # Ids 4..1 in start order: the two latest-started tournaments (2, 1) carry a wide spread the
-        # earlier two (4, 3) lack.
-        narrow, wide = np.linspace(-0.1, 0.1, 10), np.linspace(-3.0, 3.0, 10)
-        df = pd.DataFrame(
-            {
-                "tournament_id": np.repeat([4, 3, 2, 1], 10),
-                "x": np.concatenate([narrow, narrow, wide, wide]),
-            }
-        )
-
-        by_start = drift.compute_drift_report(df, [4, 3, 2, 1], threshold=5.0, recent_window=2)
-        by_id = drift.compute_drift_report(df, [1, 2, 3, 4], threshold=5.0, recent_window=2)
-
-        self.assertEqual(["x"], by_start["flags"])
-        self.assertEqual([], by_id["flags"])
 
 
 class _AsyncSessionShim:
@@ -362,7 +341,11 @@ class PlayerProfileWindowTests(_DatabaseTestCase):
             self.db.tournament(tid, started)
             self.db.performance(tid, self.db.player(tid, user_id=10, rank=2500), raw_value)
 
-        with patch.object(player_profile, "compute_mvp_dominance", AsyncMock(return_value=pd.DataFrame())):
+        # Both read the logs in PostgreSQL's own syntax; without them the window and the roster roles are what is left.
+        with (
+            patch.object(player_profile, "compute_mvp_dominance", AsyncMock(return_value=pd.DataFrame())),
+            patch.object(player_profile, "load_played_roles", AsyncMock(return_value={})),
+        ):
             profile = await player_profile.load_player_signal_profile(self.db.shim, 61, history_depth=1, workspace_id=1)
 
         # Tournament 61 plus the one tournament started before it (62), oldest first; 60 started after 61.

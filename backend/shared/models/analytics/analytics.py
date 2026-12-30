@@ -371,7 +371,7 @@ class AnalyticsJob(db.TimeStampIntegerMixin):
     #   * ``algorithms`` is polymorphic by ``kind``: for ``kind='compute'`` it
     #     holds v1 algorithm NAMES (soft refs to ``analytics.algorithms.name``),
     #     but for ``kind='train_ml'`` it holds MODEL KINDS
-    #     (['performance','shift','standings'] — see the runner + AnalyticsJobCreate
+    #     (['shift','standings'] — see the runner + AnalyticsJobCreate
     #     schema), which are not rows in ``analytics.algorithms`` at all. A
     #     ``job_algorithm`` FK table would silently drop every train_ml value.
     #   * ``training_workspace_ids`` is a clean workspace-id array, but it is an

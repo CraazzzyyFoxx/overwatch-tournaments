@@ -36,7 +36,7 @@ deprecated = "ignore"                         # 36
 not-iterable = "ignore"                       # 34
 incompatible-mutable-override = "ignore"           # 27 (Literal discriminator fields on pydantic events)
 too-many-positional-arguments = "ignore"      # 21 (mostly pytest<8's `pytest.skip(reason)` signature)
-possibly-missing-attribute = "ignore"         # 15 (lightgbm/xgboost lazy module attributes)
+possibly-missing-attribute = "ignore"         # 15 (xgboost lazy module attributes)
 possibly-unresolved-reference = "ignore"      # 9
 # Split out of rules ignored above by the ty 0.0.103 rename/split of its rule set
 # (unresolved-attribute, invalid-return-type, invalid-method-override, not-subscriptable...).

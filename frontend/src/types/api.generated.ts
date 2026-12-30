@@ -26048,7 +26048,7 @@ export interface components {
         "analytics.AnalyticsJobCreate": {
             /**
              * Algorithms
-             * @description For kind=compute: rating algorithm names to recalc (None = all). For kind=train_ml: model kinds ['performance','shift','standings'].
+             * @description For kind=compute: rating algorithm names to recalc (None = all). For kind=train_ml: model kinds ['shift','standings'].
              * @default null
              */
             algorithms: string[] | null;

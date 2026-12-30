@@ -23,8 +23,8 @@ class AppConfig(BaseServiceSettings):
     analytics_feature_cache_ttl_seconds: int = 60 * 60 * 24 * 7
 
     # ML training accelerator. ``auto`` tries GPU backends first and falls back
-    # to CPU; ``cuda`` targets NVIDIA CUDA; ``gpu`` targets LightGBM OpenCL
-    # and maps to CUDA for XGBoost; ``cpu`` is the portable baseline.
+    # to CPU; ``cuda`` targets NVIDIA CUDA, ``gpu`` is an alias of it; ``cpu``
+    # is the portable baseline.
     ml_train_device: typing.Literal["auto", "cpu", "cuda", "gpu"] = "auto"
     ml_gpu_fallback: bool = True
 

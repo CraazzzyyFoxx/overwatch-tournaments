@@ -301,7 +301,7 @@ def test_match_quality_runs_on_the_real_declared_standings_artifact(stats_parity
 def test_load_artifact_or_none_distinguishes_unconverted_artifacts_from_a_broken_environment(tmp_path, caplog) -> None:
     gone = tmp_path / "gone.joblib"
     stale = tmp_path / "stale.joblib"
-    stale.write_bytes(b"csrc.services.ml.models.performance_v2\nPerformanceModelV2\n)\x81.")
+    stale.write_bytes(b"csrc.services.ml.models.standings_v2\nWinProbabilityModel\n)\x81.")
     no_library = (
         tmp_path / "no_library.joblib"
     )  # an estimator package missing from the image is NOT an artifact problem
@@ -325,7 +325,7 @@ def test_runners_fall_back_when_an_artifact_names_a_class_path_that_no_longer_ex
     """A pre-conversion pickle (module moved) is as unusable as a missing file: logged, neutral result, no failure."""
     url, ids = stats_parity_database
     stale = tmp_path / "stale.joblib"
-    stale.write_bytes(b"csrc.services.ml.models.performance_v2\nPerformanceModelV2\n)\x81.")
+    stale.write_bytes(b"csrc.services.ml.models.standings_v2\nWinProbabilityModel\n)\x81.")
     with pytest.raises(ModuleNotFoundError):
         load_artifact(f"file://{stale.as_posix()}")
 
