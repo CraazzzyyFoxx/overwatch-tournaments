@@ -23,6 +23,7 @@ import type { PlayerVM } from "@/disciplines/overwatch/analytics/useAnalyticsVie
 import AnomalyFlag, { useAnomalyCopy } from "../AnomalyFlag";
 import { moveTone } from "../DeltaText";
 import ExplanationPopover from "../ExplanationPopover";
+import FlagAnswer from "../FlagAnswer";
 import InfoDot from "../InfoDot";
 import ChangeShiftDialog from "./ChangeShiftDialog";
 import ImpactBar from "./ImpactBar";
@@ -41,8 +42,9 @@ interface PlayerDetailProps {
 
 /**
  * Player drill-down as one card: identity, the predicted move, strength (v2 readers only) and
- * confidence, the strength percentile, the watch flag, why the model says so,
- * and (organizers) the manual shift.
+ * confidence, the strength percentile, the low-rank estimate with its two
+ * answers, the watch flag, why the model says so, and (organizers) the manual
+ * shift.
  */
 export default function PlayerDetail({
   player,
@@ -101,7 +103,10 @@ export default function PlayerDetail({
         ? t("analytics.community.player.confidenceSolid")
         : t("analytics.community.player.confidenceThin");
 
-  const flag = player.anomalies[0];
+  // Sent only to those who may answer it, so the buttons ask for no permission of their own.
+  const estimate = player.anomalies.find((anomaly) => anomaly.kind === "underrated");
+  const estimateReasons = useAnomalyCopy("underrated", estimate?.reasons).reasons;
+  const flag = player.anomalies.find((anomaly) => anomaly.kind !== "underrated");
   // The kind is said in words from the glossary, never as the raw API value (DESIGN.md §11).
   const flagLabel = useAnomalyCopy(flag?.kind ?? "watch").label;
   const why: string[] = [];
@@ -222,6 +227,30 @@ export default function PlayerDetail({
           </div>
           {/* The figure is printed above; the bar places it on the 0–100 scale. */}
           <ImpactBar value={impact} showValue={false} className="mt-2" />
+        </section>
+      ) : null}
+
+      {estimate ? (
+        <section className={SECTION}>
+          <h3 className="flex items-center gap-0.5">
+            <AnomalyFlag kind={estimate.kind} reasons={estimate.reasons} score={estimate.score} label="full" />
+            <InfoDot term="underrated" />
+          </h3>
+          {estimateReasons.length > 0 ? (
+            <ul className="mt-1 text-caption text-[color:var(--aqt-fg-muted)]">
+              {estimateReasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="mt-2.5">
+            <FlagAnswer
+              tournamentId={player.tournament_id}
+              playerId={player.id}
+              kind={estimate.kind}
+              verdict={estimate.verdict}
+            />
+          </div>
         </section>
       ) : null}
 

@@ -2353,15 +2353,19 @@
       "verdictFailed": "Could not save the verdict"
     },
     "anomalyReason": {
-      "top_impact": "Among the strongest performers in their role",
-      "low_rank": "Registered at a low rank for results this strong",
-      "cohort_overperformance": "Outplayed others of the same role and division",
-      "strong_cohort_outlier": "Far above peers of the same role and division",
-      "raw_mvp_dominance": "Consistently tops the match scoreboard (MVP) for their rank",
+      "strong_team_result": "The team won clearly more maps than it lost",
+      "first_appearance": "First tournament here in this role",
+      "high_strength": "Played better than others with the same results",
+      "low_rank": "One of the lower ranks in the role at this tournament",
       "single_tournament_underperformance": "Played well below their level this tournament",
       "sustained_underperformance": "Consistently below their level across recent tournaments",
       "sharp_recent_drop": "A sharp drop from their usual results",
       "mid_series_drop": "Results dropped sharply mid-series"
+    },
+    "underrated": {
+      "raise": "Raise the rank",
+      "right": "The rank is right",
+      "raiseNote": "Noted. The rank itself has not changed: set it in the registrations of the next tournament."
     },
     "explanation": {
       "trigger": "Why this score?",
@@ -2443,10 +2447,10 @@
         "label": "Why this score",
         "plain": "The player stats that pushed the strength up or down the most."
       },
-      "smurf": {
-        "label": "Possible smurf",
-        "short": "Smurf",
-        "plain": "Playing well above their division — could be a strong player on an under-ranked account."
+      "underrated": {
+        "label": "Rank may be set too low",
+        "short": "Low rank?",
+        "plain": "The chance that at this player's next tournament here the rank is raised by 200 or more beyond the usual change. It is learned from past tournaments; on average it happens to about one player in ten."
       },
       "throw": {
         "label": "Possible throw",

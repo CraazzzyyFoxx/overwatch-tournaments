@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 //
 // The player card cites impact only when the viewer has a real v2 score: without one the impact figure, its bar and
-// every "why" line that refers to impact are absent.
+// every "why" line that refers to impact are absent. The low-rank estimate is a chance with two answers, apart from the
+// watch flag.
 import fs from "node:fs";
 import path from "node:path";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,6 +21,8 @@ import PlayerDetail from "./PlayerDetail";
 
 vi.mock("@/components/DivisionIcon", () => ({ default: () => null }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ hasPermission: () => false }) }));
+const api = vi.hoisted(() => ({ submitAnomalyFeedback: vi.fn(), patchPlayerShift: vi.fn() }));
+vi.mock("@/services/analytics.service", () => ({ default: api }));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -42,13 +46,19 @@ const lead = (message: string) => message.split("{")[0];
 let root: Root | null = null;
 let container: HTMLElement;
 
-function render(direction: PlayerVM["predicted_direction"], impact: number | null) {
-  const player: PlayerVM = { ...BASE, predicted_direction: direction, anomalies: [], impact, precision: impact === null ? null : 0.4 };
+function render(
+  direction: PlayerVM["predicted_direction"],
+  impact: number | null,
+  anomalies: PlayerVM["anomalies"] = []
+) {
+  const player: PlayerVM = { ...BASE, predicted_direction: direction, anomalies, impact, precision: impact === null ? null : 0.4 };
   act(() => {
     root = createRoot(container);
     root.render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-        <PlayerDetail player={player} teamName="Alpha" ontology={OW_METADATA} />
+        <QueryClientProvider client={new QueryClient()}>
+          <PlayerDetail player={player} teamName="Alpha" ontology={OW_METADATA} />
+        </QueryClientProvider>
       </NextIntlClientProvider>
     );
   });
@@ -64,6 +74,53 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   container.remove();
+});
+
+describe("PlayerDetail low-rank estimate", () => {
+  const { raise, right, raiseNote } = messages.analytics.underrated;
+  const ESTIMATE = { player_id: BASE.id, kind: "underrated", score: 0.32, reasons: ["low_rank"] };
+  const button = (text: string) => [...container.querySelectorAll("button")].find((one) => one.textContent === text);
+
+  it("shows the chance with its reasons, and an answer touches no rank or shift", async () => {
+    api.submitAnomalyFeedback.mockResolvedValue({});
+    const text = render("flat", null, [ESTIMATE]);
+
+    expect(text).toContain("32%");
+    expect(text).toContain(messages.analytics.anomalyReason.low_rank);
+    // A chance has no "signal strength", and the forecast keeps its own explanation.
+    expect(text).not.toContain(lead(WHY.flagSignal));
+    expect(button(raise)).toBeDefined();
+    await act(async () => button(right)?.click());
+
+    expect(api.submitAnomalyFeedback).toHaveBeenCalledExactlyOnceWith({
+      tournament_id: BASE.tournament_id,
+      player_id: BASE.id,
+      kind: "underrated",
+      verdict: "dismissed"
+    });
+    expect(api.patchPlayerShift).not.toHaveBeenCalled();
+  });
+
+  it("says that the rank has not changed once it is to be raised", () => {
+    expect(render("flat", null, [{ ...ESTIMATE, verdict: "confirmed" }])).toContain(raiseNote);
+    expect(button(raise)?.getAttribute("aria-pressed")).toBe("true");
+    expect(button(right)?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("does not hide a flag of another kind", () => {
+    const text = render("flat", null, [ESTIMATE, { player_id: BASE.id, kind: "throw", score: 2.5, reasons: [] }]);
+
+    expect(text).toContain("32%");
+    expect(text).toContain(messages.analytics.glossary.throw.label);
+    expect(text).toContain(lead(WHY.flagSignal));
+  });
+
+  it("asks nothing without an estimate", () => {
+    render("flat", null);
+
+    expect(button(raise)).toBeUndefined();
+    expect(button(right)).toBeUndefined();
+  });
 });
 
 describe("PlayerDetail impact copy", () => {
