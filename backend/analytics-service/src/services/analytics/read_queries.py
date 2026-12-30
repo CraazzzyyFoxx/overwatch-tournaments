@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
+from shared.disciplines import discipline
 from shared.repository import (
     AnalyticsAlgorithmRepository,
+    AnalyticsAnomalyFeedbackRepository,
     AnalyticsPlayerRepository,
     AnalyticsShiftRepository,
 )
@@ -33,10 +35,12 @@ class AnalyticsReadService:
         algorithms: AnalyticsAlgorithmRepository = AnalyticsAlgorithmRepository(),
         shifts: AnalyticsShiftRepository = AnalyticsShiftRepository(),
         players: AnalyticsPlayerRepository = AnalyticsPlayerRepository(),
+        feedback: AnalyticsAnomalyFeedbackRepository = AnalyticsAnomalyFeedbackRepository(),
     ) -> None:
         self.algorithms = algorithms
         self.shifts = shifts
         self.players = players
+        self.feedback = feedback
 
     async def get_algorithms(
         self,
@@ -148,7 +152,8 @@ class AnalyticsReadService:
         tournament_id: int,
         algorithm_id: int,
     ) -> typing.Sequence[tuple[int, list[dict[str, typing.Any]] | None]]:
-        """Return unified player anomalies in the legacy encounter-grouped shape."""
+        """Return unified player anomalies in the legacy encounter-grouped shape, with the organizers' answers applied
+        to the scores that take one."""
         del algorithm_id
 
         anomalies = list(
@@ -165,15 +170,21 @@ class AnalyticsReadService:
         if not anomalies:
             return []
 
+        discipline_code = await session.scalar(
+            sa.select(models.Tournament.discipline).where(models.Tournament.id == tournament_id)
+        )
+        answered_estimate = discipline(discipline_code).answered_estimate
+        verdicts = {
+            (int(row.player_id), row.kind): row.verdict
+            for row in await self.feedback.list_by_tournament(session, tournament_id)
+        }
+
         unresolved_player_ids = sorted(
             {int(anomaly.player_id) for anomaly in anomalies if anomaly.source_encounter_id is None}
         )
         encounter_for_player: dict[int, int] = {}
         if unresolved_player_ids:
-            discipline = await session.scalar(
-                sa.select(models.Tournament.discipline).where(models.Tournament.id == tournament_id)
-            )
-            matches = match_context(discipline=discipline)
+            matches = match_context(discipline=discipline_code)
             query = (
                 sa.select(
                     models.Player.id.label("player_id"),
@@ -210,11 +221,13 @@ class AnalyticsReadService:
             )
             if encounter_id is None:
                 continue
+            score, verdict = float(anomaly.score), verdicts.get((int(anomaly.player_id), anomaly.kind))
             grouped.setdefault(encounter_id, []).append(
                 {
                     "player_id": int(anomaly.player_id),
                     "kind": str(anomaly.kind),
-                    "score": float(anomaly.score),
+                    "score": answered_estimate(anomaly.kind, score, verdict) if answered_estimate else score,
+                    "verdict": verdict,
                     "confidence": float(anomaly.confidence),
                     "reasons": list(anomaly.reasons or []),
                     "evidence": anomaly.evidence or None,

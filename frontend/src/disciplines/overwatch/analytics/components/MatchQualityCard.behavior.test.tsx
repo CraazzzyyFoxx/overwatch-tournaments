@@ -16,7 +16,7 @@ const viewer = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ hasPermission: (permission: string) => viewer.permissions.includes(permission) })
 }));
-const api = vi.hoisted(() => ({ getMatchQuality: vi.fn(), getAnomalyFeedback: vi.fn() }));
+const api = vi.hoisted(() => ({ getMatchQuality: vi.fn(), submitAnomalyFeedback: vi.fn() }));
 vi.mock("@/services/analytics.service", () => ({ default: api }));
 vi.mock("@/services/encounter.service", () => ({ default: { getAll: async () => ({ results: [] }) } }));
 
@@ -43,22 +43,27 @@ async function render(permissions: string[]) {
   await vi.waitFor(() => act(async () => expect(container.textContent).toContain("Encounter #501")));
 }
 
+/** The one encounter of the tournament, its flagged player answered with `verdict`. */
+const quality = (verdict: string | null) => [
+  {
+    encounter_id: 501,
+    algorithm_id: 3,
+    competitiveness: 10,
+    predictability: 20,
+    skill_balance: 30,
+    quality_score: 40,
+    anomaly_flags: [{ player_id: 42, kind: "throw", score: 0.7, reasons: [], verdict }]
+  }
+];
+
+const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
 beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  api.getAnomalyFeedback.mockReset().mockResolvedValue([]);
-  api.getMatchQuality.mockReset().mockResolvedValue([
-    {
-      encounter_id: 501,
-      algorithm_id: 3,
-      competitiveness: 10,
-      predictability: 20,
-      skill_balance: 30,
-      quality_score: 40,
-      anomaly_flags: [{ player_id: 42, kind: "smurf", score: 0.7, reasons: [] }]
-    }
-  ]);
+  api.submitAnomalyFeedback.mockReset().mockResolvedValue({});
+  api.getMatchQuality.mockReset().mockResolvedValue(quality(null));
 });
 
 afterEach(() => {
@@ -66,18 +71,30 @@ afterEach(() => {
   container.remove();
 });
 
-it("shows a reader the scores alone and does not ask for the reviews", async () => {
+it("shows a reader the scores alone", async () => {
   await render(["analytics.read"]);
 
   expect(container.textContent).not.toContain("Flagged player");
   expect(container.querySelector("h3")?.textContent).toBe(messages.analytics.glossary.match_quality.label);
-  expect(api.getAnomalyFeedback).not.toHaveBeenCalled();
 });
 
-it("shows a reviewer the flags with their verdict buttons", async () => {
+it("lets a reviewer confirm a flag and shows the saved verdict", async () => {
   await render(["analytics.read", "analytics.update"]);
 
   expect(container.textContent).toContain("Flagged player");
-  expect(container.querySelector(`button[aria-label="${messages.analytics.matchQuality.confirm}"]`)).not.toBeNull();
-  expect(api.getAnomalyFeedback).toHaveBeenCalledWith(1);
+  // A throw's score is a magnitude, not a chance.
+  expect(container.textContent).not.toContain("70%");
+  const { confirm } = messages.analytics.matchQuality;
+  expect(button(confirm)?.getAttribute("aria-pressed")).toBe("false");
+
+  api.getMatchQuality.mockResolvedValue(quality("confirmed"));
+  await act(async () => button(confirm)?.click());
+
+  expect(api.submitAnomalyFeedback).toHaveBeenCalledWith({
+    tournament_id: 1,
+    player_id: 42,
+    kind: "throw",
+    verdict: "confirmed"
+  });
+  await vi.waitFor(() => act(async () => expect(button(confirm)?.getAttribute("aria-pressed")).toBe("true")));
 });

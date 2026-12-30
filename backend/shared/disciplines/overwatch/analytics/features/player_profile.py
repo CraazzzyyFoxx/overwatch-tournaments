@@ -8,12 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
-from shared.core.enums import LogStatsName
 from shared.domain.analytics import PERFORMANCE_MODEL
-from shared.repository.stats_queries import player_lines, stat_value
 from shared.services.workspace_scope import workspace_filter
 
-from .mvp_dominance import compute_mvp_dominance
 from .roles import load_played_roles
 
 __all__ = ("load_player_signal_profile",)
@@ -41,10 +38,8 @@ async def load_player_signal_profile(
             models.AnalyticsPerformance.log_coverage.label("log_coverage"),
             models.AnalyticsPerformance.local_residual.label("local_residual"),
             models.AnalyticsPerformance.local_zscore.label("local_zscore"),
-            models.AnalyticsPerformance.local_percentile.label("local_percentile"),
             models.AnalyticsPerformance.local_reference_n.label("local_reference_n"),
             models.Player.role.label("role"),
-            models.Player.rank.label("rank"),
             models.WorkspaceMember.player_id.label("user_id"),
         )
         .join(models.Player, models.Player.id == models.AnalyticsPerformance.player_id)
@@ -94,46 +89,6 @@ async def load_player_signal_profile(
     base_df["role"] = played_role(base_df)
 
     user_ids = [int(u) for u in base_df["user_id"].unique().tolist() if u is not None]
-    lines = player_lines(discipline="overwatch")
-
-    def average(stat: LogStatsName) -> sa.ColumnElement[float]:
-        return sa.func.coalesce(
-            sa.func.avg(stat_value(lines.c["values"], stat.value, discipline="overwatch")),
-            0.0,
-        )
-
-    stats_query = (
-        sa.select(
-            lines.c.player_id.label("user_id"),
-            average(LogStatsName.KD).label("kd"),
-            average(LogStatsName.WeaponAccuracy).label("weapon_accuracy"),
-            average(LogStatsName.FinalBlows).label("final_blows_p10"),
-        )
-        .where(
-            lines.c.tournament_id == tournament_id,
-            lines.c.player_id.in_(user_ids),
-            lines.c.entity_id.is_(None),
-        )
-        .group_by(lines.c.player_id)
-    )
-    stats_df = pd.DataFrame((await session.execute(stats_query)).mappings().all())
-    if not stats_df.empty:
-        for col in ("kd", "weapon_accuracy", "final_blows_p10"):
-            stats_df[col] = pd.to_numeric(stats_df[col], errors="coerce").astype(float)
-        base_df = base_df.merge(stats_df, on="user_id", how="left")
-    else:
-        base_df["kd"] = 0.0
-        base_df["weapon_accuracy"] = 0.0
-        base_df["final_blows_p10"] = 0.0
-
-    # Raw match-log MVP dominance (separate from result-adjusted impact):
-    # catches a consistent scoreboard-topper that impact under-credits.
-    dominance_df = await compute_mvp_dominance(session, tournament_id)
-    if not dominance_df.empty:
-        base_df = base_df.merge(dominance_df, on="player_id", how="left")
-    else:
-        base_df["mvp_dominance"] = float("nan")
-        base_df["mvp_matches"] = 0
 
     history_query = (
         sa.select(

@@ -290,6 +290,9 @@ class AnalyticsAnomalyFeedback(db.TimeStampIntegerMixin):
     :func:`tune_threshold` uses to pick detector cut-offs by precision/recall
     instead of hand-set magic numbers. One verdict per
     ``(tournament, player, kind)`` — the latest decision wins (upsert).
+
+    For ``kind = "underrated"`` the verdict is an answer: ``confirmed`` = raise the rank, ``dismissed`` = the rank is
+    right. It moves the estimate at once and ``fit_underrated_weights.py`` learns from it; it never changes a rank.
     """
 
     __tablename__ = "anomaly_feedback"

@@ -325,7 +325,7 @@ export interface paths {
         };
         /**
          * Player anomalies
-         * @description Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.
+         * @description Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind. For `kind=underrated` (the chance that the rank is set too low) `score` is the estimate before the organizer's answer.
          *
          *     RPC subject: `rpc.analytics.player_anomalies`
          */
@@ -355,7 +355,7 @@ export interface paths {
         put?: never;
         /**
          * Submit anomaly feedback
-         * @description Permission: global `analytics.update`. Upserts a reviewer verdict/note for a player anomaly and returns the saved row.
+         * @description Permission: `analytics.update` in the tournament's workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers "raise the rank" and `dismissed` "the rank is right": the answer moves the estimate shown by later reads and never changes a rank.
          *
          *     RPC subject: `rpc.analytics.feedback_submit`
          */
@@ -13835,6 +13835,11 @@ export interface components {
             reasons?: string[];
             /** Score */
             score: number;
+            /**
+             * Verdict
+             * @default null
+             */
+            verdict: AnalyticsAnalyticsAnomalyVerdictAnyOf0 | null;
         };
         /** AnalyticsJobRow */
         "analytics.AnalyticsJobRow": {
@@ -93222,6 +93227,10 @@ export enum PathsApiV1AuthRbacUsersGetParametersQuerySort {
 export enum PathsApiV1BalancerWorkspacesWorkspace_idCustomGamesGetParametersQueryStatusAnyOf0 {
     open = "open",
     history = "history"
+}
+export enum AnalyticsAnalyticsAnomalyVerdictAnyOf0 {
+    confirmed = "confirmed",
+    dismissed = "dismissed"
 }
 export enum AnalyticsPlayerAnalyticsPredicted_direction {
     promote = "promote",

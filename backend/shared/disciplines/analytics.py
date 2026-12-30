@@ -90,6 +90,10 @@ class AnalyticsExports(typing.Protocol):
         workspace_id: int | None = None,
     ) -> pd.DataFrame: ...
 
+    async def load_underrated_rows(
+        self, session: AsyncSession, tournament_ids: Sequence[int] | None = None
+    ) -> pd.DataFrame: ...
+
     def attach_local_performance(
         self,
         per_player: pd.DataFrame,
@@ -242,19 +246,7 @@ class AnalyticsExports(typing.Protocol):
         sigma_pool: float | None = None,
     ) -> pd.DataFrame: ...
 
-    def detect_smurfs(
-        self,
-        df: pd.DataFrame,
-        *,
-        contamination: float = 0.05,
-        impact_threshold: float = 80.0,
-        rank_threshold: float = 35.0,
-        local_z_threshold: float = 0.9,
-        local_percentile_threshold: float = 80.0,
-        strong_local_z_threshold: float = 1.5,
-        mvp_dominance_threshold: float = 0.75,
-        min_role_size: int = 3,
-    ) -> list[dict[str, typing.Any]]: ...
+    def estimate_underrated(self, rows: pd.DataFrame) -> list[dict[str, typing.Any]]: ...
 
     def detect_trolls(
         self,
