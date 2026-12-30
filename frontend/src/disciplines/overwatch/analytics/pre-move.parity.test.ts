@@ -151,14 +151,17 @@ interface CapturedPlayer {
   deriveImpact?: number;
   resolveImpact: Record<"public" | "authorized" | "no_v2_row", number | null>;
 }
-type CapturedViewModel = { teams: Array<{ players: Array<{ id: number; impact: number | null }> }> } | null;
+type CapturedViewModel = { teams: Array<{ players: Array<{ id: number; impact: number | null; precision?: number | null }> }> } | null;
 
 /**
  * Impact is no longer derived from the shift (`deriveImpact` is gone): every captured impact that came from that
- * formula is `null` now and only a readable v2 score survives. The rest of the capture is compared unchanged.
+ * formula is `null` now and only a readable v2 score survives, beside which its precision is shown. The rest of the
+ * capture is compared unchanged.
  */
-function withoutDerivedImpact(capture: Capture): unknown {
-  const scores = new Map(capture.input_old_wire.performance.body.map((row) => [row.player_id, row.impact_score]));
+function withReadableImpact(capture: Capture): unknown {
+  const rows = capture.input_old_wire.performance.body;
+  const scores = new Map(rows.map((row) => [row.player_id, row.impact_score]));
+  const precisions = new Map(rows.map((row) => [row.player_id, row.confidence]));
   const expected = structuredClone(capture.output) as {
     players: CapturedPlayer[];
     useAnalyticsViewModel: Record<string, CapturedViewModel>;
@@ -174,7 +177,9 @@ function withoutDerivedImpact(capture: Capture): unknown {
   for (const [key, model] of Object.entries(expected.useAnalyticsViewModel)) {
     const readable = key === "canReadV2=true;hasPerformance=true";
     for (const player of model?.teams.flatMap((team) => team.players) ?? []) {
-      if (!readable || !Number.isFinite(scores.get(player.id))) player.impact = null;
+      const known = readable && Number.isFinite(scores.get(player.id));
+      if (!known) player.impact = null;
+      player.precision = known ? precisions.get(player.id) : null;
     }
   }
   return expected;
@@ -191,7 +196,7 @@ describe("analytics presentation keeps its captured pre-move outputs", () => {
       for (const envelope of Object.values(capture.input_old_wire)) expect(envelope.status).toBe(200);
       expect(capture.input_old_wire.analytics.body.teams.length).toBeGreaterThan(0);
 
-      expect(encoded(reproduce(capture, name))).toEqual(withoutDerivedImpact(capture));
+      expect(encoded(reproduce(capture, name))).toEqual(withReadableImpact(capture));
     });
   }
 });

@@ -2298,7 +2298,7 @@
       "colMove2": "Move 2",
       "colMove1": "Move 1",
       "colSignal": "Signal",
-      "colImpact": "Impact",
+      "colImpact": "Strength",
       "colVsLocal": "vs similar",
       "colConfidence": "Confidence",
       "colManual": "Manual",
@@ -2306,6 +2306,7 @@
       "editManualShift": "Edit manual shift",
       "save": "Save changes",
       "localPercentileTitle": "Local percentile {value} / n={n}",
+      "precisionTitle": "Precision: how far to trust the strength. Few maps, low precision.",
       "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}",
       "shiftFailed": "Could not save the manual shift"
     },
@@ -2365,42 +2366,13 @@
     "explanation": {
       "trigger": "Why this score?",
       "title": "What drove this score",
-      "subtitle": "The stats that pushed it above or below the average for this role.",
+      "subtitle": "The stats that put the player above or below others with the same map results.",
       "raised": "raised",
       "lowered": "lowered",
       "loading": "Loading…",
       "unavailable": "No explanation available yet.",
       "otherFeature": "Another stat",
       "failed": "Could not load the explanation"
-    },
-    "features": {
-      "final_blows_p10": "Final blows / 10 min",
-      "hero_damage_p10": "Hero damage / 10 min",
-      "all_damage_p10": "All damage / 10 min",
-      "damage_blocked_p10": "Damage blocked / 10 min",
-      "damage_taken_p10": "Damage taken / 10 min",
-      "objective_kills_p10": "Objective kills / 10 min",
-      "solo_kills_p10": "Solo kills / 10 min",
-      "eliminations_p10": "Eliminations / 10 min",
-      "deaths_p10": "Deaths / 10 min",
-      "healing_p10": "Healing / 10 min",
-      "self_healing_p10": "Self-healing / 10 min",
-      "defensive_assists_p10": "Defensive assists / 10 min",
-      "offensive_assists_p10": "Offensive assists / 10 min",
-      "weapon_accuracy": "Weapon accuracy",
-      "critical_hit_accuracy": "Critical-hit accuracy",
-      "ult_economy": "Ult economy",
-      "mu_gap": "Skill gap vs opponent",
-      "opp_avg_mu": "Opponent strength",
-      "team_avg_mu": "Own team strength",
-      "rank": "Registration SR",
-      "won": "Won the map",
-      "score_delta": "Score margin",
-      "is_home": "Played at home",
-      "is_newcomer": "Newcomer",
-      "home_score": "Home score",
-      "away_score": "Away score",
-      "per10minSuffix": " / 10 min"
     },
     "glossary": {
       "confidence": {
@@ -2412,8 +2384,8 @@
         "plain": "An organizer's manual override for this player (0 = none). Set by hand; recalculation never changes it."
       },
       "impact": {
-        "label": "Impact",
-        "plain": "How much better or worse the player did than expected for the match-up — 0–100 within their role."
+        "label": "Strength",
+        "plain": "How the player did compared with others who won or lost the same maps, 0 to 100 within their role. The percentage beside it is how far to trust it: few maps, low precision."
       },
       "vs_local": {
         "label": "vs similar players",
@@ -2469,7 +2441,7 @@
       },
       "why_score": {
         "label": "Why this score",
-        "plain": "The player stats that pushed the impact score up or down the most."
+        "plain": "The player stats that pushed the strength up or down the most."
       },
       "smurf": {
         "label": "Possible smurf",
@@ -2522,8 +2494,8 @@
         "plain": "Climb or drop appears only when the model is at least 80% sure the player belongs in a higher or lower division, and the size is the largest move it is that sure of. Otherwise the player holds."
       },
       "impact_percentile": {
-        "label": "Impact percentile",
-        "plain": "Where a player's impact ranks among others in the same role and division — 90 means they beat almost everyone at their level."
+        "label": "Strength percentile",
+        "plain": "Where a player's strength ranks among others in the same role and division — 90 means they beat almost everyone at their level."
       }
     },
     "hero": {
@@ -2574,16 +2546,17 @@
         "drop": "Predicted to drop",
         "hold": "Predicted to hold",
         "divMove": "Div {from} → Div {to}",
-        "impact": "Impact",
+        "impact": "Strength",
         "confidence": "Confidence",
         "impactElite": "elite for this tier",
         "impactAbove": "above the median",
         "impactMid": "around the median",
         "impactBelow": "below the median",
+        "precision": "precision {pct, number, percent}",
         "confidencePlenty": "plenty of data",
         "confidenceSolid": "solid sample",
         "confidenceThin": "thin sample",
-        "percentileTitle": "Impact percentile",
+        "percentileTitle": "Strength percentile",
         "percentileVs": "vs Div {division} {role}s",
         "flagBody": "Automatically raised for review — not a verdict. Tap the ⓘ to see what \"{kind}\" means.",
         "whyTitle": "Why the model says this",
@@ -2597,9 +2570,9 @@
       "why": {
         "flag": "Flagged as {kind} — the model is holding its forecast until it sees more.",
         "flagSignal": "Signal strength {score} · still under review.",
-        "climbImpact": "Top-tier impact among Div {division} {role}s this event.",
+        "climbImpact": "Top-tier strength among Div {division} {role}s this event.",
         "climbConfidence": "The model is {pct, number, percent} confident — enough evidence to suggest a climb.",
-        "dropImpact": "Bottom-tier impact for a Div {division} {role}.",
+        "dropImpact": "Bottom-tier strength for a Div {division} {role}.",
         "dropConsistent": "Consistent across {maps} maps, so the model leans toward a drop.",
         "holdInBand": "Performing about where a Div {division} player should — no move expected.",
         "holdThin": "Sample is still thin, so confidence is only {pct, number, percent}.",

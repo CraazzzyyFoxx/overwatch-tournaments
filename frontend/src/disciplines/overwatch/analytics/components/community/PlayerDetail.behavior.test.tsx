@@ -43,7 +43,7 @@ let root: Root | null = null;
 let container: HTMLElement;
 
 function render(direction: PlayerVM["predicted_direction"], impact: number | null) {
-  const player: PlayerVM = { ...BASE, predicted_direction: direction, anomalies: [], impact };
+  const player: PlayerVM = { ...BASE, predicted_direction: direction, anomalies: [], impact, precision: impact === null ? null : 0.4 };
   act(() => {
     root = createRoot(container);
     root.render(
@@ -72,6 +72,7 @@ describe("PlayerDetail impact copy", () => {
     expect(climb).not.toContain(lead(WHY.climbImpact));
     expect(climb).toContain(lead(WHY.climbConfidence));
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(climb).not.toContain("precision");
     act(() => root?.unmount());
 
     const drop = render("demote", null);
@@ -82,6 +83,7 @@ describe("PlayerDetail impact copy", () => {
   it("cites impact when the viewer's v2 score is in the matching bucket", () => {
     expect(render("promote", 85)).toContain(lead(WHY.climbImpact));
     expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(container.textContent).toContain("precision 40%");
     act(() => root?.unmount());
 
     expect(render("demote", 20)).toContain(lead(WHY.dropImpact));

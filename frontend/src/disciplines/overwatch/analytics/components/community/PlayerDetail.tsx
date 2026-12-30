@@ -40,8 +40,8 @@ interface PlayerDetailProps {
 }
 
 /**
- * Player drill-down as one card: identity, the predicted move, impact (v2 readers only) and
- * confidence, the impact percentile, the watch flag, why the model says so,
+ * Player drill-down as one card: identity, the predicted move, strength (v2 readers only) and
+ * confidence, the strength percentile, the watch flag, why the model says so,
  * and (organizers) the manual shift.
  */
 export default function PlayerDetail({
@@ -187,6 +187,14 @@ export default function PlayerDetail({
                 {format.number(impact)}
               </span>
               <span className="text-caption text-[color:var(--aqt-fg-muted)]">{impactDesc}</span>
+              {player.precision !== null ? (
+                <span
+                  className="block text-caption text-[color:var(--aqt-fg-dim)]"
+                  title={t("analytics.standings.precisionTitle")}
+                >
+                  {t("analytics.community.player.precision", { pct: player.precision })}
+                </span>
+              ) : null}
             </dd>
           </div>
         ) : null}
