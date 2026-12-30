@@ -1525,7 +1525,7 @@ export interface paths {
         put?: never;
         /**
          * Rollback draft pick
-         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` and `expected_player_id` it refuses when the last pick is no longer the one the organizer saw (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
+         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the most recent draft action and publishes a rollback realtime event. A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
          *
          *     RPC subject: `rpc.balancer.draft.rollback`
          */
@@ -4095,7 +4095,7 @@ export interface paths {
         };
         /**
          * Get the tournament's podium predictions
-         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1. `second` is the same for the separate prediction made between the group and the playoff, on the playoff's teams: `expected` until the group is over and those teams are known (a tie at the cut is decided; a playoff nothing is wired to is seated and its bracket generated), `open` until the first playoff match, exact places worth 2, 1 and 1 points and any other place nothing; null when there is none to make or to show. `points` and `rank` of either `mine` are over both predictions.
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1.
          *
          *     RPC subject: `rpc.tournament.predictions_get`
          */
@@ -4117,7 +4117,7 @@ export interface paths {
         };
         /**
          * List the tournament's predictions
-         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). `second_picks` are the second prediction's, empty until it closes; `points` count both. An account linked to a player is named as that player, any other by its username.
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). An account linked to a player is named as that player, any other by its username.
          *
          *     RPC subject: `rpc.tournament.predictions_leaderboard`
          */
@@ -4140,7 +4140,7 @@ export interface paths {
         get?: never;
         /**
          * Save my podium prediction
-         * @description Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. `round` 2 saves the second prediction (the read's `second`), leaving the first as it is. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the prediction is `open`.
+         * @description Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the predictions are `open`.
          *
          *     RPC subject: `rpc.tournament.predictions_put_mine`
          */
@@ -8266,28 +8266,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/stages/{stage_id}/feed-seats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Preview who a stage takes in
-         * @description Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has, each null while it is not certain. A null `status` and no seats for any other stage.
-         *
-         *     RPC subject: `rpc.tournament.stage_feed_seats`
-         */
-        get: operations["get__api_v1_admin_stages__stage_id__feed_seats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/stages/{stage_id}/generate": {
         parameters: {
             query?: never;
@@ -11953,7 +11931,7 @@ export interface paths {
         put?: never;
         /**
          * Swap custom game seats
-         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players of one balance option, same role only, and returns the refreshed mix. Between teams, a swap that moves a team's captain re-captains both teams. Inside a team it trades the two players' lanes and changes nothing else; the option's lanes then stay as set by hand until the next balance. 404 when the option or either seat is missing, 422 when the seats hold different roles, or sit on the same team without two different lanes. 409 match_live while the lobby's match is live.
+         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players between teams inside one balance option, same role only, and returns the refreshed mix; a swap that moves a team's captain re-captains both teams. 404 when the option or either seat is missing, 422 when the seats hold different roles or sit on the same team. 409 match_live while the lobby's match is live.
          *
          *     RPC subject: `rpc.balancer.custom.swap_seats`
          */
@@ -16221,11 +16199,6 @@ export interface components {
         };
         /** DraftPickAutopickRequest */
         "balancer.DraftPickAutopickRequest": {
-            /**
-             * Draft Team Id
-             * @default null
-             */
-            draft_team_id: number | null;
             /** Expected Version */
             expected_version: number;
             /**
@@ -16304,8 +16277,6 @@ export interface components {
         "balancer.DraftPickRead": {
             /** Clock Expires At */
             clock_expires_at: string | null;
-            /** Clock Remaining Ms */
-            clock_remaining_ms: number | null;
             /** Clock Started At */
             clock_started_at: string | null;
             /** Draft Team Id */
@@ -16496,19 +16467,6 @@ export interface components {
             /** Player Version */
             player_version: number;
             role: components["schemas"]["balancer.RoleRef"];
-        };
-        /** DraftRollbackRequest */
-        "balancer.DraftRollbackRequest": {
-            /**
-             * Expected Pick Id
-             * @default null
-             */
-            expected_pick_id: number | null;
-            /**
-             * Expected Player Id
-             * @default null
-             */
-            expected_player_id: number | null;
         };
         /** DraftSeedDiff */
         "balancer.DraftSeedDiff": {
@@ -23638,8 +23596,6 @@ export interface components {
         };
         /** MyPrediction */
         "tournament.MyPrediction": {
-            /** People */
-            people: number | null;
             /** Picks */
             picks: components["schemas"]["tournament.PredictionPick"][];
             /** Points */
@@ -24039,12 +23995,6 @@ export interface components {
         };
         /** PredictionWrite */
         "tournament.PredictionWrite": {
-            /**
-             * Round
-             * @default 1
-             * @enum {integer}
-             */
-            round: TournamentPredictionWriteRound;
             /** Team Ids */
             team_ids: number[];
         };
@@ -25089,23 +25039,6 @@ export interface components {
             /** Slot */
             slot: number;
         };
-        /** SecondPredictions */
-        "tournament.SecondPredictions": {
-            mine: components["schemas"]["tournament.MyPrediction"] | null;
-            /** Places */
-            places: number;
-            /** Shares */
-            shares: components["schemas"]["tournament.PredictionShare"][] | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: TournamentSecondPredictionsState;
-            /** Team Ids */
-            team_ids: number[];
-            /** Total */
-            total: number;
-        };
         /**
          * SocialAccountRead
          * @description Unified player social identity (battlenet/discord/twitch/boosty/vk/youtube/…).
@@ -25897,15 +25830,12 @@ export interface components {
             points: number | null;
             /** Rank */
             rank: number | null;
-            /** Second Picks */
-            second_picks: components["schemas"]["tournament.PredictionPick"][];
         };
         /** TournamentPredictions */
         "tournament.TournamentPredictions": {
             mine: components["schemas"]["tournament.MyPrediction"] | null;
             /** Places */
             places: number;
-            second: components["schemas"]["tournament.SecondPredictions"] | null;
             /** Shares */
             shares: components["schemas"]["tournament.PredictionShare"][] | null;
             /**
@@ -30416,10 +30346,10 @@ export interface components {
              */
             is_current_provenance: boolean;
             /**
-             * Missing Events
-             * @default []
+             * Lobby Encounter Id
+             * @default null
              */
-            missing_events: string[];
+            lobby_encounter_id: number | null;
             /**
              * Observation Revision
              * @default null
@@ -30513,11 +30443,6 @@ export interface components {
             attached_encounter_id: number | null;
             /** Filename */
             filename: string;
-            /**
-             * Missing Events
-             * @default []
-             */
-            missing_events: string[];
             /** Record Id */
             record_id: number;
         };
@@ -43077,11 +43002,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["balancer.DraftRollbackRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Success */
             200: {
@@ -68840,84 +68761,6 @@ export interface operations {
             };
         };
     };
-    get__api_v1_admin_stages__stage_id__feed_seats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                stage_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     post__api_v1_admin_stages__stage_id__generate: {
         parameters: {
             query?: never;
@@ -93641,10 +93484,6 @@ export enum TournamentPickBanKind {
     map = "map",
     hero = "hero"
 }
-export enum TournamentPredictionWriteRound {
-    Value1 = 1,
-    Value2 = 2
-}
 export enum TournamentPrizePoolCurrency {
     RUB = "RUB",
     USD = "USD",
@@ -93684,12 +93523,6 @@ export enum TournamentScrimPoolCopySource {
 }
 export enum TournamentScrimPoolCustomSource {
     custom = "custom"
-}
-export enum TournamentSecondPredictionsState {
-    expected = "expected",
-    open = "open",
-    closed = "closed",
-    finished = "finished"
 }
 export enum TournamentSortOrder {
     asc = "asc",

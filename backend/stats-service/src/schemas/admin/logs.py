@@ -50,6 +50,8 @@ class LogRecordRead(BaseModel):
     attached_encounter_id: int | None
     attached_encounter_game_id: int | None
     attached_encounter_name: str | None
+    # The encounter our lobby code was copied for, as the log's own text claims; it may name no match at all.
+    lobby_encounter_id: int | None = None
     filename: str
     status: str
     source: str

@@ -592,3 +592,51 @@ class MatchLogRowTypesTests(IsolatedAsyncioTestCase):
         self.assertEqual(set(), match_log_row_types(b""))
         # A player literally named "match_end" is data, not the event.
         self.assertEqual({"player_joined"}, match_log_row_types(b"0,player_joined,1,Home,match_end\n"))
+
+
+def _numbered_log(*cells: str) -> bytes:
+    """A finished log whose ``owt_match`` row carries ``cells`` after the match time."""
+    row = ",".join(["[00:00:00] ", "owt_match", "0", *cells])
+    return FINISHED_LOG.replace(b"0,match_end", f"{row}\n0,match_end".encode())
+
+
+class LobbyMatchNumberTests(IsolatedAsyncioTestCase):
+    def test_reads_the_number_our_lobby_code_wrote(self) -> None:
+        from src.services.match_logs.limits import lobby_match_number
+
+        self.assertEqual(812, lobby_match_number(_numbered_log("1.0", "812")))
+        self.assertEqual(812, lobby_match_number(_numbered_log("1.0", " 812 ").replace(b"\n", b"\r\n")))
+        self.assertEqual(2**31 - 1, lobby_match_number(_numbered_log("1.0", str(2**31 - 1))))
+
+    def test_anything_else_is_no_number(self) -> None:
+        from src.services.match_logs.limits import lobby_match_number
+
+        self.assertIsNone(lobby_match_number(FINISHED_LOG))
+        self.assertIsNone(lobby_match_number(_numbered_log("1.0")))
+        for text in ("", "0", "812a", "8.12", "-812", "+812", "٨١٢", str(2**31), "9" * 20, "9" * 5000):
+            with self.subTest(text[:20]):
+                self.assertIsNone(lobby_match_number(_numbered_log("1.0", text)))
+        # A player literally named "owt_match" is data, not the row.
+        self.assertIsNone(lobby_match_number(FINISHED_LOG + b"0,kill,9,Home,owt_match,0,1.0,812\n"))
+
+    async def test_the_upload_keeps_the_number_and_takes_a_log_with_a_broken_one(self) -> None:
+        owner = SimpleNamespace(id=42, workspace_id=5, discipline="overwatch")
+        job = SimpleNamespace(id=100, discipline="overwatch")
+        for text, number in (("812", 812), ("x", None)):
+            repo = SimpleNamespace(create_or_get=AsyncMock(return_value=(job, False)))
+            service = uploads.UploadService(repo=repo, tournaments=SimpleNamespace(get=AsyncMock(return_value=owner)))
+            with (
+                self.subTest(text),
+                patch.object(uploads, "lock_object", AsyncMock()),
+                patch.object(uploads, "enqueue_ingest_request", AsyncMock()),
+            ):
+                stored = await service.store_uploaded_log_bytes(
+                    SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock()),
+                    s3=SimpleNamespace(put_object=AsyncMock(return_value=True)),
+                    tournament_id=42,
+                    filename="one.log",
+                    content=_numbered_log("1.0", text),
+                    source="upload",
+                )
+                self.assertIs(job, stored)
+                self.assertEqual(number, repo.create_or_get.await_args.kwargs["lobby_encounter_id"])

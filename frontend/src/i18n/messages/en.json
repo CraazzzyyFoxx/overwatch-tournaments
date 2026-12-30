@@ -12663,6 +12663,7 @@
       "retryProcessed": "{count, plural, one {# log queued or reparsed} other {# logs queued or reparsed}}",
       "reparseLog": "Reparse log",
       "awaitingLinkHint": "Waiting for a game. Bind it to one to publish its statistics.",
+      "lobbyMatch": "The lobby code was copied for match #{id}",
       "mixJob": "Mix: {name}",
       "pickTournament": "Pick a tournament",
       "searchTournament": "Search tournament",
