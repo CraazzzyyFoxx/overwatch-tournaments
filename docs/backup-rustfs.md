@@ -106,7 +106,7 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
 - **A restore knows how far it has to get.** For PostgreSQL a damaged or deleted end of the WAL is simply the end. So the
   service reads every 2 seconds which position the monitoring host has confirmed as written to disk and keeps it in
   `<stream>/confirmed`. A restore to the last change that ends before it says `NOT COMPLETE`. Only damage to what came
-  after the last reading, normally 2 seconds, stays unnoticed.
+  after that position stays unnoticed: 2 seconds, or up to 20 when a WAL segment had just ended and nothing followed.
 - **The check asks production how far it is**, restores, and fails if the copy or `confirmed` ends earlier. Its log line and
   `owt_wal_restore_last_change_age_seconds` say how old the newest restored change was. It runs in `owt-wal-check`:
   1 GB of memory, no network, removed afterwards, and never while `restore-check.sh` restores.
@@ -196,8 +196,11 @@ docker exec db_postgres psql -U system -d postgres -c 'SELECT line_number, datab
 **5. Production: the slot.** From here on production keeps WAL for the other side, so go on with step 6 at once.
 
 ```bash
-docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)"
+docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)
+  WHERE current_setting('max_slot_wal_keep_size') = '8GB'"
 ```
+
+`(0 rows)` means that the limit is not in force and no slot was made: back to step 4.
 
 **6. Monitoring host: the service.** `WAL_DIR` is a new directory on the disk with the free space.
 
@@ -267,6 +270,10 @@ It prints `restored, the last change is of … UTC`. That is the moment you go b
 - `NOT COMPLETE`: WAL that this host had received is missing or damaged. It names the missing segments; if it names none,
   the newest one is damaged or gone. The copy runs all the same, with everything before the hole, and the message says of
   when its last change is. Compare that with the newest hourly dump, take the later one. For the copy go on with step 2.
+  `an unknown position` means that only the file `confirmed` is gone: the copy may be whole, compare all the same.
+- `recovery failed`: WAL that this base itself needs is damaged. Remove the directory and name the base before it, from
+  `ls -d "$WAL_DIR"/*/base/*`: `ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<name>`. It goes up to the damage
+  and says `NOT COMPLETE`, see there.
 - `no base for the current stream`: the stream has just started over. The message lists the older bases. If that was after
   a gap, name the newest: `ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<name>` restores all that its stream
   received. If production had been rolled back, that brings the rolled back changes home too: take the newest hourly dump.
@@ -283,20 +290,24 @@ docker stop -t 120 owt-wal-restore
 **4. Your own machine,** which can log in to both (the monitoring host cannot copy to production, on purpose):
 
 ```bash
-ssh <monitoring host> 'tar -C "$HOME/restore" -cz .' | ssh root@<production> 'set -e
-  d=/root/postgres/pg_data_restored-$(date -u +%Y%m%d-%H%M%S); mkdir "$d.part"; tar -C "$d.part" -xz
-  chown -R 999:999 "$d.part"; chmod 700 "$d.part"; mv "$d.part" "$d"; du -sh "$d"'
+set -o pipefail
+d=pg_data_restored-$(date -u +%Y%m%d-%H%M%S)
+ssh <monitoring host> 'tar -C "$HOME/restore" -cz .' | ssh root@<production> "set -e; cd /root/postgres; mkdir $d
+  tar -C $d -xz; chown -R 999:999 $d; chmod 700 $d; du -sh $d" && echo "WHOLE: $d"
 ```
 
-It prints the new directory. If it does not, the copy is not whole: remove the `.part` directory and repeat.
+Go on only with a directory it calls `WHOLE`. Otherwise remove that directory on production and repeat.
 
 **5. Production.** Start on that directory. The `grep` must show it as the source of `/var/lib/postgresql/data`:
 
 ```bash
 cd /root/postgres
-cp -p docker-compose.yml "docker-compose.yml.before-$(date -u +%Y%m%d-%H%M%S)"
-d=$(ls -d pg_data_restored-*[0-9] | tail -1)
-sed -i "s|\./pg_data[^:/]*:|./$d:|" docker-compose.yml && grep -n 'pg_data' docker-compose.yml
+d=<directory from step 4>
+cp -p docker-compose.yml "docker-compose.yml.before-$d"
+sed -i "s|\./pg_data[^:/]*:|./$d:|" docker-compose.yml; grep -n 'pg_data' docker-compose.yml
+```
+
+```bash
 docker compose up -d
 docker exec db_postgres psql -U system -d anak_v5 -c 'SELECT max(created_at) FROM auth.refresh_token'
 ```
@@ -336,11 +347,12 @@ Neither a base backup nor `pg_upgrade` carries the slot over, and `wal.sh stream
 the limit has to be in force first.
 
 Wait until `journalctl -u owt-wal` on the monitoring host says `production has no slot`: only then has the service let go
-of the old stream. Then on production. `SHOW` must print `8GB`; if not, repeat step 4 of [Install](#install):
+of the old stream. Then on production. `(0 rows)` means that the limit is not in force and no slot was made: repeat step 4
+of [Install](#install) first:
 
 ```bash
-docker exec db_postgres psql -U system -d postgres -Atc 'SHOW max_slot_wal_keep_size'
-docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)"
+docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)
+  WHERE current_setting('max_slot_wal_keep_size') = '8GB'"
 ```
 
 The service finds the slot within seconds and starts a new stream with a new base: `journalctl -u owt-wal -f`. Until

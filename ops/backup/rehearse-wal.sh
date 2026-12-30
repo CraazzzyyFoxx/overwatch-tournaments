@@ -157,8 +157,10 @@ docker stop -t 120 owt-wal-restore >/dev/null
 docker rm -v owt-wal-restore >/dev/null
 "$WAL" restore "$WORK/restored"
 [ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the last committed row $last is lost"
+replayed=$(restored "SELECT pg_last_wal_replay_lsn() - '0/0'")
 docker rm -fv owt-wal-restore >/dev/null
-say "row $wanted at the moment, row $last at the end"
+received=$({ cmp -l "$(find "$WORK/wal" -name '*.partial')" /dev/zero 2>/dev/null || true; } | tail -1 | awk '{ print $1 }')
+say "row $wanted at the moment, row $last at the end, $((received - replayed % 16777216)) bytes of an unfinished record after it"
 
 say "a segment from the middle is gone: PostgreSQL is content with less, the restore must not be"
 old=$(cat "$WORK/wal/.current")
@@ -196,6 +198,10 @@ old_bases=("$WORK/wal/$old"/base/*)
 "$WAL" restore "$WORK/discarded" "${old_bases[0]#"$WORK/wal/"}"
 [ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the named base did not bring back row $last"
 docker rm -fv owt-wal-restore >/dev/null
+for metric in base restore; do
+	[[ $(grep "^owt_wal_${metric}_last_success" "$WORK/pushed" | tail -1) == *' 0' ]] ||
+		die "the last $metric success of the stream before passes for the new one's"
+done
 stream_off
 rm "$WORK/no-base"
 stream_on
@@ -214,13 +220,14 @@ logged 'max_slot_wal_keep_size on production is'
 prod -c "ALTER SYSTEM SET max_slot_wal_keep_size = '64MB'" -c "SELECT pg_reload_conf()" >/dev/null
 proven 3
 [ "$(cat "$WORK/wal/.current")" != "$before" ] || die "the new slot continued the old stream"
-[ "$(grep -c '^owt_wal_base_last_success.* 0$' "$WORK/pushed")" = "$(streams)" ] ||
-	die "a new stream passes off the last success of the one before as its own"
+
+say "a segment ends right after a commit, and then nothing is written: the confirmed position still gets past it"
+confirmed "$(prod -c "INSERT INTO t DEFAULT VALUES" -c "SELECT pg_switch_wal() - '0/0'")"
 
 say "the end is damaged while production is ahead of it: the check fails"
 early=$(position)
 prod -c "INSERT INTO t SELECT FROM generate_series(1, 1000)"
-sleep 1
+confirmed "$(position)"
 damage "$(cat "$WORK/wal/.current")" "$early"
 refused 'recovery stopped before' "$WAL" check
 [ "$(streams)" -ge 2 ] || die "the restored server continued the old stream"

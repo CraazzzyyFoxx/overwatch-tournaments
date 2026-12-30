@@ -90,7 +90,8 @@ continues() { # stream directory, timeline and LSN of the slot: does what the sl
 
 # How far the WAL is safely on this disk: a restore has to get there, and after a disaster production cannot be asked.
 # With --synchronous the slot stands where pg_receivewal has flushed. PostgreSQL often sends WAL up to the end of a page,
-# in the middle of a record, where no replay ends: those positions are passed over. Any other is the end of a record.
+# in the middle of a record, where no replay ends: those positions are passed over. Any other is the end of a record, and
+# one comes within 15 s even when nothing else is written, because the server then logs a snapshot.
 keep_position() { # stream directory
 	local kept lsn at
 	kept=$(content "$1/confirmed")
@@ -162,8 +163,6 @@ stream() {
 		publish "$WAL_DIR/$current/identity" "$identity"
 		publish "$WAL_DIR/.current" "$current"
 		echo "new stream $current from $lsn"
-		# The last successes were the old stream's. Without Prometheus the WAL still has to come.
-		for metric in base restore; do push "owt_wal_${metric}_last_success_timestamp_seconds" 0 || true; done
 	fi
 
 	# --synchronous: on this disk, and reported to production, at once and not once per 16 MB, which is an hour of WAL.
@@ -173,7 +172,11 @@ stream() {
 	keeper=$!
 	echo "streaming into $current"
 	have=("$WAL_DIR/$current"/base/*)
-	[ ${#have[@]} -gt 0 ] || ("$SCRIPT_DIR/wal.sh" base "$current" && "$SCRIPT_DIR/wal.sh" check) &
+	[ ${#have[@]} -gt 0 ] || (
+		# The last successes were an older stream's.
+		for metric in base restore; do push "owt_wal_${metric}_last_success_timestamp_seconds" 0 || true; done
+		"$SCRIPT_DIR/wal.sh" base "$current" && "$SCRIPT_DIR/wal.sh" check
+	) &
 	wait -n "$tunnel" "$receiver" "$keeper" || true
 	die "the tunnel, pg_receivewal or the reading of its position ended"
 }
@@ -181,7 +184,7 @@ stream() {
 base() { # [stream]
 	local stream
 	lock
-	push owt_wal_disk_free_bytes $(($(df -B1 --output=avail "$WAL_DIR" | tail -1)))
+	push owt_wal_disk_free_bytes $(($(df -B1 --output=avail "$WAL_DIR" | tail -1))) || true # a base is worth more
 	stream=${1:-$(current_stream)}
 	[ -n "$stream" ] || die "no stream yet: journalctl -u owt-wal"
 	production
@@ -254,9 +257,10 @@ check() {
 	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was. Missing: ${absent[*]:-nothing, so WAL is damaged}"
 	# A restore after a disaster relies on it. In the middle of a record, see keep_position, it need not get there.
 	kept=$(content "$WAL_DIR/$current/confirmed")
-	[ $(($(position "$tip") % 8192)) = 0 ] || [ "$(position "${kept:-0/0}")" -ge "$(position "$tip")" ] ||
+	[ -n "$kept" ] && { [ $(($(position "$tip") % 8192)) = 0 ] || [ "$(position "$kept")" -ge "$(position "$tip")" ]; } ||
 		die "the WAL came, but its confirmed position stays at ${kept:-nothing}, production already was at $tip"
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
+	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
 	prune "${bases[-1]}"
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"
