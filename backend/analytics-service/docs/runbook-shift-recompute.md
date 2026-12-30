@@ -188,13 +188,14 @@ database stays on the newer schema, so there is no migration to run.
 cd /root/overwatch-tournaments
 C="docker compose -f docker-compose.production.yml"
 PREV=<the previous tag>
+# Before anything stops: the daily cleanup may have removed these images. Refused? `docker login ghcr.io` first.
+IMAGE_TAG=$PREV $C pull --quiet --policy missing
 HOLD=$(date -u +%FT%TZ); echo "$HOLD"
 $C stop analytics-worker
 git fetch --tags --force origin && git checkout --detach "refs/tags/$PREV"
 sed -i '/^  analytics-worker:$/,/^    deploy:$/ s/^    deploy:$/    deploy:\n      replicas: 0/' docker-compose.production.yml
 export IMAGE_TAG=$PREV
 $C config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["analytics-worker"]["deploy"]["replicas"])'   # 0
-$C pull --quiet --policy missing
 flock -n /run/lock/owt-deploy.lock make prod-rollout PROD_SIZE=<the repository variable PROD_SIZE, medium when unset>
 $C ps --all analytics-worker   # no container
 ```
