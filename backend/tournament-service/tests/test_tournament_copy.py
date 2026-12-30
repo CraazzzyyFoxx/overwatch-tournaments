@@ -474,7 +474,7 @@ class TournamentCopyTests(FlowCase):
             played = {"registration": "closed", "formation": "completed", "stage": "completed"}
             for node in await s.scalars(sa.select(models.FlowNode).where(models.FlowNode.tournament_id == tid)):
                 node.status = played.get(node.kind, "final")
-                node.started_at = node.completed_at = datetime.now(UTC)
+                node.started_at = node.completed_at = node.reopened_at = datetime.now(UTC)
                 node.position_y = node.id % 7
             s.add(
                 models.FlowNodeResult(node_id=board, port="ranking", rank=1, workspace_member_id=member, state="final")
@@ -511,7 +511,7 @@ class TournamentCopyTests(FlowCase):
         for stage in expected["stages"]:
             stage |= {"is_published": False, "challonge_group_id": None}
         for node in expected["nodes"]:
-            node |= {"started_at": None, "completed_at": None}
+            node |= {"started_at": None, "completed_at": None, "reopened_at": None}
             node["status"] = "pending" if node["kind"] in ("filter", "leaderboard") else "draft"
             node["config"].pop("pins", None)
             if node["kind"] == "filter":

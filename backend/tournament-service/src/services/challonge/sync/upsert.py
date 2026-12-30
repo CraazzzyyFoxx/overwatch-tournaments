@@ -31,6 +31,7 @@ from src.services.challonge.sync.helpers import (
     _parse_scores,
     _resolve_group_for_match,
 )
+from src.services.flow.corrections import release_reopened_stage
 from src.services.notifications.lifecycle import advance_and_announce, after_encounter_teams_changed
 
 
@@ -418,6 +419,8 @@ class EncounterUpsertMixin:
             )
         else:
             position.round = match.round
+            if position.stage_id != refs.stage_id:
+                await release_reopened_stage(session, position.stage_id)
             position.stage_id = refs.stage_id
             position.stage_item_id = refs.stage_item_id
         newly_completed = not was_completed and status == enums.EncounterStatus.COMPLETED

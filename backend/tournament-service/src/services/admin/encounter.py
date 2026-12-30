@@ -28,7 +28,7 @@ from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src import schemas
 from src.services.bracket.advancement import reset_downstream
 from src.services.bracket.swiss_state import remove_swiss_bye_round
-from src.services.flow.corrections import assert_encounter_correction_allowed
+from src.services.flow.corrections import assert_encounter_correction_allowed, release_reopened_stage
 from src.services.notifications.lifecycle import after_encounter_teams_changed, lifecycle_notifier
 from src.services.tournament.events import enqueue_tournament_recalculation
 
@@ -422,6 +422,8 @@ class AdminEncounterService:
                 )
             )
         else:
+            if position.stage_id != resolved_stage_id:
+                await release_reopened_stage(session, position.stage_id)
             position.stage_id = resolved_stage_id
             position.stage_item_id = resolved_stage_item_id
             position.round = new_round
@@ -776,6 +778,8 @@ class AdminEncounterService:
         # contract as create).
         await reset_downstream(session, encounter, actor_user_id=actor_user_id)
         await session.delete(encounter)
+        if stage is not None:
+            await release_reopened_stage(session, stage.id)
         if drop_bye_round:
             await remove_swiss_bye_round(session, stage.id, position.stage_item_id, position.round)
         await enqueue_tournament_recalculation(session, tournament_id)
