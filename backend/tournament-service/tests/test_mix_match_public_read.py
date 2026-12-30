@@ -95,6 +95,7 @@ class MixMatchPublicReadTests(EncounterWriterCase):
 
     async def test_an_anonymous_viewer_reads_a_mix_match_with_the_default_entities(self) -> None:
         reply = await self._ask(self.get_match, self.mix_match)
+        self.assertEqual(reply, await self._ask(self.get_match, self.mix_match), "a cached reply differs")
         self.assertTrue(reply["ok"], reply)
         data = reply["data"]
         self.assertEqual(self.mix_match, data["id"])

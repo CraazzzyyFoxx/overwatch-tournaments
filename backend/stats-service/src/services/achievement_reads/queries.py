@@ -156,34 +156,36 @@ class AchievementQueries:
         workspace_id: int | None = None,
         *,
         merge_slugs: bool = False,
-    ) -> tuple[AchievementRule, float] | None:
+    ) -> tuple[AchievementRule, float | None] | None:
         """Retrieve a single achievement rule by ID with rarity.
 
-        ``merge_slugs`` reports the slug's pooled rarity, as the cross-workspace
-        catalogue does for the same rule.
+        ``merge_slugs`` reports the slug's pooled rarity and ``workspace_id`` the workspace's own, both from the
+        cached map the catalogue reads. With neither, the rule's own earners are divided by the game's players
+        everywhere: no map holds that number, so it is computed for the one rule.
         """
-        rarity_subq = (
-            get_rarity_subq(merge_slugs=True) if merge_slugs else get_rarity_subq(workspace_id=workspace_id, rule_id=id)
-        )
-
         query = (
-            sa.select(AchievementRule, rarity_subq.c.rarity)
+            sa.select(AchievementRule)
             .options(*rule_entity(entities))
-            .outerjoin(
-                rarity_subq,
-                AchievementRule.id == rarity_subq.c.achievement_rule_id,
-            )
             .where(
                 AchievementRule.id == id,
                 AchievementRule.enabled.is_(True),
             )
         )
+        if not merge_slugs and workspace_id is None:
+            rarity_subq = get_rarity_subq(rule_id=id)
+            result = await session.execute(
+                query.add_columns(sa.cast(rarity_subq.c.rarity, sa.Float)).outerjoin(
+                    rarity_subq, AchievementRule.id == rarity_subq.c.achievement_rule_id
+                )
+            )
+            return result.first()
 
+        # Read first: a miss runs the aggregate on this same session.
+        rarity_map = await self._get_rarity_map(session, workspace_id=None if merge_slugs else workspace_id)
         if workspace_id is not None:
             query = query.where(AchievementRule.workspace_id == workspace_id)
-
-        result = await session.execute(query)
-        return result.first()
+        rule = await session.scalar(query)
+        return None if rule is None else (rule, rarity_map.get(id))
 
     async def get_all(
         self,
