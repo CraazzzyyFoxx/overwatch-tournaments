@@ -30,6 +30,8 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             discipline = c.require_discipline(data, in_path=True)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             qp = build_query_model(schemas.CharacterPlaytimeQueryPaginationParams, data.get("query"))
+            if qp.user_id != "all":
+                await c.gate_workspace(session, data)
             return await character_service.get_playtime(
                 session,
                 schemas.CharacterPlaytimePaginationParams.from_query_params(qp),

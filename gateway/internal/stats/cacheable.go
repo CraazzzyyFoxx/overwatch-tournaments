@@ -31,19 +31,20 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/statistics/records":           {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/{discipline}/maps": {Extract: respcache.TTLOnly()},
 	// /users/[slug] page: every profile tab (slug resolution is app-service's
-	// /users/{name}, app.PublicCacheableReads). NO AuthedRead: several reads are
-	// AuthOptional (characters, maps, tournaments) — the viewer reaches the
-	// handler, so viewer-agnostic bodies are not guaranteed.
-	"/api/v1/users/{id}/profile":         {Extract: respcache.TTLOnly()},
-	"/api/v1/users/{id}/draft-card":      {Extract: respcache.TTLOnly()},
+	// /users/{name}, app.PublicCacheableReads). AuthedRead where the viewer is
+	// used only in the workspace gate (rpc/users.py): an anonymous 200 is every
+	// viewer's body, and a hidden workspace's 404 is retried with the viewer's
+	// identity and never stored.
+	"/api/v1/users/{id}/profile":         {Extract: respcache.TTLOnly(), AuthedRead: true},
+	"/api/v1/users/{id}/draft-card":      {Extract: respcache.TTLOnly(), AuthedRead: true},
 	"/api/v1/users/{id}/tournaments":     {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/maps":            {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/maps/summary":    {Extract: respcache.TTLOnly()},
-	"/api/v1/users/{id}/encounters":      {Extract: respcache.TTLOnly()},
-	"/api/v1/users/{id}/matches/summary": {Extract: respcache.TTLOnly()},
+	"/api/v1/users/{id}/encounters":      {Extract: respcache.TTLOnly(), AuthedRead: true},
+	"/api/v1/users/{id}/matches/summary": {Extract: respcache.TTLOnly(), AuthedRead: true},
 	"/api/v1/users/{id}/characters":      {Extract: respcache.TTLOnly()},
-	"/api/v1/users/{id}/teammates":       {Extract: respcache.TTLOnly()},
-	"/api/v1/users/{id}/rivals":          {Extract: respcache.TTLOnly()},
+	"/api/v1/users/{id}/teammates":       {Extract: respcache.TTLOnly(), AuthedRead: true},
+	"/api/v1/users/{id}/rivals":          {Extract: respcache.TTLOnly(), AuthedRead: true},
 	// Compare page: the most expensive anonymous reads (20-30s cold).
 	"/api/v1/users/{id}/compare":            {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/compare/characters": {Extract: respcache.TTLOnly()},

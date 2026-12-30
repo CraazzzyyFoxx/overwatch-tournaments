@@ -25,7 +25,7 @@ from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.match import NativeFact
 from shared.schemas.role import RoleRef
 from shared.services.person_display import game_handle_of
-from src.core.workspace import workspace_filter
+from shared.services.tournament.visibility import community_scope
 from src.schemas.user import UserMatchViewer
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat, user_live_seat_ids
@@ -162,11 +162,15 @@ class UserEncounterQueries(DisciplineQueries):
         """
         seat = Seat()
         history_seats = _user_history_seats(user_id, self._matches)
+        in_scope = (
+            community_scope(models.Encounter.workspace_id, workspace_id),
+            *self.discipline_filter(models.Encounter.discipline),
+        )
         total_query = (
             sa.select(sa.func.count(sa.distinct(models.Encounter.id)))
             .select_from(seat.team)
             .join(models.Encounter, models.Encounter.id == seat.team.encounter_id)
-            .where(seat.team.id.in_(history_seats), *self.discipline_filter(models.Encounter.discipline))
+            .where(seat.team.id.in_(history_seats), *in_scope)
         )
         # An unplayed series is dated by its schedule: either way it follows the played ones, never pushes them out.
         unplayed = (models.Encounter.status != enums.EncounterStatus.COMPLETED).label("unplayed")
@@ -176,15 +180,9 @@ class UserEncounterQueries(DisciplineQueries):
             .join(models.Encounter, models.Encounter.id == seat.team.encounter_id)
             .outerjoin(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
             .outerjoin(_LAST_MAPS, _LAST_MAPS.c.encounter_id == models.Encounter.id)
-            .where(seat.team.id.in_(history_seats), *self.discipline_filter(models.Encounter.discipline))
+            .where(seat.team.id.in_(history_seats), *in_scope)
             .distinct()
         )
-
-        if workspace_id is not None:
-            total_query = total_query.join(
-                models.Tournament, models.Encounter.tournament_id == models.Tournament.id
-            ).where(*workspace_filter(workspace_id))
-            encounters_query = encounters_query.where(*workspace_filter(workspace_id))
         if params.sort == "round" or stage in ("group", "playoffs", "finals"):
             # The bracket position lives on ``tournament.bracket_encounter``; an
             # encounter outside any bracket has no round or stage and sorts last.
@@ -574,13 +572,12 @@ class UserEncounterQueries(DisciplineQueries):
                     opponent.id != seat.team.id,
                 ),
             )
-            .where(seat.team.id.in_(user_live_seat_ids(user_id)), models.Encounter.discipline == self.discipline)
-        )
-
-        if workspace_id is not None:
-            query = query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id).where(
-                *workspace_filter(workspace_id)
+            .where(
+                seat.team.id.in_(user_live_seat_ids(user_id)),
+                models.Encounter.discipline == self.discipline,
+                community_scope(models.Encounter.workspace_id, workspace_id),
             )
+        )
 
         query = query.group_by(opponent.name).order_by(sa.func.count(models.Encounter.id).desc()).limit(limit)
 
@@ -618,13 +615,12 @@ class UserEncounterQueries(DisciplineQueries):
             .outerjoin(bracket, bracket.encounter_id == models.Encounter.id)
             .outerjoin(stage_item, bracket.stage_item_id == stage_item.id)
             .outerjoin(stage_obj, bracket.stage_id == stage_obj.id)
-            .where(seat.team.id.in_(user_live_seat_ids(user_id)), models.Encounter.discipline == self.discipline)
-        )
-
-        if workspace_id is not None:
-            query = query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id).where(
-                *workspace_filter(workspace_id)
+            .where(
+                seat.team.id.in_(user_live_seat_ids(user_id)),
+                models.Encounter.discipline == self.discipline,
+                community_scope(models.Encounter.workspace_id, workspace_id),
             )
+        )
 
         query = query.group_by(stage_kind)
 
@@ -821,11 +817,11 @@ class UserEncounterQueries(DisciplineQueries):
         )
         if user_id is not None:
             hero_match_q = hero_match_q.where(lines.c.player_id == user_id)
+        if user_id is not None or workspace_id is not None:
+            # fk_encounter_owner pins this workspace to the tournament's; constrain the member scan too.
+            hero_match_q = hero_match_q.where(community_scope(lines.c.workspace_id, workspace_id, tournament_id))
         if tournament_id is not None:
             hero_match_q = hero_match_q.where(lines.c.tournament_id == tournament_id)
-        if workspace_id is not None:
-            # fk_encounter_owner pins this workspace to the tournament's; constrain the member scan too.
-            hero_match_q = hero_match_q.where(lines.c.workspace_id == workspace_id)
 
         # The baseline also counts a hero just once per side and match, even across multiple members.
         hero_match = hero_match_q.distinct().cte("hero_record_match").prefix_with("MATERIALIZED")
@@ -900,18 +896,15 @@ class UserEncounterQueries(DisciplineQueries):
             .select_from(lines)
             .join(self._matches, self._matches.c.id == lines.c.match_id)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
+            # Mix stats live only inside the mix (mix encounters have no tournament).
+            .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
             .where(
                 lines.c.player_id == user_id,
                 lines.c.entity_id.is_(None),
                 stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
-                # Mix stats live only inside the mix (mix encounters have no tournament).
-                models.Encounter.tournament_id.is_not(None),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
         )
-        if workspace_id is not None:
-            query = query.join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id).where(
-                models.Tournament.workspace_id == workspace_id
-            )
         result = await session.execute(query)
         return int(result.scalar_one() or 0)
 

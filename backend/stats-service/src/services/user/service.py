@@ -721,7 +721,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare_population:v2:{self.discipline}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare_population:v3:{self.discipline}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -753,7 +753,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare:v7:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -1004,7 +1004,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_character_compare_baseline:v1:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
+            "backend:user_character_compare_baseline:v2:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{stats_key}:{grid_version}"
         ),
         lock=True,
@@ -1058,7 +1058,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_character_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
+            "backend:user_character_compare:v7:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
             "{right_hero_id}:{map_id}:{role}:{div_min}:{div_max}:{tournament_id}:{workspace_id}:"
             "{stats_key}:{grid_version}"
         ),
@@ -1231,7 +1231,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.user_profile_cache_ttl,
-        key="backend:user_profile:v3:{id}:{self._discipline}:{workspace_id}:native",
+        key="backend:user_profile:v4:{id}:{self._discipline}:{workspace_id}:native",
     )
     async def get_profile(
         self,
@@ -1529,7 +1529,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_tournaments:v5:{id}:{self._discipline}:{workspace_id}:native",
+        key="backend:user_tournaments:v6:{id}:{self._discipline}:{workspace_id}:native",
     )
     async def get_tournaments(
         self, session: AsyncSession, id: int, workspace_id: int | None = None, *, grid: DivisionGrid | None
@@ -2081,7 +2081,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_characters:v3:{id}:{self.discipline}:{workspace_id}:{tournament_id}:{stats_key}:{params.page}:{params.per_page}",
+        key="backend:user_characters:v4:{id}:{self.discipline}:{workspace_id}:{tournament_id}:{stats_key}:{params.page}:{params.per_page}",
         lock=True,
     )
     async def _get_heroes_cached(
@@ -2111,7 +2111,9 @@ class UserService(DisciplineQueries):
         own_display = (
             await load_person_displays(session, [user.id], discipline=self.discipline, workspace_id=workspace_id)
         )[user.id]
-        record_holders = await self._record_holder_displays(session, {meta["username"] for *_, meta in all_stats})
+        record_holders = await self._record_holder_displays(
+            session, {meta["username"] for *_, meta in all_stats if meta is not None}
+        )
 
         stats_by_hero: dict[int, dict[enums.LogStatsName, schemas.CharacterStat]] = {}
         cache_hero: dict[int, schemas.CatalogEntityRead] = {}
@@ -2134,16 +2136,20 @@ class UserService(DisciplineQueries):
                     tournament_name=best_meta["tournament_name"],
                     display=own_display,
                 ),
-                avg_10=round(value_avg_10, 2),
+                avg_10=round(value_avg_10, 2) if value_avg_10 is not None else None,
                 best_all=None,
-                avg_10_all=0,
+                avg_10_all=None,
             )
 
         for name, hero_id, value_best, value_avg_10, best_meta in all_stats:
             if requested_stats and name not in requested_stats:
                 continue
-            if hero_id in stats_by_hero:
-                stats_by_hero[hero_id][name].best_all = schemas.CharacterStatBest(
+            stat = stats_by_hero.get(hero_id, {}).get(name)
+            if stat is None:
+                continue
+            stat.avg_10_all = round(value_avg_10, 2) if value_avg_10 is not None else None
+            if best_meta is not None:
+                stat.best_all = schemas.CharacterStatBest(
                     encounter_id=best_meta["encounter_id"],
                     map_name=best_meta["map_name"],
                     value=round(value_best, 2),
@@ -2152,7 +2158,6 @@ class UserService(DisciplineQueries):
                     display=record_holders.get(best_meta["username"])
                     or PersonDisplayRead.build(canonical=best_meta["username"]),
                 )
-                stats_by_hero[hero_id][name].avg_10_all = round(value_avg_10, 2)
 
         records = {
             hero.id: (games, won, lost, drawn)
@@ -2234,7 +2239,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_teammates:v3:{id}:{self.discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}",
+        key="backend:user_teammates:v4:{id}:{self.discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}",
     )
     async def get_best_teammates(
         self,
@@ -2270,7 +2275,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_rivals:v1:{id}:{self.discipline}:{workspace_id}:{limit}",
+        key="backend:user_rivals:v2:{id}:{self.discipline}:{workspace_id}:{limit}",
     )
     async def get_rivals(
         self, session: AsyncSession, id: int, *, limit: int, workspace_id: int | None = None
@@ -2300,7 +2305,7 @@ class UserService(DisciplineQueries):
         generations=user_generations("{user_id}"),
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_encounters:v10:{user_id}:{self._discipline}:{workspace_id}:{params.page}:{params.per_page}:"
+            "backend:user_encounters:v11:{user_id}:{self._discipline}:{workspace_id}:{params.page}:{params.per_page}:"
             "{params.sort}:{params.order}:{params.entities}:{result_filter}:{stage}:{mvp1}:{has_logs}:{opponent}"
         ),
         lock=True,
@@ -2357,7 +2362,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{user_id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_matches_summary:v2:{user_id}:{self.discipline}:{workspace_id}:{opponents_limit}",
+        key="backend:user_matches_summary:v3:{user_id}:{self.discipline}:{workspace_id}:{opponents_limit}",
     )
     async def get_matches_summary(
         self,

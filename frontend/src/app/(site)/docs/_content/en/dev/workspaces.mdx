@@ -24,7 +24,7 @@ A `null` answer means "the host is missing, invalid, or belongs to no workspace"
 API routes are not host-scoped. A community site on a subdomain or on its own domain answers the same `/api/...` paths as `https://owt.craazzzyyfoxx.me`.
 </Callout>
 
-A workspace also has two independent flags that are easy to confuse. `is_active` switches the workspace off, while `is_hidden` only removes it from the public directory and from other workspaces' pickers — direct access by slug, subdomain or verified domain still works. A separate axis is the trust tier `verification_status` (`unverified`, `verified`, `trusted`), which only a superuser changes: it governs access to heavy compute and listing in the public directory.
+A workspace also has two independent flags that are easy to confuse. `is_active` switches the workspace off, while `is_hidden` removes it from the public directory and from other workspaces' pickers and closes its tournaments to everyone outside it — direct access to the workspace itself by slug, subdomain or verified domain still works. A separate axis is the trust tier `verification_status` (`unverified`, `verified`, `trusted`), which only a superuser changes: it governs access to heavy compute and listing in the public directory.
 
 ## The workspace in a request
 

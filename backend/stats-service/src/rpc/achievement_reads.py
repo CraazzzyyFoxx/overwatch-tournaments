@@ -72,6 +72,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
                         )
                     ],
                 )
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, tournament_id)
             # Optional: a profile reads one game's rules (earned AND locked); absent or "all" keeps every game (admin
             # hub). A code no module declares is 404 `discipline_not_installed`, never an empty list.

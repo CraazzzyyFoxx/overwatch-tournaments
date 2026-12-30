@@ -257,7 +257,7 @@ DOCS: dict[str, dict] = {
     # ── public reads: statistics, /users/* and achievements ───────────────────
     "rpc.stats.statistics.character_playtime": {
         "summary": "Character playtime shares",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.",
+        "description": "Permission: public; no authentication required, though a hidden tournament, or with `user_id` a hidden workspace, 404s unless the optional identity may view it. Returns one discipline's paginated character playtime shares (fractions of the returned set, not seconds), optionally scoped to a user, tournament and workspace. 404 `discipline_not_installed` for an unknown game.",
     },
     "rpc.stats.statistics.character_leaderboard": {
         "summary": "Character leaderboard",
@@ -335,11 +335,11 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.get_profile": {
         "summary": "User profile",
-        "description": "Permission: public; no authentication required. Returns a player's profile resolved against the workspace context. With `discipline` it is that game's profile (its tournaments, roles and characters on that game's division grid) and `games` is empty. Without it the header aggregates span every game, `roles`/`character_statistics` are empty, `most_played_character` is null, and `games` lists one summary per game played (`discipline`, that game's `roles` without their grid version, `tournaments_count`, `tournaments_won`), most tournaments first, ties in installed order. Every `tournaments[]` entry carries its `discipline`; only `roles[]` carry a `division_grid_version`.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's profile resolved against the workspace context; `workspace_id=all` leaves out the tournaments of hidden workspaces for everyone, here and in every read about one player. With `discipline` it is that game's profile (its tournaments, roles and characters on that game's division grid) and `games` is empty. Without it the header aggregates span every game, `roles`/`character_statistics` are empty, `most_played_character` is null, and `games` lists one summary per game played (`discipline`, that game's `roles` without their grid version, `tournaments_count`, `tournaments_won`), most tournaments first, ties in installed order. Every `tournaments[]` entry carries its `discipline`; only `roles[]` carry a `division_grid_version`.",
     },
     "rpc.stats.users.draft_card": {
         "summary": "User draft card",
-        "description": "Permission: public; no authentication required. Returns the draft room's player card for a user in the required `discipline`: career record, per-role and per-character map records, MVP maps and the last five tournaments, scoped to the workspace.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the draft room's player card for a user in the required `discipline`: career record, per-role and per-character map records, MVP maps and the last five tournaments, scoped to the workspace.",
     },
     "rpc.stats.users.overview": {
         "summary": "Users overview",
@@ -380,7 +380,7 @@ DOCS: dict[str, dict] = {
     "rpc.stats.users.compare": {
         "summary": "Compare users",
         "description": (
-            "Permission: public; no authentication required, though a hidden tournament 404s unless the "
+            "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the "
             "optional identity may view it. Returns a head-to-head comparison between the given user and "
             "others, resolved against the `workspace_id` workspace's division grid and tournaments, or "
             "across every workspace with `workspace_id=all` (the default), where `div_min`/`div_max` are canonical "
@@ -390,7 +390,7 @@ DOCS: dict[str, dict] = {
     "rpc.stats.users.compare_characters": {
         "summary": "Compare user characters",
         "description": (
-            "Permission: public; no authentication required, though a hidden tournament 404s unless the "
+            "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the "
             "optional identity may view it. Returns a per-character head-to-head comparison for the given user "
             "against others in the required `discipline`, resolved against the `workspace_id` workspace's division "
             "grid and tournaments, or across every workspace with `workspace_id=all` (the default; `div_min`/`div_max` "
@@ -401,7 +401,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.tournaments": {
         "summary": "User tournaments",
-        "description": "Permission: public; no authentication required. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the tournaments a player participated in — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code) — scoped to the workspace context and grid, as `results`; each row names its own `discipline` and the `division_grid_version_id` its divisions are tiers of, and `division_grid_versions` carries each of those versions once (ordered by id). A roster player's `characters` are references (`id`, `slug`, `name`, `image_path`). `has_player_stats`: whether anybody in the tournament has an MVP placement.",
     },
     "rpc.stats.users.tournament": {
         "summary": "User tournament stats",
@@ -417,31 +417,31 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.maps": {
         "summary": "User maps",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's paginated, sortable per-map record (win/loss/draw/winrate), optionally workspace-scoped. `mode_id` counts only the matches played in that mode (the match's own mode, not the map's catalog parent).",
+        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable per-map record (win/loss/draw/winrate), optionally workspace-scoped. `mode_id` counts only the matches played in that mode (the match's own mode, not the map's catalog parent).",
     },
     "rpc.stats.users.maps_summary": {
         "summary": "User maps summary",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns aggregate totals for a player's per-map record, optionally workspace-scoped; `mode_id` filters by the match's own mode as in the per-map list.",
+        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns aggregate totals for a player's per-map record, optionally workspace-scoped; `mode_id` filters by the match's own mode as in the per-map list.",
     },
     "rpc.stats.users.encounters": {
         "summary": "User encounters",
-        "description": "Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
     },
     "rpc.stats.users.matches_summary": {
         "summary": "User matches summary",
-        "description": "Permission: public; no authentication required. Returns aggregate match totals for a player, optionally workspace-scoped.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns aggregate match totals for a player, optionally workspace-scoped.",
     },
     "rpc.stats.users.characters": {
         "summary": "User characters",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by.",
+        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's paginated per-character stats in the required `discipline` for the requested stat names, optionally scoped to a tournament and workspace; rejects invalid stat values with 422. Each row also carries the player's scoped map record on the character (`games`/`win`/`loss`/`draw`; a draw is a game, not a win), every player's discipline-wide `win_rate_all` (unscoped, like `avg_10_all`) and the player's career-best game (`record`) in the stat the character's class is judged by. `best_all`, everyone's best game, is null when it was played in a tournament the public may not see. `avg_10` and `avg_10_all` are null, not zero, when no match has a length to average over.",
     },
     "rpc.stats.users.teammates": {
         "summary": "User best teammates",
-        "description": "Permission: public; no authentication required. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
     },
     "rpc.stats.users.rivals": {
         "summary": "User rivals",
-        "description": "Permission: public; no authentication required. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.",
+        "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.",
     },
     "rpc.stats.achievements.get": {
         "summary": "Get achievement",
@@ -453,7 +453,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.achievements.user": {
         "summary": "User achievements",
-        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it. Returns a player's earned (and optionally locked) achievements, scoped by tournament or without-tournament and workspace, and optionally to one game's rules (`discipline`; unknown code 404 discipline_not_installed); rejects combining tournament_id with without_tournament=true. `tournaments` and `matches` (where each was earned) are filled only when `entities` names them; otherwise they are empty and not read.",
+        "description": "Permission: public; no authentication required, though a hidden tournament or workspace 404s unless the optional identity may view it. Returns a player's earned (and optionally locked) achievements, scoped by tournament or without-tournament and workspace, and optionally to one game's rules (`discipline`; unknown code 404 discipline_not_installed); rejects combining tournament_id with without_tournament=true. `tournaments` and `matches` (where each was earned) are filled only when `entities` names them; otherwise they are empty and not read.",
     },
     "rpc.stats.achievements.users": {
         "summary": "Achievement earners",
