@@ -13,6 +13,9 @@ elsewhere, "production is hung" is itself an alert.
 | production | `nginx-exporter` — nginx `stub_status` (Alloy has no embedded nginx exporter) | `docker-compose.production.yml`, profile `telemetry` |
 | monitoring | `owt-monitoring`: Prometheus, Alertmanager, Grafana, Loki, Tempo, blackbox-exporter, `proxy` (xray, Alertmanager's egress to Discord) | `docker-compose.monitoring.yml` |
 
+The monitoring host also keeps the second copy of the backups and, once installed, the database's WAL stream
+(`owt-wal`): [`docs/backup-rustfs.md`](../docs/backup-rustfs.md).
+
 The profile keeps the agent production-only: production sets `COMPOSE_PROFILES=telemetry` in
 the root `.env`; a second deployment runs the same `docker-compose.production.yml` without
 it (`docs/dev-site.md`), so its telemetry never reaches production monitoring.
@@ -221,7 +224,7 @@ docker exec owt-monitoring-alertmanager-1 wget -qO- \
 - `monitoring/alloy/moscow.alloy` — the production agent
 - `docker-compose.monitoring.yml` — the monitoring stack (project `owt-monitoring`)
 - `monitoring/prometheus/prometheus.home.yml` — Prometheus on the monitoring host: blackbox probes and self-monitoring
-- `monitoring/prometheus/rules/` — alert and recording rules (shared with the dev stack)
+- `monitoring/prometheus/rules/` — alert and recording rules (shared with the dev stack); `monitoring/prometheus/tests/` — their `promtool` tests, run by CI
 - `ops/monitoring/sync.sh` — keeps this stack on the newest release; `.github/workflows/ci-monitoring.yml` checks the configs before one
 - `monitoring/blackbox/blackbox.yml` — probe modules `http_2xx`, `ssh_banner`
 - `monitoring/alertmanager/alertmanager.yml` — routing, Discord receiver

@@ -167,6 +167,7 @@ async def process_standings_job(job_id: int) -> None:
                     # Re-read: a rolled-back savepoint above may have expired ``run.tournament``.
                     tournament = await session.get_one(models.Tournament, tournament_id)
                     await lifecycle_notifier.post_finished(session, tournament, settled_generation=generation)
+                    await lifecycle_notifier.on_playoff_known(session, tournament)
             # Nothing moved, nothing to announce: no refetch storm and no achievement run for an identical table.
             if generated:
                 # A generated round is a new bracket section, not just new numbers.

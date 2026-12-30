@@ -1,7 +1,7 @@
-"""``derive_match`` and the history backfill agree on every ``impact_v2`` fact, bit for bit.
+"""``derive_match`` and the history backfill agree on every ``impact_v3`` fact, bit for bit.
 
 The legacy golden (``fixtures/stats_derived_parity.json``) pins the v1 impact numbers and cannot be reproduced by
-``impact_v2`` (see ``test_stats_derived_parity``); what must hold now is that the two writers of the impact facts -- the
+``impact_v3`` (see ``test_stats_derived_parity``); what must hold now is that the two writers of the impact facts -- the
 live derivation of a decoded document and the backfill over stored facts -- produce the same values. Each fixture match
 is backfilled, read back as the document the decoder would have produced (per-hero facts, kill feed with its fights),
 bound to the same members, and derived against the same hand-built baselines and the real rank quintiles.
@@ -26,7 +26,7 @@ from shared.disciplines.overwatch.impact_backfill import NEW_STAT_MEMBERS
 from shared.schemas.match_doc import MatchDoc
 from tests.test_stats_derived_parity import _facts, _load_players, seed_synthetic_baselines
 
-#: Event counts are written by the backfill but come out of the decoder, not ``derive_match``.
+#: The four older event counts are written by the backfill but come out of the decoder, not ``derive_match``.
 IMPACT_CODES = {member.value for member in NEW_STAT_MEMBERS} - {
     "first_picks",
     "first_deaths",
@@ -145,7 +145,9 @@ def test_derive_match_equals_the_backfill_facts(stats_parity_database, name):
         actual = {(members[f.participant], f.segment, f.stat): f.value for f in derived.facts if f.stat in IMPACT_CODES}
         assert written, "the fixture match scores at least one player"
         assert actual == written
-        assert {stat for _, _, stat in actual} >= {"impact_points", "impact_rank"}
+        stats = {stat for _, _, stat in actual}
+        assert stats >= {"impact_points", "impact_rank"}
+        assert ("fight_swing" in stats) == any(event.type == "kill" for event in document.events)
         replaced = IMPACT_CODES
         assert [f for f in derived.facts if f.stat not in replaced] == [
             f for f in document.facts if f.stat not in replaced

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from loguru import logger
 
 from shared import models
+from shared.schemas.match_doc import MatchDoc
 from src.rpc import ingest as rpc_ingest
 from src.rpc import logs as rpc_logs
+from src.services.ingest import process
+from src.services.match_logs import uploads
 from tests._ingest_support import open_environment
 from tests.ingest_seed import build_document
 from tests.test_ingest_binding_db import new_case, process_job, submit
@@ -132,6 +136,57 @@ def test_history_bind_and_reparse_flow_through_the_rpc_surface(ingest_database, 
             "rpc.stats.logs.retry", identity=ROOT, id=str(job_id), payload={"reparse": True, "expected_revision": 3}
         )
         assert superseded["ok"] is False and code_of(superseded) == "stale_binding"
+
+    run(ingest_database, monkeypatch, scenario)
+
+
+def test_history_names_what_a_recent_raw_log_lacks(ingest_database, monkeypatch):
+    async def scenario(env, call):
+        # The seeded game has one kill and no ultimate. A producer's own document is not a lobby's log, whatever
+        # source kind it names.
+        for kind in ("external", "upload", "manual", "discord"):
+            case = await new_case(env, f"doc-{kind}")
+            document = build_document(case)
+            document["source"]["kind"] = kind
+            job_id = await submit(env, case, document)
+            assert await process_job(env, job_id)
+            item = await history_item(call, case, job_id)
+            assert (kind, item["status"], item["missing_events"]) == (kind, "done", [])
+
+        case = await new_case(env, "lacks")
+        document = MatchDoc.model_validate(build_document(case))
+        monkeypatch.setattr(process, "INGESTORS", {("overwatch", "upload"): lambda raw, ctx: document})
+        async with env.sf() as session:
+            job = await uploads.upload_service.store_uploaded_log_bytes(
+                session,
+                s3=env.s3,
+                tournament_id=case.tournament_id,
+                filename="lacks.log",
+                content=b"[00:00:00],match_end,0,1\n",
+                source="upload",
+            )
+            job_id = job.id
+        assert await process_job(env, job_id)
+        item = await history_item(call, case, job_id)
+        assert (item["status"], item["missing_events"]) == ("done", ["ultimates"])
+        async with env.sf() as session:
+            await session.execute(
+                sa.delete(models.StatsEvent).where(
+                    models.StatsEvent.match_id.in_(
+                        sa.select(models.StatsMatch.id).where(models.StatsMatch.ingest_job_id == job_id)
+                    )
+                )
+            )
+            await session.commit()
+        assert (await history_item(call, case, job_id))["missing_events"] == ["kills", "ultimates"]
+        async with env.sf() as session:
+            await session.execute(
+                sa.update(models.IngestJob)
+                .where(models.IngestJob.id == job_id)
+                .values(created_at=datetime.now(UTC) - timedelta(days=15))
+            )
+            await session.commit()
+        assert (await history_item(call, case, job_id))["missing_events"] == []
 
     run(ingest_database, monkeypatch, scenario)
 

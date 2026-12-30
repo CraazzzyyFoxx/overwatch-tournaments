@@ -108,6 +108,23 @@ class StageBranchesTests(FlowCase):
             await stage_service.delete_stage_item(s, group.id)
             self.assertFalse((await stage_service.get_stage(s, stage_id, populate_existing=True)).items)
 
+    async def test_groups_merge_in_their_order_not_in_the_order_they_were_added(self) -> None:
+        for kind in (SE, DE):
+            with self.subTest(kind):
+                stage_id, _ = await self.stage(SWISS, name=kind.value)
+                async with self.Session() as s:
+                    late, first = [
+                        await stage_service.create_stage_item(
+                            s, stage_id, schemas.StageItemCreate(name=name, type=GROUP, order=order)
+                        )
+                        for name, order in (("A", 0), ("B", -1))
+                    ]
+                    late_ids = await self._seed(s, late.id, "AB")
+                    ids = await self._seed(s, first.id, "CD") + late_ids
+                    bracket = await stage_service.update_stage(s, stage_id, schemas.StageUpdate(stage_type=kind))
+                    slots = {i.slot: i.team_id for i in bracket.items[0].inputs}
+                    self.assertEqual(dict(enumerate(ids, 1)), slots)
+
     async def test_individual_or_lobby_stage_does_not_replace_a_team_bracket(self) -> None:
         stage_id, _ = await self.stage(SE)
         for kind in (enums.StageType.INDIVIDUAL_SWISS, enums.StageType.FFA_LEAGUE):

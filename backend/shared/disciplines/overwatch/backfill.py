@@ -1,6 +1,6 @@
 """Idempotent native OW backfill at every non-character segment.
 
-Raw and character facts remain untouched. The kill-feed event counts and every ``impact_v2`` fact are recomputed from
+Raw and character facts remain untouched. The kill-feed event counts and every ``impact_v3`` fact are recomputed from
 the stored per-hero facts, the stored kill feed (fights are re-assigned deterministically) and the active baselines;
 ownership always comes from match_player, even after a roster change or removal. Each caller's per-match commit
 includes complete evidence and tracked JSON fight updates.
@@ -152,7 +152,7 @@ class BackfillService:
         if baselines is None:
             raise RuntimeError("Impact baselines are not computed — run recompute first")
 
-        events = impact.build_event_counts(kill_feed, hero_types, member_user_ids={m: m for m in ownership})
+        events = impact.build_event_counts(kill_feed, hero_types, teams=ownership)
         stints = impact.build_stints(stat_rows, events, hero_types)
         roles = impact.dominant_roles(stints[stints["segment"] == 0])
         by_encounter = await match_quintiles(session, [(match.encounter_id, m, role) for m, role in roles.items()])
@@ -193,20 +193,24 @@ class BackfillService:
     @staticmethod
     def _event_facts(stat_rows: pd.DataFrame, events: pd.DataFrame) -> list[tuple[int, int, enums.LogStatsName, float]]:
         """The kill-feed counts of every ``(member, segment)`` that has hero-less facts: per round, and the total at 0
-        (the sum of the rounds); 0 where the player has no event."""
-        cols = list(EVENT_STATS)
+        (the sum of the rounds); 0 where the player has no event. The decisive kills go to everybody in the kill feed,
+        with or without other facts, as ``derive_match`` gives them."""
+        cols = [name for name in EVENT_STATS if name != "FightSwing"]
         rounds = (
             events[events["segment"] > 0].groupby(["player_id", "segment"])[cols].sum()
             if not events.empty
             else pd.DataFrame(columns=cols)
         )
         totals = rounds.groupby(level="player_id").sum() if not rounds.empty else rounds
-        out = []
+        out = [
+            (member, segment, enums.LogStatsName.FightSwing, value)
+            for member, segment, value in impact.fight_swings(events)
+        ]
         hero_less = stat_rows[stat_rows["hero"].isna()]
         for member, segment in sorted(set(zip(hero_less["player_id"], hero_less["segment"], strict=True))):
             source = totals if segment == 0 else rounds
             key = member if segment == 0 else (member, segment)
-            for name in EVENT_STATS:
+            for name in cols:
                 value = float(source.at[key, name]) if key in source.index else 0.0
                 out.append((int(member), int(segment), enums.LogStatsName[name], value))
         return out
@@ -216,7 +220,7 @@ class BackfillService:
         session_factory: async_sessionmaker[AsyncSession],
         tournament_id: int | None = None,
     ) -> dict[str, int]:
-        """Backfill every match with existing stats (optionally scoped to one tournament).
+        """Backfill every match with existing stats (optionally scoped to one tournament), bound to a game or not.
 
         Commits once per match, so a mid-run failure only loses the in-flight
         match — ``backfill_match``'s delete-then-insert is idempotent per match,
@@ -237,13 +241,9 @@ class BackfillService:
             query = (
                 sa.select(models.StatsMatch.id)
                 .join(
-                    models.EncounterGame,
-                    models.EncounterGame.id == models.StatsMatch.encounter_game_id,
-                )
-                .join(
                     models.Encounter,
                     sa.and_(
-                        models.Encounter.id == models.EncounterGame.encounter_id,
+                        models.Encounter.id == models.StatsMatch.encounter_id,
                         models.Encounter.workspace_id == models.StatsMatch.workspace_id,
                         models.Encounter.discipline == models.StatsMatch.discipline,
                     ),

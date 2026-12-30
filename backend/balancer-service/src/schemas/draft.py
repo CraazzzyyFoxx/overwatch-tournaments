@@ -148,6 +148,8 @@ class DraftPickSelectRequest(BaseModel):
 
 class DraftPickAutopickRequest(BaseModel):
     expected_version: int
+    #: The team the organizer saw on the clock.
+    draft_team_id: int | None = None
     reason: Literal["expiry", "admin"] = "expiry"
 
 
@@ -164,9 +166,17 @@ class DraftPickExtendRequest(BaseModel):
     seconds: Annotated[int, _within("seconds", 5, 300)]
 
 
+class DraftRollbackRequest(BaseModel):
+    #: The pick the organizer means to undo, and whom it had taken: a pick rolled back and made again keeps its id.
+    #: A page that names none rolls back whichever is last.
+    expected_pick_id: int | None = None
+    expected_player_id: int | None = None
+
+
 class DraftPickOverrideRequest(BaseModel):
     expected_version: int
     player_id: int | None = None
+    #: The team the organizer saw on the clock.
     draft_team_id: int | None = None
     target_role: RoleRef | None = None
     note: str | None = None
@@ -365,6 +375,8 @@ class DraftPickRead(BaseRead):
     is_admin_override: bool
     clock_started_at: datetime | None
     clock_expires_at: datetime | None
+    #: What a paused pick has left; null while its clock runs.
+    clock_remaining_ms: int | None
     # Null while the pick runs on its main clock; once set, ``clock_expires_at``
     # is the OVERTIME deadline and no further grace period is granted.
     overtime_started_at: datetime | None

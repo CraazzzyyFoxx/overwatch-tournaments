@@ -37,7 +37,8 @@ fn run_mix_balancer(
     })
 }
 
-/// Mix engine's rules on a fixed seating: `{request, teams}` -> `{rules}`.
+/// Mix engine's rules on a fixed seating: `{request, teams, groups?}` ->
+/// `{rules}`; a rule named in `groups` scores those groups as given.
 #[pyfunction]
 fn evaluate_mix_rules(py: Python<'_>, request_json: &str) -> PyResult<String> {
     common::run_json(py, request_json, mix::evaluate)
