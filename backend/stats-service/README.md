@@ -708,10 +708,23 @@ The MVP-impact backfill is a separate CLI (idempotent, safe to rerun):
 uv run python backfill_impact.py [--tournament-id N]
 ```
 
-The backfill enumerates Overwatch matches through game → encounter ownership, replaces only the
+The backfill enumerates Overwatch matches through their own encounter, bound to a game or not, replaces only the
 derived non-character fact codes (kill-feed event counts, decisive kills among them, and every `impact_v3` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
 Fight metadata is reassigned as complete JSON values. Each match has its own flush/evidence/commit
 boundary. Objectiveless resolution adjusts native score facts, not accepted live-game results.
+
+Releasing `impact_v3`: the full backfill is a required step, not an optional one. Right after the rollout recompute the
+baselines, run `python backfill_impact.py` in `stats-worker` without a tournament, then re-evaluate the achievements of
+each workspace.
+
+- **Why:** the history was never recounted after `impact_v2`. About 7,340 maps created before October 2026 still hold
+  points of the first formula, spread about 3.0 against 0.63 on the newer maps. Until the backfill ends, sums and
+  comparisons of `impact_points` over several maps mix both scales, and average MVP places mix places given by
+  different formulas.
+- **What changes:** the MVP of about 37 % of all maps. On maps scored since October it is 10 to 18 %, which is
+  `impact_v3` itself; on older ones about 40 %, mostly the overdue `impact_v2`.
+- **How long:** about 46 minutes on the home server for 7,859 maps (100 maps in 35 s). Each map commits on its own, so
+  an interrupted run is simply started again. It must end with `failed: 0`.
 
 Rolling back past `impactv301` (`impact_v3`): the previous tag's `alembic upgrade head` does not know that revision, so
 its deploy stops at the migrations. In this order:

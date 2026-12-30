@@ -846,6 +846,40 @@ def test_native_backfill_preserves_the_frozen_outputs_without_overwriting_charac
     asyncio.run(compare())
 
 
+def test_the_full_backfill_reaches_a_match_bound_to_no_game(stats_parity_database):
+    url, ids = stats_parity_database
+
+    async def run() -> None:
+        engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with factory() as session:
+                await seed_synthetic_baselines(session, ids)
+                await session.execute(
+                    sa.update(models.StatsMatch)
+                    .where(models.StatsMatch.id == ids["match"])
+                    .values(encounter_game_id=None)
+                )
+                await session.commit()
+                expected = await session.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(models.StatsMatch)
+                    .join(models.Encounter, models.Encounter.id == models.StatsMatch.encounter_id)
+                    .where(models.Encounter.tournament_id == ids["tournament"])
+                )
+            summary = await BackfillService().backfill_all(factory, tournament_id=ids["tournament"])
+            assert (summary["total"], summary["failed"]) == (expected, 0)
+            async with factory() as session:
+                rescored = {row["stat_code"] for row in await _facts(session, [ids["match"]])}
+                untouched = {row["stat_code"] for row in await _facts(session, [ids["match_other"]])}
+            assert "contrib_eliminations" in rescored and "contrib_eliminations" not in untouched
+        finally:
+            await baseline_module.baseline_service.invalidate_cache(discipline="overwatch")
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
 def test_baseline_inputs_load_a_bounded_window_with_the_documented_shape(stats_parity_database):
     url, ids = stats_parity_database
 

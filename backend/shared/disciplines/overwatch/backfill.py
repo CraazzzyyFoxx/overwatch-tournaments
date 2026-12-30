@@ -220,7 +220,7 @@ class BackfillService:
         session_factory: async_sessionmaker[AsyncSession],
         tournament_id: int | None = None,
     ) -> dict[str, int]:
-        """Backfill every match with existing stats (optionally scoped to one tournament).
+        """Backfill every match with existing stats (optionally scoped to one tournament), bound to a game or not.
 
         Commits once per match, so a mid-run failure only loses the in-flight
         match — ``backfill_match``'s delete-then-insert is idempotent per match,
@@ -241,13 +241,9 @@ class BackfillService:
             query = (
                 sa.select(models.StatsMatch.id)
                 .join(
-                    models.EncounterGame,
-                    models.EncounterGame.id == models.StatsMatch.encounter_game_id,
-                )
-                .join(
                     models.Encounter,
                     sa.and_(
-                        models.Encounter.id == models.EncounterGame.encounter_id,
+                        models.Encounter.id == models.StatsMatch.encounter_id,
                         models.Encounter.workspace_id == models.StatsMatch.workspace_id,
                         models.Encounter.discipline == models.StatsMatch.discipline,
                     ),
