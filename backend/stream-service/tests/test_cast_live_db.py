@@ -443,6 +443,22 @@ class CastLiveDbTest(CastDbCase):
         await self._tell(self.alpha, log="2.txt", map_=name, state=self._state(time=5))
         self.assertEqual((await self._shown())[1:3], (5, False))
 
+    async def test_the_late_end_of_a_map_does_not_replace_the_next_one(self) -> None:
+        """Its host tells it up to three times, and another host may have begun the next map meanwhile."""
+        one, two = self.maps[0].name, self.maps[1].name
+        end = self._state(time=500, finished=True)
+        await self._tell(self.alpha, map_=one, state=self._state(time=495))
+        self.now += timedelta(seconds=30)
+        await self._tell(self.bravo, log="2.txt", map_=two, state=self._state(time=3))
+        self.now += timedelta(seconds=59)
+        await self._tell(self.alpha, map_=one, state=end)
+        self.assertEqual((await self._shown())[:3], (two, 3, False))
+
+        # Nobody has told of anything for a minute: the end of another map is news.
+        self.now += timedelta(seconds=1)
+        await self._tell(self.alpha, map_=one, state=end)
+        self.assertEqual((await self._shown())[:3], (one, 500, True))
+
     async def test_two_reports_at_once_leave_the_further_one(self) -> None:
         def told(time: int) -> LiveMatchState:
             return LiveMatchState(map=None, time=time, round=1, finished=False, sides=[], feed=[])

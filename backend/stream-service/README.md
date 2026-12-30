@@ -115,7 +115,7 @@ no event announces it. The match page reads it (`encounter_live`) once it is `ma
 seconds old: an ultimate known sooner would help the other team. The delay is kept here and holds for
 everybody, because a captain or an organizer may be playing. A report that is behind the last one of the same
 map is dropped for a minute after that one: it came late or from a second log. After the minute it is the same
-map played again.
+map played again. The end of another map is dropped for the same minute.
 
 **Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's ten
 scenes. A tournament renders its own choice, a style or one of the platform's themes, else that of the

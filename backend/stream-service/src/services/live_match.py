@@ -24,7 +24,9 @@ LIVE_DELAY_S = 120
 LIVE_KEEP_S = 960
 #: A report that falls behind the last one of its map is late, or of a second log; after this long the map is played
 #: again. No report is that late: the browser gives a request up after 10 s, the gateway's deadline drops it from the
-#: queue after 15 s more, and a report of the middle of a map is never sent twice.
+#: queue after 15 s more, and a report of the middle of a map is never sent twice. The end of a map is told up to three
+#: times, so it may come after another host has begun the next one. No map begins and ends within the minute: the end of
+#: a map other than the last one told of is late too.
 LIVE_LATE_S = 60
 
 

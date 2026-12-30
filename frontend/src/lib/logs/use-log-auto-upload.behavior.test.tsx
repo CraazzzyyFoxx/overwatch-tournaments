@@ -216,7 +216,7 @@ describe("while the match is on air", () => {
   });
   afterEach(async () => act(async () => root.unmount()));
 
-  it("tells the streak and the winner as the game writes them, and uploads the log at once", async () => {
+  it("tells the streak and the winner as the game writes them, and uploads the log once it is quiet", async () => {
     await open();
     // A name cut in the middle of a letter must survive.
     const bytes = new TextEncoder().encode(START);
@@ -247,10 +247,42 @@ describe("while the match is on air", () => {
     write(END);
     await tick();
     expect(told()).toEqual([3, "won"]);
+    await tick(18_000);
     expect(upload).not.toHaveBeenCalled();
     await tick();
     expect(upload).toHaveBeenCalledTimes(1);
     expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "uploaded", map: "Ilios" });
+  });
+
+  it.each([
+    ["on air", LIVE],
+    ["off air", { ...LIVE, onAir: false }]
+  ])("%s, uploads once and whole a log that goes on after its end", async (_case, live) => {
+    await open(live);
+    write(START);
+    await tick();
+    write(END);
+    // The statistics come within a second of the end, the last rows after a silent gap.
+    for (const pause of [1_000, 3_000, 17_000]) {
+      await tick(pause);
+      write(row("player_stat", 600, 1, "Red", "Аня", "Ana", pause));
+    }
+    await tick(19_000);
+    expect(reports().at(-1)).toMatchObject({ state: { finished: true } });
+    expect(upload).not.toHaveBeenCalled();
+    await tick(60_000);
+    expect(upload.mock.calls.map(([{ files: sent }]) => (sent[0] as File).size)).toEqual([
+      new Blob([files.get("live.log")!.body]).size
+    ]);
+  });
+
+  it("tells the winner even when the row before the end has a later time", async () => {
+    await open();
+    write(START);
+    await tick();
+    write(row("ultimate_end", 620, "Red", "Аня", "Ana") + END);
+    await tick();
+    expect(told()).toEqual(["won"]);
   });
 
   it("opened or reloaded in the middle of a map, tells only what is fresh", async () => {
@@ -344,7 +376,7 @@ describe("while the match is on air", () => {
       expect(silent).toHaveBeenCalledTimes(4);
       reportLive.mockReset().mockResolvedValue(undefined);
       write(END);
-      await tick(4_000);
+      await tick(24_000);
       expect(told()).toEqual(["won"]);
       expect(upload).toHaveBeenCalledTimes(1);
     } finally {
@@ -384,9 +416,11 @@ describe("while the match is on air", () => {
       await act(async () => root.unmount());
       await tick(1_000);
       write(row("player_stat", 600, 1, "Red", "Аня", "Ana"));
-      await tick(1_000);
+      await tick(17_000);
+      write(row("ultimate_end", 617, "Red", "Аня", "Ana"));
+      await tick(19_000);
       expect(upload).not.toHaveBeenCalled();
-      await tick(5_000);
+      await tick(3_000);
       expect(uploaded()).toEqual([[7, new Blob([files.get("live.log")!.body]).size]]);
     });
 
@@ -397,6 +431,22 @@ describe("while the match is on air", () => {
       await tick(60_000);
       expect(uploaded().map(([encounterId]) => encounterId)).toEqual([7]);
       expect(told()).toEqual(["won"]);
+    });
+
+    it("tells the end but uploads nothing for an account that uploads by hand", async () => {
+      setting.autoUpload = false;
+      await open();
+      write(START);
+      await tick();
+      write(END);
+      await act(async () => root.unmount());
+      await tick();
+      expect(states()).toEqual([0, 600]);
+      expect(reports().at(-1)?.state).toMatchObject({ finished: true, score: [2, 1] });
+      // Nor does it keep the next room waiting for a log it will not send.
+      expect(useLogAutoUploadStore.getState().holder).toBeNull();
+      await tick(60_000);
+      expect(upload).not.toHaveBeenCalled();
     });
 
     it("leaves a map that is not over alone", async () => {
@@ -441,7 +491,7 @@ describe("while the match is on air", () => {
     write(streak(10, 12, 14));
     await tick();
     write(END);
-    await tick(10_000);
+    await tick(24_000);
     expect(told()).toEqual([3, "won"]);
     expect(upload).toHaveBeenCalledTimes(1);
     await act(async () => panel.unmount());
@@ -497,7 +547,7 @@ describe("while the match is on air", () => {
       expect(states()).toEqual([0, 6, 12, 18, 600]);
       expect(reports().at(-1)?.state).toMatchObject({ finished: true, score: [2, 1], kills: [10, 0] });
       write(row("player_stat", 600, 1, "Red", "Аня", "Ana"));
-      await tick(10_000);
+      await tick(24_000);
       expect(states()).toHaveLength(5);
       expect(told()).toEqual([]);
       expect(upload).toHaveBeenCalledTimes(1);
@@ -545,6 +595,10 @@ describe("while the match is on air", () => {
       await tick();
       write(END);
       await act(async () => root.render(<Probe live={{ ...PLAYED, encounterId: 8 }} />));
+      await tick();
+      // The match page does not wait for the upload.
+      expect(states()).toEqual([0, 600]);
+      expect(upload).not.toHaveBeenCalled();
       await tick(30_000);
       expect(states()).toEqual([0, 600]);
       expect(reportLive.mock.calls.map(([, encounterId]) => encounterId)).toEqual([7, 7]);
@@ -620,7 +674,7 @@ describe("while the match is on air", () => {
       await tick(4_000);
       expect(states()).toEqual([0]);
       write(END);
-      await tick(10_000);
+      await tick(30_000);
       expect(states()).toEqual([0, 600, 600, 600]);
       expect(upload).toHaveBeenCalledTimes(1);
     });

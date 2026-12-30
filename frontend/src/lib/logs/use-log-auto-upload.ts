@@ -67,8 +67,6 @@ interface TrackedLog {
   firstSize: number;
   since: number;
   tried: boolean;
-  /** The upload did not reach the server: the next one waits for the quiet window. */
-  failed: boolean;
   live: LiveReading | null;
 }
 
@@ -92,7 +90,9 @@ const POLL_TICKS = 5;
 const LIVE_POLL_TICKS = 2;
 /** How often the match page learns where the map stands. */
 const STATE_MS = 5_000;
-// shortcut: a fixed quiet window stands in for "the match ended" where the log is not read as it grows; the server's
+// The game goes on writing for up to 17 s after its match_end, with silent gaps: a log sent sooner is cut, and the whole
+// one becomes a second upload.
+// shortcut: where the log is not read as it grows, this also stands in for "the match ended"; the server's
 // match_end check is the real gate. A long in-match pause costs one rejected
 // upload, and the next write to the file re-arms it.
 const QUIET_MS = 20_000;
@@ -269,7 +269,9 @@ export function useLogAutoUpload({
 
       async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
         for (const { time, report } of await read(log, entry, match, Date.now() - log.since >= QUIET_MS)) {
-          if (match.onAir && log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
+          // Nothing is read after the end, so a win is never old.
+          const news = report.won || log.live!.reader.time - time <= LIVE_NEWS_S;
+          if (match.onAir && news) await tell(match, { ...report, log: entry.name });
         }
         const { live } = log;
         // Nothing the game writes after the end changes the state. A room that is left tells it in `finish`.
@@ -311,7 +313,7 @@ export function useLogAutoUpload({
             return;
           }
           // Transport failure says nothing about the file: try again after another quiet window.
-          Object.assign(log, { tried: false, failed: true, since: Date.now() });
+          Object.assign(log, { tried: false, since: Date.now() });
           record(entry.name, "failed", map);
         }
       }
@@ -341,11 +343,10 @@ export function useLogAutoUpload({
                 firstSize: old?.size ?? file.size,
                 since: now,
                 tried: false,
-                failed: false,
                 live: null
               };
               tracked.set(file.name, seen);
-              if (grew) Object.assign(seen, { stamp, since: now, tried: false, failed: false });
+              if (grew) Object.assign(seen, { stamp, since: now, tried: false });
               if (live) await follow(seen, file, live);
               // Kept while there is no match to tell of: read again from the start, the log would tell the same twice.
               const reading = live && seen.live;
@@ -357,8 +358,7 @@ export function useLogAutoUpload({
               if (seen.tried || !latest.current.uploads) continue;
               // The log itself says whether the map is over.
               if (reading && !reading.reader.finished) continue;
-              const settled = reading && !reading.old && !seen.failed;
-              if (!settled && now - seen.since < QUIET_MS) continue;
+              if (now - seen.since < QUIET_MS) continue;
               await send(seen, file, map);
             }
           } catch (cause) {
@@ -372,10 +372,12 @@ export function useLogAutoUpload({
       /**
        * The caster may end the match right after its last map, and the game goes on
        * writing the final statistics. Runs under the lock: the next watcher must not
-       * take those rows for a log of its own match.
+       * take those rows for a log of its own match. It lasts as long as the page: a
+       * tab closed before the file is quiet uploads nothing.
        */
       async function finish() {
-        if (!latest.current.uploads || tracked.size === 0) return;
+        if (tracked.size === 0) return;
+        const { uploads } = latest.current;
         const end = new AbortController();
         const pause = startClock(end.signal);
         try {
@@ -385,23 +387,26 @@ export function useLogAutoUpload({
             if (!log?.live || log.tried) continue;
             await read(log, entry, log.live.match, true);
             if (!log.live?.reader.finished || log.live.old) continue;
+            const { match, reader, told } = log.live;
+            const { map, standing } = reader;
+            const untold = standing && !told.finished && entry.lastModified >= newestTold;
+            const report = untold && castMatchService
+              .reportLive(match.workspaceId, match.encounterId, { log: entry.name, map, ...standing })
+              .catch(() => undefined);
+            if (!uploads) {
+              await report;
+              continue;
+            }
             let last = entry;
-            for (let left = LIVE_POLL_TICKS; left > 0; left -= 1) {
+            let since = stampOf(entry) === log.stamp ? log.since : Date.now();
+            while (Date.now() - since < QUIET_MS) {
               await pause();
               const { lastModified, size } = await entry.handle.getFile();
               const next = { ...entry, lastModified, size };
-              if (stampOf(next) !== stampOf(last)) left = LIVE_POLL_TICKS + 1;
+              if (stampOf(next) !== stampOf(last)) since = Date.now();
               last = next;
             }
-            const { match, reader, told } = log.live;
-            const { map, standing } = reader;
-            const untold = standing && !told.finished && last.lastModified >= newestTold;
-            await Promise.all([
-              untold && castMatchService
-                .reportLive(match.workspaceId, match.encounterId, { log: entry.name, map, ...standing })
-                .catch(() => undefined),
-              send(log, last, map)
-            ]);
+            await Promise.all([report, send(log, last, map)]);
           }
         } finally {
           end.abort();

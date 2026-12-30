@@ -116,12 +116,15 @@ def standing(report: CastLiveReport, team_id: int, other_id: int, roster: Collec
 
 
 def falls_behind(state: LiveMatchState, last: LiveMatchState) -> bool:
-    """Whether ``state`` is from before ``last`` on the same map. Match time stands still between rounds."""
+    """Whether ``state`` is from before ``last``: earlier on the same map, or the end of another one.
+
+    Match time stands still between rounds.
+    """
 
     def reached(of: LiveMatchState) -> tuple[float, bool, int, int]:
         return of.time, of.finished, sum(side.score for side in of.sides), sum(side.kills for side in of.sides)
 
-    return state.map == last.map and reached(state) < reached(last)
+    return reached(state) < reached(last) if state.map == last.map else state.finished
 
 
 def streak_key(log: str, player: RosterPlayer, at: float) -> str:
