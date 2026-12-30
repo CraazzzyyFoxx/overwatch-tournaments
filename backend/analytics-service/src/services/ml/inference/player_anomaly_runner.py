@@ -14,6 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.services.workspace_scope import get_tournament_workspace_id
 from src.core.analytics_exports import tournament_module
 
 logger = logging.getLogger(__name__)
@@ -51,11 +52,16 @@ async def run_player_anomalies_for_tournament(
     """Compute and persist the unified player anomaly set for a tournament.
 
     A tournament whose discipline declares no analytics module is left as it is: nothing is computed and no
-    existing anomaly row is cleared.
+    existing anomaly row is cleared. So is one that is not in ``workspace_id``.
     """
     owned = await tournament_module(session, tournament_id)
     if owned is None:
         logger.info("Tournament %d has no analytics module; no player anomalies to compute", tournament_id)
+        return 0
+    if workspace_id is not None and workspace_id != await get_tournament_workspace_id(session, tournament_id):
+        logger.warning(
+            "Tournament %d is not in workspace %d; its flags are left as they are", tournament_id, workspace_id
+        )
         return 0
     exports = owned[1]
     profile = await exports.load_player_signal_profile(

@@ -240,3 +240,25 @@ def test_two_slots_of_one_member_are_judged_by_their_own_result(stats_parity_dat
         assert not {first, second} & {flag["player_id"] for flag in ow.detect_sandbags(profile[-1])}
 
     _run(url, check)
+
+
+def test_another_workspace_neither_writes_nor_clears_the_flags(stats_parity_database) -> None:
+    url, ids = stats_parity_database
+    tournament, player = ids["tournament"], ids["roster_tournament_member"]
+
+    async def check(session: AsyncSession) -> None:
+        # Enough for a low-rank mark, and a flag this run would not raise again.
+        session.add(models.AnalyticsPlayer(tournament_id=tournament, player_id=player, wins=9, losses=1))
+        session.add(models.AnalyticsPlayerAnomaly(tournament_id=tournament, player_id=player, kind="throw", score=1.0))
+        await session.commit()
+        kinds = sa.select(models.AnalyticsPlayerAnomaly.kind).where(
+            models.AnalyticsPlayerAnomaly.tournament_id == tournament
+        )
+
+        other = await run_player_anomalies_for_tournament(session, tournament, workspace_id=ids["workspace_other"])
+        assert other == 0 and (await session.scalars(kinds)).all() == ["throw"]
+
+        await run_player_anomalies_for_tournament(session, tournament, workspace_id=ids["workspace"])
+        assert (await session.scalars(kinds)).all() == ["underrated"]
+
+    _run(url, check)
