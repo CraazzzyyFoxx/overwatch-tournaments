@@ -200,6 +200,29 @@ class StageNodeTests(FlowCase):
         await self.sync()  # the rule says "not complete": the worker never moves a node back
         self.assertEqual("completed", await self.node_status(node_id))
 
+    async def test_a_stage_taken_back_by_hand_stays_open_until_one_of_its_matches_changes(self) -> None:
+        stage_id, node_id = await self.seated_stage()
+        await self.move(node_id, S.READY, S.LIVE)
+        await self.set_encounters(stage_id, completed=True)
+        await self.sync()
+
+        # Everything is played, so the rule still says "complete"; the organizer is about to extend or correct it.
+        await self.move(node_id, S.LIVE)
+        await self.sync()  # the job the move itself asked for
+        self.assertEqual("live", await self.node_status(node_id))
+        async with self.Session() as s:
+            await stage_service.update_stage(s, stage_id, schemas.StageUpdate(best_of={"default": 5}))
+        await self.sync()
+        self.assertEqual("live", await self.node_status(node_id))
+
+        await self.set_encounters(stage_id, completed=True)  # a corrected result
+        await self.sync()
+        self.assertEqual("completed", await self.node_status(node_id))
+        # The next one completes by the rule again, and closing by hand needs no match.
+        await self.move(node_id, S.LIVE, S.COMPLETED)
+        await self.sync()
+        self.assertEqual("completed", await self.node_status(node_id))
+
     async def test_reopening_an_encounter_of_a_completed_stage_moves_its_node_to_live_on_the_next_job(self) -> None:
         stage_id, node_id = await self.seated_stage()
         await self.move(node_id, S.READY, S.LIVE)

@@ -3724,6 +3724,7 @@ CREATE TABLE tournament.flow_node (
 	position_y FLOAT DEFAULT '0' NOT NULL,
 	started_at TIMESTAMP WITH TIME ZONE,
 	completed_at TIMESTAMP WITH TIME ZONE,
+	reopened_at TIMESTAMP WITH TIME ZONE,
 	PRIMARY KEY (id),
 	CONSTRAINT ck_flow_node_kind CHECK (kind IN ('registration', 'formation', 'stage', 'filter', 'merge', 'split', 'aggregate', 'leaderboard')),
 	CONSTRAINT ck_flow_node_stage_id CHECK ((kind = 'stage') = (stage_id IS NOT NULL)),

@@ -3363,6 +3363,7 @@ Table tournament.flow_node {
   position_y float [not null, default: 0]
   started_at timestamptz
   completed_at timestamptz
+  reopened_at timestamptz
   indexes {
     (stage_id) [unique, name: "uq_flow_node_stage_id"]
     (tournament_id) [name: "ix_flow_node_tournament_id"]

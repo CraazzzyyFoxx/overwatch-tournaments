@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`odds01`** (226 revisions in `backend/migrations/versions/`).
+Alembic head: **`reopen01`** (227 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1232,6 +1232,7 @@ erDiagram
         float position_y
         timestamptz started_at "nullable"
         timestamptz completed_at "nullable"
+        timestamptz reopened_at "nullable"
     }
     TOURNAMENT_FLOW_NODE_RESULT {
         bigint id PK
