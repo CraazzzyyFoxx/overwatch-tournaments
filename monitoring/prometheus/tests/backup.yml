@@ -62,6 +62,44 @@ tests:
           - labels: '{alertname="BackupWalBaseNever"}'
             value: 1
 
+  - name: the stream starts over and its first base fails, a day after the old one's last success
+    interval: 1h
+    input_series:
+      - series: 'pg_up{job="postgres"}'
+        values: "1x80"
+      - series: 'pg_replication_slots_active{slot_name="wal_home"}'
+        values: "1x80"
+      # A push at 48:00 with that time, one of 0 at 72:00.
+      - series: owt_wal_base_last_success_timestamp_seconds
+        values: "_x48 172800 _x23 0"
+      - series: owt_wal_restore_last_success_timestamp_seconds
+        values: "_x48 172800 _x23 0"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal(Base|Restore).*", alertstate="firing"})
+        eval_time: 72h
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal(Base|Restore).*", alertstate="firing"})
+        eval_time: 74h
+        exp_samples:
+          - labels: '{alertname="BackupWalBaseMissing"}'
+            value: 1
+          - labels: '{alertname="BackupWalRestoreFailed"}'
+            value: 1
+
+  - name: the disk of the monitoring host fills up
+    interval: 1m
+    input_series:
+      # A push at 0:00 and one a day later.
+      - series: owt_wal_disk_free_bytes
+        values: "12884901888 _x1439 9663676416"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 23h
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 25h
+        exp_samples:
+          - labels: '{alertname="BackupWalDiskLow"}'
+            value: 1
+
   - name: the slot is gone before the first base
     interval: 1m
     input_series:

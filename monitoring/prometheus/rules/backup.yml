@@ -96,7 +96,8 @@ groups:
   # The WAL stream to this host (ops/backup/wal.sh): production's exporter reports the slot, the script pushes the rest.
   # Not installed means no slot and nothing pushed, so no expression below has a series. Once a base was pushed, the
   # two records keep its time by reading themselves, longer than Prometheus keeps the sample: silence grows old and fires.
-  # Uninstalling deletes them (docs/backup-rustfs.md).
+  # A new stream pushes 0, never: the bases of the one before do not restore it. Uninstalling deletes the records
+  # (docs/backup-rustfs.md).
   - name: wal-stream
     interval: 5m
     rules:
@@ -164,10 +165,11 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "The last base backup is over two days old"
+          summary: "The WAL stream has no base backup of the last two days"
           description: >-
-            ops/backup/wal.sh base on the monitoring host has not finished in 50+ hours. Until it does, a restore replays
-            all WAL since the last base. Check that host's crontab and the script's log.
+            ops/backup/wal.sh base on the monitoring host has not finished in 50+ hours: a restore replays all WAL since
+            the last base. Check that host's crontab and the script's log. Or the stream has just started over and its
+            first base failed: until there is one, only the dumps restore the present. journalctl -u owt-wal says why.
 
       - alert: BackupWalRestoreFailed
         # Nightly; 50 hours = one miss plus slack. The second case: there is a base, but no restore ever worked.
@@ -180,8 +182,20 @@ groups:
         annotations:
           summary: "The last base with the streamed WAL has not been restored for over two days"
           description: >-
-            ops/backup/wal.sh check on the monitoring host failed, or found that WAL is missing. Until it passes, count on
-            the dumps only. Nothing old is deleted meanwhile, so that disk fills. Check the script's log there.
+            ops/backup/wal.sh check on the monitoring host failed, found that WAL is missing, or could not delete what is
+            old. Until it passes, count on the dumps only, and that disk fills. Check the script's log there.
+
+      - alert: BackupWalDiskLow
+        # Pushed when a base starts, so also in the nights when the check fails and nothing is deleted: 2 GB a day.
+        expr: last_over_time(owt_wal_disk_free_bytes[50h]) < 10 * 1024 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The monitoring host has {{ $value | humanize1024 }}B left for the WAL stream"
+          description: >-
+            Full, it stops the stream, the bases and the mirror of the dumps. If BackupWalRestoreFailed fires as well,
+            fix that first: nothing old is deleted until the check passes. Otherwise see what else fills the disk.
 
   # Log archive: textfile owt_logship.prom, written by the host's nightly log upload. Rotated logs stay on the
   # host for 14 days and the upload is idempotent, so one missed night loses nothing; a
