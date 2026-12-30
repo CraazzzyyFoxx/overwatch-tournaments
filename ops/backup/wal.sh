@@ -247,8 +247,8 @@ check() {
 	lock
 	current=$(current_stream)
 	bases=("$WAL_DIR/$current"/base/*)
+	[ -z "$current" ] || forget_successes "$current" || true
 	[ -n "$current" ] && [ ${#bases[@]} -gt 0 ] || die "the current stream has no base yet: nothing restores production as it is now"
-	forget_successes "$current" || true
 	trap 'docker rm -fv owt-wal-check >/dev/null 2>&1; rm -rf "$WAL_DIR/.check"' EXIT
 	docker rm -fv owt-wal-check >/dev/null 2>&1 || true
 	rm -rf "$WAL_DIR/.check"
@@ -271,8 +271,8 @@ check() {
 		sleep 2
 	done
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
-	prune "${bases[-1]}"
 	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
+	prune "${bases[-1]}"
 	forget_successes "$current"
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"

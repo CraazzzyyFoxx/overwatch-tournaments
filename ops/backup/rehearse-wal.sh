@@ -151,7 +151,10 @@ confirmed "$end"
 docker exec owt-wal-prod bash -c "kill -STOP $(prod -c "SELECT string_agg(pid::text, ' ') FROM pg_stat_activity
 	WHERE backend_type IN ('background writer', 'checkpointer')")"
 prod -c BEGIN -c "SELECT pg_logical_emit_message(false, 'cut', repeat('x', 100000))" -c "SELECT pg_sleep(60)" >/dev/null 2>&1 &
-sleep 3
+for _ in $(seq 40); do # the WAL writer may sleep for 5 s
+	[ "$(prod -c "SELECT restart_lsn - '0/0' FROM pg_replication_slots")" -le $((end + 8192)) ] || break
+	sleep 0.5
+done
 docker kill -s KILL owt-wal-prod >/dev/null
 docker rm -fv owt-wal-prod >/dev/null
 rm -rf "$WORK/data"
