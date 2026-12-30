@@ -99,11 +99,11 @@ export interface StatRow {
   name: LogStatsName;
   group: StatGroup;
   labelKey: string;
-  /** The player's figure per 10 minutes (per match for a ratio). */
-  value: number;
+  /** The player's figure per 10 minutes (per match for a ratio); `null` when no match has a length. */
+  value: number | null;
   /** Every player's figure on the hero; `null` when there is none. */
   average: number | null;
-  /** Gain over the average, positive when better whichever way the stat runs; `null` on a low sample. */
+  /** Gain over the average, positive when better whichever way the stat runs; `null` on a low sample or without either. */
   delta: number | null;
   /** Career sum; `null` for a stat read once per match. */
   total: number | null;
@@ -136,19 +136,20 @@ export function statRows(hero: CharacterWithUserStats): StatRow[] {
   const rows: StatRow[] = [];
   for (const stat of hero.stats) {
     const meta = STAT_META[stat.name] ?? EXTRA_META[stat.name];
-    if (!meta || stat.name === LogStatsName.HeroTimePlayed || !finite(stat.avg_10)) continue;
+    if (!meta || stat.name === LogStatsName.HeroTimePlayed) continue;
+    const value = finite(stat.avg_10) ? stat.avg_10 : null;
     const average = finite(stat.avg_10_all) && stat.avg_10_all > 0 ? stat.avg_10_all : null;
     // Nobody has it: the hero cannot do it (healing on a damage hero), or the logs never count it (assists).
-    if (stat.overall === 0 && stat.avg_10 === 0 && average === null) continue;
+    if (stat.overall === 0 && !value && average === null) continue;
     const best = asRecord(stat.name, stat.best);
     const record = asRecord(stat.name, stat.best_all);
     rows.push({
       name: stat.name as LogStatsName,
       group: meta.group,
       labelKey: meta.labelKey,
-      value: stat.avg_10,
+      value,
       average,
-      delta: lowSample || average === null ? null : computeDelta(stat.avg_10, average, isRevertedStat(stat.name)),
+      delta: lowSample || average === null ? null : computeDelta(value, average, isRevertedStat(stat.name)),
       total: PER_MATCH.has(stat.name) || !finite(stat.overall) ? null : stat.overall,
       best,
       record,

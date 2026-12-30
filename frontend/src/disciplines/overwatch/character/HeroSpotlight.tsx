@@ -109,7 +109,7 @@ const HeroSpotlight = ({
           <ProfileStat
             size="md"
             label={t("users.heroes.quick.kda")}
-            value={kda ? formatStatValue(format, kda.name, kda.avg_10) : "—"}
+            value={kda?.avg_10 != null ? formatStatValue(format, kda.name, kda.avg_10) : "—"}
           >
             {kdaDelta == null ? null : (
               <span className="aqt-tnum text-label font-bold" style={{ color: deltaColor(kdaDelta) }}>

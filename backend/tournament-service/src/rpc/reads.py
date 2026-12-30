@@ -210,7 +210,7 @@ def register(broker: Any, logger: Any) -> None:
             )
             if tournament_id is not None:  # a mix's match log is public (D6)
                 await ensure_tournament_viewable(session, viewer, tournament_id)
-            return await encounter_flows.flows_service.get_match_with_stats(
+            return await encounter_flows.flows_service.match_page(
                 session, match_id, _q(data, "entities") or [], workspace_id=q_workspace_id(data)
             )
 

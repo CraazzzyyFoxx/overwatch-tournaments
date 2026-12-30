@@ -12,14 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from shared import models
-from shared.models.stats.match import fact_rows
 from shared.repository.stats_queries import match_context, team_scores
 from shared.services.person_display import game_handle_of
 
@@ -112,6 +111,18 @@ class MatchReadContext:
     display_filename: str | None
     #: The match's own ``mode_entity_id`` entity, never the map's catalog parent; ``None`` without one.
     mode: models.CatalogEntity | None = None
+
+
+class MatchFact(NamedTuple):
+    """One observed value; ``workspace_member_id`` is ``None`` on a team fact, ``entity_id`` without an entity grain."""
+
+    match_id: int
+    encounter_team_id: int
+    workspace_member_id: int | None
+    entity_id: int | None
+    segment: int
+    stat_code: str
+    value: float
 
 
 async def get_match_reads(
@@ -289,54 +300,78 @@ async def get_match_segments(session: AsyncSession, *, match_ids: Sequence[int])
     return (await session.scalars(sa.select(s).where(s.match_id.in_(match_ids)).order_by(s.match_id, s.segment))).all()
 
 
-async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) -> Sequence[sa.Row]:
+async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) -> list[MatchFact]:
     """Every fact at every grain, inactive stats and entities included; never summed across grains.
 
-    Columns: ``match_id, encounter_team_id, workspace_member_id, entity_id, segment, stat_code, value, entity``. A
-    member grain needs the member in the match's workspace, an entity grain an entity of the match's discipline; a
-    fact failing either is dropped, never relabelled. ``entity`` is the character row (or ``None`` without an entity
-    grain). Ordered by ``(match, segment, team, member NULLS FIRST, entity NULLS FIRST, stat_code)``.
+    A member grain needs the member in the match's workspace, an entity grain a character of the match's discipline; a
+    fact failing either is dropped, never relabelled, so every ``entity_id`` returned names such a character. Ordered
+    by ``(match, segment, team, member NULLS FIRST, entity NULLS FIRST, stat_code)``.
+
+    Reads the packed lines and unpacks them here: ``stats.fact_rows`` would join and sort every single value.
     """
     if not match_ids:
         return []
-    f, m, d, mt = fact_rows.c, models.StatsMatch, models.StatDef, models.StatsMatchTeam
-    wm, entity = models.WorkspaceMember, aliased(models.CatalogEntity, name="entity")
-    return (
-        await session.execute(
-            sa.select(
-                f.match_id,
-                f.encounter_team_id,
-                f.workspace_member_id,
-                f.entity_id,
-                f.segment,
-                d.code.label("stat_code"),
-                f.value,
-                entity,
+    m, d, wm = models.StatsMatch, models.StatDef, models.WorkspaceMember
+    entity = aliased(models.CatalogEntity, name="entity")
+    whole, rounds, team = models.StatsMatchLine, models.StatsRoundLine, models.StatsMatchTeam
+    no_id, whole_match = sa.null().cast(sa.BigInteger), sa.literal(0, sa.SmallInteger)
+    line = (
+        sa.union_all(
+            *(
+                sa.select(
+                    table.match_id,
+                    segment.label("segment"),
+                    table.encounter_team_id,
+                    member.label("workspace_member_id"),
+                    character.label("entity_id"),
+                    table.values.label("packed"),
+                ).where(table.match_id.in_(match_ids), table.values.is_not(None))
+                for table, segment, member, character in (
+                    (whole, whole_match, whole.workspace_member_id, whole.entity_id),
+                    (rounds, rounds.segment, rounds.workspace_member_id, rounds.entity_id),
+                    (team, whole_match, no_id, no_id),
+                )
             )
-            .select_from(fact_rows)
-            .join(m, m.id == f.match_id)
-            .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
-            .join(mt, sa.and_(mt.match_id == f.match_id, mt.encounter_team_id == f.encounter_team_id))
-            .outerjoin(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == m.workspace_id))
+        )
+        .subquery("line")
+        .c
+    )
+    lines = (
+        await session.execute(
+            sa.select(*line, m.discipline)
+            .join(m, m.id == line.match_id)
+            .outerjoin(wm, sa.and_(wm.id == line.workspace_member_id, wm.workspace_id == m.workspace_id))
             .outerjoin(
                 entity,
-                sa.and_(entity.id == f.entity_id, entity.discipline == m.discipline, entity.kind == "character"),
+                sa.and_(entity.id == line.entity_id, entity.discipline == m.discipline, entity.kind == "character"),
             )
             .where(
-                f.match_id.in_(match_ids),
-                sa.or_(f.workspace_member_id.is_(None), wm.id.is_not(None)),
-                sa.or_(f.entity_id.is_(None), entity.id.is_not(None)),
+                sa.or_(line.workspace_member_id.is_(None), wm.id.is_not(None)),
+                sa.or_(line.entity_id.is_(None), entity.id.is_not(None)),
             )
             .order_by(
-                f.match_id,
-                f.segment,
-                f.encounter_team_id,
-                f.workspace_member_id.asc().nulls_first(),
-                f.entity_id.asc().nulls_first(),
-                d.code,
+                line.match_id,
+                line.segment,
+                line.encounter_team_id,
+                line.workspace_member_id.asc().nulls_first(),
+                line.entity_id.asc().nulls_first(),
             )
         )
     ).all()
+    # Ordered by the database: its collation, not Python's, is the documented order of the codes.
+    codes: dict[str, list[tuple[int, str]]] = {}
+    for discipline, slot, code in await session.execute(
+        sa.select(d.discipline, d.slot, d.code)
+        .where(d.discipline.in_({row.discipline for row in lines}))
+        .order_by(d.code)
+    ):
+        codes.setdefault(discipline, []).append((slot, code))
+    return [
+        MatchFact(match_id, team_id, member_id, entity_id, segment, code, packed[slot - 1])
+        for match_id, segment, team_id, member_id, entity_id, packed, discipline in lines
+        for slot, code in codes[discipline]
+        if slot <= len(packed) and packed[slot - 1] is not None
+    ]
 
 
 async def get_match_events(session: AsyncSession, *, match_id: int) -> Sequence[sa.Row]:

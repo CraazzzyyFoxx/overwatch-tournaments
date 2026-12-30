@@ -97,7 +97,7 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
     async def test_metadata_changes_new_keys_and_deactivation_preserve_referenced_values(self) -> None:
         renamed = replace(
             self.spec,
-            stat_defs=(StatDefSpec("points", "Renamed points", "decimal", "avg", "combat"), self.spec.stat_defs[1]),
+            stat_defs=(StatDefSpec("points", "Renamed points", "decimal", "avg", "combat"), self.spec.stat_defs[0]),
             event_types=(EventTypeSpec("kill", "Elimination"),),
         )
         sequences = await self._sequences()
@@ -143,7 +143,7 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
             # every stored array is read by it.
             slots = await StatDefRepository().slots(session, discipline=self.tag)
             ids = await StatDefRepository().ids(session, discipline=self.tag)
-            self.assertEqual({"points": 1, "score": 2, "new": 3}, {code: slots[ids[code]] for code in ids})
+            self.assertEqual({"score": 1, "points": 2, "new": 3}, {code: slots[ids[code]] for code in ids})
             self.assertEqual(event.id, (await EventTypeRepository().ids(session, discipline=self.tag))["kill"])
             match = await session.get(models.StatsMatch, self.graph["match"].id)
             with self.assertRaises(ValueError):

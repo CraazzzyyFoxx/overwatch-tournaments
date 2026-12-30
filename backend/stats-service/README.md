@@ -161,6 +161,14 @@ per-user maps read filters by `mode_id` and expands `parent` / `character_stats`
 `RoleRef`s: on overview, overview stats and overview catalog reads omission means no filter, while explicit
 `role=null` selects no rated-role assignment (the UI's Flex chip); compare controls do not offer Flex.
 
+**Hidden workspaces.** A read about one player (`users/{id}/*`, `achievements/user/{user_id}`,
+`statistics/{discipline}/characters/playtime?user_id=`) leaves the tournaments
+and achievement rules of hidden workspaces out of the all-workspaces scope for every viewer: `community_scope`
+(`shared/services/tournament/visibility.py`). Scoped to a hidden workspace it answers its members and superusers and is
+a 404 for the rest: `gate_workspace` (`src/rpc/_common.py`), before the cached read. An all-time character record set in
+a tournament the public may not see is not shown (`best_all` is null). The users overview, the champion/win-rate boards,
+achievement rarity and earners, and the discipline-wide character averages and win rates still count hidden workspaces.
+
 **Semantics.** Profile and achievement match expansions bulk-load bound games and their historical participant slots:
 home/away means slots 1/2, never ingestion source order or today's active seats. `map_index` is the game's position.
 Hidden-tournament policies, strict >60-second character qualification, the 600-second leaderboard threshold, rank
@@ -651,6 +659,8 @@ to a matching discipline and kind and closes the miss in one request.
   cross-service invalidation hook, so that TTL is the only bound on their staleness.
 - **Disciplines** — `STATS_DISCIPLINES` (see above).
 - **Ingestion caps** — `MAX_MATCH_LOG_BYTES` (25 MiB); `MAX_MATCH_LOG_LINES` (500k) is read by the Overwatch decoder (`shared/disciplines/overwatch/ingest.py`).
+  The worker's 512 MB fit real logs (1.5 MB at most by December 2026), not every accepted one: parsing 25 MiB of small
+  objects takes about 750 MB. Such a job kills the worker until the stall reaper gives up on it.
 - **Stall reaper** — `LOG_REAPER_ENABLED`, `LOG_REAPER_TICK_SECONDS`,
   `LOG_REAPER_PENDING_AFTER_SECONDS`, `LOG_REAPER_PROCESSING_AFTER_SECONDS`,
   `LOG_REAPER_MAX_ATTEMPTS`, `LOG_REAPER_BATCH_SIZE`.

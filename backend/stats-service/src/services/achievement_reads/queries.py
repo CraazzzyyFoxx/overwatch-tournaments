@@ -17,6 +17,7 @@ from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from shared.services.cache_generations import versioned
+from shared.services.tournament.visibility import community_scope
 from shared.services.user_cache import RARITY_GENERATIONS
 from src.core import config
 
@@ -156,34 +157,36 @@ class AchievementQueries:
         workspace_id: int | None = None,
         *,
         merge_slugs: bool = False,
-    ) -> tuple[AchievementRule, float] | None:
+    ) -> tuple[AchievementRule, float | None] | None:
         """Retrieve a single achievement rule by ID with rarity.
 
-        ``merge_slugs`` reports the slug's pooled rarity, as the cross-workspace
-        catalogue does for the same rule.
+        ``merge_slugs`` reports the slug's pooled rarity and ``workspace_id`` the workspace's own, both from the
+        cached map the catalogue reads. With neither, the rule's own earners are divided by the game's players
+        everywhere: no map holds that number, so it is computed for the one rule.
         """
-        rarity_subq = (
-            get_rarity_subq(merge_slugs=True) if merge_slugs else get_rarity_subq(workspace_id=workspace_id, rule_id=id)
-        )
-
         query = (
-            sa.select(AchievementRule, rarity_subq.c.rarity)
+            sa.select(AchievementRule)
             .options(*rule_entity(entities))
-            .outerjoin(
-                rarity_subq,
-                AchievementRule.id == rarity_subq.c.achievement_rule_id,
-            )
             .where(
                 AchievementRule.id == id,
                 AchievementRule.enabled.is_(True),
             )
         )
+        if not merge_slugs and workspace_id is None:
+            rarity_subq = get_rarity_subq(rule_id=id)
+            result = await session.execute(
+                query.add_columns(sa.cast(rarity_subq.c.rarity, sa.Float)).outerjoin(
+                    rarity_subq, AchievementRule.id == rarity_subq.c.achievement_rule_id
+                )
+            )
+            return result.first()
 
+        # Read first: a miss runs the aggregate on this same session.
+        rarity_map = await self._get_rarity_map(session, workspace_id=None if merge_slugs else workspace_id)
         if workspace_id is not None:
             query = query.where(AchievementRule.workspace_id == workspace_id)
-
-        result = await session.execute(query)
-        return result.first()
+        rule = await session.scalar(query)
+        return None if rule is None else (rule, rarity_map.get(id))
 
     async def get_all(
         self,
@@ -273,9 +276,11 @@ class AchievementQueries:
         """
         rarity_map = await self._get_rarity_map(session, workspace_id=workspace_id)
 
-        query = sa.select(AchievementRule).where(AchievementRule.enabled.is_(True)).order_by(AchievementRule.id)
-        if workspace_id:
-            query = query.where(AchievementRule.workspace_id == workspace_id)
+        query = (
+            sa.select(AchievementRule)
+            .where(AchievementRule.enabled.is_(True), community_scope(AchievementRule.workspace_id, workspace_id))
+            .order_by(AchievementRule.id)
+        )
         if discipline is not None:
             query = query.where(AchievementRule.discipline == discipline)
 
@@ -419,7 +424,10 @@ class AchievementQueries:
             )
             .select_from(effective_rows)
             .join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id)
-            .where(AchievementRule.enabled.is_(True))
+            .where(
+                AchievementRule.enabled.is_(True),
+                community_scope(AchievementRule.workspace_id, workspace_id, tournament_id),
+            )
         )
 
         if tournament_id is not None:

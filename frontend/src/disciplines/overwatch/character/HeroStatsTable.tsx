@@ -112,7 +112,7 @@ const HeroStatsTable = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNot
                     </span>
                   </TableHead>
                   <TableCell className="px-3 py-2 text-right font-semibold text-[color:var(--aqt-fg)]">
-                    {formatStatValue(format, row.name, row.value)}
+                    {row.value == null ? "—" : formatStatValue(format, row.name, row.value)}
                   </TableCell>
                   <TableCell className="px-3 py-2 text-right text-[color:var(--aqt-fg-dim)]">
                     {row.average == null ? "—" : formatStatValue(format, row.name, row.average)}

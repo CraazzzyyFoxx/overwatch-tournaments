@@ -20,6 +20,7 @@ from shared.repository.stats_queries import player_facts, stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
 from shared.services.search import matching_players
+from shared.services.tournament.visibility import community_scope
 
 
 def team_has_played_encounter(team_id_column: typing.Any = models.Team.id) -> sa.ColumnElement[bool]:
@@ -84,11 +85,10 @@ def _build_eligible_hero_stats_cte(
         stat_value(facts.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=discipline) > 60,
         # Mix stats live only inside the mix (mix encounters have no tournament).
         facts.c.tournament_id.is_not(None),
+        community_scope(facts.c.workspace_id, workspace_id, tournament_id),
     ]
     if tournament_id is not None:
         where.append(facts.c.tournament_id == tournament_id)
-    if workspace_id is not None:
-        where.append(facts.c.workspace_id == workspace_id)
     if stats:
         where.append(facts.c.stat_code.in_([stat.value for stat in stats]))
     return (
@@ -276,7 +276,7 @@ def _apply_workspace_member_filter(query: sa.Select, workspace_id: int | None) -
     Workspace membership is anchored on
     ``workspace_member.player_id -> players.user.id``. When ``workspace_id`` is
     ``None`` the query is returned unchanged (no scoping), matching the
-    ``workspace_filter`` contract in ``core.workspace``.
+    ``workspace_filter`` contract in ``shared.services.workspace_scope``.
     """
     if workspace_id is None:
         return query
@@ -399,8 +399,7 @@ def _compare_user_scope_exists(
         [
             scoped_tournament.id == scoped_player.tournament_id,
             scoped_tournament.is_finished.is_(True),
+            community_scope(scoped_tournament.workspace_id, workspace_id, tournament_id),
         ]
     )
-    if workspace_id is not None:
-        filters.append(scoped_tournament.workspace_id == workspace_id)
     return sa.exists(sa.select(1).select_from(scoped_player).select_from(scoped_tournament).where(*filters))

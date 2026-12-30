@@ -28,7 +28,7 @@ func TestPublicCacheableReadsMatchRouteTable(t *testing.T) {
 }
 
 // The draft room reads a player's card straight off the public surface: it must
-// stay unauthenticated like /profile, and it must forward workspace_id — dispatch
+// stay open to anonymous viewers like /profile, and it must forward workspace_id — dispatch
 // only forwards query params a route declares (edge/dispatch.go), and the worker
 // rejects the read with 400 without that scope.
 func TestDraftCardRouteIsPublicAndWorkspaceScoped(t *testing.T) {
@@ -39,8 +39,8 @@ func TestDraftCardRouteIsPublicAndWorkspaceScoped(t *testing.T) {
 		if r.Method != http.MethodGet || r.Queue != "rpc.stats.users.draft_card" {
 			t.Fatalf("draft-card route is %s -> %q", r.Method, r.Queue)
 		}
-		if r.Auth != edge.AuthNone {
-			t.Errorf("draft-card must be AuthNone like /profile, got %v", r.Auth)
+		if r.Auth != edge.AuthOptional {
+			t.Errorf("draft-card must be AuthOptional like /profile, got %v", r.Auth)
 		}
 		for _, q := range r.Query {
 			if q == "workspace_id" {

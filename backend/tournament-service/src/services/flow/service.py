@@ -227,6 +227,11 @@ class FlowService:
             raise _not_found("flow_node_not_found", "Flow node not found")
         if not (deleted_edges | upserted_edge_ids) <= {e.id for e in stored_edges} or deleted_edges & upserted_edge_ids:
             raise _not_found("flow_edge_not_found", "Flow edge not found")
+        if changes.stage_orders:
+            deleted_stages = {stored[node_id].stage_id for node_id in deleted}
+            stage_ids = set(await session.scalars(sa.select(Stage.id).where(Stage.tournament_id == tournament_id)))
+            if not changes.stage_orders.keys() <= stage_ids - deleted_stages:
+                raise _not_found("stage_not_found", "Stage not found")
 
         issues: list[FlowIssue] = []
 
@@ -431,6 +436,8 @@ class FlowService:
             if node_rows[node_id].kind == FlowNodeKind.STAGE:  # the node row goes with its stage
                 await stage_service._delete_stage_record(session, node_rows[node_id].stage_id)  # noqa: SLF001
         await session.execute(sa.delete(FlowNode).where(FlowNode.id.in_(changes.delete_node_ids)))
+        for stage_id, order in changes.stage_orders.items():
+            await session.execute(sa.update(Stage).where(Stage.id == stage_id).values(order=order))
 
         await flow_engine.recompute(session, tournament_id)
         await flow_node_service.sync_tournament_status(session, tournament_id)
