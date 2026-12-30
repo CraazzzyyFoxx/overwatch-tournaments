@@ -52,6 +52,17 @@ push() { # metric, value: straight into this host's Prometheus, for monitoring/p
 }
 content() { [ ! -e "$1" ] || cat "$1"; }
 current_stream() { content "$WAL_DIR/.current"; }
+publish() { # file, content: whole, and on disk before anything depends on it
+	echo "$2" >"$1.new"
+	sync "$1.new"
+	mv -T "$1.new" "$1"
+	sync "${1%/*}"
+}
+forget_stream() {
+	rm -f "$WAL_DIR/.current"
+	sync "$WAL_DIR"
+}
+segment_of() { echo $((16#${1%/*} * 256 + (16#${1#*/} >> 24))); } # LSN
 
 production() { # sets tip, its WAL position, and identity: a restored server keeps its system id, but not its timeline's history
 	local answer system timeline
@@ -68,7 +79,8 @@ of_production() { # stream: positions can only be compared within one history
 }
 
 continues() { # stream directory, timeline and LSN of the slot: does what the slot still holds join what is here?
-	local wal=$1/wal n=$((16#${3%/*} * 256 + (16#${3#*/} >> 24))) have
+	local wal=$1/wal n have
+	n=$(segment_of "$3")
 	segment() { printf '%s/%08X%08X%08X' "$wal" "$1" $(($2 / 256)) $(($2 % 256)); }
 	have=("$wal"/* "$1"/base/*)
 	[ ${#have[@]} = 0 ] || [ -e "$(segment "$2" "$n")" ] || [ -e "$(segment "$2" "$n").partial" ] ||
@@ -99,20 +111,23 @@ stream() {
 	# Before the slot is looked at: from here on no restore takes the history production has left for the newest one.
 	if [ -n "$current" ] && ! of_production "$current"; then
 		echo "production no longer is the database of stream $current"
-		rm "$WAL_DIR/.current"
+		forget_stream
 		current=''
 	fi
 
 	slot=$(repl "READ_REPLICATION_SLOT $SLOT") # type|LSN|timeline
 	if [ "$slot" = 'physical||' ]; then # no LSN: this host was away for longer than max_slot_wal_keep_size
 		echo "the slot was lost, starting over with a new one"
-		echo "$identity" >"$dropped"
+		publish "$dropped" "$identity"
 		repl "DROP_REPLICATION_SLOT $SLOT"
 		slot='||'
 	fi
 	if [ "$slot" = '||' ]; then
-		[ "$(content "$dropped")" = "$identity" ] ||
+		if [ "$(content "$dropped")" != "$identity" ]; then
+			# Restored to the same moment twice, production looks the same both times: only the missing slot tells.
+			forget_stream
 			die "production has no slot $SLOT: create it, docs/backup-rustfs.md, \"After a restore or a major upgrade\""
+		fi
 		repl "CREATE_REPLICATION_SLOT $SLOT PHYSICAL (RESERVE_WAL)" >/dev/null
 		slot=$(repl "READ_REPLICATION_SLOT $SLOT")
 	fi
@@ -125,9 +140,8 @@ stream() {
 	if [ -z "$current" ] || ! continues "$WAL_DIR/$current" "$timeline" "$lsn"; then
 		current=$(date -u +$STAMP)-${identity%% *}
 		mkdir "$WAL_DIR/$current" "$WAL_DIR/$current/wal" "$WAL_DIR/$current/base"
-		echo "$identity" >"$WAL_DIR/$current/identity"
-		echo "$current" >"$WAL_DIR/.current.new"
-		mv -T "$WAL_DIR/.current.new" "$WAL_DIR/.current"
+		publish "$WAL_DIR/$current/identity" "$identity"
+		publish "$WAL_DIR/.current" "$current"
 		echo "new stream $current from $lsn"
 	fi
 
@@ -213,39 +227,39 @@ check() {
 		greatest(0, round($asked - extract(epoch FROM pg_last_xact_replay_timestamp())))")
 	IFS='|' read -r arrived age <<<"$answer"
 	received "${bases[-1]}"
-	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was: WAL is missing ${absent[*]}"
+	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was. Missing: ${absent[*]:-nothing, so WAL is damaged}"
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) restore ok, the newest change was $age s old"
-	prune "$current"
+	prune
 }
 
-prune() { # current stream
-	local cutoff base wal kept='' bases
-	# What is younger than a week, and the newest base before that: the days in between start from it.
+prune() {
+	local cutoff base expired extra i dir bases
 	cutoff=$(date -u -d '7 days ago' +$STAMP)
-	for base in "$WAL_DIR"/*/base/*; do
-		[[ ${base##*/} < $cutoff ]] || continue
-		if [[ ${base##*/} > ${kept##*/} ]]; then
-			[ -z "$kept" ] || rm -rf "$kept"
-			kept=$base
-		else
-			rm -rf "$base"
-		fi
-	done
-	for wal in "$WAL_DIR"/*/wal; do
-		bases=("${wal%/wal}"/base/*)
+	mapfile -t expired < <(for base in "$WAL_DIR"/*/base/*; do
+		[[ ! ${base##*/} < $cutoff ]] || echo "${base##*/} $base"
+	done | sort | cut -d' ' -f2-)
+	# The newest of them stays: the days up to the next base start from it. Two a night, so a wrong clock costs no week.
+	extra=$((${#expired[@]} - 1))
+	for ((i = 0; i < extra && i < 2; i++)); do rm -rf "${expired[i]}"; done
+	[ "$extra" -le 2 ] || echo "$((extra - 2)) more bases are over a week old: held back, two go per run. Is the clock right?"
+	for dir in "$WAL_DIR"/*/wal; do
+		dir=${dir%/wal}
+		bases=("$dir"/base/*)
 		if [ ${#bases[@]} -gt 0 ]; then
-			pg pg_archivecleanup "/wal/${wal#"$WAL_DIR/"}" "$(first_segment "${bases[0]}")"
-		elif [ "$wal" != "$WAL_DIR/$1/wal" ]; then
-			rm -rf "${wal%/wal}"
+			# From where the earliest of its bases starts, whatever their names say.
+			pg pg_archivecleanup "/wal/${dir##*/}/wal" \
+				"$(for base in "${bases[@]}"; do first_segment "$base"; done | sort -k1.9 | head -1)"
+		elif [[ ${dir##*/} < $cutoff && ${dir##*/} != "$(current_stream)" ]]; then
+			rm -rf "$dir"
 		fi
 	done
 }
 
 restore() {
-	local dir=${1:-} want=${2:-} moment='' stamp='' current all bases candidate base='' answer lsn at
+	local dir=${1:-} want=${2:-} moment='' stamp='' current all bases candidate base='' answer lsn changed at written
 	[[ $dir == /* && ! -e $dir ]] ||
 		die "usage: $0 restore <absolute path that does not exist yet> [<moment, UTC> | <stream>/base/<name>]"
 	! docker inspect owt-wal-restore >/dev/null 2>&1 || die "an earlier restore is there: docker rm -fv owt-wal-restore"
@@ -271,16 +285,21 @@ $(printf '  %s\n' "${all[@]#"$WAL_DIR/"}")"
 	echo "base ${base#"$WAL_DIR/"}, up to ${moment:-the last received change}"
 	received "$base"
 	[ ${#absent[@]} = 0 ] || echo "WAL is missing here: ${absent[*]}"
+	written=$(find "${base%/base/*}/wal" -type f -printf '%T@\n' | sort -n | tail -1 | cut -d. -f1)
 	recover "$base" "$dir" owt-wal-restore "$moment"
 	answer=$(query owt-wal-restore "SELECT pg_last_wal_replay_lsn(),
+		coalesce(round(extract(epoch FROM pg_last_xact_replay_timestamp())), $(stat -c %Y "$base/backup_manifest")),
 		coalesce((pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC')::text || ' UTC', 'the base itself')")
-	lsn=${answer%%|*} at=${answer#*|}
-	# The start of the newest segment, less 1 MB: a crash may leave the record that crosses into it unfinished.
-	[ -n "$moment" ] || { [ ${#absent[@]} = 0 ] &&
-		[ $(((16#${lsn%/*} << 32) + 16#${lsn#*/})) -ge $((newest * 16777216 - 1048576)) ]; } ||
+	IFS='|' read -r lsn changed at <<<"$answer"
+	# One segment less is no sign of anything: a crash may leave the record that crosses into the newest one unfinished.
+	[ -n "$moment" ] || { [ ${#absent[@]} = 0 ] && [ $((newest - $(segment_of "$lsn"))) -le 1 ]; } ||
 		die "NOT COMPLETE. Newer WAL was received, but replay ended at $lsn; missing: ${absent[*]:-nothing, so a segment is damaged}
 owt-wal-restore runs with the last state before that, the last change is of $at. Nothing newer can be restored from this base"
 	echo "restored, the last change is of $at"
+	# PostgreSQL cannot tell a damaged end from the end, so the clock has to.
+	[ -n "$moment" ] || [ $((${written:-0} - changed)) -le 60 ] ||
+		echo "WARNING: WAL still came $((written - changed)) s after that change. If the database was not idle then, the end of the
+WAL is damaged and up to $((written - changed)) s are missing" >&2
 	echo "look:  docker exec -it owt-wal-restore psql -U $SUPER -d <database>"
 	echo "then:  docker stop -t 120 owt-wal-restore, and $dir is a data directory to start production on"
 }

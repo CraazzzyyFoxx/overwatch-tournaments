@@ -62,6 +62,25 @@ tests:
           - labels: '{alertname="BackupWalBaseNever"}'
             value: 1
 
+  - name: the slot is gone before the first base
+    interval: 1m
+    input_series:
+      - series: 'pg_up{job="postgres"}'
+        values: "1x4320"
+      - series: 'pg_replication_slots_active{slot_name="wal_home"}'
+        values: "1x60"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 7h
+        exp_samples:
+          - labels: '{alertname="BackupWalBaseNever"}'
+            value: 1
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 3d
+        exp_samples:
+          - labels: '{alertname="BackupWalBaseNever"}'
+            value: 1
+
   - name: the receiver is gone and the slot fills up
     interval: 1m
     input_series:

@@ -143,15 +143,16 @@ groups:
             systemctl restart owt-wal makes a new one and takes a new base; the bases before it end at the gap.
 
       - alert: BackupWalBaseNever
-        # The slot is the first thing installed, and the service takes a base at once: minutes, not hours.
+        # The slot is the first thing installed, and the service takes a base at once: minutes, not hours. A slot that is
+        # gone again is remembered for a week.
         expr: |
-          max(last_over_time(pg_replication_slots_active{slot_name="wal_home"}[1h]))
+          max(last_over_time(pg_replication_slots_active{slot_name="wal_home"}[7d]))
           unless owt_wal:base_last_success_timestamp_seconds
         for: 6h
         labels:
           severity: warning
         annotations:
-          summary: "The WAL stream has run for hours without a single base backup"
+          summary: "The WAL stream was installed hours ago and has not a single base backup"
           description: >-
             Without a base the streamed WAL restores nothing: count on the dumps only. On the monitoring host:
             journalctl -u owt-wal shows why wal.sh base failed.

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Proves ops/backup/wal.sh against a throwaway production: the last committed row survives a killed server and a deleted
-# data directory, a chosen moment is met, a hole in the WAL and a history that production has left are refused, a lost slot
-# heals even after a crash half-way, and a week of bases stays. A few minutes, on Linux with Docker, not as root.
+# data directory, a chosen moment is met, a hole in the WAL and a history that production has left are refused, damage is
+# noticed, a lost slot heals even after a crash half-way, and a week of bases stays. A few minutes, on Linux with Docker,
+# not as root.
 # Never on the monitoring host itself: it uses the same container names. Only ssh, systemd and Prometheus are replaced.
 set -euo pipefail
 WAL=$(cd "$(dirname "$0")" && pwd)/wal.sh
@@ -88,6 +89,10 @@ logged() { # pattern
 	done
 	die "the stream did not say: $1"
 }
+position() { prod -c "INSERT INTO t DEFAULT VALUES" -c "SELECT pg_current_wal_lsn() - '0/0'"; }
+damage() { # stream, position in its newest segment
+	dd if=/dev/zero of="$(echo "$WORK/wal/$1/wal/"*.partial)" bs=1 count=8192 seek=$(($2 % 16777216)) conv=notrunc status=none
+}
 refused() { # pattern, command: it has to fail, and for that reason
 	local pattern=$1
 	shift
@@ -123,6 +128,7 @@ wanted=$(prod -c "SELECT max(id) FROM t")
 sleep 2
 middle=$(prod -c "INSERT INTO t DEFAULT VALUES" -c "SELECT pg_walfile_name(pg_current_wal_lsn())")
 prod -c "SELECT pg_switch_wal()" >/dev/null
+early=$(position)
 for _ in $(seq 50); do last=$(prod -c "INSERT INTO t DEFAULT VALUES RETURNING id"); done
 sleep 1
 docker kill -s KILL owt-wal-prod >/dev/null
@@ -136,7 +142,8 @@ partial=$(find "$WORK/wal" -name '*.partial' | wc -l)
 [ "$(restored 'SELECT max(id) FROM t')" = "$wanted" ] || die "the moment $moment: not $wanted"
 docker stop -t 120 owt-wal-restore >/dev/null
 docker rm -v owt-wal-restore >/dev/null
-"$WAL" restore "$WORK/restored"
+"$WAL" restore "$WORK/restored" 2>&1 | tee "$WORK/output"
+! grep -q WARNING "$WORK/output" || die "a warning about an undamaged end"
 [ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the last committed row $last is lost"
 docker rm -fv owt-wal-restore >/dev/null
 say "row $wanted at the moment, row $last at the end"
@@ -148,6 +155,17 @@ refused "NOT COMPLETE.*missing: $middle" "$WAL" restore "$WORK/hole"
 [ "$(restored "SELECT coalesce(max(id), 0) < $last FROM t")" = t ] || die "the hole was not one"
 docker rm -fv owt-wal-restore >/dev/null
 mv "$WORK/middle" "$WORK/wal/$old/wal/$middle"
+
+say "the end is damaged, and WAL had come for two more minutes: the restore says so"
+end=$(echo "$WORK/wal/$old/wal/"*.partial)
+cp -p "$end" "$WORK/end"
+damage "$old" "$early"
+touch -d "@$(($(date +%s) + 120))" "$end"
+"$WAL" restore "$WORK/damaged" 2>&1 | tee "$WORK/output"
+grep -q 'WARNING: WAL still came' "$WORK/output" || die "no warning about the damaged end"
+[ "$(restored "SELECT max(id) < $last FROM t")" = t ] || die "the end was not damaged"
+docker rm -fv owt-wal-restore >/dev/null
+mv "$WORK/end" "$end"
 
 say "production goes back to the moment. No slot, so the stream refuses and says why"
 prod_up "$WORK/moment"
@@ -169,6 +187,24 @@ stream_off
 rm "$WORK/no-base"
 stream_on
 proven 2
+
+say "the slot is gone and production looks the same, as after a second restore to one moment: a new stream all the same"
+before=$(cat "$WORK/wal/.current")
+stream_off
+prod -c "SELECT pg_drop_replication_slot('wal_home')"
+stream_on
+logged 'production has no slot'
+refused 'no base for the current stream' "$WAL" restore "$WORK/discarded-too"
+prod -c "SELECT pg_create_physical_replication_slot('wal_home', true)" >/dev/null
+proven 3
+[ "$(cat "$WORK/wal/.current")" != "$before" ] || die "the new slot continued the old stream"
+
+say "the end is damaged while production is ahead of it: the check fails"
+early=$(position)
+prod -c "INSERT INTO t SELECT FROM generate_series(1, 1000)"
+sleep 1
+damage "$(cat "$WORK/wal/.current")" "$early"
+refused 'recovery stopped before' "$WAL" check
 [ "$(streams)" -ge 2 ] || die "the restored server continued the old stream"
 
 say "the monitoring host is away until the slot is lost, and dies between dropping it and making a new one"
@@ -180,22 +216,37 @@ done
 [ "$(prod -c "SELECT wal_status FROM pg_replication_slots")" = lost ] || die "the slot did not get lost"
 touch "$WORK/crash"
 stream_on
-proven 3
+proven 4
 grep -q 'the slot was lost, starting over' "$WORK/stream.log" || die "the lost slot was not reported"
 [ ! -e "$WORK/crash" ] || die "there was no crash between drop and create"
 [ "$(prod -c "SELECT wal_status <> 'lost' AND active FROM pg_replication_slots")" = t ] || die "the new slot is not in use"
 
-say "many bases in one day do not push out the one that a week ago starts from"
-bases=$WORK/wal/$(cat "$WORK/wal/.current")/base
+say "many bases in one day do not push out the one that a week ago starts from, and little is deleted at once"
+stream=$WORK/wal/$(cat "$WORK/wal/.current")
+bases=$stream/base
+prod -c "SELECT pg_switch_wal()" -c "INSERT INTO t DEFAULT VALUES" >/dev/null
+later=$(prod -c "SELECT pg_walfile_name(pg_current_wal_lsn())")
 (
 	flock 8
 	newest=("$bases"/*)
-	for ago in '20 days' '10 days' {1..8}' hours'; do
+	for ago in '20 days' '19 days' '18 days' '10 days' {1..8}' hours'; do
 		cp -a "${newest[0]}" "$bases/$(date -u -d "$ago ago" +%Y%m%d-%H%M%S)"
 	done
+	# As after a clock that ran backwards: the oldest name, but it starts later than the others.
+	sed -i "s/(file [0-9A-F]*)/(file $later)/" "$bases/$(date -u -d '10 days ago' +%Y%m%d)"-*/backup_label
 ) 8>"$WORK/mirror/.restore.lock"
+first=$(sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]*\))$/\1/p' "$(printf '%s\n' "$bases"/* | tail -1)/backup_label")
+[ "$first" != "$later" ] || die "the bases do not start in different segments: this proves less than it should"
+young=$WORK/wal/$(date -u -d '1 hour ago' +%Y%m%d-%H%M%S)-1 old=$WORK/wal/$(date -u -d '9 days ago' +%Y%m%d-%H%M%S)-1
+mkdir -p "$young"/{wal,base} "$old"/{wal,base}
+"$WAL" check | tee "$WORK/output"
+kept=("$bases"/*)
+[ ${#kept[@]} = 11 ] || die "not two bases deleted: ${kept[*]##*/}"
+grep -q '^1 more bases' "$WORK/output" || die "it does not say that it held one back"
+[ -d "$young" ] && [ ! -e "$old" ] || die "of the streams without a base only the one over a week old should go"
 "$WAL" check
 kept=("$bases"/*)
 [ ${#kept[@]} = 10 ] || die "not the week's nine bases and one before it: ${kept[*]##*/}"
 [[ ${kept[0]##*/} == "$(date -u -d '10 days ago' +%Y%m%d)"-* ]] || die "the wrong old base stayed: ${kept[0]##*/}"
+[ -e "$stream/wal/$first" ] || die "WAL that the newest base needs was deleted"
 say "PASSED"
