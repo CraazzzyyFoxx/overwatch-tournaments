@@ -2,7 +2,7 @@
 
 Prod analysis showed the **team result** (W/L vs the balanced seeding) is by far
 the strongest predictor of realised division moves. So the backbone is a
-team-dominant convex mix of the v1 team-result Linear shift and the OpenSkill mu
+team-dominant weighted sum of the v1 team-result Linear shift and the OpenSkill mu
 shift. On top of it an **additive individual skill term** moves players whose
 individual signal is far from their cohort, either way: ``local_zscore`` (skill
 vs same role + nearby division, softly clamped per division) applies as is, and
@@ -78,16 +78,18 @@ SHIFT_RANGE: float = 3.0
 CLAMP_TOP_GRID_REF: float = 20.0
 NEWCOMER_SHIFT_RANGE: float = 1.5
 
-# Blend defaults (team-dominant backbone; additive individual skill term).
-BLEND_W_TEAM: float = 0.7
+# Blend defaults (team-dominant backbone; additive individual skill term). The team weight carries all of the team
+# result: player strength has it removed, where the score it replaced repeated it inside the individual term.
+BLEND_W_TEAM: float = 0.9
 BLEND_W_OS: float = 0.3
 # Individual skill modifier — RANK-DEPENDENT scale/clamp (divisions per std-dev
 # of, and max |modifier| in, divisions). ``_TOP`` applies at the highest rank
 # (canonical division 1, near the ceiling) and ``_BOTTOM`` at the lowest. The
 # same outlier therefore moves much less near the top (sparse, high-variance,
 # capped) than mid/low ladder where over-/under-ranking is common and cheap.
-INDIV_MOD_SCALE_TOP: float = 0.2
-INDIV_MOD_SCALE_BOTTOM: float = 0.8
+# Strength without the team result explains few of the moves (r = 0.04), so only a clear outlier should move by it.
+INDIV_MOD_SCALE_TOP: float = 0.1
+INDIV_MOD_SCALE_BOTTOM: float = 0.4
 INDIV_MOD_CLAMP_TOP: float = 0.75
 INDIV_MOD_CLAMP_BOTTOM: float = 2.0
 

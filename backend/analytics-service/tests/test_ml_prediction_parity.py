@@ -255,12 +255,14 @@ def _legacy_equivalent(frame: pd.DataFrame) -> pd.DataFrame:
 def _shift_outputs(models: dict, frame: pd.DataFrame) -> dict:
     out: dict[str, typing.Any] = {"frame": _frame(frame)}
     legacy = _legacy_equivalent(frame)
-    for name in ("shift_default", "shift_tuned", "shift_old_missing"):
-        model = models[name]
-        out[name] = {
-            "confidence": _frame(model.predict_with_uncertainty(legacy)),
-            "predict": _frame(model.predict(legacy).to_frame()),
-        }
+    # The defaults when the receipt was taken: ``shift_old_missing`` stores no scales of its own.
+    with patch.multiple(_ow.ShiftModelV2, indiv_scale_top=0.2, indiv_scale_bottom=0.8):
+        for name in ("shift_default", "shift_tuned", "shift_old_missing"):
+            model = models[name]
+            out[name] = {
+                "confidence": _frame(model.predict_with_uncertainty(legacy)),
+                "predict": _frame(model.predict(legacy).to_frame()),
+            }
     return out
 
 

@@ -46,20 +46,24 @@ class AppConfig(BaseServiceSettings):
     linear_shift_scale: float = 6.25
 
     # OpenSkill + ML (shift v2) blend. The team-result backbone is a
-    # team-dominant convex mix of the Linear team signal and the OpenSkill mu
+    # team-dominant weighted sum of the Linear team signal and the OpenSkill mu
     # shift; the individual skill term is ADDED on top (so a player far above
     # their rank/role cohort moves even if the team result doesn't capture it).
+    # ``shift_w_team`` carries all of the team result: player strength has it
+    # removed, where the score it replaced repeated it in the individual term.
     # Retrain shift v2 to snapshot changes into the artifact.
-    shift_w_team: float = 0.7
+    shift_w_team: float = 0.9
     shift_w_os: float = 0.3
-    # Individual skill modifier: divisions per std-dev of Performance v2
+    # Individual skill modifier: divisions per std-dev of the strength
     # local_zscore (vs same role + nearby division), additive, clamped. The
     # scale AND clamp are RANK-DEPENDENT — they ramp linearly with the canonical
     # division number (1 = top … 40 = bottom): ``_top`` applies near the ceiling
     # (the same +N is a sparse, high-variance, capped claim there) and
     # ``_bottom`` at the lowest ranks (over-/under-ranking is common and cheap).
-    shift_indiv_scale_top: float = 0.2
-    shift_indiv_scale_bottom: float = 0.8
+    # Small on purpose: strength without the team result explains few of the
+    # moves (r = 0.04), so only a clear outlier should move by it.
+    shift_indiv_scale_top: float = 0.1
+    shift_indiv_scale_bottom: float = 0.4
     shift_indiv_clamp_top: float = 0.75
     shift_indiv_clamp_bottom: float = 2.0
     # Output clamp: bottom-of-ladder (low rank) keeps the full ±3; the top is
