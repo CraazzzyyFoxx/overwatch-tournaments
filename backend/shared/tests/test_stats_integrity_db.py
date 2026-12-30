@@ -37,7 +37,8 @@ async def seed_native_stats(session, tag: str, *, spec: DisciplineSpec | None = 
         tag,
         tag,
         dimensions=(DimensionSpec("role", "Role", "single", True, (RoleSpec("player", "Player"),)),),
-        stat_defs=(StatDefSpec("points", "Points"), StatDefSpec("score", "Score", group="team")),
+        # Slots follow this order, so it is not the codes' own.
+        stat_defs=(StatDefSpec("score", "Score", group="team"), StatDefSpec("points", "Points")),
         event_types=(EventTypeSpec("kill", "Kill"),),
     )
     await CatalogRoleRepository().project_module(session, spec)
