@@ -17,6 +17,10 @@ steps below repair neither the shifts nor the flags. An old worker would also wr
 same algorithm row. So it stays stopped from before the rollout until the steps are done, and the steps run in one-off
 containers.
 
+The release that replaces the smurf flag with the low-rank estimate (migration `underrate01`) holds the worker the same
+way: an old worker that finishes a tournament after the migration writes `smurf` rows again. When that release changes
+neither strength nor the impact formula it needs steps 1 and 2, the `smurf` check and the start in step 4, and step 5.
+
 **1. Hold the worker**, on the host, before the release is started. The rollout starts every service, so stopping the
 container is not enough:
 
@@ -105,7 +109,16 @@ asyncio.run(main())
 PY
 ```
 
-Anything else: do not start the worker, it would write shifts with the previous weights. Otherwise:
+Anything else: do not start the worker, it would write shifts with the previous weights.
+
+After `underrate01`, also check that no old worker wrote a flag of the retired kind since the migration:
+
+```bash
+q -Atc "SELECT count(*) FROM analytics.player_anomaly WHERE kind = 'smurf'"   # 0
+```
+
+More than 0: with the old worker stopped, `q -c "DELETE FROM analytics.player_anomaly WHERE kind = 'smurf'"`, and check again.
+Then:
 
 ```bash
 sed -i '/^ANALYTICS_WORKER_REPLICAS=/d' .env

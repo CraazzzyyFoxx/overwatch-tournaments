@@ -4,6 +4,7 @@ Revision ID: underrate01
 Revises: factdrop01
 
 The rows are derived. The reviewers' answers in ``analytics.anomaly_feedback`` stay.
+An old worker writes them again: hold ``analytics-worker`` first (``analytics-service/docs/runbook-shift-recompute.md``).
 """
 
 from collections.abc import Sequence
