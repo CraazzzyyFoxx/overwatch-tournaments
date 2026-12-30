@@ -635,8 +635,8 @@ class StageCrudMixin(StageServiceBase):
             select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id)
         )
         evidence = await capture_owner_delete(session, stage_item_id=stage_item_id)
-        await self.encounter_repo.delete_for_stage_item(session, stage_item_id)
-        await _flow_nodes.release_reopened_stage(session, stage.id)
+        if await self.encounter_repo.delete_for_stage_item(session, stage_item_id):
+            await _flow_nodes.release_reopened_stage(session, stage.id)
         await self.standing_repo.delete_for_stage_item(session, stage_item_id)
         await self.stage_item_repo.delete(session, item)
         await enqueue_tournament_recalculation(session, tournament_id)
