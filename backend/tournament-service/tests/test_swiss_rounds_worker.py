@@ -14,7 +14,6 @@ sys.path.insert(0, str(backend_root / "tournament-service"))
 
 enums = importlib.import_module("shared.core.enums")
 swiss_rounds = importlib.import_module("src.services.standings.swiss_auto_round")
-standings = importlib.import_module("src.services.standings.service")
 stage_ranking = importlib.import_module("shared.domain.stage_ranking")
 
 
@@ -47,7 +46,7 @@ class SwissRoundWorkerTests(IsolatedAsyncioTestCase):
             patch.object(swiss_rounds.stage_service, "get_stage", AsyncMock(return_value=stage)),
             patch.object(swiss_rounds, "_collect_item_team_ids", Mock(return_value=[1, 2])),
             patch.object(swiss_rounds.stage_service, "_generate_stage_skeleton", AsyncMock(return_value=skeleton)),
-            patch.object(standings.standings_service, "load_stage_encounters", AsyncMock(return_value=encounters)),
+            patch.object(swiss_rounds, "load_stage_encounters", AsyncMock(return_value=encounters)),
             patch.object(swiss_rounds.stage_service, "_seat_teams", AsyncMock(return_value={})),
             patch.object(
                 swiss_rounds.stage_service,
@@ -77,7 +76,7 @@ class SwissRoundWorkerTests(IsolatedAsyncioTestCase):
         with (
             patch.object(swiss_rounds.stage_service, "get_stage", AsyncMock(return_value=stage)),
             patch.object(swiss_rounds, "_collect_item_team_ids", Mock(return_value=[1, 2])),
-            patch.object(standings.standings_service, "load_stage_encounters", AsyncMock(return_value=encounters)),
+            patch.object(swiss_rounds, "load_stage_encounters", AsyncMock(return_value=encounters)),
             patch.object(swiss_rounds.stage_service, "_generate_stage_skeleton", AsyncMock()) as generate,
         ):
             result = await swiss_rounds.swiss_rounds_service.generate_next_swiss_round(
@@ -101,7 +100,7 @@ class SwissRoundWorkerTests(IsolatedAsyncioTestCase):
         )
 
         with (
-            patch.object(standings.standings_service, "load_stage_encounters", AsyncMock(return_value=[])),
+            patch.object(swiss_rounds, "load_stage_encounters", AsyncMock(return_value=[])),
             patch.object(swiss_rounds, "stage_item_ready_for_next_round", return_value=True),
             patch.object(swiss_rounds, "next_round_number", return_value=2),
             patch.object(

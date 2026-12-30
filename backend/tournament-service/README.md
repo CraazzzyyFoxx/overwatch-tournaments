@@ -290,7 +290,7 @@ A rejected registration publishes no domain event: nothing consumed one. The reg
 
 Standings have one path: `jobs_service.request_standings_recalculation` creates the job row and its
 `tournament.compute.standings` outbox row in the transaction of whatever moved the inputs — a result
-write, a structure edit, a finished bracket job, an organizer's recompute — coalesced per tournament
+write, a structure or flow edit, a finished bracket job, an organizer's recompute — coalesced per tournament
 (`idempotency_key` plus a generation counter, and one request per transaction). Nothing in this
 service publishes `tournament.standings.invalidated`; it is only the cross-service door into that
 same call.

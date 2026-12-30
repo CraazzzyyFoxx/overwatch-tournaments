@@ -1,4 +1,4 @@
-"""How a stage ranks its teams: pure, over the flattened encounters of one stage."""
+"""How a stage ranks its teams: pure, over the encounters ``shared.services.stage_encounters`` loads."""
 
 import typing
 from collections import defaultdict
@@ -125,7 +125,7 @@ class StageEncounter:
 
     The bracket position lives in ``tournament.bracket_encounter`` and the
     result on the participations, not on the ``tournament.encounter`` row.
-    Assembled once by :meth:`StandingsService.load_stage_encounters` so the
+    Assembled once by :func:`shared.services.stage_encounters.load_stage_encounters` so the
     ranking below stays a pure function of plain data, which the Swiss pairing
     preview and the tests also build by hand.
     """

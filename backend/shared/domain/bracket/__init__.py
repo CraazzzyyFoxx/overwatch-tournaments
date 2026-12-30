@@ -4,7 +4,7 @@ Persisting a skeleton and moving results along its edges take a session, so they
 """
 
 from shared.domain.bracket.engine import generate_bracket, placeholder_bracket, placeholder_seeds
-from shared.domain.bracket.swiss import SwissPairingImpossibleError, SwissStanding, SwissThresholds
+from shared.domain.bracket.swiss import SwissPairingImpossibleError, SwissStanding, SwissThresholds, swiss_round
 from shared.domain.bracket.template import (
     BracketTemplate,
     TemplateMatch,
@@ -31,6 +31,7 @@ __all__ = (
     "placeholder_bracket",
     "placeholder_seeds",
     "skeleton_to_template",
+    "swiss_round",
     "template_to_skeleton",
     "validate_template",
 )

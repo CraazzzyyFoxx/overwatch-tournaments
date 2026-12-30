@@ -9,9 +9,9 @@ from shared.core import enums, utils
 from shared.domain.stage_ranking import _rule_profile, _tiebreak_order, progressive_score
 from shared.domain.tournament_utils import sort_bracket_matches
 from shared.services.cache_generations import versioned
+from shared.services.stage_encounters import bye_rounds_by_scope
 from src import schemas
 from src.core import config
-from src.services.bracket.swiss_state import bye_rounds_by_scope
 from src.services.encounter.flows import to_summary
 from src.services.team.flows import flows_service as team_flows_service
 from src.services.tournament.cache_resources import STANDINGS, tournament_generations

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -113,6 +114,20 @@ class GenerationTests(IsolatedAsyncioTestCase):
 
         self.assertEqual({1}, {pairing.round_number for pairing in skeleton.pairings})
         self.assertEqual(2, len(skeleton.pairings))
+
+
+class SwissRoundTests(TestCase):
+    def test_rounds_for_a_full_circle_return_the_whole_round_robin(self) -> None:
+        stage = SimpleNamespace(max_rounds=5, swiss_qualify_wins=None, swiss_eliminate_losses=None)
+
+        skeleton = bracket.swiss_round(
+            stage, [1, 2, 3, 4, 5], None, played_pairs=set(), bye_history=set(), round_number=1
+        )
+
+        pairs = [tuple(sorted(pairing.team_ids)) for pairing in skeleton.pairings]
+        self.assertEqual(list(combinations(range(1, 6), 2)), sorted(pairs))
+        self.assertEqual({1, 2, 3, 4, 5}, {pairing.round_number for pairing in skeleton.pairings})
+        self.assertIsNone(skeleton.bye_team_id)
 
 
 class StandingsStatusTests(TestCase):

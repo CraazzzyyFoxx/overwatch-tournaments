@@ -15,12 +15,17 @@ leaving anyone idle -- a full field is worth more than a first meeting.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from itertools import islice
 from typing import Any, Literal
 
-from .types import BracketSkeleton, Pairing
+from shared.domain.best_of import best_of_config, resolve_swiss_best_of
+
+from . import round_robin
+from .types import BracketSkeleton, Pairing, require_unique_teams
+
+DEFAULT_STAGE_MAX_ROUNDS = 5
 
 _NON_CANONICAL_DISTANCE = 10_000
 # How many rematch-free rounds to weigh before taking the best-ranked one as is.
@@ -112,11 +117,20 @@ class SwissThresholds:
         )
 
 
+def stage_max_rounds(stage: Any) -> int:
+    raw_value = getattr(stage, "max_rounds", DEFAULT_STAGE_MAX_ROUNDS)
+    try:
+        value = int(raw_value)
+    except TypeError, ValueError:
+        return DEFAULT_STAGE_MAX_ROUNDS
+    return max(1, value)
+
+
 def projected_encounters(team_count: int, max_rounds: int, thresholds: SwissThresholds) -> int:
     """How many encounters a Swiss scope of ``team_count`` teams plays in all.
 
     Exact without thresholds: a bye is no encounter, and as many rounds as a full
-    circle is a round robin (``_generate_stage_skeleton``). With them the record
+    circle is a round robin (:func:`swiss_round`). With them the record
     groups are replayed, a same-record pairing splitting one win and one loss --
     exact while every group is even. A float down between groups is taken as won
     by the better record and the bye as going to the last team; a draw never
@@ -409,3 +423,62 @@ def generate_round(
         total_rounds=1,
         bye_team_id=bye_candidate,
     )
+
+
+def swiss_round(
+    stage: Any,
+    team_ids: list[int],
+    table: Sequence[SwissStanding] | None,
+    *,
+    played_pairs: set[frozenset[int]],
+    bye_history: set[int],
+    round_number: int,
+) -> BracketSkeleton:
+    """The next round under the stage's rules; no pairings when the scope is over.
+
+    ``table`` is the scope ranked for pairing, ``None`` before its first round.
+    Raises :class:`SwissPairingImpossibleError`.
+    """
+    thresholds = SwissThresholds.of(stage)
+    if table is None:
+        # A Swiss allowed as many rounds as a full circle IS a round robin.
+        # Pairing it one round at a time only invites corners where no
+        # rematch-free round is left, and no ordering of the schedule can
+        # matter when every team meets every other anyway. An odd field
+        # needs ``n`` rounds for that full circle, not ``n - 1``: one team
+        # sits out each round, so the shortcut must not fire a round early
+        # and hand out a schedule longer than the configured limit. Not with
+        # thresholds: they take teams out of the circle as it goes.
+        rr_rounds = len(team_ids) if len(team_ids) % 2 else len(team_ids) - 1
+        if not thresholds and stage_max_rounds(stage) >= rr_rounds:
+            return round_robin.generate(team_ids)
+        standings = [SwissStanding(team_id=team_id, points=0.0) for team_id in team_ids]
+    else:
+        # A team through or out is paired no more. Fewer than two left and the
+        # scope is over: the standings call it complete.
+        standings = [one for one in table if thresholds.status(one.wins, one.losses) is None]
+        if thresholds and len(standings) < 2:
+            return BracketSkeleton(pairings=[], total_rounds=0)
+
+    require_unique_teams(team_ids)
+    skeleton = generate_round(standings, played_pairs, round_number, bye_history=bye_history)
+    return _with_decisive_best_of(stage, skeleton, thresholds, standings) if thresholds else skeleton
+
+
+def _with_decisive_best_of(
+    stage: Any, skeleton: BracketSkeleton, thresholds: SwissThresholds, standings: Sequence[SwissStanding]
+) -> BracketSkeleton:
+    """The Swiss round with every pairing's best-of resolved off what it can decide.
+
+    ``standings`` are the records the teams bring into the round.
+    """
+    cfg = best_of_config(stage)
+    records = {standing.team_id: (standing.wins, standing.losses) for standing in standings}
+    pairings = []
+    for pairing in skeleton.pairings:
+        qualification, elimination = thresholds.stakes(
+            records[team_id] for team_id in pairing.team_ids if team_id is not None
+        )
+        best_of = resolve_swiss_best_of(cfg, pairing.round_number, qualification=qualification, elimination=elimination)
+        pairings.append(replace(pairing, best_of=best_of))
+    return replace(skeleton, pairings=pairings)

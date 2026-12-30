@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from datetime import datetime
 
 from loguru import logger
@@ -14,16 +13,15 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.domain.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
+from shared.domain.best_of import best_of_config, resolve_best_of
 from shared.domain.bracket import (
     BracketSkeleton,
     Pairing,
     SwissPairingImpossibleError,
     SwissStanding,
-    SwissThresholds,
     generate_bracket,
     placeholder_seeds,
-    round_robin,
+    swiss_round,
 )
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.domain.stage.seeds import (
@@ -37,6 +35,7 @@ from shared.domain.stage_ranking import StageEncounter, rank_group
 from shared.models.tournament.player_role import PlayerRole
 from shared.repository.player_standing import PlayerStandingRepository
 from shared.services.encounter.participants import MemberSnapshot, place_team
+from shared.services.stage_encounters import bye_rounds_by_scope, load_stage_encounters
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import (
     BRACKET_STAGE_TYPES,
@@ -46,7 +45,6 @@ from src.services.admin.stage_common import (
 )
 from src.services.bracket.persist import SeatTeam, persist_skeleton
 from src.services.bracket.swiss_state import (
-    bye_rounds_by_scope,
     clear_swiss_byes,
     clear_swiss_scope_stopped,
     mark_swiss_scope_stopped,
@@ -56,32 +54,8 @@ from src.services.bracket.swiss_state import (
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.individual_swiss import individual_swiss_rounds_service
-from src.services.standings.service import standings_service
 
 _player_standings = PlayerStandingRepository()
-
-
-def _with_decisive_best_of(
-    stage: models.Stage,
-    skeleton: BracketSkeleton,
-    thresholds: SwissThresholds,
-    standings: Sequence[SwissStanding],
-) -> BracketSkeleton:
-    """The Swiss round with every pairing's best-of resolved off what it can decide.
-
-    ``standings`` are the records the teams bring into the round; a team missing
-    from them (round 1) has none yet.
-    """
-    cfg = best_of_config(stage)
-    records = {standing.team_id: (standing.wins, standing.losses) for standing in standings}
-    pairings = []
-    for pairing in skeleton.pairings:
-        qualification, elimination = thresholds.stakes(
-            records.get(team_id, (0, 0)) for team_id in pairing.team_ids if team_id is not None
-        )
-        best_of = resolve_swiss_best_of(cfg, pairing.round_number, qualification=qualification, elimination=elimination)
-        pairings.append(replace(pairing, best_of=best_of))
-    return replace(skeleton, pairings=pairings)
 
 
 class StageGenerationMixin(StageServiceBase):
@@ -137,13 +111,13 @@ class StageGenerationMixin(StageServiceBase):
         if encounters is None:
             encounters = [
                 encounter
-                for encounter in await standings_service.load_stage_encounters(session, stage_id)
+                for encounter in await load_stage_encounters(session, stage_id)
                 if encounter.stage_item_id == stage_item_id
             ]
         if not encounters:
             return None, None, 1
 
-        swiss_round = max(encounter.round for encounter in encounters) + 1
+        round_number = max(encounter.round for encounter in encounters) + 1
         # The pairs this scope already played, off the participations: a Swiss
         # pairing refuses a rematch, and who met whom is the seats of each card.
         # A seat that was taken over still counts as a meeting.
@@ -179,7 +153,7 @@ class StageGenerationMixin(StageServiceBase):
             for team in rank_group(stage, stage_item, encounters, byes=byes, for_pairing=True)
         ]
 
-        return swiss_standings, swiss_played_pairs, swiss_round
+        return swiss_standings, swiss_played_pairs, round_number
 
     async def _generate_stage_skeleton(
         self,
@@ -194,67 +168,30 @@ class StageGenerationMixin(StageServiceBase):
         if stage.stage_type in BRACKET_STAGE_TYPES:
             return self._bracket_skeleton(stage, team_ids, lower_bracket_team_ids or [])
 
-        swiss_standings = None
-        swiss_played_pairs: set[frozenset[int]] | None = None
-        swiss_round = 1
-        thresholds = SwissThresholds()
-        if stage.stage_type == enums.StageType.SWISS:
-            swiss_standings, swiss_played_pairs, swiss_round = await self._get_swiss_generation_context(
-                session, stage, stage_item_id, encounters
+        if stage.stage_type != enums.StageType.SWISS:
+            return generate_bracket(stage.stage_type, team_ids)
+
+        table, played_pairs, round_number = await self._get_swiss_generation_context(
+            session, stage, stage_item_id, encounters
+        )
+        if table is None:
+            await clear_swiss_byes(session, stage.id, stage_item_id)
+        from src.services.standings.swiss_auto_round import stage_allows_next_round
+
+        if not stage_allows_next_round(stage, round_number):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("swiss_rounds_exhausted", "Swiss stage reached max_rounds"),
             )
-            if swiss_standings is None:
-                await clear_swiss_byes(session, stage.id, stage_item_id)
-            from src.services.standings.swiss_auto_round import stage_allows_next_round, stage_max_rounds
-
-            if not stage_allows_next_round(stage, swiss_round):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=Refusal("swiss_rounds_exhausted", "Swiss stage reached max_rounds"),
-                )
-
-            thresholds = SwissThresholds.of(stage)
-            if swiss_standings is not None and thresholds:
-                # A team through or out is paired no more. Fewer than two left
-                # and the scope is over: the standings call it complete.
-                swiss_standings = [
-                    standing
-                    for standing in swiss_standings
-                    if thresholds.status(standing.wins, standing.losses) is None
-                ]
-                if len(swiss_standings) < 2:
-                    logger.info(
-                        "Swiss scope ended because fewer than two teams are still undecided",
-                        stage_id=stage.id,
-                        stage_item_id=stage_item_id,
-                        round=swiss_round,
-                    )
-                    return BracketSkeleton(pairings=[], total_rounds=0)
-
-            # A Swiss allowed as many rounds as a full circle IS a round robin.
-            # Pairing it one round at a time only invites corners where no
-            # rematch-free round is left, and no ordering of the schedule can
-            # matter when every team meets every other anyway. An odd field
-            # needs ``n`` rounds for that full circle, not ``n - 1``: one team
-            # sits out each round, so the shortcut must not fire a round early
-            # and hand out a schedule longer than the configured limit. Not with
-            # thresholds: they take teams out of the circle as it goes.
-            rr_rounds = len(team_ids) if len(team_ids) % 2 else len(team_ids) - 1
-            if swiss_standings is None and not thresholds and stage_max_rounds(stage) >= rr_rounds:
-                await clear_swiss_scope_stopped(session, stage.id, stage_item_id)
-                return round_robin.generate(team_ids)
 
         try:
-            skeleton = generate_bracket(
-                stage.stage_type,
+            skeleton = swiss_round(
+                stage,
                 team_ids,
-                swiss_standings=swiss_standings,
-                swiss_played_pairs=swiss_played_pairs,
-                swiss_round_number=swiss_round,
-                swiss_bye_history=(
-                    set(await swiss_bye_team_ids(session, stage.id, stage_item_id))
-                    if stage.stage_type == enums.StageType.SWISS
-                    else set()
-                ),
+                table,
+                played_pairs=played_pairs or set(),
+                bye_history=set(await swiss_bye_team_ids(session, stage.id, stage_item_id)),
+                round_number=round_number,
             )
         except SwissPairingImpossibleError:
             await mark_swiss_scope_stopped(session, stage.id, stage_item_id)
@@ -262,16 +199,21 @@ class StageGenerationMixin(StageServiceBase):
                 "Swiss scope ended because no complete pairing exists",
                 stage_id=stage.id,
                 stage_item_id=stage_item_id,
-                round=swiss_round,
+                round=round_number,
             )
             return BracketSkeleton(pairings=[], total_rounds=0)
+        if not skeleton.pairings:
+            logger.info(
+                "Swiss scope ended because fewer than two teams are still undecided",
+                stage_id=stage.id,
+                stage_item_id=stage_item_id,
+                round=round_number,
+            )
+            return skeleton
 
-        if stage.stage_type == enums.StageType.SWISS:
-            await clear_swiss_scope_stopped(session, stage.id, stage_item_id)
-            if skeleton.bye_team_id is not None:
-                await record_swiss_bye(session, stage.id, stage_item_id, skeleton.bye_team_id, round_number=swiss_round)
-            if thresholds:
-                skeleton = _with_decisive_best_of(stage, skeleton, thresholds, swiss_standings or [])
+        await clear_swiss_scope_stopped(session, stage.id, stage_item_id)
+        if skeleton.bye_team_id is not None:
+            await record_swiss_bye(session, stage.id, stage_item_id, skeleton.bye_team_id, round_number=round_number)
         return skeleton
 
     async def _seat_teams(self, session: AsyncSession, team_ids: Sequence[int]) -> dict[int, SeatTeam]:

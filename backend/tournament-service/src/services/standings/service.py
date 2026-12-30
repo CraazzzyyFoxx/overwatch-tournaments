@@ -12,7 +12,7 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 from shared import models
 from shared.core import enums, utils
 from shared.core.enums import StageType
-from shared.domain.bracket.swiss import SwissThresholds
+from shared.domain.bracket.swiss import SwissThresholds, stage_max_rounds
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.encounter_scoring import GameLine, ScoringRules, TeamTotals, compile_rules, team_totals
 from shared.domain.stage.pins import apply_pins
@@ -36,12 +36,11 @@ from shared.domain.stage_ranking import (
 from shared.domain.tournament_utils import is_completed_encounter, sort_bracket_matches
 from shared.repository import EncounterRepository, StandingRepository, TeamRepository, TournamentRepository
 from shared.services.participant_result import write_participant_results
-from src.services.bracket.swiss_state import bye_rounds_by_scope, stopped_scopes
+from shared.services.stage_encounters import bye_rounds_by_scope, load_pins, load_stage_encounters
+from src.services.bracket.swiss_state import stopped_scopes
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.individual_swiss.standings import recalculate_individual_stage
 from src.services.notifications.lifecycle import lifecycle_notifier
-
-DEFAULT_STAGE_MAX_ROUNDS = 5
 
 
 def _entity_requested(in_entities: list[str], entity: str) -> bool:
@@ -62,15 +61,6 @@ def standing_entities(in_entities: list[str]) -> list[_AbstractLoad]:
         entities.append(team_entity)
         entities.extend(TeamRepository.team_entities(utils.prepare_entities(in_entities, "team"), team_entity))
     return entities
-
-
-def _stage_max_rounds(stage: models.Stage) -> int:
-    raw_value = getattr(stage, "max_rounds", DEFAULT_STAGE_MAX_ROUNDS)
-    try:
-        value = int(raw_value)
-    except TypeError, ValueError:
-        return DEFAULT_STAGE_MAX_ROUNDS
-    return max(1, value)
 
 
 def _swiss_scope_completed(total: int, completed: int, max_round: int, max_rounds: int) -> bool:
@@ -439,59 +429,6 @@ class StandingsService:
         logger.debug(f"Retrieved {len(standings)} standings for tournament {tournament_id}")
         return standings
 
-    async def _seats_by_encounter(
-        self, session: AsyncSession, encounter_ids: typing.Sequence[int]
-    ) -> dict[int, list[Seat]]:
-        """The live seats of each encounter, in slot order."""
-        seats: defaultdict[int, list[Seat]] = defaultdict(list)
-        if not encounter_ids:
-            return seats
-        rows = await session.execute(
-            sa.select(models.EncounterTeam)
-            .where(
-                models.EncounterTeam.encounter_id.in_(tuple(encounter_ids)),
-                models.EncounterTeam.active.is_(True),
-                models.EncounterTeam.team_id.is_not(None),
-            )
-            .order_by(models.EncounterTeam.encounter_id, models.EncounterTeam.slot)
-        )
-        for row in rows.scalars():
-            seats[row.encounter_id].append(
-                Seat(team_id=row.team_id, slot=row.slot, score=row.score, placement=row.placement)
-            )
-        return seats
-
-    async def load_stage_encounters(self, session: AsyncSession, stage_id: int) -> list[StageEncounter]:
-        """One stage's encounters, flattened for the ranking engine.
-
-        Load bracket positions and roles together, then fetch the live seats in bulk.
-        """
-        rows = (
-            await session.execute(
-                sa.select(
-                    models.Encounter,
-                    models.BracketEncounter,
-                    third_place_condition(models.BracketEncounter.encounter_id, models.BracketEncounter.round),
-                )
-                .join(models.BracketEncounter, models.BracketEncounter.encounter_id == models.Encounter.id)
-                .where(models.BracketEncounter.stage_id == stage_id)
-                .order_by(models.Encounter.id)
-            )
-        ).all()
-        seats = await self._seats_by_encounter(session, [encounter.id for encounter, _, _ in rows])
-        return [
-            StageEncounter(
-                id=encounter.id,
-                round=position.round,
-                stage_id=position.stage_id,
-                stage_item_id=position.stage_item_id,
-                completed=is_completed_encounter(encounter),
-                seats=tuple(seats.get(encounter.id, ())),
-                third_place=third_place,
-            )
-            for encounter, position, third_place in rows
-        ]
-
     async def get_completed_match_history_by_tournament(
         self,
         session: AsyncSession,
@@ -693,7 +630,7 @@ class StandingsService:
                 thresholds = SwissThresholds.of(stage)
                 should_be_completed = bool(scopes) and all(
                     (stage.id, stage_item_id) in stopped
-                    or _swiss_scope_completed(total, completed, max_round, _stage_max_rounds(stage))
+                    or _swiss_scope_completed(total, completed, max_round, stage_max_rounds(stage))
                     or (
                         bool(thresholds)
                         and total > 0
@@ -710,7 +647,7 @@ class StandingsService:
                 should_be_completed = (
                     total > 0
                     and completed == total
-                    and max((max_round for _, _, _, max_round in stage_rows), default=0) >= _stage_max_rounds(stage)
+                    and max((max_round for _, _, _, max_round in stage_rows), default=0) >= stage_max_rounds(stage)
                 )
             else:
                 total = sum(row_total for _, row_total, _, _ in stage_rows)
@@ -720,25 +657,6 @@ class StandingsService:
                 done.add(stage.id)
         return frozenset(done)
 
-    async def get_pins_by_table(
-        self,
-        session: AsyncSession,
-        tournament_id: int,
-    ) -> dict[tuple[int, int | None], dict[int, int]]:
-        """Every pin of the tournament: ``(stage_id, stage_item_id) -> {team_id: position}``."""
-        result = await session.execute(
-            sa.select(
-                models.StandingPin.stage_id,
-                models.StandingPin.stage_item_id,
-                models.StandingPin.team_id,
-                models.StandingPin.position,
-            ).where(models.StandingPin.tournament_id == tournament_id)
-        )
-        pins: defaultdict[tuple[int, int | None], dict[int, int]] = defaultdict(dict)
-        for stage_id, stage_item_id, team_id, position in result.all():
-            pins[(stage_id, stage_item_id)][team_id] = position
-        return pins
-
     async def calculate_for_tournament(
         self,
         session: AsyncSession,
@@ -747,7 +665,7 @@ class StandingsService:
         commit: bool = True,
     ) -> StandingsRecalculation:
         stages = sorted(getattr(tournament, "stages", []) or [], key=lambda stage: stage.order)
-        pins = await self.get_pins_by_table(session, tournament.id)
+        pins = await load_pins(session, tournament.id)
         byes = await bye_rounds_by_scope(session, [stage.id for stage in stages if stage.stage_type == StageType.SWISS])
         all_standings: list[models.Standing] = []
         encounters: dict[int, list[StageEncounter]] = {}
@@ -758,9 +676,7 @@ class StandingsService:
             # results, so fetching its lobbies here would be a query per stage
             # whose rows nothing reads.
             if stage.stage_type in GROUP_STAGE_TYPES:
-                stage_encounters = encounters[stage.id] = sort_matches(
-                    await self.load_stage_encounters(session, stage.id)
-                )
+                stage_encounters = encounters[stage.id] = sort_matches(await load_stage_encounters(session, stage.id))
                 stage_items = sorted(stage.items, key=lambda item: item.order) if stage.items else []
                 if stage_items:
                     for stage_item in stage_items:
@@ -789,9 +705,7 @@ class StandingsService:
                         )
                     )
             elif stage.stage_type in ELIMINATION_STAGE_TYPES:
-                stage_encounters = encounters[stage.id] = sort_matches(
-                    await self.load_stage_encounters(session, stage.id)
-                )
+                stage_encounters = encounters[stage.id] = sort_matches(await load_stage_encounters(session, stage.id))
                 all_standings.extend(
                     _build_elimination_stage_standings(
                         tournament, stage, stage_encounters, pins=pins.get((stage.id, None), _EMPTY)

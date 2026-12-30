@@ -11,11 +11,10 @@ from shared.domain.best_of import best_of_config, resolve_best_of, resolve_swiss
 from shared.domain.bracket import SwissThresholds
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.stage_ranking import rank_group
+from shared.services.stage_encounters import bye_rounds_by_scope, load_stage_encounters
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES
-from src.services.bracket.swiss_state import bye_rounds_by_scope
 from src.services.encounter.ffa import ffa_encounter_service
-from src.services.standings.service import standings_service
 from src.services.tournament.events import enqueue_tournament_recalculation
 
 
@@ -126,7 +125,7 @@ class StageBestOfMixin(StageServiceBase):
         items = {item.id: item for item in stage.items}
         byes = await bye_rounds_by_scope(session, [stage.id])
         by_scope: defaultdict[int | None, list] = defaultdict(list)
-        for encounter in await standings_service.load_stage_encounters(session, stage.id):
+        for encounter in await load_stage_encounters(session, stage.id):
             by_scope[encounter.stage_item_id].append(encounter)
 
         stakes: dict[int, tuple[bool, bool]] = {}

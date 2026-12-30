@@ -44,6 +44,7 @@ from shared.models.tournament.tournament import Tournament
 from shared.repository.roles import CatalogRoleRepository
 from shared.services.encounter.participants import active_teams, place_team, vacate_slot
 from shared.services.encounter.result import apply_result, hold_result
+from shared.services.stage_encounters import load_stage_encounters
 from shared.testing import create_test_async_engine
 from shared.testing.db import ensure_test_postgres
 from src import schemas
@@ -536,7 +537,7 @@ class StandingsTests(StageLayerCase):
             )
             await s.commit()
         async with self.Session() as s:
-            flat = await standings_service.load_stage_encounters(s, stage.id)
+            flat = await load_stage_encounters(s, stage.id)
         self.assertEqual(1, len(flat))
         self.assertTrue(flat[0].completed)
         self.assertEqual(seats[0].team_id, flat[0].winner())
