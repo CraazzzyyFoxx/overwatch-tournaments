@@ -61,13 +61,15 @@ Node config, node moves and the graph itself are all gated by `tournament.update
     {"source": 41, "source_port": "passed", "target": "playoff", "target_port": "participants"}
   ],
   "delete_node_ids": [],
-  "delete_edge_ids": []
+  "delete_edge_ids": [],
+  "stage_orders": {"12": 1, "15": 2}
 }
 ```
 
 - A node has exactly one of `id` (update) and `ref` (create); `ref` values are unique in the request. An edge endpoint is a node id or the `ref` of a node created by the same request.
 - A new `stage` node carries a `stage` payload: the save creates its `Stage`. Deleting a node whose stage is still `draft` deletes the stage with it. A `stage` payload on any other node is rejected.
 - A node you send is written whole: `config` replaces the stored config (an upsert that leaves it out resets it to `{}`), so send the node's current config along with any change. A node you leave out is untouched.
+- `stage_orders` is optional: stage id → its phase number (`order`). The numbers are written in the same transaction as the graph, so a refused request changes neither. A stage that belongs to another tournament, does not exist or is deleted by the same request answers 404 `stage_not_found`.
 
 ### The dry run
 

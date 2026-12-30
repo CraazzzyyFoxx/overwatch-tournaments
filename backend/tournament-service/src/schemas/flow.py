@@ -245,6 +245,8 @@ class FlowChanges(BaseModel):
     edges: list[FlowEdgeUpsert] = Field(default_factory=list)
     delete_node_ids: list[int] = Field(default_factory=list)
     delete_edge_ids: list[int] = Field(default_factory=list)
+    #: Stage id -> its phase number (``Stage.order``), written with the graph so the list and the flow never disagree.
+    stage_orders: dict[int, int] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _refs_unique(self) -> FlowChanges:

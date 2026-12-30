@@ -52,7 +52,7 @@ export const defaultRule = (source: { items: readonly unknown[] } | undefined): 
 });
 
 /** The rule a filter node's config carries, or null when it says more than Bracket can (a range, a manual pick, per-group overrides). */
-function ruleOfFilter(config: FlowNodeRead["config"]): FeedRule | null {
+export function ruleOfFilter(config: FlowNodeRead["config"]): FeedRule | null {
   const mode = config.mode as string;
   // A per-group value equal to the general one (migrated tournaments carry them) overrides nothing.
   const overrides = (value: unknown, general: unknown) =>
@@ -132,8 +132,8 @@ const edge = (source: number | string, source_port: string, target: number | str
   ({ source, source_port, target, target_port }) as NonNullable<FlowChanges["edges"]>[number];
 
 /** The nodes and edges that wire `source.ranking` into `target`'s input `port` under `rule`: a direct edge, or a new filter between. */
-function wire(
-  source: number,
+export function wire(
+  source: number | string,
   target: number | string,
   rule: FeedRule,
   filterName: string,
