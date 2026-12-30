@@ -210,14 +210,17 @@ async def document_teams(s3, records: Sequence[models.IngestJob]) -> dict[int, l
 
 async def missing_events(session: AsyncSession, records: Sequence[models.IngestJob]) -> dict[int, list[str]]:
     """Job id -> what its log lacks, for the recent done raw logs among ``records`` whose match lacks something."""
+    from src.services.ingest.jobs import is_submitted_document
+
     since = datetime.now(UTC) - _MISSING_EVENTS_AGE
     recent = {
         record.id: discipline(record.discipline)
         for record in records
         if record.status == IngestJobStatus.DONE
         and record.created_at >= since
-        # A producer's own document was never written by a game lobby.
         and (record.discipline, record.source_kind) in INGESTORS
+        # A producer's own document was never written by a game lobby, and it may name any source kind.
+        and not is_submitted_document(record.raw_ref)
     }
     if not recent:
         return {}

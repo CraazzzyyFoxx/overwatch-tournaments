@@ -548,10 +548,18 @@ class MissingEventsTests(IsolatedAsyncioTestCase):
         self.assertEqual(["kills", "ultimates"], request.await_args.kwargs["missing_events"])
 
     async def test_the_console_asks_only_about_recent_done_raw_logs(self) -> None:
+        from src.services.ingest.jobs import raw_ref_for
+
         now = datetime.now(UTC)
 
         def job(job_id: int, **changes: object) -> SimpleNamespace:
-            row = {"discipline": "overwatch", "status": "done", "source_kind": "upload", "created_at": now}
+            row = {
+                "discipline": "overwatch",
+                "status": "done",
+                "source_kind": "upload",
+                "raw_ref": "logs/42/hash",
+                "created_at": now,
+            }
             return SimpleNamespace(id=job_id, **{**row, **changes})
 
         silent = [
@@ -559,6 +567,7 @@ class MissingEventsTests(IsolatedAsyncioTestCase):
             job(2, status="failed"),
             job(3, source_kind="external"),
             job(4, source_kind="historical_reference"),
+            job(7, raw_ref=raw_ref_for(5, "hash")),
         ]
         session = SimpleNamespace(execute=AsyncMock(return_value=[(5, [None]), (6, ["kill", "ultimate_end"])]))
         self.assertEqual({}, await admin_reads.missing_events(session, silent))
