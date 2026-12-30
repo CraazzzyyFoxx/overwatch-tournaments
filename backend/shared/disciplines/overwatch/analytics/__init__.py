@@ -49,12 +49,11 @@ from .models.performance_v2 import (
     PerformanceModelV2,
     _ConstantClassifier,
     aggregate_to_tournament,
-    impact_score_within_role,
-    stabilize_small_cohort_impact,
     train_performance_v2,
 )
 from .models.shift_v2 import ShiftModelV2, train_shift_v2
 from .models.standings_v2 import WinProbabilityModel, simulate_standings, train_standings_v2
+from .models.strength import impact_score_within_role, player_strength, stabilize_small_cohort_impact
 
 #: Model kind -> its registered algorithm name and version (the declaration the service validates artifacts against).
 MODELS = {
@@ -94,6 +93,7 @@ __all__ = (
     "load_played_roles",
     "load_player_rank_history",
     "load_player_signal_profile",
+    "player_strength",
     "simulate_standings",
     "stabilize_small_cohort_impact",
     "standings_forecast_frame",

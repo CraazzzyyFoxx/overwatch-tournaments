@@ -32,7 +32,6 @@ from dataclasses import dataclass, field
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from scipy.special import ndtr
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
@@ -47,7 +46,6 @@ __all__ = (
     "PerformanceTrainingResult",
     "train_performance_v2",
     "build_target",
-    "stabilize_small_cohort_impact",
 )
 
 logger = logging.getLogger(__name__)
@@ -453,36 +451,3 @@ def aggregate_to_tournament(
             }
         )
     return pd.DataFrame(rows)
-
-
-def impact_score_within_role(per_player: pd.DataFrame) -> pd.Series:
-    """Convert ``raw_value`` to ``impact_score`` 0-100 via per-(tournament, role) percentile."""
-    if per_player.empty:
-        return pd.Series(dtype=float)
-    out = per_player.groupby(["tournament_id", "role"], dropna=False)["raw_value"].rank(pct=True) * 100.0
-    out.name = "impact_score"
-    return out
-
-
-def stabilize_small_cohort_impact(per_player: pd.DataFrame, *, min_cohort: int = 8) -> pd.DataFrame:
-    """Replace the noisy empirical percentile with a smooth one for tiny cohorts.
-
-    An empirical percentile rank over a handful of players collapses to a few
-    coarse values (0/25/50/75/100 for n=5) and is unstable. For
-    ``(tournament, role)`` groups smaller than ``min_cohort`` we instead map the
-    already shrunk ``local_zscore`` (see :mod:`local_performance`) through the
-    standard-normal CDF, so small samples are pulled toward a neutral 50 rather
-    than claiming spurious extremes. Larger cohorts keep the empirical rank.
-
-    Requires ``local_zscore`` (attached by ``attach_local_performance``); a
-    no-op when it is missing.
-    """
-    if per_player.empty or "local_zscore" not in per_player.columns:
-        return per_player
-    out = per_player.copy()
-    sizes = out.groupby(["tournament_id", "role"], dropna=False)["player_id"].transform("size")
-    small = sizes < min_cohort
-    if small.any():
-        z = pd.to_numeric(out.loc[small, "local_zscore"], errors="coerce").fillna(0.0)
-        out.loc[small, "impact_score"] = ndtr(z.to_numpy()) * 100.0
-    return out
