@@ -96,14 +96,15 @@ class _World:
                 )
             await session.commit()
 
-    def _identity(self) -> schemas.OAuthUserInfo:
+    def _identity(self, battle_tag: str | None = None, subject: str = "1") -> schemas.OAuthUserInfo:
+        battle_tag = battle_tag or self.battle_tag
         return make_oauth_info(
             provider="battlenet",
-            provider_user_id=f"bnet-{self.tag}",
-            username=self.battle_tag,
+            provider_user_id=f"bnet-{self.tag}-{subject}",
+            username=battle_tag,
             display_name=self.tag,
             email=None,
-            raw_data={"battletag": self.battle_tag},
+            raw_data={"battletag": battle_tag},
         )
 
     async def sign_in(self) -> models.AuthUser:
@@ -114,10 +115,11 @@ class _World:
             self.players.add(own)
             return account
 
-    async def link(self, player: models.User) -> None:
+    async def link(self, player: models.User, battle_tag: str | None = None, *, subject: str = "1") -> None:
+        """``subject`` is the Battle.net account; it keeps its connection when its BattleTag changes."""
         async with self.maker() as session:
             account = await session.get(models.AuthUser, player.auth_user_id)
-            await oauth_accounts.link_to_user(session, account, self._identity(), TOKEN)
+            await oauth_accounts.link_to_user(session, account, self._identity(battle_tag, subject), TOKEN)
 
     async def told(self, kind: str) -> list[tuple[int, dict]]:
         """``(account, payload)`` of the rows of this kind that this test's accounts got."""
@@ -249,6 +251,39 @@ def test_a_failure_to_ask_is_logged_and_does_not_touch_the_sign_in(monkeypatch: 
                     .where(models.User.auth_user_id == account.id)
                 )
             assert proven is True
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        logger.remove(sink)
+    assert any("duplicate profile" in line for line in logged)
+
+
+def test_a_lookup_that_hangs_is_cut_off_and_does_not_hold_the_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(oauth_accounts_module, "ASK_DEADLINE_SECONDS", 0.2)
+    logged: list[str] = []
+    sink = logger.add(logged.append, level="ERROR", format="{message}")
+
+    async def scenario() -> None:
+        async with _world() as world:
+
+            async def hanging(session: Any, **_: Any) -> None:
+                await session.execute(sa.text(f"SELECT pg_sleep(20) /* {world.tag} */"))
+
+            monkeypatch.setattr(oauth_accounts.socials, "unproven_twins", hanging)
+
+            async with asyncio.timeout(10):
+                account = await world.sign_in()
+
+            assert account.is_active
+            async with world.maker() as session:
+                left = await session.scalar(
+                    sa.text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE query LIKE :query AND pid <> pg_backend_pid()"
+                    ),
+                    {"query": f"%pg_sleep(20) /* {world.tag}%"},
+                )
+            assert left == 0, "the cut-off session kept its connection"
 
     try:
         asyncio.run(scenario())
@@ -389,5 +424,56 @@ def test_a_confirmation_is_refused_once_the_two_no_longer_match(why: str, monkey
 
             assert _refused(await say(other.auth_user_id, me.id))
             assert await world.told(REQUESTED) == []
+
+    asyncio.run(scenario())
+
+
+def test_two_who_ask_each_other_at_once_have_both_agreed(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            first_tag, second_tag = world.battle_tag, f"{world.tag}#7777"
+            first = await world.player("first", owned=True, battle_tag=second_tag)
+            second = await world.player("second", owned=True, battle_tag=first_tag)
+            await world.played(first)
+            await world.played(second)
+            await world.account("admin", is_superuser=True)
+            await world.link(first, first_tag)
+            await world.link(second, second_tag, subject="2")
+            say = _yes(world, monkeypatch)
+            recipients = players_rpc.players.recipients
+            told = recipients.told
+
+            async def slowly_told(*args: Any, **kwargs: Any) -> dict:
+                asked = await told(*args, **kwargs)
+                await asyncio.sleep(0.3)  # long enough for the other answer to read the same, were it let in
+                return asked
+
+            monkeypatch.setattr(recipients, "told", slowly_told)
+            replies = await asyncio.gather(say(first.auth_user_id, second.id), say(second.auth_user_id, first.id))
+
+            assert sorted(reply["data"]["needs_confirmation"] for reply in replies) == [False, True]
+            assert len(await world.told(CONFIRM)) == 1
+            assert [request["confirmed_by_both"] for _, request in await world.told(REQUESTED)] == [True]
+
+    asyncio.run(scenario())
+
+
+def test_a_yes_works_after_the_battle_tag_was_renamed_and_linked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with _world() as world:
+            me = await world.player("me", owned=True)
+            renamed = f"{world.tag}#7777"
+            other = await world.player("old", battle_tag=renamed)
+            await world.played(other)
+            await world.account("admin", is_superuser=True)
+
+            await world.link(me)
+            assert await world.told(ASKED) == []
+            await world.link(me, renamed)
+
+            assert [row["battle_tag"] for _, row in await world.told(ASKED)] == [renamed]
+            reply = await _yes(world, monkeypatch)(me.auth_user_id, other.id)
+            assert reply["data"] == {"needs_confirmation": False}
+            assert [row["battle_tag"] for _, row in await world.told(REQUESTED)] == [renamed]
 
     asyncio.run(scenario())

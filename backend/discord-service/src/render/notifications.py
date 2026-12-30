@@ -37,7 +37,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -46,6 +46,7 @@ from shared.services.notifications import NOTIFICATION_KINDS
 from src.discipline_look import DisciplineLook
 from src.interactions.actions import registration_target
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard, DiscordLinkButton
+from src.render.session import day_label
 from src.ui import AMBER, BLUE, GREEN, RED, TEAL, emoji
 
 __all__ = ("DELIVERABLE_KINDS", "TEMPLATES", "deep_link_path", "render_discord")
@@ -130,11 +131,6 @@ def _timestamp(value: str) -> str:
         moment = moment.replace(tzinfo=UTC)
     unix = int(moment.timestamp())
     return f"<t:{unix}:F> (<t:{unix}:R>)"
-
-
-def _calendar_day(value: str) -> str:
-    """``<t:UNIX:D>`` for a UTC calendar day: its noon, so that no reader's timezone moves it to the day before."""
-    return f"<t:{int(datetime.fromisoformat(f'{value}T12:00+00:00').timestamp())}:D>"
 
 
 # ``answer`` is a Literal in the payload schema, so the fallback is only
@@ -275,7 +271,7 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "profile.duplicate": (
             "Это тоже вы?",
             "**{battle_tag}** уже есть в другом профиле. Ответьте на сайте: вопрос ждёт в колокольчике.",
-            ("**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
+            ("**Профиль:** {player_name}", "**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
         ),
         "profile.merge_confirm": (
             "{player_name} просит объединить ваши профили",
@@ -415,7 +411,7 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "profile.duplicate": (
             "Is this you too?",
             "**{battle_tag}** is already in another profile. Answer on the site: the question is in the bell.",
-            ("**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
+            ("**Profile:** {player_name}", "**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
         ),
         "profile.merge_confirm": (
             "{player_name} asks to merge your profiles",
@@ -786,7 +782,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
             if key in _DATE_KEYS:
                 fields[key] = _timestamp(value)
             elif key == "last_played":
-                fields[key] = _calendar_day(value)
+                # A calendar day, so text: Discord would move a timestamp to the reader's timezone.
+                fields[key] = day_label(date.fromisoformat(value), locale, year=True)
             else:
                 fields[key] = _escape(_clip(value.strip(), _REASON_LIMIT if key == "reason" else _NAME_LIMIT))
         else:

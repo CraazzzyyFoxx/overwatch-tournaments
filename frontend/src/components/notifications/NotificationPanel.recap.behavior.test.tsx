@@ -313,15 +313,15 @@ describe("a duplicate profile in the bell", () => {
     const title = '<b class="block">Nova#2145 уже есть в другом профиле</b>';
 
     expect(await text("ru", 24, "2025-03-01")).toBe(
-      `${title}Там 24 турнира, последний 1 марта 2025. Это тоже вы?`
+      `${title}Профиль Nova: 24 турнира, последний 1 марта 2025. Это тоже вы?`
     );
-    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Там 1 турнир, 1 марта 2025. Это тоже вы?`);
+    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Профиль Nova: 1 турнир, 1 марта 2025. Это тоже вы?`);
     // The backend sends `null`, not an absent key, for tournaments without dates.
-    expect(await text("ru", 5, null)).toBe(`${title}Там 5 турниров. Это тоже вы?`);
+    expect(await text("ru", 5, null)).toBe(`${title}Профиль Nova: 5 турниров. Это тоже вы?`);
     expect(await text("en", 24, "2025-03-01")).toContain(
-      "It has 24 tournaments, the last one on March 1, 2025. Is this you too?"
+      "Profile Nova: 24 tournaments, the last one on March 1, 2025. Is this you too?"
     );
-    expect(await text("en", 1, null)).toContain("It has 1 tournament. Is this you too?");
+    expect(await text("en", 1, null)).toContain("Profile Nova: 1 tournament. Is this you too?");
   });
 
   it("asks the other sign-in to agree, and says what a yes gives", async () => {

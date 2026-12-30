@@ -411,13 +411,13 @@ class RenderDiscordTests(TestCase):
 
             self.assertIn("**Nova\\_\\#2145**", card.text)
             self.assertIn("24", card.details)
-            # Noon UTC of the day.
-            self.assertIn("<t:1740830400:D>", card.details)
+            self.assertIn("Nova\\_", card.details)
+            self.assertIn({"ru": "1 марта 2025", "en": "March 1, 2025"}[locale], card.details)
             self.assertEqual([], card.answers)
             self.assertEqual([f"{SITE}/?settings=profile", "notifications.menu:all"], _targets(card))
 
             undated = render_discord("profile.duplicate", payload, locale=locale, site_url=SITE, personal=True)
-            self.assertEqual(1, len(undated.details.splitlines()))
+            self.assertEqual(2, len(undated.details.splitlines()))
 
     def test_a_merge_is_confirmed_on_the_site_and_the_superuser_reads_by_whom(self) -> None:
         asker = {"player_id": 11, "player_name": "Nova_", "battle_tag": "Nova#2145"}

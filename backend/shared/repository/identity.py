@@ -107,6 +107,16 @@ class UserRepository(BaseRepository[models.User]):
         player.auth_user_id = auth_user_id
         await session.flush()
 
+    async def lock_pair(self, session: AsyncSession, player_id: int, other_player_id: int) -> None:
+        """Until the transaction ends, only one caller at a time decides about these two players, in either order.
+
+        An advisory lock on the ids: they may come from a client and name nobody.
+        """
+        first, second = sorted((player_id, other_player_id))
+        await session.execute(
+            sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtext(f"players:pair:{first}:{second}")))
+        )
+
     async def set_avatar(self, session: AsyncSession, *, auth_user_id: int, avatar_url: str | None) -> None:
         """Point the avatar of the player linked to ``auth_user_id`` at ``avatar_url``; a no-op without one."""
         await session.execute(

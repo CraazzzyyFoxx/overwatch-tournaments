@@ -10,6 +10,7 @@ never reassigned.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -44,6 +45,9 @@ from src.services.session_cache import SessionCache, session_cache
 #: other provider's token is used once, at sign-in, and never stored.
 SEALED_TOKEN_PROVIDERS = frozenset({"discord", "twitch"})
 
+#: How long a sign-in may wait for the question about a duplicate profile: the gateway gives the whole of it 12 s.
+ASK_DEADLINE_SECONDS = 3.0
+
 
 def _token_expires_at(token_data: dict[str, Any]) -> datetime | None:
     if "expires_in" not in token_data:
@@ -63,6 +67,18 @@ def _store_tokens(conn: models.OAuthConnection, provider: str, token_data: dict[
     conn.refresh_token = _stored_token(provider, token_data.get("refresh_token"))
     if (expires_at := _token_expires_at(token_data)) is not None:
         conn.token_expires_at = expires_at
+
+
+def _refresh_connection(
+    conn: models.OAuthConnection, oauth_info: schemas.OAuthUserInfo, token_data: dict[str, Any]
+) -> None:
+    """What the provider says now about an account already connected: people rename themselves there."""
+    conn.username = oauth_info.username
+    conn.display_name = oauth_info.display_name
+    conn.avatar_url = oauth_info.avatar_url
+    conn.email = oauth_info.email
+    conn.provider_data = oauth_info.raw_data
+    _store_tokens(conn, oauth_info.provider.value, token_data)
 
 
 def _seal_if_clear(value: str | None, key: bytes) -> str | None:
@@ -391,10 +407,12 @@ class OAuthAccountService:
     ) -> None:
         """Ask the person, once per profile, whether another one with this BattleTag, typed in there, is theirs too.
 
-        Best effort, in a session of its own: a failure must not roll back or expire what the sign-in still uses.
+        Best effort, with a deadline and in a session of its own: a failure must not roll back or expire what the
+        sign-in still uses.
         """
         try:
-            async with ResilientAsyncSession(session.bind) as own_session:
+            # The session is the inner one: past the deadline it is closed, its statement cancelled, before this goes on.
+            async with asyncio.timeout(ASK_DEADLINE_SECONDS), ResilientAsyncSession(session.bind) as own_session:
                 twins = await self.socials.unproven_twins(own_session, player_id=player_id, battle_tag=battle_tag)
                 await notify_users(
                     own_session,
@@ -538,13 +556,7 @@ class OAuthAccountService:
 
         if oauth_conn:
             previous_avatar_url = oauth_conn.avatar_url
-            oauth_conn.username = oauth_info.username
-            oauth_conn.display_name = oauth_info.display_name
-            oauth_conn.avatar_url = oauth_info.avatar_url
-            oauth_conn.email = oauth_info.email
-            _store_tokens(oauth_conn, oauth_info.provider.value, token_data)
-            oauth_conn.provider_data = oauth_info.raw_data
-
+            _refresh_connection(oauth_conn, oauth_info, token_data)
             await session.commit()
             await session.refresh(oauth_conn)
 
@@ -665,7 +677,7 @@ class OAuthAccountService:
         """Attach a proven provider identity to an already-authenticated account.
 
         Returns ``(connection, created)``. Idempotent for a re-link of the SAME
-        provider account to the SAME account: tokens are refreshed and the
+        provider account to the SAME account: the connection is refreshed and the
         social identity is re-verified (it may have lost its mark -- admin edit,
         a player linked only after the first OAuth link), with ``created=False``
         so the caller can say "already linked". Rejected with 409 only when a
@@ -684,7 +696,7 @@ class OAuthAccountService:
         # the *same* external account to a *different* user is blocked (below).
         if existing_conn:
             if existing_conn.auth_user_id == auth_user.id:
-                _store_tokens(existing_conn, oauth_info.provider.value, token_data)
+                _refresh_connection(existing_conn, oauth_info, token_data)
                 await session.commit()
                 await session.refresh(existing_conn)
                 await self._attach_verified_social_account(session, auth_user, oauth_info, claim_subject=True)

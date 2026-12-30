@@ -296,6 +296,8 @@ class PlayerLinkService:
         """
         player = await self.players.get_by_auth_user_id(session, current_user.id)
         if player is not None:
+            # Two who ask each other at once would both find nobody asked yet, and nobody would tell the superusers.
+            await self.players.lock_pair(session, player.id, other_player_id)
             asked = await self.recipients.told(
                 session, kind="profile.merge_confirm", dedupe_key=f"players:{other_player_id}:{player.id}"
             )
