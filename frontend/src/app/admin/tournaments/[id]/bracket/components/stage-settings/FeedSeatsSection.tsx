@@ -26,7 +26,7 @@ export function FeedSeatsSection({ stage }: Readonly<{ stage: Stage }>) {
     queryFn: () => adminService.getStageFeedSeats(stage.id)
   });
   const { data } = query;
-  // A filter fed by several stages: the wiring is told in words by the rule above.
+  // A filter fed by several stages, whose wiring the rule above tells in words, or a bracket already being played.
   if (data?.status === null) return null;
 
   const list = (seats: StageFeedSeats["seats"], start: number, labelledBy?: string) => (

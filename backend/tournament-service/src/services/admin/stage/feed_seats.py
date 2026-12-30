@@ -44,12 +44,16 @@ class StageFeedSeatsMixin(StageServiceBase):
         seats. ``count`` is how many teams the rule lets through and ``places`` how many the stage already has room
         for; ``None`` while either is not certain, never an estimate: a warning is made of the two. ``status``:
         ``tentative``, ``tied`` (the source ended, a tie straddles the cut), ``final``, or ``None`` for a stage fed any
-        other way.
+        other way and for one already being played, where neither number can be put right any more.
         """
         stage = await self.get_stage(session, stage_id)
         node, rows = await self._stage_input_rows(session, stage)
         gate = source = None
-        if node is not None and stage.stage_type in BRACKET_STAGE_TYPES:
+        if (
+            node is not None
+            and stage.stage_type in BRACKET_STAGE_TYPES
+            and node.status in (enums.FlowNodeStatus.DRAFT, enums.FlowNodeStatus.READY)
+        ):
             gate = source = await self._sole_source(session, node.id, port="participants")
         if gate is not None and gate.kind == enums.FlowNodeKind.FILTER:
             source = await self._sole_source(session, gate.id)

@@ -348,7 +348,7 @@ class FeedSeatsDbTests(GroupsToPlayoffCase):
                 await self._drop(setup)
 
     async def test_four_from_a_group_against_a_generated_bracket_of_eight(self) -> None:
-        """GNCWINTER2026: the rule let 4 through, the organizer had a bracket of 8."""
+        """MoonRise Mix Vol.4: the rule let 4 through, the bracket had 8 places."""
         setup = await self._groups_to_playoff(filter_config={"mode": "top", "n": 8}, per_group=4)
         async with self.Session() as s:
             await stage_service.generate_encounters(s, setup.playoff_stage_id)
@@ -485,6 +485,21 @@ class FeedSeatsDbTests(GroupsToPlayoffCase):
         await self._groups_status(setup, "completed")
         feed = await self._feed(setup)
         self.assertEqual((1, 2, "final"), (feed["count"], feed["places"], feed["status"]))
+
+    async def test_a_playoff_being_played_has_nothing_to_warn_about(self) -> None:
+        setup = await self._groups_to_playoff(filter_config={"mode": "top", "n": 8}, per_group=4)
+        async with self.Session() as s:
+            await stage_service.generate_encounters(s, setup.playoff_stage_id)
+        await self._filter(setup, TOP_2_EACH)
+        await self._groups_status(setup, "completed")
+        for status, count in (("ready", 4), ("live", None), ("completed", None)):
+            with self.subTest(status):
+                async with self.Session() as s:
+                    await s.execute(
+                        sa.update(FlowNode).where(FlowNode.id == setup.playoff_node_id).values(status=status)
+                    )
+                    await s.commit()
+                self.assertEqual(count, (await self._feed(setup))["count"])
 
     async def test_a_bracket_fed_by_nothing_has_no_seats(self) -> None:
         setup = await self._groups_to_playoff(filter_config=TOP_2_EACH)
