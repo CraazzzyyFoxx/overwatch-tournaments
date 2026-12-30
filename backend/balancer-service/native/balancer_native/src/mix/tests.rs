@@ -316,6 +316,7 @@ fn rejects_given_lanes_that_do_not_seat_the_teams() {
         (json!([["p00", "p01", "p02"], ["p03"], ["p04", "p05"]]), "do not fit the layout"),
         (json!([["p00", "p01"], ["p02", "p03"], ["p04"]]), "do not fit the layout"),
         (json!([["p00", "p01"], ["p02", "p03"], ["p04", "p05", "p05"]]), "do not fit the layout"),
+        (json!([["p00", "p01"], ["p02", "p03"], ["p04", "p05"], []]), "do not fit the layout"),
     ] {
         let err = evaluate_lanes(teams.clone(), json!([first, second])).expect_err(message);
         assert!(err.contains(message), "{err}");

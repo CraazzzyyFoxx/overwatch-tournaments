@@ -3149,7 +3149,13 @@ class CustomGameService:
             _recompute_variant_stats(variant, _lobby_players(result))
             if lanes_set_by_hand(variant):
                 exchange_lanes(variant, first_uuid, second_uuid)
-        evaluate_variant_rules(variant, _lobby_players(result))
+        try:
+            evaluate_variant_rules(variant, _lobby_players(result))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The lanes could not be scored, so the swap was not saved",
+            ) from exc
 
         lobby.balance_result_json = result
         await session.flush()

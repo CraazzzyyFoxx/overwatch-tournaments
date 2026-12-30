@@ -109,12 +109,13 @@ def evaluate_variant_rules(variant: dict[str, typing.Any], players: Mapping[str,
     ``players`` is the lobby document's ``players`` map; ratings are the document's,
     which for a ranker mix are the open ranks shown, not the hidden ones the run used.
     A variant the engine cannot read loses its rule verdicts: stale lanes would be
-    worse than none.
+    worse than none. Unless they were set by hand: those are not dropped, ``ValueError``.
     """
     annotations = variant.get("annotations")
     if not isinstance(annotations, dict) or not annotations:
         return
     statistics = variant.setdefault("statistics", {})
+    by_hand = {kind: a["teams"] for kind, a in annotations.items() if a.get("manual") is True}
     try:
         rosters = [team["roster"] for team in variant["teams"]]
         seated = sorted({str(uuid) for roster in rosters for uuids in roster.values() for uuid in uuids})
@@ -142,11 +143,15 @@ def evaluate_variant_rules(variant: dict[str, typing.Any], players: Mapping[str,
                 },
             },
             "teams": rosters,
-            "groups": {kind: a["teams"] for kind, a in annotations.items() if a.get("manual") is True},
         }
+        if by_hand:
+            # Only then: a balancer_native older than the field refuses it.
+            request["groups"] = by_hand
         verdicts = native.evaluate_mix_rules(request)["rules"]
-    except KeyError, TypeError, ValueError:
-        logger.exception("Mix rules could not re-score a hand-edited variant; dropping its rule verdicts")
+    except (KeyError, TypeError, ValueError) as exc:
+        logger.exception("Mix rules could not re-score a hand-edited variant")
+        if by_hand:
+            raise ValueError("lanes set by hand could not be scored") from exc
         variant.pop("annotations", None)
         statistics.pop("mix_balancer_rules", None)
         return

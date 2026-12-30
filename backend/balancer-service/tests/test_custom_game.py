@@ -52,6 +52,7 @@ from shared.services.member_rank import MIX_ORDER  # noqa: E402
 from shared.testing import install_postgres_type_shims  # noqa: E402
 from shared.tests.test_team_format import OW_5V5, _module_ontology  # noqa: E402
 from src.domain.balancer.mix_rules import evaluate_variant_rules  # noqa: E402
+from src.domain.balancer.native import evaluate_mix_rules  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
 from src.domain.balancer.runtime import balance_teams  # noqa: E402
 from src.domain.mix_lobbies import seated_member_ids, with_captains  # noqa: E402
@@ -4101,6 +4102,28 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         for team in annotation["teams"]:
             ranked = sorted((uuid for lane in team for uuid in lane), key=int, reverse=True)
             self.assertCountEqual([ranked[0:2], ranked[2:4], ranked[4:6]], team)
+
+    @needs_native
+    async def test_lanes_set_by_hand_are_never_dropped_by_an_engine_failure(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        lanes = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]["teams"]
+        await self._swap(lanes[0][0][0], lanes[0][1][0])
+        before = copy.deepcopy(self.lobby_rows[0].balance_result_json)
+
+        with patch("src.domain.balancer.native.evaluate_mix_rules", side_effect=ValueError("unknown field `groups`")):
+            for first, second in ((lanes[0][0][0], lanes[0][1][0]), (lanes[0][2][0], lanes[1][0][0])):
+                with self.assertRaises(HTTPException) as ctx:
+                    await self._swap(first, second)
+                self.assertEqual(ctx.exception.status_code, 422)
+                self.assertEqual(before, self.lobby_rows[0].balance_result_json)
+
+    @needs_native
+    async def test_an_ordinary_swap_asks_an_older_engine_nothing_it_does_not_know(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        lanes = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]["teams"]
+        with patch("src.domain.balancer.native.evaluate_mix_rules", wraps=evaluate_mix_rules) as engine:
+            await self._swap(lanes[0][0][0], lanes[1][0][0])
+        self.assertEqual({"request", "teams"}, set(engine.call_args.args[0]))
 
     @needs_native
     async def test_a_swap_inside_one_lane_is_refused(self) -> None:

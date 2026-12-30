@@ -186,6 +186,10 @@ impl LaneMatchup {
 
     /// The one assignment that seats a team in `lanes`, as a search range.
     fn only(&self, lanes: &[Vec<usize>]) -> Result<Range<usize>, String> {
+        let misfit = || format!("lane_matchup lanes {lanes:?} do not fit the layout");
+        if lanes.len() != self.offsets.len() {
+            return Err(misfit());
+        }
         let mut wanted = vec![u8::MAX; self.team_size];
         for (lane, seats) in lanes.iter().enumerate() {
             for &seat in seats {
@@ -198,7 +202,7 @@ impl LaneMatchup {
             .chunks_exact(self.team_size)
             .position(|assignment| named == self.team_size && assignment == wanted)
             .map(|idx| idx..idx + 1)
-            .ok_or_else(|| format!("lane_matchup lanes {lanes:?} do not fit the layout"))
+            .ok_or_else(misfit)
     }
 
     /// Per assignment: the team's ratings in lane order, each lane strongest
