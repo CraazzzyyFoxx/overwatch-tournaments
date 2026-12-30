@@ -8,13 +8,14 @@ import { CardSurface } from "@/components/profile/atoms";
 import ProfileWidget from "@/components/profile/ProfileWidget";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useRoleName } from "@/hooks/useRoleName";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { winrateColor } from "@/lib/colors";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatPercent } from "@/lib/format";
 import { findRole, ratedDimension, roleTint, rosterRoleRank } from "@/lib/roster/ontology";
 import { aggregateRoleStats } from "@/lib/roster/role-ref";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
-import type { CharacterSummary, UserProfile, UserRole } from "@/types/user.types";
+import type { CharacterSummary, SubRolesByRole, UserProfile, UserRole } from "@/types/user.types";
 
 /** The unassigned bucket's hue: the open roster slot's, never a role's. */
 const UNASSIGNED_COLOR = "var(--aqt-flex)";
@@ -23,6 +24,8 @@ interface Bucket {
   id: string;
   role: UserRole;
   label: string;
+  /** The sub-role the player plays in this role, when there is one to show. */
+  subRole: string | null;
   color: string;
   maps: number;
   won: number;
@@ -40,6 +43,8 @@ interface Props {
   axis: WorkspaceAxis;
   /** The player's characters in that game (no per-stat best records) — the signature source. */
   characters: CharacterSummary[];
+  /** The sub-role the player plays, by role; absent when it could not be read. */
+  subRoles?: SubRolesByRole;
 }
 
 /**
@@ -47,10 +52,11 @@ interface Props {
  * unassigned bucket, by maps played and won. The roles' names, glyphs and hues come from the game's ontology; the
  * game's module may add a signature character per role (`roleSignatures` slot).
  */
-const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => {
+const OverviewRoleSplit = ({ profile, discipline, axis, characters, subRoles }: Props) => {
   const t = useTranslations();
   const format = useFormatter();
   const nameOf = useRoleName();
+  const subRoleLabel = useSubRoleLabel();
   const ontology = useDisciplineMetadata(axis, discipline).data ?? null;
   if (!profile.roles.length) return null;
 
@@ -64,6 +70,7 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
         id: role.role ? `${role.role.dimension}:${role.role.role}` : "unassigned",
         role,
         label: role.role === null ? t("common.roles.flex") : node ? nameOf(node) : role.role.role,
+        subRole: role.role && subRoleLabel(subRoles?.[role.role.role]),
         color: role.role === null ? UNASSIGNED_COLOR : roleTint(ontology, role.role.role),
         maps: role.maps,
         won: role.maps_won,
@@ -108,6 +115,9 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
                 <div className="flex items-center gap-1.5 font-onest text-base font-bold leading-none text-[color:var(--aqt-fg)]">
                   <PlayerRoleIcon role={b.role.role} ontology={ontology} size={14} color={b.color} decorative />
                   {b.label}
+                  {b.subRole ? (
+                    <span className="text-label font-normal text-[color:var(--aqt-fg-muted)]">{b.subRole}</span>
+                  ) : null}
                   {primary && b.id === primary.id ? (
                     <span className="ml-1 text-label font-semibold text-[color:var(--aqt-fg-muted)]">
                       {t("users.overview.roleSplit.main")}
