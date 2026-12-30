@@ -259,7 +259,7 @@ which is derived from game-bound `stats.match` observations (only duels count: a
 | `tournament_standings_jobs` | `tournament.compute` | Standings computation job |
 | `division_grid_import_jobs` | `tournament.compute` | Marketplace grid import job |
 | `cache_invalidation_tournament_service` | `cache.invalidation` | A `CacheInvalidatedEvent` from any service's outbox (`cache.invalidated.#`): re-bumps only the shared cache generations whose commit-time bump was lost (5 min message TTL, own DLQ) |
-| `tournament_standings_invalidated` | `tournament.events` | `stats-service`'s door into the standings path (a parsed log landed): requests the same coalesced standings job an in-service write requests |
+| `tournament_standings_invalidated` | `tournament.events` | The other services' door into the standings path (`stats-service`: a parsed log landed; `balancer-service`: ranks were re-exported): requests the same coalesced standings job an in-service write requests |
 | `match.ingested.tournament` | `match.ingested` | Ingest evidence from `stats-service`: the match layer decides (`logs_official`, owner policy) and journals one `match_ingested` receipt (10 min TTL, own DLQ) |
 | `tournament_challonge_push` | `tournament.events` | A confirmed result to push to Challonge; skipped when the encounter's `result_version` moved on or the link is gone, requeued on a transport error, Challonge 429/5xx or a transient database error, dead-lettered otherwise (own channel, `prefetch_count=1`; no transaction is open during the HTTP call) |
 | `tournament_pick_ban_room_open` | `tournament.events` | A mix match started with hero bans (balancer-service's Start match): runs the room healer on its encounter, which opens the room from the preset Start froze on the lobby; idempotent, dead-lettered on failure (10 min TTL) |
@@ -290,7 +290,8 @@ A rejected registration publishes no domain event: nothing consumed one. The reg
 
 Standings have one path: `jobs_service.request_standings_recalculation` creates the job row and its
 `tournament.compute.standings` outbox row in the transaction of whatever moved the inputs — a result
-write, a structure or flow edit, a finished bracket job, an organizer's recompute — coalesced per tournament
+write, a structure or flow edit, a stage node's move, a change of a team's people or their ranks, a finished bracket
+job, an organizer's recompute — coalesced per tournament
 (`idempotency_key` plus a generation counter, and one request per transaction). Nothing in this
 service publishes `tournament.standings.invalidated`; it is only the cross-service door into that
 same call.

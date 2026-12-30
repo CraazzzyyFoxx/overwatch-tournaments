@@ -46,6 +46,12 @@ q() { $C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v O
 LATEST=$(q -Atc "SELECT id FROM tournament.tournament WHERE discipline = 'overwatch' AND NOT is_hidden
   ORDER BY coalesce(start_date, created_at) DESC, coalesce(end_date, start_date, created_at) DESC, id DESC LIMIT 1")
 echo "$LATEST"
+# Tournaments that are being played and have no team strengths from before they started, the first one first.
+running() { q "$@" -c "SELECT t.id, t.start_date, t.name FROM tournament.tournament t
+  WHERE t.discipline = 'overwatch' AND t.status = 'live' AND NOT EXISTS (
+    SELECT 1 FROM analytics.standings_distribution d WHERE d.tournament_id = t.id AND d.strength IS NOT NULL)
+  ORDER BY coalesce(t.start_date, t.created_at), t.id"; }
+running
 ML="$C run --rm --no-deps -T -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src.services.ml.cli"
 ```
 
@@ -58,20 +64,23 @@ that bumps the impact formula (`FORMULA_VERSION`) starts at a, any other at c:
 | b | Impact of all history; its summary must count 0 `failed` | `$C exec -T stats-worker python backfill_impact.py` | the impact formula changed |
 | c | Shift weights | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
 | d | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
-| e | Standings model | `$ML train --cutoff $LATEST --models standings` | the version of `STANDINGS_MODEL` changed (3.0.0: the win model behind the title odds) |
-| f | Strengths of the running tournaments | the query below, then `$ML infer --tournament <id> --models standings` for each | the release that brings 3.0.0 |
+| e | Standings model | `$ML train --cutoff $FIRST_RUNNING --models standings` | the version of `STANDINGS_MODEL` changed (3.0.0: the win model behind the title odds) |
+| f | Strengths of the running tournaments | `$ML infer --tournament <id> --models standings` for each of `running` | the release that brings 3.0.0 |
 
-Step d must name `--models performance`: without it `backfill` also rewrites `analytics.shifts`, the flags and the forecasts
-frozen when those tournaments began.
+Step d must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
 
-Step f, after e: a forecast is frozen by the first finished series, so the worker leaves the old one of a running tournament
-alone. That one has no strengths, and the title odds would stay `failed` until the tournament ends. `infer` replaces it; its
-inputs are older than the tournament. List them, and run the query again afterwards: it must come back empty.
+Step e trains only on tournaments that were over before the cutoff started, and a model never forecasts a tournament that
+started before its training data ended. So the cutoff is the first of the `running` tournaments, or the latest one when
+nothing is being played. An id somebody forgot to complete long ago would leave years out: complete that one, or leave it
+out of e and f.
 
 ```bash
-q -c "SELECT t.id, t.name FROM tournament.tournament t WHERE t.discipline = 'overwatch' AND t.status = 'live'
-  AND EXISTS (SELECT 1 FROM analytics.standings_distribution d WHERE d.tournament_id = t.id AND d.strength IS NULL)"
+FIRST_RUNNING=$(running -At | head -1 | cut -d'|' -f1); FIRST_RUNNING=${FIRST_RUNNING:-$LATEST}; echo "$FIRST_RUNNING"
 ```
+
+Step f, after e: from the first confirmed result on the worker writes no forecast any more, and without strengths the title
+odds stay `failed` until the tournament ends. `infer` writes them; its inputs are older than the tournament. `running` must
+come back empty afterwards. Look again right before the worker starts: a tournament may have begun meanwhile.
 
 Step a has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the
 container. It commits by itself and refuses unfitted weights:
@@ -118,8 +127,9 @@ asyncio.run(main())
 PY
 ```
 
-- After step e, the same for the standings model. Exactly one line, with `version` 3.0.0, `cutoff` = `$LATEST`, `trained`
-  after the hold began, and `rank`, `elo` and `spread` above 0:
+- After step e, the same for the standings model. Exactly one line, with `version` 3.0.0, `cutoff` = `$FIRST_RUNNING`,
+  `trained` after the hold began, `through` before the first day of every running tournament, and `rank`, `elo` and `spread`
+  above 0:
 
 ```bash
 $C run --rm --no-deps -T analytics-worker python - <<'PY'
@@ -134,7 +144,7 @@ async def main():
         for row in await session.scalars(sa.select(Artifact).where(Artifact.model_kind == "standings", Artifact.is_active)):
             model = load_artifact(row.storage_uri)
             print("version", row.version, "cutoff", row.training_cutoff_tournament_id,
-                  "trained", row.updated_at or row.created_at,
+                  "trained", row.updated_at or row.created_at, "through", (row.metrics or {}).get("trained_through"),
                   "rank", model.rank_weight, "elo", model.elo_weight, "spread", model.spread)
 
 asyncio.run(main())
@@ -293,7 +303,8 @@ ML="$COMPOSE exec -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src
 $ML train --cutoff $LATEST --models shift
 $ML backfill --from $SINCE --to $(date -u +%F)
 #   ^ backfill (without --models) updates strength + player_anomalies (smurf) + shift + standings + match_quality;
-#     standings here rewrites the forecasts frozen when those tournaments began: name --models to keep them
+#     standings here rewrites the frozen forecasts of the tournaments that started after the active model's training data
+#     ended and skips the older ones: name --models to keep them all
 
 # 2) v1 Points/Linear/OpenSkill — a compute job (v1 recalc + v2 infer together) via the API (analytics.update
 #    permission). The v1 recalc of a tournament also rewrites the v1 rows of every later (by start date) tournament of
