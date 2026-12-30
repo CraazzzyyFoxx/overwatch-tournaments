@@ -23,10 +23,13 @@ container is not enough:
 ```bash
 cd /root/overwatch-tournaments
 C="docker compose -f docker-compose.production.yml"
+HOLD=$(date -u +%FT%TZ); echo "$HOLD"   # write it down: step 5 needs it
 printf '\nANALYTICS_WORKER_REPLICAS=0\n' >> .env
 $C stop analytics-worker
 $C ps --all analytics-worker   # exited; no `exec` or `run` of the ML CLI is left either
 ```
+
+Keep the hold under six days: the automatic check looks back seven, and so do the events step 5 reads.
 
 A job this interrupts is run again later (step 5).
 
@@ -37,7 +40,11 @@ export IMAGE_TAG=<the new tag>
 $C ps --all analytics-worker   # no container
 $C ps stats-worker             # on the new tag, healthy
 grep -E 'SHIFT_W_TEAM|SHIFT_INDIV_SCALE' backend/env/analytics.env   # nothing: the environment wins over the new defaults
-LATEST=<id of the latest tournament by start date>
+q() { $C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' sh "$@"; }   # an external database: its own psql
+# The training cutoff: the latest Overwatch tournament that is not hidden, in the order the training itself uses.
+LATEST=$(q -Atc "SELECT id FROM tournament.tournament WHERE discipline = 'overwatch' AND NOT is_hidden
+  ORDER BY coalesce(start_date, created_at) DESC, coalesce(end_date, start_date, created_at) DESC, id DESC LIMIT 1")
+echo "$LATEST"
 ML="$C run --rm --no-deps -T -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src.services.ml.cli"
 ```
 
@@ -72,28 +79,98 @@ asyncio.run(main())
 PY
 ```
 
-**4. Start the worker:**
+**4. Prove the training, then start the worker.** `train` exits 0 even when it had nothing to train on, so look at both:
+
+- What step c printed: `"shift"` holds one entry. `"shift": []` means nothing was trained.
+- The artifact inference will load, read from its file. Exactly one line, with `cutoff` = `$LATEST`, `trained` after the hold
+  began, `n_rows` above 0 and `w_team` 0.9:
+
+```bash
+$C run --rm --no-deps -T analytics-worker python - <<'PY'
+import asyncio
+import sqlalchemy as sa
+from shared.models import MLModelArtifact as Artifact
+from src.core import db
+from src.services.ml.models.base import load_artifact
+
+async def main():
+    async with db.async_session_maker() as session:
+        for row in await session.scalars(sa.select(Artifact).where(Artifact.model_kind == "shift", Artifact.is_active)):
+            model = load_artifact(row.storage_uri)
+            print("cutoff", row.training_cutoff_tournament_id, "trained", row.updated_at or row.created_at,
+                  "n_rows", (row.metrics or {}).get("n_rows"), "w_team", model.w_team,
+                  "scales", model.indiv_scale_top, model.indiv_scale_bottom)
+
+asyncio.run(main())
+PY
+```
+
+Anything else: do not start the worker, it would write shifts with the previous weights. Otherwise:
 
 ```bash
 sed -i '/^ANALYTICS_WORKER_REPLICAS=/d' .env
 $C up -d --no-deps --wait analytics-worker   # with IMAGE_TAG still exported
 ```
 
-**5. What it catches up on by itself.** Nothing that happened while it was stopped is lost, as long as that was under
-7 days (`LOOKBACK` in `src/worker/late_changes.py`):
+**5. Let it catch up, then start what it cannot see.** By itself it finds:
 
 - A job requested in the last hour still waits in the `analytics_job` queue and runs at once.
 - An older one lost its message to the queue's one-hour limit. It keeps the workspace's only slot until it is two hours old;
   then the five-minute check closes it as failed and starts a new `compute` job if the tournament changed. A training or a
   recalculation somebody asked for by hand is only closed: ask for it again.
-- A tournament that finished, a log that arrived and a result that was corrected are found by their time in the database,
-  not by the event (which expires after five minutes): the first check after a quiet ten minutes starts their job. One job
-  per workspace runs at a time, the rest follow.
+- A log that arrived and a result that was confirmed or corrected in the last seven days (`LOOKBACK` in
+  `src/worker/late_changes.py`), by their time in the database: the first check after a quiet ten minutes starts the job of
+  their tournament, if it is finished. One job per workspace runs at a time, the rest follow.
+
+It does not find a tournament that was finished during the hold when its last log and result are older than that: the event
+that announces a finish expires after five minutes, and nothing else about it is recent. So wait 15 minutes, then until no
+job is active:
+
+```bash
+q -c "SELECT id, tournament_id, kind, status, created_at FROM analytics.job WHERE status IN ('pending', 'running')"
+```
+
+and list the tournaments that finished since a day before the hold (one may have been cut off by it) without a full compute
+job after that:
+
+```bash
+q -v hold="$HOLD" <<'SQL'
+SELECT t.id, t.workspace_id, t.name, f.finished_at
+FROM (
+    SELECT (payload_json->>'tournament_id')::bigint AS tournament_id, max(created_at) AS finished_at
+    FROM event_outbox
+    WHERE event_type = 'tournament_state_changed'
+      AND created_at >= :'hold'::timestamptz - interval '1 day'
+      AND payload_json->>'new_status' = 'completed'
+      AND coalesce(payload_json->>'old_status', '') NOT IN ('completed', 'archived')
+    GROUP BY 1
+) f
+JOIN tournament.tournament t ON t.id = f.tournament_id
+JOIN workspace w ON w.id = t.workspace_id
+WHERE t.discipline = 'overwatch'
+  AND t.status IN ('completed', 'archived')
+  AND w.verification_status IN ('verified', 'trusted')
+  AND NOT EXISTS (
+      SELECT 1 FROM analytics.job j
+      WHERE j.tournament_id = t.id AND j.kind = 'compute' AND j.status <> 'failed'
+        AND coalesce(j.algorithms::text, 'null') = 'null' AND j.created_at >= f.finished_at
+  )
+ORDER BY f.finished_at;
+SQL
+```
+
+Start each one listed by hand, one at a time per workspace (a second one is refused with 409 while the first runs), then
+run the query again: it must come back empty.
+
+```bash
+curl -X POST "https://<api-host>/api/v1/analytics/jobs?workspace_id=<workspace_id>" -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" -d '{"kind":"compute","tournament_id":<id>}'
+```
 
 **6. Achievements**, when the impact formula changed, per workspace, at any time after step b:
 `POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, with the discipline in the body.
 
-**Shifts of finished tournaments stay as they are.** Do not start `compute` jobs for them. Neither backfill wakes the automatic
+**Shifts of tournaments finished before the release stay as they are.** Do not start `compute` jobs for them. Neither backfill wakes the automatic
 one: `late_changes` looks at `ingest_job.finished_at` and `encounter.confirmed_at`, and they touch neither. A log or a corrected
 result that arrives after the finish still recomputes that one tournament, with the new formula. On a past tournament's
 page the strength is new while its stored shift and flags are the old ones.
@@ -101,11 +178,43 @@ page the strength is new while its stored shift and flags are the old ones.
 **Check:** `max(created_at)` of `analytics.shifts` over the tournaments finished before the release is older than the release (a
 recompute deletes and reinserts the rows), except those with a late change.
 
-**Rolling back the release that introduced strength:** deploy the previous tag. Its compose file does not know
-`ANALYTICS_WORKER_REPLICAS`, so its rollout starts the worker: run `$C stop analytics-worker` as soon as the rollout has passed it
-(the first five-minute check comes five minutes after the start). With `IMAGE_TAG` set to the previous tag run
-`$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance`, then `$ML train --cutoff $LATEST --models shift`, then start
-the worker as in step 4. Its trained performance artifacts are still active.
+### Rolling back the release that introduced strength
+The previous release does not know `ANALYTICS_WORKER_REPLICAS`: its rollout starts the worker, which takes a waiting job at once
+and would compute it with the new Shift weights. `rollout.sh` names its compose file itself, so an override file is not read.
+Hold the worker in the checked-out compose file instead, and run the rollout by hand, not through the deploy workflow. The
+database stays on the newer schema, so there is no migration to run.
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+PREV=<the previous tag>
+HOLD=$(date -u +%FT%TZ); echo "$HOLD"
+$C stop analytics-worker
+git fetch --tags --force origin && git checkout --detach "refs/tags/$PREV"
+sed -i '/^  analytics-worker:$/,/^    deploy:$/ s/^    deploy:$/    deploy:\n      replicas: 0/' docker-compose.production.yml
+export IMAGE_TAG=$PREV
+$C config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["analytics-worker"]["deploy"]["replicas"])'   # 0
+$C pull --quiet --policy missing
+flock -n /run/lock/owt-deploy.lock make prod-rollout PROD_SIZE=<the repository variable PROD_SIZE, medium when unset>
+$C ps --all analytics-worker   # no container
+```
+
+Then restore its scores and weights. Its trained performance artifacts are still active, only the Shift file was overwritten.
+`q`, `LATEST` and `ML` are defined as in step 2, now with the previous image:
+
+```bash
+$C exec -T stats-worker python backfill_impact.py   # only if the release also changed the impact formula
+$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance
+$ML train --cutoff $LATEST --models shift
+```
+
+Run the check of step 4: here `w_team` must be 0.7 and the scales 0.2 and 0.8. Then put the compose file back, start the worker
+and go through step 5:
+
+```bash
+git checkout -- docker-compose.production.yml
+$C up -d --no-deps --wait analytics-worker
+```
 
 ## env knobs (`backend/env/analytics.env`)
 | env | what | when it applies |
