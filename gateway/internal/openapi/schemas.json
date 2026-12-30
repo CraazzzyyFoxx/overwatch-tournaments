@@ -35880,6 +35880,7 @@
         "first_deaths",
         "ultimate_kills",
         "support_kills",
+        "fight_swing",
         "kd",
         "kda",
         "damage_delta",
@@ -35909,7 +35910,8 @@
         "contrib_first_picks",
         "contrib_first_deaths",
         "contrib_ultimate_kills",
-        "contrib_support_kills"
+        "contrib_support_kills",
+        "contrib_fight_swing"
       ],
       "title": "LogStatsName",
       "type": "string"
