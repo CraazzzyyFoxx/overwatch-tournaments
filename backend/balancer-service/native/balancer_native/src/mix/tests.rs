@@ -263,6 +263,65 @@ fn evaluate_scores_a_seating_like_the_search() {
     assert_eq!(searched.teams, scored.teams);
 }
 
+fn evaluate_lanes(teams: Value, lanes: Value) -> Result<EvaluateResponse, String> {
+    evaluate(
+        serde_json::from_value(json!({
+            "request": laned_lobby(lane_rule()), "teams": teams, "groups": {"lane_matchup": lanes},
+        }))
+        .unwrap(),
+    )
+}
+
+#[test]
+fn given_lanes_are_scored_as_they_are() {
+    let response = run(request(laned_lobby(lane_rule())), None).unwrap();
+    let best = &response.variants[0];
+    let searched = &best.rules["lane_matchup"];
+    let teams = json!(best.teams.iter().map(|team| &team.roster).collect::<Vec<_>>());
+
+    let same = evaluate_lanes(teams.clone(), json!(searched.teams)).unwrap();
+    assert_eq!(same.rules["lane_matchup"].penalty, searched.penalty);
+    assert_eq!(same.rules["lane_matchup"].teams, searched.teams);
+
+    let mut moved = searched.teams.clone();
+    let strongest = moved[0][0][0].clone();
+    moved[0][0][0] = std::mem::replace(&mut moved[0][1][0], strongest);
+    let hand = &evaluate_lanes(teams, json!(moved)).unwrap().rules["lane_matchup"];
+    assert!(hand.penalty > searched.penalty);
+    // Weights of `lane_rule`: 1.0 per rating point between opponents, 0.5 inside a lane.
+    let lane = |team: usize, lane: usize| {
+        let mut ratings: Vec<usize> = moved[team][lane].iter().map(|u| 1000 + rank(u) * 100).collect();
+        ratings.sort_unstable_by(|a, b| b.cmp(a));
+        ratings
+    };
+    let expected: f64 = (0..3)
+        .map(|k| {
+            let (a, b) = (lane(0, k), lane(1, k));
+            let gap: usize = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y)).sum();
+            gap as f64 + 0.5 * ((a[0] - a[1]) + (b[0] - b[1])) as f64
+        })
+        .sum();
+    assert!(close(hand.penalty, expected), "{} != {expected}", hand.penalty);
+}
+
+#[test]
+fn rejects_given_lanes_that_do_not_seat_the_teams() {
+    let teams = json!([
+        {"agent": ["p00", "p01", "p02", "p03", "p04", "p05"]},
+        {"agent": ["p06", "p07", "p08", "p09", "p10", "p11"]},
+    ]);
+    let second = json!([["p06", "p07"], ["p08", "p09"], ["p10", "p11"]]);
+    for (first, message) in [
+        (json!([["p00", "p01"], ["p02", "p03"], ["p04", "p06"]]), "does not seat them"),
+        (json!([["p00", "p01", "p02"], ["p03"], ["p04", "p05"]]), "do not fit the layout"),
+        (json!([["p00", "p01"], ["p02", "p03"], ["p04"]]), "do not fit the layout"),
+        (json!([["p00", "p01"], ["p02", "p03"], ["p04", "p05", "p05"]]), "do not fit the layout"),
+    ] {
+        let err = evaluate_lanes(teams.clone(), json!([first, second])).expect_err(message);
+        assert!(err.contains(message), "{err}");
+    }
+}
+
 #[test]
 fn evaluate_rejects_a_player_seated_twice() {
     let teams = json!([

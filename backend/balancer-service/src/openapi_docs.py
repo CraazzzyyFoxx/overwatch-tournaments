@@ -651,10 +651,12 @@ DOCS: dict[str, dict] = {
         "summary": "Swap custom game seats",
         "description": (
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
-            "Swaps two seated players between teams inside one balance option, same role only, and "
-            "returns the refreshed mix; a swap that moves a team's captain re-captains both teams. "
-            "404 when the option or either seat is missing, 422 when the seats hold different roles or sit on the "
-            "same team."
+            "Swaps two seated players of one balance option, same role only, and returns the refreshed mix. "
+            "Between teams, a swap that moves a team's captain re-captains both teams. Inside a team it trades the "
+            "two players' lanes and changes nothing else; the option's lanes then stay as set by hand until the next "
+            "balance. "
+            "404 when the option or either seat is missing, 422 when the seats hold different roles, or sit on the "
+            "same team without two different lanes."
             " 409 match_live while the lobby's match is live."
         ),
     },

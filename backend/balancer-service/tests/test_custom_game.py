@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import importlib.util
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import IsolatedAsyncioTestCase
+from unittest import IsolatedAsyncioTestCase, skipUnless
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 REPO_BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +33,7 @@ from shared.core.enums import (  # noqa: E402
 from shared.core.errors import BaseAPIException as HTTPException  # noqa: E402
 from shared.core.social import SocialProvider  # noqa: E402
 from shared.disciplines import DISCIPLINES  # noqa: E402
+from shared.disciplines.deadlock import OPEN_6V6  # noqa: E402
 from shared.division_grid import ladder_grid  # noqa: E402
 from shared.domain.member_rank import ResolvedRank  # noqa: E402
 from shared.domain.roles import UnknownRole  # noqa: E402
@@ -48,7 +51,9 @@ from shared.services.discord_errors import DiscordUnavailable  # noqa: E402
 from shared.services.member_rank import MIX_ORDER  # noqa: E402
 from shared.testing import install_postgres_type_shims  # noqa: E402
 from shared.tests.test_team_format import OW_5V5, _module_ontology  # noqa: E402
+from src.domain.balancer.mix_rules import evaluate_variant_rules  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
+from src.domain.balancer.runtime import balance_teams  # noqa: E402
 from src.domain.mix_lobbies import seated_member_ids, with_captains  # noqa: E402
 from src.domain.mix_ranker import Ranker  # noqa: E402
 from src.domain.mix_self_service import MAX_ROSTER  # noqa: E402
@@ -57,6 +62,8 @@ from src.services.custom_game import _MAX_CO_HOSTS, CustomGameService  # noqa: E
 from src.services.mix_rounds import MixResultDraft  # noqa: E402
 from src.services.workspace_roster import RosterMember  # noqa: E402
 from tests.mix_ranker_fakes import in_memory_ranker  # noqa: E402
+
+needs_native = skipUnless(importlib.util.find_spec("balancer_native"), "balancer_native not built")
 
 
 def _session() -> MagicMock:
@@ -3992,6 +3999,135 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
                 actor_user_id=9,
             )
         self.assertEqual(ctx.exception.status_code, 422)
+
+    def _deadlock_result(self) -> dict[str, object]:
+        """What a Deadlock 6v6 run stores: members 1..12 rated 1100..2200, three duo lanes per team."""
+        payload = {
+            "players": {
+                str(member): {
+                    "identity": {"name": f"Player {member}"},
+                    "stats": {"classes": {"agent": {"isActive": True, "rank": 1000 + member * 100, "priority": 1}}},
+                }
+                for member in range(1, 13)
+            }
+        }
+        options = balance_teams(
+            payload,
+            None,
+            None,
+            role_mask={"agent": 6},
+            algorithm="mix_balancer",
+            team_format=TeamFormat.from_preset("deadlock", OPEN_6V6),
+        )
+        return with_captains(lobby_document(options))
+
+    async def _swap(self, first_uuid: str, second_uuid: str) -> dict[str, object]:
+        """Swap two seats of the lobby's first option; the option as stored after it."""
+        self.games.get.return_value = _game(discipline="deadlock")
+        await self.service.swap_seats(
+            self.session,
+            workspace_id=1,
+            custom_game_id=11,
+            variant_index=0,
+            first_uuid=first_uuid,
+            second_uuid=second_uuid,
+            actor_user_id=9,
+        )
+        return self.lobby_rows[0].balance_result_json["variants"][0]
+
+    @needs_native
+    async def test_a_swap_inside_a_team_changes_only_the_lanes_and_their_penalty(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        before = copy.deepcopy(self.lobby_rows[0].balance_result_json["variants"][0])
+        lanes = before["annotations"]["lane_matchup"]["teams"]
+        strong, weak = lanes[0][0][0], lanes[0][1][0]
+
+        after = await self._swap(strong, weak)
+
+        self.assertIs(after["annotations"]["lane_matchup"]["manual"], True)
+        moved = after["annotations"]["lane_matchup"]["teams"]
+        self.assertEqual({weak, lanes[0][0][1]}, set(moved[0][0]))
+        self.assertEqual({strong, lanes[0][1][1]}, set(moved[0][1]))
+        self.assertEqual((lanes[0][2], lanes[1]), (moved[0][2], moved[1]))
+        # Hand-set lanes cost more than the ones the engine found cheapest.
+        penalty = before["statistics"]["mix_balancer_rules"]["lane_matchup"]
+        self.assertGreater(after["statistics"]["mix_balancer_rules"]["lane_matchup"], penalty)
+        expected = copy.deepcopy(before)
+        expected["annotations"] = after["annotations"]
+        expected["statistics"]["mix_balancer_rules"] = after["statistics"]["mix_balancer_rules"]
+        expected["statistics"]["mix_balancer_quality_total"] = None
+        self.assertEqual(expected, after)
+
+        # Back on the engine's lanes, now given instead of searched: the engine's own verdict.
+        back = await self._swap(strong, weak)
+        searched = copy.deepcopy(before)
+        evaluate_variant_rules(searched, self.lobby_rows[0].balance_result_json["players"])
+        self.assertEqual(lanes, back["annotations"]["lane_matchup"]["teams"])
+        self.assertEqual(searched["annotations"]["lane_matchup"]["teams"], lanes)
+        self.assertEqual(
+            searched["statistics"]["mix_balancer_rules"],
+            back["statistics"]["mix_balancer_rules"],
+        )
+
+    @needs_native
+    async def test_lanes_set_by_hand_survive_a_swap_with_an_opponent(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        lanes = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]["teams"]
+        by_hand = await self._swap(lanes[0][0][0], lanes[0][1][0])
+        wanted = [[set(lane) for lane in team] for team in by_hand["annotations"]["lane_matchup"]["teams"]]
+        first, second = lanes[0][2][0], lanes[1][0][0]
+        wanted[0][2] = wanted[0][2] - {first} | {second}
+        wanted[1][0] = wanted[1][0] - {second} | {first}
+
+        after = await self._swap(first, second)
+
+        annotation = after["annotations"]["lane_matchup"]
+        self.assertEqual(wanted, [[set(lane) for lane in team] for team in annotation["teams"]])
+        self.assertIs(annotation["manual"], True)
+        self.assertIn(second, after["teams"][0]["roster"]["agent"])
+
+    @needs_native
+    async def test_a_swap_with_an_opponent_seats_the_engines_lanes_afresh(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        lanes = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]["teams"]
+        strongest = max((uuid for lane in lanes[0] for uuid in lane), key=int)
+        weakest = min((uuid for lane in lanes[1] for uuid in lane), key=int)
+
+        after = await self._swap(strongest, weakest)
+
+        annotation = after["annotations"]["lane_matchup"]
+        self.assertEqual({"rule", "teams"}, set(annotation))
+        # Traded in place, the weakest would stand beside the strongest lane's other player.
+        for team in annotation["teams"]:
+            ranked = sorted((uuid for lane in team for uuid in lane), key=int, reverse=True)
+            self.assertCountEqual([ranked[0:2], ranked[2:4], ranked[4:6]], team)
+
+    @needs_native
+    async def test_a_swap_inside_one_lane_is_refused(self) -> None:
+        document = self._deadlock_result()
+        self.lobby_rows[0] = _lobby(0, balance_result_json=document)
+        before = copy.deepcopy(document)
+        first, second = document["variants"][0]["annotations"]["lane_matchup"]["teams"][0][0]
+        with self.assertRaises(HTTPException) as ctx:
+            await self._swap(first, second)
+        self.assertEqual(ctx.exception.status_code, 422)
+        self.assertEqual(before, self.lobby_rows[0].balance_result_json)
+
+    @needs_native
+    async def test_a_new_balance_forgets_the_lanes_set_by_hand(self) -> None:
+        self.lobby_rows[0] = _lobby(0, balance_result_json=self._deadlock_result())
+        lanes = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]["teams"]
+        await self._swap(lanes[0][0][0], lanes[0][1][0])
+        self.games.get.return_value = _game()
+        self.roster.list_for_game.return_value = [_roster_row(1, 7, 0)]
+        self.ranks.resolve.return_value = _ranks(7)
+        self.run_balance.return_value = self._deadlock_result()
+
+        await self.service.balance(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
+
+        annotation = self.lobby_rows[0].balance_result_json["variants"][0]["annotations"]["lane_matchup"]
+        self.assertEqual(lanes, annotation["teams"])
+        self.assertNotIn("manual", annotation)
 
     async def test_swap_seats_rejects_an_unknown_player(self) -> None:
         self.games.get.return_value = _game()
