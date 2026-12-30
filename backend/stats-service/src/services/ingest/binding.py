@@ -18,6 +18,10 @@ occupancy alone never decides. Unless an operator hinted the encounter or the ga
 the only one included: one whose result no UTC offset can put soon after the log's end. It never leaves the other game
 of a tie as the unique one. So does a game another play of the map is already observed on (:func:`_another_play`).
 
+A log of our own lobby code also carries a match number (``ingest_job.lobby_encounter_id``). It is a claim of the file
+and only removes candidates: when the numbered encounter is among those everything above left, the others go. It never
+adds a candidate and proves nothing about players, map or time; when it names none of those left, it is ignored.
+
 When no game on the document's map fits, a series with an official result still may (:func:`_find_off_map`):
 
 * the captains named another map: the one confirmed game without statistics whose result came right after the log's end
@@ -735,6 +739,7 @@ async def _find_off_map(
     hint: MatchHint | None,
     filename: str | None,
     uploader_user_id: int | None,
+    match_number: int | None,
 ) -> tuple[Match | None, bool]:
     """The document's place in a decided series none of whose games fits it, and whether its teams met at all here."""
     started, ended = log_clock(filename), log_end(filename, doc.doc.duration_s)
@@ -762,6 +767,8 @@ async def _find_off_map(
     ]
     if not matched:
         return None, False
+    numbered = [pair for pair in matched if pair[0].encounter_id == match_number]
+    matched = numbered or matched
     series = await _load_series(session, {game.encounter_id for game, _ in matched}, discipline=doc.discipline)
     if any(game.encounter_id not in series and game.state != enums.EncounterGameState.CANCELLED for game, _ in matched):
         return None, True  # the teams are playing again: the log may be of that series, whose result retries it
@@ -795,6 +802,18 @@ async def _find_off_map(
             )
             places = [pair for pair in places if pair[0].encounter_id in near]
         found = places[0] if len(places) == 1 else None
+    if found is None and numbered:
+        # The numbered series has no place for the log (the lobby stayed open for the next one): the number says nothing.
+        return await _find_off_map(
+            session,
+            workspace_id=workspace_id,
+            doc=doc,
+            known_players=known_players,
+            hint=hint,
+            filename=filename,
+            uploader_user_id=uploader_user_id,
+            match_number=None,
+        )
     return found, True
 
 
@@ -808,6 +827,7 @@ async def find_binding(
     linked_game_id: int | None = None,
     filename: str | None = None,
     uploader_user_id: int | None = None,
+    match_number: int | None = None,
     widened: bool = False,
 ) -> BoundMatch | None:
     """The one game ``doc`` provably belongs to, or ``None`` (unlinked or ambiguous -> awaiting an administrator).
@@ -815,7 +835,8 @@ async def find_binding(
     ``hint`` is the job's current candidate constraint (the stored document's hint may predate an operator edit);
     ``linked_game_id`` pins a document whose observation already exists to that game. ``filename`` and
     ``uploader_user_id`` are the job's: the time evidence that may tell several fitting games apart. The game may name
-    another map than the document's: its confirmed result is this log's, and the bind replaces the map. ``widened``: the
+    another map than the document's: its confirmed result is this log's, and the bind replaces the map.
+    ``match_number`` is the encounter the log's own text claims; it only chooses among those that fit. ``widened``: the
     hint is what a wrong, narrower one was dropped for, so one known player a side is not enough here.
     """
     if not known_players:
@@ -854,6 +875,7 @@ async def find_binding(
             hint=hint,
             filename=filename,
             uploader_user_id=uploader_user_id,
+            match_number=match_number,
         )
         return (None if found is None else bound_match(workspace_id, doc.discipline, *found)), met
 
@@ -903,6 +925,7 @@ async def find_binding(
                 hint=wider,
                 filename=filename,
                 uploader_user_id=uploader_user_id,
+                match_number=match_number,
                 widened=True,
             )
             if elsewhere is not None:
@@ -923,6 +946,9 @@ async def find_binding(
                 raise ModeNotInPool("the mode is outside the configured pool of every matching encounter")
             raise MapNotInPool("the map is outside the configured map pool of every matching encounter")
         fitting = permitted
+    numbered = [pair for pair in fitting if pair[0].encounter_id == match_number]
+    if any(game.game_id not in refuted for game, _ in numbered):
+        fitting = numbered
     if len(fitting) > 1:
         picked = pick_by_time(
             ended,
@@ -1008,9 +1034,11 @@ async def suggest(
     hint: MatchHint | None,
     filename: str | None,
     uploader_user_id: int | None,
+    match_number: int | None,
 ) -> Suggestion:
     """What to offer the administrator who binds this parked log: rosters over the hinted tournament, whatever map its
-    games name and cancelled positions included. A hinted encounter the rosters agree with narrows it."""
+    games name and cancelled positions included. A hinted encounter the rosters agree with narrows it, else the one the
+    log's own text claims."""
     if hint is None or (hint.tournament_id is None and hint.encounter_id is None):
         return Suggestion()
     games = await load_game_seats(
@@ -1028,7 +1056,11 @@ async def suggest(
         for _, teams in (match_teams(doc.doc, known_players, game),)
         if teams is not None
     ]
-    matched = [pair for pair in matched if pair[0].encounter_id == hint.encounter_id] or matched
+    matched = (
+        [pair for pair in matched if pair[0].encounter_id == hint.encounter_id]
+        or [pair for pair in matched if pair[0].encounter_id == match_number]
+        or matched
+    )
     if not matched:
         return Suggestion()
     ended = log_end(filename, doc.doc.duration_s)

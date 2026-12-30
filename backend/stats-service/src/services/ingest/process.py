@@ -447,6 +447,7 @@ async def _run(session: AsyncSession, claim: Claim, s3: S3Client) -> None:
             linked_game_id=linked_game_id,
             filename=job.filename,
             uploader_user_id=job.uploader_user_id,
+            match_number=job.lobby_encounter_id,
         )
         binding = await search(known_players=known)
         if binding is None:
@@ -718,6 +719,7 @@ async def bind_suggestion(session: AsyncSession, *, job_id: int, user: AuthUser,
         hint=_job_hint(job),
         filename=job.filename,
         uploader_user_id=job.uploader_user_id,
+        match_number=job.lobby_encounter_id,
     )
     names = dict(
         (

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -1157,5 +1158,86 @@ def test_admin_bind_takes_a_cancelled_position_that_names_no_map_but_not_one_on_
 
         read = await bind(case.game_id)
         assert read.status == Status.DONE and read.binding.encounter_game_id == case.game_id
+
+    run(ingest_database, scenario)
+
+
+def test_the_number_of_the_log_only_chooses_among_the_matches_that_already_fit(ingest_database):
+    from tests.test_ingest_link_evidence_db import LASTS, bound_game, confirm, log_name
+    from tests.test_ingest_off_map_db import rematch
+
+    async def scenario(env):
+        case = await new_case(env, "number")
+        again = await rematch(env, case)
+        stranger_case = await new_case(env, "number-third")
+        day = datetime(2026, 12, 20, 12, tzinfo=UTC)
+
+        async def play(name, number, *, started=day, **changes):
+            job_id = await submit(
+                env, case, build_document(case, external_id=name, **changes), lobby_encounter_id=number
+            )
+            async with db(env) as session:
+                await session.execute(
+                    sa.update(models.IngestJob).where(models.IngestJob.id == job_id).values(filename=log_name(started))
+                )
+                await session.commit()
+            return job_id, await process_job(env, job_id)
+
+        assert (await play("number-none", None))[1] == Status.AWAITING_LINK
+        assert (await play("number-third", stranger_case.encounter_id))[1] == Status.AWAITING_LINK
+        assert (await play("number-nothing", 2**31 - 1))[1] == Status.AWAITING_LINK
+
+        # Refuted by time: the result came days before the log ended. The other meeting is not proven by that either.
+        await confirm(env, case.game_id, day - timedelta(days=3))
+        assert (await play("number-refuted", case.encounter_id))[1] == Status.AWAITING_LINK
+        await confirm(env, case.game_id, day + LASTS + timedelta(minutes=3))
+
+        job_id, status = await play("number-again", again.encounter_id)
+        assert (status, await bound_game(env, job_id)) == (Status.DONE, again.game_id)
+        assert (await job_row(env, job_id)).lobby_encounter_id == again.encounter_id
+
+        # Already observed: another play stays out of the numbered match and goes where it goes without a number.
+        observed = await snapshot(env, again)
+        other, status = await play("number-observed", again.encounter_id, duration_s=900)
+        assert (status, await bound_game(env, other)) == (Status.DONE, case.game_id)
+        third, status = await play("number-taken", again.encounter_id, duration_s=1200)
+        assert (status, await bound_game(env, third)) == (Status.AWAITING_LINK, None)
+        assert await snapshot(env, again) == observed
+
+    run(ingest_database, scenario)
+
+
+def test_a_number_never_costs_a_log_the_match_it_has_without_one(ingest_database):
+    from tests.test_ingest_link_evidence_db import bound_game
+    from tests.test_ingest_off_map_db import rematch
+
+    async def scenario(env):
+        # The numbered match has a pool without the log's map, the other one takes any.
+        case = await new_case(env, "number-pool")
+        async with db(env) as session:
+            cup = models.Tournament(
+                workspace_id=case.workspace_id, discipline=case.discipline, name="Other cup", slug="number-other-cup"
+            )
+            session.add(cup)
+            config = models.PickBanConfig(
+                tournament_id=case.tournament_id, kind=enums.PickBanKind.MAP, ruleset_json={"phases": []}
+            )
+            session.add(config)
+            await session.flush()
+            other = await _other_map(session, case, "number-pool-other")
+            session.add(models.PickBanConfigItem(pick_ban_config_id=config.id, item_id=other))
+            await session.commit()
+        elsewhere = await rematch(env, case, tournament_id=cup.id)
+        job_id = await submit(env, case, lobby_encounter_id=case.encounter_id)
+        assert await process_job(env, job_id) == Status.DONE
+        assert await bound_game(env, job_id) == elsewhere.game_id
+
+        # The number names the match, not the play: two games of it on one map are still told apart by time only.
+        twice = await new_case(env, "number-twice")
+        async with db(env) as session:
+            await add_game(session, twice)
+            await session.commit()
+        job_id = await submit(env, twice, lobby_encounter_id=twice.encounter_id)
+        assert await process_job(env, job_id) == Status.AWAITING_LINK
 
     run(ingest_database, scenario)

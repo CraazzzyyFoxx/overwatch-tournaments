@@ -267,6 +267,8 @@ lists the selected disciplines' ingest queues.
    500 characters without path separators, `..` or NUL. It hashes the actual bytes (SHA-256),
    stores those same bytes at `logs/{tournament_id}/{content_hash}`, then records the job.
    A failed PUT never creates a dangling job; a failed DB insert may leave an unreferenced object.
+   The match number our lobby code writes into the log (its `owt_match` row) is kept as the file's claim in
+   `ingest_job.lobby_encounter_id`; a log without one, or with a broken one, is stored like any other.
    Imported `raw_ref` values are preserved and remain readable by their job ids.
 3. **Deduplicate.** New uploads use `external_id = NULL` and a workspace/content-hash unique key.
    Concurrent uploads of identical bytes return the same job without resetting its status,
@@ -315,7 +317,9 @@ lists the selected disciplines' ingest queues.
    the log takes a free cancelled position (kept by tournament-service, `keep_unrecorded_maps`) if its winner
    still has a win left. Several such series are told apart by a position that names the map, then by a bound log
    of the same uploader within 30 minutes. A hinted encounter, then a hinted tournament, where most of each team
-   never met is dropped for the next wider scope. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   never met is dropped for the next wider scope. The log's own match number (`lobby_encounter_id`) only removes
+   candidates: when the numbered encounter is among those that still fit, the others go; otherwise it is ignored.
+   Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
