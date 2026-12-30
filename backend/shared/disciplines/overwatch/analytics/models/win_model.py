@@ -168,9 +168,9 @@ def train_win_model(series: pd.DataFrame, *, val_df: pd.DataFrame | None = None)
     if val_df is not None:
         decided = val_df[val_df["home_maps"] != val_df["away_maps"]]
         if not decided.empty:
-            home_won = (decided["home_maps"] > decided["away_maps"]).to_numpy(float)
+            home_won = (decided["home_maps"] > decided["away_maps"]).to_numpy(bool)
             p = model.predict_proba(decided)
-            metrics["logloss_val"] = -float(np.log(np.where(home_won == 1.0, p, 1.0 - p)).mean())
+            metrics["logloss_val"] = -float(np.log(np.where(home_won, p, 1.0 - p)).mean())
             metrics["brier_val"] = float(((home_won - p) ** 2).mean())
     return StandingsTrainingResult(
         model=model,

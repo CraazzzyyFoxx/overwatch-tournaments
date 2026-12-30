@@ -11,6 +11,7 @@ Only the result of a *finished* series is ever read. What cannot be known yet ha
 
 from __future__ import annotations
 
+import logging
 import math
 import random
 import time
@@ -71,6 +72,8 @@ from shared.domain.stage_ranking import (
 from shared.domain.tournament_utils import sort_bracket_matches
 
 __all__ = ("NoOdds", "OddsLink", "OddsPlan", "OddsStage", "refusal", "simulate", "summarize")
+
+logger = logging.getLogger(__name__)
 
 #: Fewer simulations than this are no answer.
 MIN_SIMS = 200
@@ -141,6 +144,12 @@ class _Unsupported(NoOdds):
 
 
 class _OutOfTime(NoOdds):
+    status = "failed"
+
+
+class _Broken(NoOdds):
+    """A run did not give every team one place and the title to one: the plan or this module is wrong."""
+
     status = "failed"
 
 
@@ -257,6 +266,11 @@ def _drawn_bracket(one: OddsStage, seeds: Sequence[int] | None = None) -> tuple[
         origins: list[_Origin] = []
         for slot in (1, 2):
             link = incoming[encounter.id].get(slot)
+            if slot in seated and link is not None and link.source_id in encounters:
+                if not encounters[link.source_id].completed:
+                    # A result that is taken back empties the seats it filled: these were left behind, and no other team
+                    # can take them.
+                    raise _Waiting(f"encounter {encounter.id} is seated before encounter {link.source_id} is played")
             if slot in seated and seeds is not None:
                 if seated[slot] not in seeds:
                     raise _Waiting(f"encounter {encounter.id} seats a team that is no seed")
@@ -569,6 +583,9 @@ class _Game:
                 places[loser] = m.loser_place
             if m.winner_place:
                 places[winner] = m.winner_place
+        given = sum((m.loser_place > 0) + (m.winner_place > 0) for m in matches)
+        if len(places) != given or list(places.values()).count(1) != 1:
+            raise _Broken("a bracket did not give every team one place and one team the title")
         return places
 
     def _bracket_table(self, one: OddsStage, seats: Mapping[Scope, list[int]] | None) -> tuple[_Table, bool]:
@@ -845,6 +862,11 @@ class _Game:
             places = _overall_places(tables)
         if not places:
             raise _Waiting("nobody has a place")
+        # A leaderboard may share the first place; without one it is one team's, or one of every parallel playoff.
+        firsts = list(places.values()).count(1)
+        playoffs = sum(one.stage.stage_type in ELIMINATION_STAGE_TYPES for one, _ in tables)
+        if firsts < 1 or (self.sink is None and firsts > max(1, playoffs)):
+            raise _Broken(f"{firsts} teams have the first place")
         # A team nothing places never played: behind everybody who did.
         last = sum(place > 0 for place in places.values()) + 1
         return [places.get(team_id) or last for team_id in self.team_ids]
@@ -923,6 +945,8 @@ def refusal(plan: OddsPlan, *, deadline: float = math.inf) -> str | None:
         # One finish between equal teams walks every step a simulation takes.
         _Game(plan, deadline).play([1.0] * len(plan.teams), random.Random(0))
     except NoOdds as refused:
+        if refused.status == "failed":
+            logger.error("Tournament %s has no odds: %s", plan.stages[0].stage.tournament_id, refused)
         return refused.status
     except ValueError:
         return "waiting"
