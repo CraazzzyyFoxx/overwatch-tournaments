@@ -518,9 +518,10 @@ async function settle(ticks = 3) {
   }
 }
 
-/** The Overwatch bans board is a module slot — a lazy chunk — so wait for it to mount. */
+/** The bans board is a module slot — a lazy chunk — and a busy CI runner takes seconds to load it. */
 async function untilBans() {
-  for (let tries = 0; tries < 100 && !document.body.querySelector("[data-character-bans]"); tries += 1) {
+  const deadline = performance.now() + 4_000;
+  while (performance.now() < deadline && !document.body.querySelector("[data-character-bans]")) {
     await settle(1);
   }
 }
