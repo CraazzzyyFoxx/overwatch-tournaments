@@ -19,17 +19,21 @@ import { PaginatedResponse } from "@/types/pagination.types";
 // move when a tournament or a parsed log lands, not per request. Server-side
 // reads are held in the Next Data Cache for this long (seconds), so a homepage
 // or /statistics render that misses the nginx cache costs a React render, not
-// a gateway round-trip per section. Every route here is edge.AuthNone (the
-// gateway forwards no identity), so the body is the same for every viewer:
-// skipAuth keeps Authorization out of the request and out of the Data Cache
-// key, leaving one entry per URL (workspace_id). With the bearer in the key, a
-// forged session cookie minted a fresh entry on every render. Client
-// (react-query) fetches ignore the `next` option.
+// a gateway round-trip per section. The body is the same for every viewer
+// (`asViewer` is the exception): skipAuth keeps Authorization out of the request
+// and out of the Data Cache key, leaving one entry per URL (workspace_id). With
+// the bearer in the key, a forged session cookie minted a fresh entry on every
+// render. Client (react-query) fetches ignore the `next` option.
 const STATS_TTL_SECONDS = 60;
 
 interface StatsOpts {
   workspaceId?: number | "all";
   skipWorkspace?: boolean;
+}
+
+interface BoardOpts extends StatsOpts {
+  /** Read with the viewer's session, uncached: a hidden community's boards are empty to anyone outside it. */
+  asViewer?: boolean;
 }
 
 function buildWorkspaceOpts(opts?: StatsOpts) {
@@ -46,11 +50,12 @@ function buildWorkspaceOpts(opts?: StatsOpts) {
 function playerLeaderboard(
   path: string,
   discipline: string | null,
-  opts?: StatsOpts
+  opts?: BoardOpts
 ): Promise<PaginatedResponse<PlayerStatistics>> {
   const base = buildWorkspaceOpts(opts);
   return apiFetch(path, {
     ...base,
+    ...(opts?.asViewer ? { skipAuth: false, next: undefined, cache: "no-store" as const } : {}),
     query: { ...base.query, discipline, sort: "value", order: "desc" },
   }).then((res) => res.json());
 }
@@ -80,13 +85,13 @@ export default class statisticsService {
     );
   }
 
-  static async getChampions(discipline: string | null, opts?: StatsOpts): Promise<PaginatedResponse<PlayerStatistics>> {
+  static async getChampions(discipline: string | null, opts?: BoardOpts): Promise<PaginatedResponse<PlayerStatistics>> {
     return playerLeaderboard("/api/v1/statistics/champion", discipline, opts);
   }
 
   static async getTopWinratePlayers(
     discipline: string | null,
-    opts?: StatsOpts
+    opts?: BoardOpts
   ): Promise<PaginatedResponse<PlayerStatistics>> {
     return playerLeaderboard("/api/v1/statistics/winrate", discipline, opts);
   }

@@ -20,7 +20,7 @@ from shared.repository.stats_queries import player_facts, stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
 from shared.services.search import matching_players
-from shared.services.tournament.visibility import community_scope
+from shared.services.tournament.visibility import community_scope, visible_facts_scope
 
 
 def team_has_played_encounter(team_id_column: typing.Any = models.Team.id) -> sa.ColumnElement[bool]:
@@ -212,7 +212,12 @@ def _apply_overview_role_filters(
     role_filters: list[typing.Any] = [
         models.Player.workspace_member.has(models.WorkspaceMember.player_id == models.User.id),
         models.Player.is_substitution.is_(False),
-        models.Player.tournament.has(models.Tournament.discipline == discipline),
+        models.Player.tournament.has(
+            sa.and_(
+                models.Tournament.discipline == discipline,
+                visible_facts_scope(models.Tournament.workspace_id, workspace_id),
+            )
+        ),
     ]
 
     if has_role_filter or role is not None:
@@ -232,8 +237,8 @@ def _apply_overview_role_filters(
     return query.where(role_exists)
 
 
-def user_has_logs(user_id: typing.Any, *, discipline: str | None) -> sa.Exists:
-    """The user owns a parsed player-total line of the game (``None``: of any game).
+def user_has_logs(user_id: typing.Any, *, discipline: str | None, workspace_id: int | None = None) -> sa.Exists:
+    """The user owns a parsed player-total line of the game (``None``: of any game) in ``visible_facts_scope``.
 
     Walks the user's observed seats (``match_player``) and probes each seat's total line by
     ``(match_id, workspace_member_id)``: joining the totals directly lets the planner hash every total of the game for
@@ -261,41 +266,52 @@ def user_has_logs(user_id: typing.Any, *, discipline: str | None) -> sa.Exists:
         e.id == m.encounter_id,
         e.tournament_id.is_not(None),
         *([m.discipline == discipline] if discipline is not None else []),
+        visible_facts_scope(m.workspace_id, workspace_id),
         total_line,
     )
 
 
-def apply_has_logs_filter(query: sa.Select, *, discipline: str | None) -> sa.Select:
+def apply_has_logs_filter(query: sa.Select, *, discipline: str | None, workspace_id: int | None) -> sa.Select:
     """Keep users with observed facts of the selected game (``None``: of any game)."""
-    return query.where(user_has_logs(models.User.id, discipline=discipline))
+    return query.where(user_has_logs(models.User.id, discipline=discipline, workspace_id=workspace_id))
+
+
+def _hidden_only_players() -> sa.Select[tuple[int]]:
+    """Ids of the players who belong to hidden workspaces alone."""
+    member, other = models.WorkspaceMember, aliased(models.WorkspaceMember)
+    return sa.select(member.player_id).where(
+        sa.not_(community_scope(member.workspace_id, None)),
+        ~sa.exists().where(other.player_id == member.player_id, community_scope(other.workspace_id, None)),
+    )
 
 
 def _apply_workspace_member_filter(query: sa.Select, workspace_id: int | None) -> sa.Select:
     """Scope a ``User``-selecting query to members of the given workspace.
 
     Workspace membership is anchored on
-    ``workspace_member.player_id -> players.user.id``. When ``workspace_id`` is
-    ``None`` the query is returned unchanged (no scoping), matching the
-    ``workspace_filter`` contract in ``shared.services.workspace_scope``.
+    ``workspace_member.player_id -> players.user.id``. The all-workspaces list
+    (``None``) leaves out whoever belongs to hidden workspaces alone; a user who
+    belongs to none stays.
     """
     if workspace_id is None:
-        return query
+        # The few hidden-only players are one small hash, cheaper than a probe of every user's memberships.
+        return query.where(models.User.id.not_in(_hidden_only_players()))
+    member = models.WorkspaceMember
     member_exists = sa.exists(
-        sa.select(1)
-        .select_from(models.WorkspaceMember)
-        .where(
-            models.WorkspaceMember.player_id == models.User.id,
-            models.WorkspaceMember.workspace_id == workspace_id,
-        )
+        sa.select(1).select_from(member).where(member.player_id == models.User.id, member.workspace_id == workspace_id)
     )
     return query.where(member_exists)
 
 
 def apply_player_search(query: sa.Select, typed: str | None, workspace_id: int | None) -> sa.Select:
-    """Keep the players the site search finds by ``typed``: its "all 26 players" opens this list with the same query."""
+    """Keep the players the site search finds by ``typed``: its "all 26 players" opens this list with the same query.
+
+    The search itself leaves out who the list does: an exact match nobody sees must not hold back the similar ones."""
     if not typed or not typed.strip():
         return query
-    return query.where(models.User.id.in_(sa.select(matching_players(typed, workspace_id=workspace_id).c.user_id)))
+    leave_out = _hidden_only_players() if workspace_id is None else None
+    found = matching_players(typed, workspace_id=workspace_id, leave_out=leave_out)
+    return query.where(models.User.id.in_(sa.select(found.c.user_id)))
 
 
 def _compare_player_scope_filters(

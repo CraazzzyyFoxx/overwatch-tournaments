@@ -56,14 +56,15 @@ export async function HallOfFame({
   const workspaceId = workspace.id;
   const boards = game?.kind === "all" || game?.kind === "game";
   const discipline = game?.kind === "game" ? game.code : null;
+  const board = { workspaceId, asViewer: workspace.is_hidden };
 
   const [t, kpi, format, totals, champions, winrate] = await Promise.all([
     getTranslations("workspace"),
     getTranslations("site.kpi"),
     getFormatter(),
     statisticsService.getOverallStatistics({ workspaceId }).catch(() => null),
-    boards ? statisticsService.getChampions(discipline, { workspaceId }).catch(() => null) : null,
-    boards ? statisticsService.getTopWinratePlayers(discipline, { workspaceId }).catch(() => null) : null
+    boards ? statisticsService.getChampions(discipline, board).catch(() => null) : null,
+    boards ? statisticsService.getTopWinratePlayers(discipline, board).catch(() => null) : null
   ]);
   const top = champions?.results.slice(0, TITLES_TOP) ?? null;
 

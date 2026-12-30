@@ -10,7 +10,7 @@ from shared import models
 from shared.core import enums, pagination
 from shared.core.chrono import last_maps, played_at_order, tournament_chrono_key
 from shared.repository.stats_queries import stat_value
-from shared.services.tournament.visibility import visible_tournaments_predicate
+from shared.services.tournament.visibility import community_scope, visible_tournaments_predicate
 from src.domain.moments import Kill
 from src.domain.season import FIRST_SEASON, SeasonResult
 from src.services.discipline_queries import DisciplineQueries
@@ -88,12 +88,15 @@ class StatisticsQueries(DisciplineQueries):
     ) -> tuple[sa.ColumnElement[bool], ...]:
         """What a public board counts: this game, this workspace (``None``: all), and the ``/statistics`` set -- every
         tournament an anonymous viewer may see (the overall figures' and ``/encounters``' set).
-        ``almanac=False`` keeps the champion/win-rate boards (home, hall of fame) on their own rule: no hidden
-        tournament."""
-        visible = (visible_tournaments_predicate(None),) if almanac else (models.Tournament.is_hidden.is_(False),)
+        ``almanac=False`` is the champion/win-rate boards' (home, hall of fame): the same set, plus a hidden
+        workspace's tournaments when the board is that workspace's own. The caller gates it."""
+        game = self.discipline_filter(models.Tournament.discipline)
+        if not almanac:
+            scope = community_scope(models.Tournament.workspace_id, workspace_id)
+            return models.Tournament.is_hidden.is_(False), scope, *game
         return (
-            *visible,
-            *self.discipline_filter(models.Tournament.discipline),
+            visible_tournaments_predicate(None),
+            *game,
             *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
         )
 
