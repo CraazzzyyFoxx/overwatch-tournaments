@@ -291,6 +291,7 @@ async def run_standings_for_tournament(
         logger.warning("Missing standings v2 artifact at %s", artifact.storage_uri)
         return 0
 
+    generation = await _recalculations.requested(session, tournament_id)
     priors = await build_team_priors(session, tournament_id, discipline=discipline, workspace_id=workspace_id)
     strengths = dict(zip(priors["team_id"], model.prior(priors), strict=True))
     forecast_frame = build_forecast_frame(priors, discipline=discipline)
@@ -308,9 +309,11 @@ async def run_standings_for_tournament(
     if distribution.empty:
         return 0
 
-    # Again, with every result writer waiting: one may have been confirmed during the simulation.
-    await _recalculations.lock_requested(session, tournament_id)
-    if not refreeze and await _audits.ever_confirmed(session, tournament_id):
+    # Again, with every writer waiting: a result may have been confirmed during the simulation, or a rank edited that a
+    # newer run has already stored the strengths of.
+    moved = await _recalculations.requested(session, tournament_id, lock=True) != generation
+    if moved or (not refreeze and await _audits.ever_confirmed(session, tournament_id)):
+        logger.warning("Tournament %d changed during its forecast; nothing is stored", tournament_id)
         await session.commit()
         return 0
     # Idempotent upsert: distribution table.

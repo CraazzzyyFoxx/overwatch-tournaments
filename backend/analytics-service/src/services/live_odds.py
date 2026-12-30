@@ -107,11 +107,11 @@ class LiveOddsService:
         deadline = time.monotonic() + RUN_SECONDS
         async with asyncio.timeout(RUN_SECONDS):
             await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-            state = await self.recalculations.get_by_tournament(session, tournament_id)
+            snapshot = await self.recalculations.requested(session, tournament_id)
             owned = await tournament_module(session, tournament_id)
-            if state is None or owned is None:
+            if snapshot is None or owned is None:
                 return "gone"
-            snapshot, (_, exports) = state.requested_generation, owned
+            _, exports = owned
             plan = await self.load_plan(session, tournament_id)
             series = await exports.load_series(session, [tournament_id])
             started = await self.audits.ever_confirmed(session, tournament_id)
@@ -155,7 +155,7 @@ class LiveOddsService:
 
         ``snapshot``: the requested generation the row was computed at. Once that moved, the row is dropped.
         """
-        if snapshot is not None and await self.recalculations.lock_requested(session, tournament_id) != snapshot:
+        if snapshot is not None and await self.recalculations.requested(session, tournament_id, lock=True) != snapshot:
             await session.commit()
             return "outdated"
         written = await self.odds.upsert(

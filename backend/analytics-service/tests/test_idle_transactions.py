@@ -83,6 +83,7 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
                 ),
             ),
             patch.object(orchestrator, "first_day", touching(date(2026, 1, 3))),
+            patch.object(orchestrator, "tournament_days", touching({i: (date(2026, 1, i),) * 2 for i in (1, 2, 3)})),
             patch.object(orchestrator, "build_shift_feature_frame", touching(frame)),
             patch.object(orchestrator, "build_series_frame", touching(frame)),
             patch.object(registry_service, "ensure_algorithm", touching(SimpleNamespace(id=1))),

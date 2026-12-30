@@ -11,18 +11,19 @@ from __future__ import annotations
 
 import typing
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import ChronoRow, chrono_days, chrono_sort_key, tournament_chrono_key
+from shared.core.chrono import ChronoRow, chrono_days, chrono_sort_key, ended_at_expr, tournament_chrono_key
 from shared.services.workspace_scope import workspace_scope_filter
 
 __all__ = (
     "TimeSeriesSplit",
     "first_day",
+    "tournament_days",
     "tournaments_up_to",
 )
 
@@ -59,9 +60,21 @@ class TimeSeriesSplit:
 
 async def first_day(session: AsyncSession, tournament_id: int) -> date:
     """The day the tournament starts: what a forecast of it may know was over before."""
+    start, _, tid = tournament_chrono_key()
+    return (await session.execute(sa.select(start).where(tid == tournament_id))).scalar_one().astimezone(UTC).date()
+
+
+async def tournament_days(
+    session: AsyncSession, tournament_ids: typing.Collection[int]
+) -> dict[int, tuple[date, date | None]]:
+    """``tournament -> its first and last day``; no last day where nobody knows it."""
     tournament = models.Tournament
-    dates = sa.select(tournament.id, tournament.start_date, tournament.end_date, tournament.created_at)
-    return chrono_days((await session.execute(dates.where(tournament.id == tournament_id))).one())[0]
+    rows = await session.execute(
+        sa.select(tournament.id, tournament.start_date, tournament.created_at, ended_at_expr().label("ended_at")).where(
+            tournament.id.in_(tournament_ids)
+        )
+    )
+    return {row.id: chrono_days(row) for row in rows}
 
 
 async def tournaments_up_to(

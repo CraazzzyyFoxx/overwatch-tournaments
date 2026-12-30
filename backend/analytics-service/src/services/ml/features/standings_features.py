@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.chrono import chrono_days
+from shared.core.chrono import chrono_days, ended_at_expr
 from src.core.analytics_exports import analytics_exports
 
 __all__ = ("build_forecast_frame", "build_series_frame", "build_team_priors")
@@ -28,14 +28,18 @@ async def _history(
     """``tournament -> its first and last day``: of every one that was over before the last of ``tournament_ids`` started,
     and of those themselves.
 
-    Only finished tournaments count: an open one may have results to come, whatever its dates say. Hidden tournaments and
-    tournaments of hidden workspaces do not.
+    Only finished tournaments count: an open one may have results to come, whatever its dates say. Hidden tournaments,
+    tournaments of hidden workspaces and those nobody knows the end of do not.
     """
     tournament, workspace = models.Tournament, models.Workspace
     counts = sa.and_(tournament.is_finished.is_(True), tournament.is_hidden.is_(False), workspace.is_hidden.is_(False))
     rows = await session.execute(
         sa.select(
-            tournament.id, tournament.start_date, tournament.end_date, tournament.created_at, counts.label("counts")
+            tournament.id,
+            tournament.start_date,
+            tournament.created_at,
+            ended_at_expr().label("ended_at"),
+            counts.label("counts"),
         )
         .join(workspace, workspace.id == tournament.workspace_id)
         .where(tournament.discipline == discipline, sa.or_(counts, tournament.id.in_(tournament_ids)))
@@ -45,7 +49,7 @@ async def _history(
     return {
         tournament_id: (first, last)
         for tournament_id, ((first, last), counted) in days.items()
-        if counted and (last < start or tournament_id in tournament_ids)
+        if counted and last is not None and (last < start or tournament_id in tournament_ids)
     }
 
 

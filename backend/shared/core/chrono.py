@@ -21,6 +21,7 @@ __all__ = (
     "ChronoRow",
     "chrono_days",
     "chrono_sort_key",
+    "ended_at_expr",
     "last_maps",
     "played_at_expr",
     "played_at_order",
@@ -64,13 +65,6 @@ def chrono_sort_key(row: ChronoRow) -> ChronoKey:
     return (start, row.end_date or start, row.id)
 
 
-def chrono_days(row: ChronoRow) -> tuple[date, date]:
-    """The tournament's first and last day (UTC). One is over before another starts when its last day is before the
-    other's first: an end date is often the midnight its last day begins with."""
-    start, end, _ = chrono_sort_key(row)
-    return start.astimezone(UTC).date(), max(start, end).astimezone(UTC).date()
-
-
 def last_maps() -> sa.Subquery:
     """``last_map`` of each ``encounter_id`` with a dated parsed map: what the ``played_at_*`` below take."""
     return (
@@ -104,6 +98,40 @@ def played_at_expr(last_map: sa.ColumnElement[datetime | None]) -> sa.ColumnElem
         ),
         else_=sa.null(),
     )
+
+
+def ended_at_expr() -> sa.ColumnElement[datetime | None]:
+    """When ``Tournament`` was over: its end date, or without one its last result, or NULL when nothing trustworthy says
+    (no result at all, or one nobody can date)."""
+    maps = last_maps()
+    played = played_at_expr(maps.c.last_map)
+    last_result = (
+        sa.select(sa.case((sa.func.count(Encounter.id) == sa.func.count(played), sa.func.max(played))))
+        .select_from(Encounter)
+        .outerjoin(maps, maps.c.encounter_id == Encounter.id)
+        .where(Encounter.tournament_id == Tournament.id, Encounter.status == enums.EncounterStatus.COMPLETED)
+        .correlate(Tournament)
+        .scalar_subquery()
+    )
+    return sa.func.coalesce(Tournament.end_date, last_result)
+
+
+class EndedRow(Protocol):
+    @property
+    def start_date(self) -> datetime | None: ...
+    @property
+    def created_at(self) -> datetime: ...
+    @property
+    def ended_at(self) -> datetime | None: ...
+
+
+def chrono_days(row: EndedRow) -> tuple[date, date | None]:
+    """The tournament's first and last day (UTC), the last from :func:`ended_at_expr`; ``None``: nobody knows. One is over
+    before another starts when its last day is before the other's first: an end date is often the midnight its last day
+    begins with."""
+    start = row.start_date or row.created_at
+    last = None if row.ended_at is None else max(start, row.ended_at).astimezone(UTC).date()
+    return start.astimezone(UTC).date(), last
 
 
 def played_at_order(last_map: sa.ColumnElement[datetime | None]) -> sa.ColumnElement[datetime]:

@@ -973,13 +973,12 @@ class TournamentRecalculationStateRepository(BaseRepository[models.TournamentRec
         await session.execute(statement)
         return await session.scalar(self.select().where(state.tournament_id == tournament_id).with_for_update())
 
-    async def lock_requested(self, session: AsyncSession, tournament_id: int) -> int | None:
-        """The requested generation, its row locked: whatever changes the tournament waits to raise it, so nothing it
+    async def requested(self, session: AsyncSession, tournament_id: int, *, lock: bool = False) -> int | None:
+        """The requested generation. ``lock``: whatever changes the tournament then waits to raise it, so nothing it
         changed is missed by what the caller writes in this transaction."""
         state = models.TournamentRecalculationState
-        return await session.scalar(
-            sa.select(state.requested_generation).where(state.tournament_id == tournament_id).with_for_update()
-        )
+        query = sa.select(state.requested_generation).where(state.tournament_id == tournament_id)
+        return await session.scalar(query.with_for_update() if lock else query)
 
     async def is_outstanding(self, session: AsyncSession, tournament_id: int, *, settled_generation: int = 0) -> bool:
         """Whether a recalculation was requested that has not completed; ``settled_generation`` is one the caller has

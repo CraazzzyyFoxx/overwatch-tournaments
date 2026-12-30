@@ -15,7 +15,6 @@ from dataclasses import dataclass
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.core.chrono import chrono_days
 from shared.disciplines.analytics import AnalyticsExports
 from shared.domain.analytics import (
     TRAINED_KINDS,
@@ -31,7 +30,7 @@ from ..features.shift_features import build_shift_feature_frame
 from ..features.standings_features import build_series_frame
 from ..models.base import artifact_path, save_artifact
 from .registry import registry_service
-from .splits import TimeSeriesSplit, first_day, tournaments_up_to
+from .splits import TimeSeriesSplit, first_day, tournament_days, tournaments_up_to
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +170,9 @@ async def train_standings_v2_for_cutoff(
     if not tournaments:
         return None
 
-    days = {t.id: chrono_days(t) for t in tournaments}
+    days = await tournament_days(session, [t.id for t in tournaments])
     started = await first_day(session, cutoff_tournament_id)
-    over = [t for t in tournaments if t.is_finished and days[t.id][1] < started]
+    over = [t for t in tournaments if t.is_finished and (last := days[t.id][1]) is not None and last < started]
     split = TimeSeriesSplit.from_ids(over, test_id=cutoff_tournament_id)
     train_ids = (split.train_ids or tuple(t.id for t in over))[-WIN_MODEL_TOURNAMENTS:]
     val_ids = (split.val_id,) if split.val_id is not None else ()
@@ -194,7 +193,7 @@ async def train_standings_v2_for_cutoff(
         logger.warning("Standings v2 training skipped: %s", exc)
         return None
 
-    trained_through = max(days[tournament_id][1] for tournament_id in train_ids)
+    trained_through = max(last for tournament_id in train_ids if (last := days[tournament_id][1]) is not None)
     metrics = {**result.metrics, "trained_through": trained_through.isoformat()}
     path = artifact_path(algorithm.id, declaration.model_version, "standings.joblib")
     storage_uri = save_artifact(result.model, path)

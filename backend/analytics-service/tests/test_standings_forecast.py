@@ -40,6 +40,7 @@ from tests.ow_analytics import module as ow_module  # noqa: E402
 standings_forecast = ow_module("models.standings_forecast")
 runner = importlib.import_module("src.services.ml.inference.runner")
 orchestrator = importlib.import_module("src.services.ml.training.orchestrator")
+splits = importlib.import_module("src.services.ml.training.splits")
 
 
 class ScheduleLeakageTests(TestCase):
@@ -219,6 +220,44 @@ def test_a_result_that_was_taken_back_or_lands_during_the_run_freezes_the_foreca
     run_rolled_back(check)
 
 
+def test_an_older_run_never_replaces_the_strengths_of_a_newer_state() -> None:
+    """Run A is simulating when a rank is edited and run B stores the forecast of the new state."""
+
+    async def check(session) -> None:
+        field = await Field(session).open()
+        strong, weak = await field.team(3500, 3500), await field.team(2500, 2500)
+        await field.series(await field.stage("round_robin"), 1, (strong, weak))
+        await field.recalculated()
+        await _artifact(session, STANDINGS.model_version)
+
+        async def run() -> int:
+            with patch.object(runner, "load_artifact_or_none", return_value=MODEL):
+                return await runner.run_standings_for_tournament(session, field.tournament.id, n_iter=20)
+
+        simulate, loop = ow_exports.simulate_standings, asyncio.get_running_loop()
+        newer: list[dict] = []
+
+        async def edit_and_run() -> None:
+            await session.execute(sa.update(models.Player).where(models.Player.team_id == weak).values(rank=3500))
+            await field.recalculated()
+            assert await run() == 2
+            newer.append(await _stored(session, field.tournament.id))
+
+        def then_an_edit(*args, **options):
+            distribution = simulate(*args, **options)
+            if not newer:
+                newer.append({})
+                asyncio.run_coroutine_threadsafe(edit_and_run(), loop).result()
+            return distribution
+
+        with patch.object(ow_exports, "simulate_standings", then_an_edit):
+            assert await run() == 0
+        assert await _stored(session, field.tournament.id) == newer[-1]
+        assert {row[0] for row in newer[-1].values()} == {0.0}
+
+    run_rolled_back(check)
+
+
 def test_an_artifact_of_another_version_or_one_that_saw_the_tournament_is_never_opened() -> None:
     async def check(session) -> None:
         field = await Field(session).open(start_date=datetime(2034, 1, 5, tzinfo=UTC))
@@ -275,6 +314,49 @@ def test_a_tournament_that_overlaps_is_no_history_even_after_it_ended() -> None:
         assert await elo() == [0.0, 0.0]
         await played(2, 0, **_day(3, 4))
         assert await elo() == [0.125, -0.125]
+
+    run_rolled_back(check)
+
+
+def test_a_tournament_without_an_end_date_ends_with_its_last_result_or_is_left_out() -> None:
+    async def check(session) -> None:
+        people = [models.User(name="endless-red"), models.User(name="endless-blue")]
+        session.add_all(people)
+        await session.flush()
+
+        async def played(first: int, *results: int | None, last: int | None = None) -> Field:
+            """Starts on the ``first``; its series were confirmed on these days, ``None``: nobody knows when."""
+            start = datetime(2034, 1, first, tzinfo=UTC)
+            end = None if last is None else datetime(2034, 1, last, tzinfo=UTC)
+            field = await Field(session).open(is_finished=True, start_date=start, end_date=end)
+            teams = [await field.team(3000, people=[person]) for person in people]
+            stage = await field.stage("round_robin")
+            for number, day in enumerate(results, 1):
+                series = await field.series(stage, number, tuple(teams), (2, 0))
+                series.confirmed_at = None if day is None else datetime(2034, 1, day, 20, tzinfo=UTC)
+            await session.flush()
+            return field
+
+        target = (await played(5, 5, last=5)).tournament.id
+
+        async def known() -> int:
+            """How many series the target's field had behind it."""
+            history = await standings_features._history(session, [target], discipline="overwatch")
+            history.pop(target)
+            rows = await splits.tournaments_up_to(session, target, discipline="overwatch")
+            days = await splits.tournament_days(session, [row.id for row in rows])
+            ended = {tournament for tournament, (_, last) in days.items() if last and last.day < 5}
+            assert ended == set(history)
+            return len(history)
+
+        await played(1, 2, 6)  # still playing on the 6th
+        await played(1, 2, None)
+        await played(1)  # nothing was played
+        assert await known() == 0
+        await played(1, 2, 4)
+        assert await known() == 1
+        await played(1, 6, last=2)  # an end date is the organizer's word: a result confirmed late does not move it
+        assert await known() == 2
 
     run_rolled_back(check)
 
