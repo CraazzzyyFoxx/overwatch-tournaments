@@ -40,7 +40,6 @@ from tests.ow_analytics import module as ow_module  # noqa: E402
 standings_forecast = ow_module("models.standings_forecast")
 runner = importlib.import_module("src.services.ml.inference.runner")
 orchestrator = importlib.import_module("src.services.ml.training.orchestrator")
-splits = importlib.import_module("src.services.ml.training.splits")
 
 
 class ScheduleLeakageTests(TestCase):
@@ -318,45 +317,24 @@ def test_a_tournament_that_overlaps_is_no_history_even_after_it_ended() -> None:
     run_rolled_back(check)
 
 
-def test_a_tournament_without_an_end_date_ends_with_its_last_result_or_is_left_out() -> None:
+def test_a_tournament_without_an_end_date_is_neither_history_nor_training() -> None:
     async def check(session) -> None:
-        people = [models.User(name="endless-red"), models.User(name="endless-blue")]
-        session.add_all(people)
-        await session.flush()
-
-        async def played(first: int, *results: int | None, last: int | None = None) -> Field:
-            """Starts on the ``first``; its series were confirmed on these days, ``None``: nobody knows when."""
+        async def played(first: int, *, dated: bool = True) -> int:
             start = datetime(2034, 1, first, tzinfo=UTC)
-            end = None if last is None else datetime(2034, 1, last, tzinfo=UTC)
-            field = await Field(session).open(is_finished=True, start_date=start, end_date=end)
-            teams = [await field.team(3000, people=[person]) for person in people]
-            stage = await field.stage("round_robin")
-            for number, day in enumerate(results, 1):
-                series = await field.series(stage, number, tuple(teams), (2, 0))
-                series.confirmed_at = None if day is None else datetime(2034, 1, day, 20, tzinfo=UTC)
-            await session.flush()
-            return field
+            field = await Field(session).open(is_finished=True, start_date=start, end_date=start if dated else None)
+            teams = await field.team(3000), await field.team(2500)
+            await field.series(await field.stage("round_robin"), 1, teams, (2, 0))
+            return field.tournament.id
 
-        target = (await played(5, 5, last=5)).tournament.id
-
-        async def known() -> int:
-            """How many series the target's field had behind it."""
-            history = await standings_features._history(session, [target], discipline="overwatch")
-            history.pop(target)
-            rows = await splits.tournaments_up_to(session, target, discipline="overwatch")
-            days = await splits.tournament_days(session, [row.id for row in rows])
-            ended = {tournament for tournament, (_, last) in days.items() if last and last.day < 5}
-            assert ended == set(history)
-            return len(history)
-
-        await played(1, 2, 6)  # still playing on the 6th
-        await played(1, 2, None)
-        await played(1)  # nothing was played
-        assert await known() == 0
-        await played(1, 2, 4)
-        assert await known() == 1
-        await played(1, 6, last=2)  # an end date is the organizer's word: a result confirmed late does not move it
-        assert await known() == 2
+        known, _, target = await played(1), await played(2, dated=False), await played(5)
+        history = await standings_features._history(session, [target], discipline="overwatch")
+        assert set(history) == {known, target}
+        with (
+            patch.object(orchestrator, "save_artifact", return_value="file:///nowhere"),
+            patch.object(orchestrator, "build_series_frame", wraps=orchestrator.build_series_frame) as frames,
+        ):
+            assert await orchestrator.train_standings_v2_for_cutoff(session, target) is not None
+        assert set(frames.call_args.args[1]) == {known}
 
     run_rolled_back(check)
 

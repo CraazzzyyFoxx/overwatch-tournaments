@@ -25,6 +25,7 @@ from shared.domain.ffa_formula import compile_formula
 from shared.domain.flow.legacy import X_STEP, Y_STEP
 from shared.domain.stage_ranking import GROUP_STAGE_TYPES, _scoring, _tiebreak_order
 from shared.repository import TournamentRepository
+from shared.repository.flow_node import FlowNodeRepository
 from shared.services.realtime import Resource
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.services.team_format import tournament_slot_shape
@@ -39,6 +40,7 @@ from src.services.round_schedule import apply_round_schedule
 from src.services.tournament.events import enqueue_tournament_recalculation, publish_tournament_invalidation
 
 _tournaments = TournamentRepository()
+_flow_nodes = FlowNodeRepository()
 
 
 def _assert_mutable_branches(stage: models.Stage) -> None:
@@ -634,6 +636,7 @@ class StageCrudMixin(StageServiceBase):
         )
         evidence = await capture_owner_delete(session, stage_item_id=stage_item_id)
         await self.encounter_repo.delete_for_stage_item(session, stage_item_id)
+        await _flow_nodes.release_reopened_stage(session, stage.id)
         await self.standing_repo.delete_for_stage_item(session, stage_item_id)
         await self.stage_item_repo.delete(session, item)
         await enqueue_tournament_recalculation(session, tournament_id)

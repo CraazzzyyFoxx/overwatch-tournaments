@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from shared.core.chrono import chrono_days
 from shared.disciplines.analytics import AnalyticsExports
 from shared.domain.analytics import (
     TRAINED_KINDS,
@@ -30,7 +31,7 @@ from ..features.shift_features import build_shift_feature_frame
 from ..features.standings_features import build_series_frame
 from ..models.base import artifact_path, save_artifact
 from .registry import registry_service
-from .splits import TimeSeriesSplit, first_day, tournament_days, tournaments_up_to
+from .splits import TimeSeriesSplit, first_day, tournaments_up_to
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +171,7 @@ async def train_standings_v2_for_cutoff(
     if not tournaments:
         return None
 
-    days = await tournament_days(session, [t.id for t in tournaments])
+    days = {t.id: chrono_days(t) for t in tournaments}
     started = await first_day(session, cutoff_tournament_id)
     over = [t for t in tournaments if t.is_finished and (last := days[t.id][1]) is not None and last < started]
     split = TimeSeriesSplit.from_ids(over, test_id=cutoff_tournament_id)
