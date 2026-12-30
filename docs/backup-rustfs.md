@@ -111,8 +111,9 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
 - **The check asks production how far it is**, restores, and fails if the copy or `confirmed` ends earlier. Its log line and
   `owt_wal_restore_last_change_age_seconds` say how old the newest restored change was. It runs in `owt-wal-check`:
   1 GB of memory, no network, removed afterwards, and never while `restore-check.sh` restores.
-- **No alert comes while the monitoring host is down.** Prometheus and Alertmanager run there too. The dumps go on, and
-  production drops the WAL past 8 GB, but nothing says that the stream has stopped.
+- **While the monitoring host is down, the only alert is that it is down:** production posts it to Discord
+  ([`monitoring/README.md`](../monitoring/README.md)). The stream stands still then, the dumps go on, and production
+  drops the WAL past 8 GB.
 - **Releases** need no pause. `pg_basebackup` locks no table, so it does not take `/run/lock/owt-db.lock`, and a migration
   during it is only more WAL. It reads at most 20 MB/s.
 - **Images.** Nothing new runs on production, so `ops/cleanup` and Docker Hub's limits there do not matter. The
