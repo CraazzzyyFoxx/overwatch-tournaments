@@ -116,7 +116,7 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 
 | Method group | Surface |
 | --- | --- |
-| `rpc.stats.logs.*` | Match-log admin: queue depths, processing history and stats (with each job's structured error, observation revision, current-provenance flag and, while awaiting link, its document teams), upload, retry (`reparse` + `expected_revision` for a done log), whole-tournament reprocess |
+| `rpc.stats.logs.*` | Match-log admin: queue depths, processing history and stats (with each job's structured error, observation revision, current-provenance flag, while awaiting link its document teams and, for two weeks after the upload, what a done raw log lacks), upload, retry (`reparse` + `expected_revision` for a done log), whole-tournament reprocess |
 | `rpc.stats.ingest.*` | Canonical ingest: `submit`/`get` (workspace API key with `stats.ingest`) and the admin `bind` of an awaiting-link job to a game with the operator's team map |
 | `rpc.stats.rank.*` | Public rank reads (user and game-account history, current ranks, the game career), a player's play days and their refresh, plus collection admin: health stats, fetch log, career signals, trigger collection, re-enable auto-disabled accounts. `?discipline=` (default `overwatch`) picks the game's collector; a game without one answers 404 `rank_collection_unsupported` |
 | `rpc.stats.ach.*` | Achievement rules CRUD, condition-type catalog and tree validation, seed/reset, export/import and cross-workspace library import, evaluation trigger and runs, rule test/dry-run, qualifying-user list, manual overrides |
@@ -226,7 +226,7 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 
 | Queue | Event | Effect |
 | --- | --- | --- |
-| `upload_match_log` | `UploadMatchLogEvent` | Persist the original decoded bytes to a content-addressed S3 key, create/find the native ingest job and commit its ingest request (carrying the upload's `correlation_id`/`channel_id`/`message_id`) in the same transaction |
+| `upload_match_log` | `UploadMatchLogEvent` | Persist the original decoded bytes to a content-addressed S3 key, create/find the native ingest job and commit its ingest request (carrying the upload's `correlation_id`/`channel_id`/`message_id` and what the log lacks) in the same transaction |
 | `stats.ingest.<discipline>` | `ProcessIngestJobEvent` | Process one authorized `ingest_job_id` of that discipline (a job of another discipline is rejected to the DLQ untouched); one queue per selected discipline, each on its own channel, prefetch 2 |
 | `stats.ingest.<discipline>.replay` | `ProcessIngestJobEvent` + `reparse_expected_revision` | Revision-fenced reparse of one DONE job asked for by a tournament-wide reprocess; **no message TTL** (a DONE job is not reaper-recoverable), own `.replay.dlq`, one at a time; declared/consumed only by workers selecting the discipline |
 | `process_tournament_logs` | `ProcessTournamentLogsEvent` | Re-pend the tournament's actual native jobs, each committed with its ingest request in the outbox, including imported raw references |
@@ -267,15 +267,20 @@ lists the selected disciplines' ingest queues.
    500 characters without path separators, `..` or NUL. It hashes the actual bytes (SHA-256),
    stores those same bytes at `logs/{tournament_id}/{content_hash}`, then records the job.
    A failed PUT never creates a dangling job; a failed DB insert may leave an unreferenced object.
+   The match number our lobby code writes into the log (its `owt_match` row) is kept as the file's claim in
+   `ingest_job.lobby_encounter_id`; a log without one, or with a broken one, is stored like any other.
    Imported `raw_ref` values are preserved and remain readable by their job ids.
+   A log written with kills or ultimates switched off is stored and parsed like any other; the reply
+   names what it lacks (`missing_events`: the discipline's `expected_events` that no row proves), and so
+   does `match_log_result`. The console reads the same from the stored events of a done log.
 3. **Deduplicate.** New uploads use `external_id = NULL` and a workspace/content-hash unique key.
    Concurrent uploads of identical bytes return the same job without resetting its status,
    attempts, filename, uploader or hints. Same filename with different bytes creates distinct
    jobs and objects. A same-workspace hash with conflicting discipline/tournament intent returns
    `stats_upload_scope_conflict` (409); invalid owner/game hints return
    `stats_upload_hint_conflict` (422). Different workspaces never deduplicate together.
-4. **Enqueue and claim.** `ProcessIngestJobEvent` carries only `ingest_job_id` plus common event
-   metadata. Processing uses that row's authorized `raw_ref`, checks the stored hash, and commits
+4. **Enqueue and claim.** `ProcessIngestJobEvent` carries `ingest_job_id`, common event metadata and, for
+   an upload, what its result has to echo (`channel_id`, `message_id`, `missing_events`). Processing uses that row's authorized `raw_ref`, checks the stored hash, and commits
    the `processing` claim/attempt before parsing. Ownership is the exact saved
    `(attempts, started_at)` pair, checked before observations, completion and failure writes;
    an explicit retry may reset the attempt budget but cannot revive an old worker's claim.
@@ -315,7 +320,12 @@ lists the selected disciplines' ingest queues.
    the log takes a free cancelled position (kept by tournament-service, `keep_unrecorded_maps`) if its winner
    still has a win left. Several such series are told apart by a position that names the map, then by a bound log
    of the same uploader within 30 minutes. A hinted encounter, then a hinted tournament, where most of each team
-   never met is dropped for the next wider scope. Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
+   never met is dropped for the next wider scope. The log's own match number (`lobby_encounter_id`) comes
+   last: the search runs as if there were none, and only when it ends undecided between several matches does the
+   number choose among exactly those. The chosen game passes the same checks as one picked by time. A tie that holds an
+   observed game, or whose numbered match is decided while another one is still open, is left to an administrator. So
+   a number only ever turns a waiting log into a bound one.
+   Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
    document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
@@ -734,7 +744,7 @@ its deploy stops at the migrations. In this order:
 
    ```
    IMAGE_TAG=<new tag> flock -w 900 /run/lock/owt-db.lock \
-       docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc alembic downgrade factdrop01
+       docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc alembic downgrade lobbynum01
    ```
 
 2. Deploy the previous tag as usual. Its `app-svc` retires the two stats when it starts.

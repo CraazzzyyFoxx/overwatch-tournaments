@@ -1,7 +1,7 @@
 """impact_v3: register the decisive kills stats before a worker writes them.
 
 Revision ID: impactv301
-Revises: factdrop01
+Revises: lobbynum01
 
 ``app-svc`` projects the stat vocabulary when it starts, and the stats worker restarts before it. In between the worker
 rejects every log with a stat that has no active row, so the two rows come with the migration. The projection finds the
@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "impactv301"
-down_revision: str | Sequence[str] | None = "factdrop01"
+down_revision: str | Sequence[str] | None = "lobbynum01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

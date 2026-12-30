@@ -449,12 +449,15 @@ class DraftSelectionService:
         pick: DraftPick,
         *,
         expected_version: int,
+        expected_team_id: int | None = None,
         actor_user_id: int | None = None,
         actor_auth_user_id: int | None = None,
         reason: str = "expiry",
     ) -> DraftResult:
         await self._hold_owner(session, draft_session, pick)
-        rules.validate_current_pick(draft_session, pick, expected_version=expected_version)
+        rules.validate_current_pick(
+            draft_session, pick, expected_version=expected_version, expected_team_id=expected_team_id
+        )
         snapshot = await self.feasibility.load_snapshot(session, draft_session)
         shape = await self.feasibility.resolve_shape(session, draft_session)
         rows = await loaders.rated_rows(session, draft_session)
@@ -509,13 +512,16 @@ class DraftSelectionService:
         *,
         player_id: int | None,
         expected_version: int,
+        expected_team_id: int | None = None,
         actor_user_id: int | None,
         target_role: str | None = None,
     ) -> DraftResult:
         await self._hold_owner(session, draft_session, pick)
         if not draft_session.allow_admin_override:
             raise _err("override_disabled", "Admin override is disabled for this draft")
-        rules.validate_current_pick(draft_session, pick, expected_version=expected_version)
+        rules.validate_current_pick(
+            draft_session, pick, expected_version=expected_version, expected_team_id=expected_team_id
+        )
         if player_id is None:
             raise _err("override_needs_player", "Override requires a player_id", status_code=422)
         player = await self._finalize_manual_pick(

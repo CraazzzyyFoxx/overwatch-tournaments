@@ -70,6 +70,7 @@ async def process_ingest_message(discipline: str, data: dict, msg: RabbitMessage
                     error_message=error.message if error else None,
                     channel_id=event.channel_id,
                     message_id=event.message_id,
+                    missing_events=event.missing_events,
                     logger=log,
                 )
         metrics.count("stats.ingest.processed", 1, attributes={"status": status.value, "discipline": discipline})

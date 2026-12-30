@@ -83,8 +83,8 @@ export type DraftSetup = {
   workspace: Workspace;
   tournament: Tournament;
   /** captains[i] owns draft position i + 1. */
-  captains: [TestUser, TestUser];
-  captainTags: [string, string];
+  captains: TestUser[];
+  captainTags: string[];
   pool: Registration[];
   poolTags: string[];
   session: DraftSession;
@@ -97,14 +97,14 @@ export type DraftSetup = {
 };
 
 /**
- * A draft tournament whose registration is closed and whose formation node is `forming`, with two real captains (tank mains)
- * and eight pool players (four damage, four support): 2 teams × 4 picks, snake.
+ * A draft tournament whose registration is closed and whose formation node is `forming`, with real captains (tank mains,
+ * two unless `captains` says more) and four pool players each (two damage, two support): four picks a team, snake.
  * The session is seeded (`ready`) unless `start` makes it `live`.
  */
 export async function seedDraft(
   api: Api,
   makeUser: (prefix?: string) => Promise<TestUser>,
-  opts: { pickTimeSeconds?: number; start?: boolean } = {}
+  opts: { captains?: number; pickTimeSeconds?: number; start?: boolean } = {}
 ): Promise<DraftSetup> {
   const workspace = await createWorkspace(api);
   const tournament = await createTournament(api, workspace.id, { formation: "draft" });
@@ -113,15 +113,28 @@ export async function seedDraft(
   const formation = await nodeOf(api, tournament.id, "formation");
   await api.put(`/api/v1/admin/balancer/tournaments/${tournament.id}/registration-form`, { form_schema: OW_FORM });
   await transitionNode(api, registration.id, "open");
-  const captains: [TestUser, TestUser] = [await makeUser("capa"), await makeUser("capb")];
-  const captainTags: [string, string] = [battleTag(uniq("CapA")), battleTag(uniq("CapB"))];
-  const captainRegs = [
-    await addRegistration(api, tournament.id, registration.id, { tag: captainTags[0], userId: captains[0].id, roles: [["tank", 3000], ["damage", 2900]] }),
-    await addRegistration(api, tournament.id, registration.id, { tag: captainTags[1], userId: captains[1].id, roles: [["tank", 2950], ["support", 2850]] }),
-  ];
+  const count = opts.captains ?? 2;
+  const captains: TestUser[] = [];
+  const captainTags: string[] = [];
+  const captainRegs: Registration[] = [];
+  for (let i = 0; i < count; i++) {
+    const letter = String.fromCharCode(65 + i);
+    const captain = await makeUser(`cap${letter.toLowerCase()}`);
+    const tag = battleTag(uniq(`Cap${letter}`));
+    const rank = 3000 - i * 50;
+    captains.push(captain);
+    captainTags.push(tag);
+    captainRegs.push(
+      await addRegistration(api, tournament.id, registration.id, {
+        tag,
+        userId: captain.id,
+        roles: [["tank", rank], [i % 2 === 0 ? "damage" : "support", rank - 100]],
+      })
+    );
+  }
   const poolTags: string[] = [];
   const pool: Registration[] = [];
-  for (const [i, role] of ["damage", "damage", "damage", "damage", "support", "support", "support", "support"].entries()) {
+  for (const [i, role] of ["damage", "support"].flatMap((role) => Array<string>(count * 2).fill(role)).entries()) {
     const tag = battleTag(uniq("Dr"));
     poolTags.push(tag);
     pool.push(await addRegistration(api, tournament.id, registration.id, { tag, roles: [[role, 2500 + i * 60]] }));

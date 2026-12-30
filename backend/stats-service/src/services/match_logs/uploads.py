@@ -13,6 +13,7 @@ from shared.clients.s3 import S3Client
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
 from shared.core.social import SocialProvider, normalize_social_handle
+from shared.disciplines import discipline
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.repository import CustomGameRepository, CustomGameRoundRepository
@@ -30,8 +31,9 @@ from src.services.ingest.jobs import lock_object, provenance_classifier
 from src.services.match_logs.admin_reads import _validate_attached_encounter
 from src.services.match_logs.limits import (
     MATCH_NOT_FINISHED_MESSAGE,
-    match_log_finished,
+    lobby_match_number,
     match_log_oversize_message,
+    match_log_row_types,
     max_base64_length,
 )
 from src.services.match_logs.log_records import compute_content_hash, enqueue_ingest_request, log_records_service
@@ -113,7 +115,8 @@ class UploadService:
         if oversize:
             raise HTTPException(status_code=413, detail=Refusal("match_log_too_large", oversize))
         content = self.decode_log_bytes(content, filename)
-        if not match_log_finished(content):
+        row_types = match_log_row_types(content)
+        if "match_end" not in row_types:
             raise HTTPException(status_code=400, detail=Refusal("log_match_not_finished", MATCH_NOT_FINISHED_MESSAGE))
         if custom_game_id is None:
             owner = await self._tournaments.get(session, tournament_id)
@@ -152,6 +155,7 @@ class UploadService:
                 hint_tournament_id=tournament_id,
                 hint_encounter_id=attached_encounter_id,
                 hint_encounter_game_id=None,
+                lobby_encounter_id=lobby_match_number(content),
                 classify_existing=provenance_classifier(s3),
             )
             if _created:
@@ -189,6 +193,7 @@ class UploadService:
                     correlation_id=correlation_id,
                     channel_id=channel_id,
                     message_id=message_id,
+                    missing_events=discipline(job.discipline).missing_events(row_types),
                 )
             await session.commit()
             return job
@@ -301,7 +306,8 @@ class UploadService:
                 oversize = match_log_oversize_message(len(content), max_log_bytes)
                 if oversize:
                     raise HTTPException(status_code=413, detail=Refusal("match_log_too_large", oversize))
-                if not match_log_finished(content):
+                row_types = match_log_row_types(content)
+                if "match_end" not in row_types:
                     raise HTTPException(
                         status_code=400, detail=Refusal("log_match_not_finished", MATCH_NOT_FINISHED_MESSAGE)
                     )
@@ -317,7 +323,11 @@ class UploadService:
                 )
                 uploaded.append(
                     schemas.LogUploadItem(
-                        record_id=record.id, filename=record.filename, attached_encounter_id=record.hint_encounter_id
+                        record_id=record.id,
+                        # Not the job's: the same bytes sent before may have come under another name.
+                        filename=filename,
+                        attached_encounter_id=record.hint_encounter_id,
+                        missing_events=discipline(record.discipline).missing_events(row_types),
                     )
                 )
             except HTTPException as exc:

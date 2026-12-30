@@ -140,9 +140,20 @@ def _canonical_json(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
+_SUBMITTED_PREFIX = "stats/raw/"
+
+
 def raw_ref_for(workspace_id: int, sha256: str) -> str:
     """Original bytes by content: never by filename or external id."""
-    return f"stats/raw/{workspace_id}/{sha256}"
+    return f"{_SUBMITTED_PREFIX}{workspace_id}/{sha256}"
+
+
+def is_submitted_document(raw_ref: str) -> bool:
+    """Whether ``submit_document`` stored these bytes (uploads and fetches live under ``logs/``).
+
+    Cheap enough for a listing; a decision about the job itself reads its envelope (``provenance_classifier``).
+    """
+    return raw_ref.startswith(_SUBMITTED_PREFIX)
 
 
 def envelope_for(workspace_id: int, doc: MatchDoc, producer: Producer) -> tuple[str, bytes]:

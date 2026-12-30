@@ -1124,8 +1124,17 @@ export interface PickBanRulesPreview {
 // ─── Predictions ────────────────────────────────────────────────────────────
 
 /** The podium prediction round of a tournament: its state, the viewer's own picks and, once theirs to see, the shares. */
-export type TournamentPredictions = Omit<Schema<"tournament.TournamentPredictions">, "state"> & {
+export type TournamentPredictions = Omit<
+  Schema<"tournament.TournamentPredictions">,
+  "state" | "second"
+> & {
   state: "unavailable" | "open" | "closed" | "finished";
+  second: SecondPredictions | null;
+};
+
+/** The separate round between the group and the playoff, on the playoff's teams; `expected` until they are known. */
+export type SecondPredictions = Omit<Schema<"tournament.SecondPredictions">, "state"> & {
+  state: "expected" | "open" | "closed" | "finished";
 };
 
 export type TournamentPredictionRow = Schema<"tournament.TournamentPredictionRow">;

@@ -14,7 +14,8 @@ IMAGE=postgres:19.0 # production's
 DB=owt_copy
 
 exec 9>"$MIRROR_DIR/.restore.lock"
-flock -n 9 || { echo "another restore is running" >&2; exit 1; }
+# A base backup or a WAL restore (wal.sh) takes minutes: skipping the night for it would leave the dump unproven.
+flock -w 7200 9 || { echo "another restore is still running after two hours" >&2; exit 1; }
 
 # Only today's: a mirror that failed must not have yesterday's dump pass for it.
 SOURCE="$MIRROR_DIR/pg/${HOSTTAG:-moscow}"
