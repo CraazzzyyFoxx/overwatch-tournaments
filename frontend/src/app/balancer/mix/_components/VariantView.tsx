@@ -3,7 +3,7 @@
 import { Fragment, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 
-import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, pointerWithin, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 
 import { teamAccent } from "@/app/balancer/mix/pickup-chrome";
 import { InlineEditText } from "@/components/kit/InlineEditText";
@@ -103,6 +103,7 @@ export function VariantView({
             seat={seat}
             owner={owner}
             teamIndex={teamIndex}
+            lane={group.lane}
             canDrag={canDrag}
             activeDrag={activeDrag}
             away={awayUuids?.has(seat.uuid) ?? false}
@@ -122,6 +123,8 @@ export function VariantView({
   return (
     <DndContext
       sensors={sensors}
+      // The seat under the pointer, not the nearest one: a drop on a seat that cannot swap must not reach its neighbour.
+      collisionDetection={pointerWithin}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveDrag(null)}

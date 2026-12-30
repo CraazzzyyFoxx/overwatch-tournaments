@@ -56,7 +56,15 @@ async function mount(node: ReactNode) {
 const mountPreview = (value: PickupSeat) => mount(<SeatDragPreview seat={value} owner={OW_OWNER} />);
 const mountRow = (value: PickupSeat) =>
   mount(
-    <SeatRow seat={value} owner={OW_OWNER} teamIndex={0} canDrag activeDrag={null} onMakeCaptain={() => {}} />
+    <SeatRow
+      seat={value}
+      owner={OW_OWNER}
+      teamIndex={0}
+      lane={null}
+      canDrag
+      activeDrag={null}
+      onMakeCaptain={() => {}}
+    />
   );
 
 beforeEach(() => {

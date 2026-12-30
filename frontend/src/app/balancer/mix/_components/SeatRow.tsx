@@ -17,7 +17,21 @@ import { cn } from "@/lib/utils";
 
 import type { MixOwner, PickupSeat } from "../pickup-lineup";
 
-export type ActiveSeatDrag = { uuid: string; role: string; teamIndex: number; seat: PickupSeat };
+export type ActiveSeatDrag = {
+  uuid: string;
+  role: string;
+  teamIndex: number;
+  /** `null` outside any lane. */
+  lane: number | null;
+  seat: PickupSeat;
+};
+
+/** The server's rule for a swap: one role, and either two teams or two lanes of one team. */
+function canSwap(first: ActiveSeatDrag, second: ActiveSeatDrag): boolean {
+  if (first.role !== second.role) return false;
+  if (first.teamIndex !== second.teamIndex) return true;
+  return first.lane != null && second.lane != null && first.lane !== second.lane;
+}
 
 /** The block of a seat, tall enough to be read across a desk. A phone keeps both teams side by side: the rank goes under the name. */
 const SEAT_CLASS = cn(
@@ -35,14 +49,14 @@ export function EmptySeat() {
  * One seat as a block of its own: the role, the crest, the name, the rank the solver balanced on.
  *
  * Wired as both drag source and drop target under the same id (dnd-kit tracks the two registries independently, so
- * this is safe): drag it onto another team's seat of the same role to swap them. Cross-role or same-team drops are
- * still accepted here and left to the server's 422 -- this only dims a target that obviously cannot work, it does not
- * duplicate that validation.
+ * this is safe): drag it onto a seat it can swap with (`canSwap`). No other seat is a target, so a drop there does
+ * nothing.
  */
 export function SeatRow({
   seat,
   owner,
   teamIndex,
+  lane,
   canDrag,
   activeDrag,
   away = false,
@@ -53,6 +67,8 @@ export function SeatRow({
   seat: PickupSeat;
   owner: MixOwner;
   teamIndex: number;
+  /** The lane the seat stands on; `null` in a table without lanes. */
+  lane: number | null;
   canDrag: boolean;
   activeDrag: ActiveSeatDrag | null;
   /** Stepped away but still seated in this lineup (spec §7.4). */
@@ -67,16 +83,15 @@ export function SeatRow({
   const tRoom = useTranslations("mixes.room");
   const tTeams = useTranslations("mixes.teams");
   const tLineup = useTranslations("mixes.lineup");
-  const dragData: ActiveSeatDrag = { uuid: seat.uuid, role: seat.role, teamIndex, seat };
+  const dragData: ActiveSeatDrag = { uuid: seat.uuid, role: seat.role, teamIndex, lane, seat };
   const draggable = useDraggable({ id: seat.uuid, data: dragData, disabled: !canDrag });
-  const droppable = useDroppable({ id: seat.uuid, data: dragData, disabled: !canDrag });
+  const droppable = useDroppable({
+    id: seat.uuid,
+    data: dragData,
+    disabled: activeDrag == null || !canSwap(activeDrag, dragData)
+  });
   const slotLabel = useSlotLabel(owner.ontology);
-  const isDropReady =
-    droppable.isOver &&
-    activeDrag != null &&
-    activeDrag.uuid !== seat.uuid &&
-    activeDrag.role === seat.role &&
-    activeDrag.teamIndex !== teamIndex;
+  const isDropReady = droppable.isOver;
   const name = (
     <PersonLabel
       display={seat.display}
