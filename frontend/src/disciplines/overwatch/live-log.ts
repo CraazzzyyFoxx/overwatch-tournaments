@@ -67,6 +67,12 @@ export default class WorkshopLogReader implements LiveLogReader {
     return lines.flatMap((line) => this.read(line.replace(/\r$/, "")) ?? []);
   }
 
+  /** Only a `match_end` with its whole score: any other row the game may still go on writing. */
+  settle(): LiveLogEvent[] {
+    const [, type, , ...data] = fieldsOf(this.rest);
+    return type?.trim() === "match_end" && data[2] ? this.push("\n") : [];
+  }
+
   private read(line: string): LiveLogEvent | null {
     const [, type, stamp = "", ...data] = fieldsOf(line);
     const time = Number.parseFloat(stamp);

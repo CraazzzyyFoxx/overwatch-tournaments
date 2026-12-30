@@ -488,6 +488,66 @@ describe("while the match is on air", () => {
       expect(states()).toEqual([0, 10]);
     });
 
+    // The server takes such a log: the game may leave out the last line break.
+    const CUT = END.trimEnd();
+
+    it("uploads a log whose last row has no line break, once it has been quiet", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(CUT);
+      await tick(16_000);
+      expect(upload).not.toHaveBeenCalled();
+      await tick(10_000);
+      expect(upload).toHaveBeenCalledTimes(1);
+      // The cut row is growth, but says nothing until the file is quiet.
+      expect(states()).toEqual([0, 0, 600]);
+      expect(reports().at(-1)?.state).toMatchObject({ finished: true, score: [2, 1] });
+    });
+
+    it("uploads such a log that was finished when it was first seen, and tells nothing", async () => {
+      await open(PLAYED);
+      write(START + CUT);
+      await tick(30_000);
+      expect(upload).toHaveBeenCalledTimes(1);
+      expect(reportLive).not.toHaveBeenCalled();
+    });
+
+    it("tells the end to the match page when the room is left before the next look", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(END);
+      await act(async () => root.render(<Probe live={{ ...PLAYED, encounterId: 8 }} />));
+      await tick(30_000);
+      expect(states()).toEqual([0, 600]);
+      expect(reportLive.mock.calls.map(([, encounterId]) => encounterId)).toEqual([7, 7]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not tell the end twice when the room is left after it", async () => {
+      await open(PLAYED);
+      write(START);
+      await tick();
+      write(END);
+      await tick();
+      await act(async () => root.unmount());
+      await tick(30_000);
+      expect(states()).toEqual([0, 600]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not read a file the server would refuse for its size", async () => {
+      const slice = vi.spyOn(Blob.prototype, "slice");
+      await open(PLAYED);
+      files.set("huge.txt", { lastModified: Date.now(), body: new Uint8Array(25 * 1024 * 1024 + 1) });
+      await tick(30_000);
+      expect(slice).not.toHaveBeenCalled();
+      // Sent as before, and the server says why it does not take it.
+      expect(upload).toHaveBeenCalledTimes(1);
+      slice.mockRestore();
+    });
+
     it("reads nothing for an account that uploads by hand", async () => {
       setting.autoUpload = false;
       const list = vi.spyOn(folder, "values");

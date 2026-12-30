@@ -61,6 +61,25 @@ describe("a sample log", () => {
     expect(reader.finished).toBe(false);
     expect(reader.push("3\n")[0].report.team).toEqual(["A1"]);
   });
+
+  it("believes a match_end without a line break once the file is quiet, and no other row", () => {
+    const { reader } = read(START + row("match_end", 60, 2, 1, 3).trimEnd());
+    expect(reader.settle()).toEqual([{ time: 60, report: { map: "Ilios", team: ["A1"], opponents: ["H1", "H2"], won: true } }]);
+    expect(reader).toMatchObject({ finished: true, standing: { state: { score: [1, 3] } } });
+    expect(reader.settle()).toEqual([]);
+
+    for (const rest of ["", "[00:00:00],match_e", "[00:00:00],match_end,60,2,1", "[00:00:00],match_end,60,2,1,"]) {
+      const cut = read(START + rest).reader;
+      expect(cut.settle()).toEqual([]);
+      expect(cut.finished).toBe(false);
+    }
+    // A kill cut in the middle is read when the game writes the rest.
+    const line = kill(10, "H1");
+    const { reader: midway } = read(START + line.slice(0, 40));
+    midway.settle();
+    midway.push(line.slice(40));
+    expect(midway.standing?.state.feed).toEqual([{ at: 10, player: "H1", victim: "A1" }]);
+  });
 });
 
 describe("a kill streak", () => {

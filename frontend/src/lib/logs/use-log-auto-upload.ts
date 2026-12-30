@@ -71,14 +71,14 @@ interface TrackedLog {
 }
 
 interface LiveReading {
-  discipline: string;
+  match: LiveMatch;
   reader: LiveLogReader;
   decoder: TextDecoder;
   offset: number;
   /** Finished when the watcher first saw it: news to nobody. */
   old: boolean;
-  /** The state told last: when, and how much of the file it was read from. */
-  told: { at: number; offset: number };
+  /** The state told last: when, how much of the file it was read from, and whether it was the end. */
+  told: { at: number; offset: number; finished: boolean };
 }
 
 const LOCK_NAME = "aqt-log-auto-upload";
@@ -97,8 +97,13 @@ const LIVE_NEWS_S = 8;
 const LIVE_ATTEMPTS = 3;
 const UPLOAD_MS = 60_000;
 const FEED_SIZE = 8;
+/** The server's `max_match_log_bytes`: it takes no larger log. */
+const MAX_LOG_BYTES = 25 * 1024 * 1024;
 
 const stampOf = (file: LogFileEntry) => `${file.lastModified}:${file.size}`;
+
+const stateReport = (log: string, { map, standing }: LiveLogReader): CastLiveReport | null =>
+  standing && { log, map, ...standing };
 
 /** Why the server did not take one file of an upload. */
 export const refusedFile = ({ error, status, fields }: LogUploadError) =>
@@ -212,20 +217,25 @@ export function useLogAutoUpload({
         }
       }
 
-      /** What the game has written since the last look. */
-      async function read(log: TrackedLog, entry: LogFileEntry, discipline: string): Promise<LiveLogEvent[]> {
+      /** What the game has written since the last look; `quiet` when it has stopped. */
+      async function read(log: TrackedLog, entry: LogFileEntry, match: LiveMatch, quiet: boolean): Promise<LiveLogEvent[]> {
         // Shorter than what was seen of it: another file under the same name.
         if (entry.size < (log.live?.offset ?? log.firstSize)) {
           log.live = null;
           log.firstSize = entry.size;
         }
+        if (entry.size > MAX_LOG_BYTES) {
+          log.live = null;
+          return [];
+        }
         const events: LiveLogEvent[] = [];
-        const reader = log.live?.reader ?? liveLogReader(discipline);
+        const reader = log.live?.reader ?? liveLogReader(match.discipline);
         if (!reader) return events;
         const live = log.live ?? {
-          discipline, reader, decoder: new TextDecoder(), offset: 0, old: false, told: { at: 0, offset: 0 }
+          match, reader, decoder: new TextDecoder(), offset: 0, old: false, told: { at: 0, offset: 0, finished: false }
         };
-        if (live.old || live.offset === entry.size) return events;
+        if (live.old) return events;
+        if (live.offset === entry.size) return quiet ? live.reader.settle() : events;
         try {
           const file = await entry.handle.getFile();
           const readTo = async (end: number) => {
@@ -235,6 +245,7 @@ export function useLogAutoUpload({
           };
           if (!log.live) {
             await readTo(Math.min(log.firstSize, entry.size));
+            live.reader.settle();
             live.old = live.reader.finished;
           }
           if (!live.old) await readTo(entry.size);
@@ -243,20 +254,23 @@ export function useLogAutoUpload({
           return [];
         }
         log.live = live;
-        return live.old ? [] : events;
+        if (live.old) return [];
+        return quiet ? [...events, ...live.reader.settle()] : events;
       }
 
       async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
-        for (const { time, report } of await read(log, entry, match.discipline)) {
+        for (const { time, report } of await read(log, entry, match, Date.now() - log.since >= QUIET_MS)) {
           if (match.onAir && log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
         }
         const { live } = log;
-        if (!live || live.old || live.offset <= live.told.offset) return;
-        const { map, finished, standing } = live.reader;
-        if (!standing || (!finished && Date.now() - live.told.at < STATE_MS)) return;
-        // Nothing the game writes after the end changes the state.
-        live.told = { at: Date.now(), offset: finished ? Infinity : live.offset };
-        await tell(match, { log: entry.name, map, ...standing });
+        // Nothing the game writes after the end changes the state. A room that is left tells it in `finish`.
+        if (!live || live.old || live.told.finished || signal.aborted) return;
+        const { finished } = live.reader;
+        if (!finished && (live.offset === live.told.offset || Date.now() - live.told.at < STATE_MS)) return;
+        const report = stateReport(entry.name, live.reader);
+        if (!report) return;
+        live.told = { at: Date.now(), offset: live.offset, finished };
+        await tell(match, report);
       }
 
       async function send(log: TrackedLog, entry: LogFileEntry, map: string | null) {
@@ -356,7 +370,7 @@ export function useLogAutoUpload({
             const log = tracked.get(entry.name);
             // Only a log that was followed is known to have ended.
             if (!log?.live || log.tried) continue;
-            await read(log, entry, log.live.discipline);
+            await read(log, entry, log.live.match, true);
             if (!log.live?.reader.finished || log.live.old) continue;
             let last = entry;
             for (let left = LIVE_POLL_TICKS; left > 0; left -= 1) {
@@ -366,7 +380,12 @@ export function useLogAutoUpload({
               if (stampOf(next) !== stampOf(last)) left = LIVE_POLL_TICKS + 1;
               last = next;
             }
-            await send(log, last, log.live.reader.map);
+            const { match, reader, told } = log.live;
+            const report = told.finished ? null : stateReport(entry.name, reader);
+            await Promise.all([
+              report && castMatchService.reportLive(match.workspaceId, match.encounterId, report).catch(() => undefined),
+              send(log, last, reader.map)
+            ]);
           }
         } finally {
           end.abort();

@@ -295,6 +295,8 @@ export interface LiveLogReader {
   readonly standing: (Pick<CastLiveReport, "team" | "opponents"> & { state: CastLiveState }) | null;
   /** The next piece of the file, cut anywhere. */
   push(text: string): LiveLogEvent[];
+  /** The file has stopped growing: its end counts even if the game has not closed the last line. */
+  settle(): LiveLogEvent[];
 }
 
 /** One module's lazy renderers for the slots of family `S`. */
