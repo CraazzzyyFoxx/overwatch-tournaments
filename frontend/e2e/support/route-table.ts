@@ -686,6 +686,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/users/overview/catalog","auth":"none","success":200,"table":"stats.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/users/overview/stats","auth":"none","success":200,"table":"stats.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/users/search","auth":"none","success":200,"table":"app.ReadRoutes"},
+  {"method":"GET","pattern":"/api/v1/users/sub-roles","auth":"none","success":200,"table":"stats.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/workspaces","auth":"optional","success":200,"table":"app.ReadRoutes"},
   {"method":"POST","pattern":"/api/v1/workspaces","auth":"required","success":201,"table":"app.WorkspaceWriteRoutes"},
   {"method":"DELETE","pattern":"/api/v1/workspaces/{id}","auth":"required","success":204,"table":"app.WorkspaceWriteRoutes"},
