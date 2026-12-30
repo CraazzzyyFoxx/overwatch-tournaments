@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from types import SimpleNamespace
@@ -17,7 +16,7 @@ from shared.domain.bracket import generate_bracket
 from shared.domain.flow.validate import FlowEdgeSpec, FlowNodeSpec
 from shared.domain.stage_ranking import Seat, StageEncounter
 from src.domain import odds
-from src.domain.odds import OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
+from src.domain.odds import NoOdds, OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
 
 
 def _item(item_id: int, teams: Iterable[int], kind: StageItemType = StageItemType.GROUP, order: int = 0) -> Any:
@@ -348,9 +347,154 @@ def test_an_unfinished_series_is_never_read_and_a_seed_gives_one_answer() -> Non
     assert (clean[:40] == _places(with_scores(0.0), sims=40, seed=5)).all()
 
 
-def test_a_run_out_of_time_still_gives_its_minimum() -> None:
-    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, (1, 2), StageItemType.SINGLE_BRACKET))
-    plan = _plan((1, 2), _drawn(stage, (1, 2)))
-    places = simulate(plan, np.zeros(2), np.eye(2), sims=1000, seed=1, seconds=0)
-    assert len(places) == odds.MIN_SIMS
-    assert Counter(places[:, 0].tolist()).keys() == {1, 2}
+def _group_and_final(scores: dict[tuple[int, int], tuple[int, int]], *, preview: OddsStage) -> OddsPlan:
+    """A finished round robin whose top two go to a final that is still a draft."""
+    teams = sorted({team for pair in scores for team in pair})
+    group = _stage(StageType.ROUND_ROBIN, _item(1, teams), stage_id=1)
+    played = [_encounter(i, i, pair, score, item=1) for i, (pair, score) in enumerate(scores.items(), 1)]
+    return _plan(
+        teams,
+        OddsStage(group, status="completed", encounters=played),
+        preview,
+        nodes=[
+            _node(1, FlowNodeKind.STAGE, group),
+            _node(2, FlowNodeKind.FILTER, mode="top", n=2),
+            _node(3, FlowNodeKind.STAGE, preview.stage),
+        ],
+        edges=_wire((1, "ranking", 2, "ranking"), (2, "passed", 3, "participants")),
+    )
+
+
+@pytest.mark.parametrize("stage_type", [StageType.SINGLE_ELIMINATION, StageType.ROUND_ROBIN])
+def test_a_stage_taken_back_to_draft_is_seated_again_from_the_corrected_group(stage_type: StageType) -> None:
+    """Teams 1 and 2 were seated and drawn; a correction then put 3 above 2."""
+    kind = StageItemType.GROUP if stage_type == StageType.ROUND_ROBIN else StageItemType.SINGLE_BRACKET
+    final = _stage(stage_type, _item(2, (1, 2), kind), stage_id=2)
+    preview = _drawn(final, (1, 2), first_id=50, best_of=1, status="draft")
+    corrected = {(1, 2): (2, 0), (1, 3): (2, 0), (2, 3): (0, 2)}
+    places = _places(_group_and_final(corrected, preview=preview), strengths=(1.0, 0.0, 0.0), sims=2000)
+    assert (places[:, 1] == 3).all()
+    # Still the one map the organizer set for the drawn match.
+    assert (places[:, 0] == 1).mean() == pytest.approx(1 / (1 + np.exp(-1.0)), abs=4 * 0.5 / 2000**0.5)
+
+    # An import names its own seats, and three teams do not fit a bracket drawn for two.
+    kept = _group_and_final(corrected, preview=replace(preview, imported=True))
+    assert (_places(kept)[:, 2] == 3).all()
+    grown = _group_and_final(corrected, preview=preview)
+    top_three = [_node(2, FlowNodeKind.FILTER, mode="top", n=3) if n.id == 2 else n for n in grown.nodes]
+    assert refusal(replace(grown, nodes=top_three)) == "waiting"
+
+
+def test_an_empty_leaderboard_crowns_nobody() -> None:
+    stage = _stage(StageType.ROUND_ROBIN, _item(1, (1, 2)))
+    played = OddsStage(stage, status="completed", encounters=[_encounter(1, 1, (1, 2), (2, 0), item=1)])
+
+    def board(**config: Any) -> OddsPlan:
+        nodes = [
+            _node(1, FlowNodeKind.STAGE, stage),
+            _node(2, FlowNodeKind.FILTER, **config),
+            _node(3, FlowNodeKind.LEADERBOARD),
+        ]
+        edges = _wire((1, "ranking", 2, "ranking"), (2, "passed", 3, "ranking"))
+        return _plan((1, 2), played, nodes=nodes, edges=edges)
+
+    assert refusal(board(mode="manual")) == "waiting"  # the organizer has chosen nobody yet
+    assert refusal(board(mode="swiss_status", swiss_status="qualified")) == "waiting"
+    assert _places(board(mode="manual", manual=[2]), sims=5).tolist() == [[2, 1]] * 5
+
+
+def test_a_bracket_whose_size_the_results_decide_has_to_wait() -> None:
+    """One best-of-two round, a win qualifies: nobody, one, two teams go through, or both matches are drawn."""
+    swiss = _stage(StageType.SWISS, _item(1, (1, 2, 3, 4)), max_rounds=1, best_of_default=2, swiss_qualify_wins=1)
+    playoff = _stage(StageType.SINGLE_ELIMINATION, stage_id=2)
+    plan = _plan(
+        (1, 2, 3, 4),
+        OddsStage(swiss, status="live"),
+        OddsStage(playoff, status="draft"),
+        nodes=[
+            _node(1, FlowNodeKind.STAGE, swiss),
+            _node(2, FlowNodeKind.FILTER, mode="swiss_status", swiss_status="qualified"),
+            _node(3, FlowNodeKind.STAGE, playoff),
+        ],
+        edges=_wire((1, "ranking", 2, "ranking"), (2, "passed", 3, "participants")),
+    )
+    with pytest.raises(NoOdds) as refused:
+        _places(plan)
+    assert refused.value.status == "waiting"
+    # A match that cannot be drawn always sends two.
+    swiss.best_of_default = 3
+    assert refusal(plan) is None
+    assert {tuple(sorted(row)) for row in _places(plan).tolist()} == {(1, 2, 3, 4)}
+
+
+def test_a_real_tie_shares_the_place_and_only_a_cut_breaks_it() -> None:
+    def board(teams: Sequence[int], *, cut: int | None = None) -> OddsPlan:
+        stage = _stage(StageType.ROUND_ROBIN, _item(1, teams), best_of_default=2)
+        nodes = [_node(1, FlowNodeKind.STAGE, stage), _node(2, FlowNodeKind.LEADERBOARD)]
+        edges = [(1, "ranking", 2, "ranking")]
+        stages = [_drawn(stage, teams, best_of=2, status="live")]
+        if cut is not None:
+            final = _stage(StageType.SINGLE_ELIMINATION, stage_id=2)
+            stages.append(OddsStage(final, status="draft"))
+            nodes += [_node(3, FlowNodeKind.FILTER, mode="top", n=cut), _node(4, FlowNodeKind.STAGE, final)]
+            edges += [(1, "ranking", 3, "ranking"), (3, "passed", 4, "participants")]
+        return _plan(teams, *stages, nodes=nodes, edges=_wire(*edges))
+
+    places = _places(board((1, 2)), sims=4000)
+    assert {tuple(row) for row in places.tolist()} == {(1, 1), (1, 2), (2, 1)}
+    assert (places == 1).mean(axis=0) == pytest.approx([3 / 4] * 2, abs=4 * 0.5 / 4000**0.5)
+
+    # Four teams, two of which go on: a tie across the line is broken there, one on either side of it stands.
+    rows = {tuple(sorted(row)) for row in _places(board((1, 2, 3, 4), cut=2), sims=2000).tolist()}
+    assert (1, 1, 3, 3) in rows
+    assert all(sum(place <= 2 for place in row) == 2 for row in rows)
+
+
+def test_the_final_of_a_two_team_double_elimination_is_not_a_leftover_reset() -> None:
+    """Winner and loser of the opener both go to the Grand Final, as both finalists go to a second one."""
+    p = 1 / (1 + np.exp(-1.0))
+    best_of_five = p**3 * (1 + 3 * (1 - p) + 6 * (1 - p) ** 2)
+    for reset in ("no_reset", "with_reset"):
+        stage = _stage(
+            StageType.DOUBLE_ELIMINATION, _item(1, (1, 2), StageItemType.BRACKET_UPPER), de_grand_final_type=reset
+        )
+        drawn = _drawn(stage, (1, 2))
+        plan = _plan((1, 2), replace(drawn, best_of={1: 1, 2: 5}))
+        won = (_places(plan, sims=4000, strengths=(1.0, 0.0)) == 1).mean(axis=0)[0]
+        assert won == pytest.approx(best_of_five, abs=4 * 0.5 / 4000**0.5), reset
+
+    # The second Grand Final of a first one that was taken back is a leftover: it is played or not, as that one ends.
+    final = _before_the_grand_final("with_reset")
+    drawn = final.stages[0]
+    last = drawn.encounters[-1].id
+    leftover = replace(
+        drawn,
+        encounters=[*drawn.encounters, _encounter(99, 4, (None, None))],
+        best_of={**drawn.best_of, 99: 3},
+        links=[*drawn.links, OddsLink(last, 1, 99, 1), OddsLink(last, 2, 99, 2)],
+    )
+    assert (_places(replace(final, stages=[leftover])) == _places(final)).all()
+
+
+def test_a_run_out_of_time_gives_what_it_has_or_says_that_it_is_too_little(monkeypatch) -> None:
+    plan, _, _ = _groups_into_playoff()
+    clock = iter(range(10**9))
+    monkeypatch.setattr(odds.time, "monotonic", lambda: next(clock))  # a second passes at every look
+
+    def run(deadline: float) -> np.ndarray:
+        nonlocal clock
+        clock = iter(range(10**9))
+        return simulate(plan, np.zeros(26), np.eye(26), sims=400, seed=1, deadline=deadline)
+
+    whole = run(10**9)
+    looks = next(clock) - 1
+    assert len(whole) == 400
+    part = run(looks * 3 // 4)
+    assert odds.MIN_SIMS <= len(part) < 400
+    assert (part == whole[: len(part)]).all()
+    for deadline in (looks // 4, 3, 0):  # also inside the very first simulation
+        with pytest.raises(NoOdds) as refused:
+            run(deadline)
+        assert refused.value.status == "failed"
+    clock = iter(range(10**9))
+    assert refusal(plan, deadline=3) == "failed"
