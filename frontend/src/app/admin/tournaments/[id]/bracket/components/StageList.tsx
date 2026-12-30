@@ -49,14 +49,18 @@ import flowService from "@/services/flow.service";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { addStageChanges, defaultRule, type FeedRule } from "@/lib/flow/stageFeed";
 import {
+  applyDrop,
   defaultPlace,
+  dropOf,
   insertObstacle,
   insertStageChanges,
   linkInPhase,
+  newStageSource,
   planReorder,
-  samePlan,
+  snapshotOf,
   stagePlaces,
   type Obstacle,
+  type StageDrop,
   type StagePlace
 } from "@/lib/flow/stageOrder";
 import { WordedError } from "@/lib/worded-error";
@@ -64,7 +68,6 @@ import type { FlowChanges, FlowStageCreate } from "@/types/flow.types";
 import type { Stage, StagePairingMode, StageType } from "@/types/tournament.types";
 
 import {
-  BRACKET_STAGE_TYPES,
   getProgressPercent,
   getStageStatus,
   getStageStatusTone,
@@ -138,15 +141,12 @@ export function StageList({
   const places = flowQuery.data ? stagePlaces(flowQuery.data, listed, stageType) : [];
   const place = places.find((each) => each.key === placeKey) ?? defaultPlace(places, stageType);
   // The rule reads the stage above it: the one this stage goes after, or this stage when it is put in front of another.
-  // It has no groups yet, so a rule per group is offered to every type that can get them.
-  const ruleSource: Pick<Stage, "items" | "stage_type"> | undefined = place?.before
-    ? { items: BRACKET_STAGE_TYPES.includes(stageType) ? [] : new Array(2), stage_type: stageType }
-    : (place?.after ?? undefined);
+  const ruleSource = place?.before ? newStageSource(stageType) : (place?.after ?? undefined);
   const ruleTargetType = place?.before?.stage_type ?? stageType;
+  const modes = ruleSource ? modesFor(ruleSource) : [];
   const feedRule =
-    edited && ruleSource && edited.place === place?.key && modesFor(ruleSource).includes(edited.rule.mode)
-      ? edited.rule
-      : (place?.rule ?? defaultRule(place?.before ? undefined : ruleSource));
+    [edited?.place === place?.key ? edited?.rule : null, place?.rule].find((rule) => rule && modes.includes(rule.mode)) ??
+    defaultRule(place?.before ? undefined : ruleSource);
   // Applied while the reorder PATCHes are in flight, so the row stays where it
   // was dropped instead of snapping back until the refetch lands.
   const [pendingOrder, setPendingOrder] = useState<number[] | null>(null);
@@ -174,16 +174,8 @@ export function StageList({
         staleTime: 0
       })
     ]);
-    const layouts = await Promise.all(
-      stages
-        .filter((stage) => stage.has_custom_bracket)
-        .map(async (stage) => {
-          const { template } = await adminService.getStageBracketTemplate(stage.id);
-          return [stage.id, { upper: template?.upper_seeds ?? 0, lower: template?.lower_seeds ?? 0 }] as const;
-        })
-    );
     const matches = new Set(progress.filter((each) => each.total > 0).map((each) => each.stage_id));
-    return { graph, listed: byPhase(stages), facts: { matches, layouts: new Map(layouts) } };
+    return { graph, listed: byPhase(stages), matches };
   };
   const refusal = (obstacle: Obstacle): WordedError => {
     if (obstacle.kind === "started") return new WordedError(t("startedStays", { name: obstacle.stage.name }));
@@ -237,7 +229,7 @@ export function StageList({
       };
       // The first stage is wired by the server; a later one is created with its input in one flow edit.
       if (!bracket || !spot) return (await adminService.createStage(tournamentId, body)).id;
-      const { graph, listed: current, facts } = bracket;
+      const { graph, listed: current, matches } = bracket;
       const added = {
         name: body.name,
         stage: body as FlowStageCreate,
@@ -245,7 +237,7 @@ export function StageList({
         filterName: tFeed("filterName")
       };
       const { after, before } = spot;
-      const obstacle = before && insertObstacle({ graph, name: body.name, type: stageType, before, rule: added.rule, facts });
+      const obstacle = before && insertObstacle({ graph, name: body.name, type: stageType, before, matches });
       if (obstacle) throw refusal(obstacle);
       const saved = await applyFlow(
         before
@@ -265,58 +257,54 @@ export function StageList({
     }
   });
 
-  const reorderMutation = useMutation({
-    meta: { errorTitle: t("reorderError") },
-    mutationFn: (orders: Record<string, number>) =>
-      settleAll(Object.entries(orders).map(([id, order]) => adminService.updateStage(Number(id), { order }))),
-    // Refused or not, some of the updates may be in: the list shows what the server has.
-    onSettled: () => {
-      setPendingOrder(null);
-      onChanged();
-    }
-  });
-
-  const planMove = async ({ arrangement, moved }: Pick<StageMove, "arrangement" | "moved">) => {
-    const { graph, listed: current, facts } = await readBracket();
-    const next = arrangement.flatMap((id) => current.find((stage) => stage.id === id) ?? []);
-    const now = current.find((stage) => stage.id === moved.id);
-    if (!now || next.length !== current.length) throw new WordedError(t("dragAgain"));
-    const plan = planReorder(graph, current, next, now, facts);
+  const planMove = async (drop: StageDrop) => {
+    const { graph, listed: current, matches } = await readBracket();
+    const next = applyDrop(current, drop);
+    const moved = current.find((stage) => stage.id === drop.moved);
+    if (!next || !moved) throw new WordedError(t("dragAgain"));
+    const plan = planReorder(graph, current, next, moved, matches);
     if (plan.kind !== "order" && plan.kind !== "rewire") throw refusal(plan);
-    return plan;
+    setPendingOrder(next.map((stage) => stage.id));
+    return { drop, moved, plan, seen: snapshotOf(graph, current) };
   };
-  const planMutation = useMutation({
-    meta: { errorTitle: t("reorderError") },
-    mutationFn: planMove,
-    onError: () => setPendingOrder(null)
-  });
-
   const closeMove = () => {
     setMove(null);
     setPendingOrder(null);
   };
+  const onMoveSettled = (asked: StageMove | null | undefined) => {
+    if (asked) return setMove(asked);
+    // Written or refused, some of it may be in: the list shows what the server has.
+    closeMove();
+    onChanged();
+  };
+
+  const dragMutation = useMutation({
+    // One at a time: each drag is planned on what the one before it saved.
+    scope: { id: `stage-order-${tournamentId}` },
+    meta: { errorTitle: t("reorderError") },
+    /** The move to ask about; null when the flow agrees with it and the phases are saved. */
+    mutationFn: async (drop: StageDrop): Promise<StageMove | null> => {
+      const { plan, ...planned } = await planMove(drop);
+      if (plan.kind === "rewire") return { ...planned, plan, replanned: false };
+      await settleAll(
+        Object.entries(plan.orders).map(([id, order]) => adminService.updateStage(Number(id), { order }))
+      );
+      return null;
+    },
+    onSettled: onMoveSettled
+  });
+
   const rewireMutation = useMutation({
     meta: { errorTitle: t("reorderError") },
     /** The plan to ask about instead, when somebody edited the flow while the question was open; null once written. */
     mutationFn: async (asked: StageMove): Promise<StageMove | null> => {
-      const plan = await planMove(asked);
+      const { plan, ...planned } = await planMove(asked.drop);
       if (plan.kind === "order") throw new WordedError(t("dragAgain"));
-      if (!samePlan(plan, asked.plan)) {
-        const moved = plan.next.waves.flat().find((stage) => stage.id === asked.moved.id) ?? asked.moved;
-        return { ...asked, moved, plan, replanned: true };
-      }
+      if (planned.seen !== asked.seen) return { ...planned, plan, replanned: true };
       await applyFlow(plan.changes);
       return null;
     },
-    onSuccess: (replanned) => {
-      if (replanned) return setMove(replanned);
-      closeMove();
-      onChanged();
-    },
-    onError: () => {
-      closeMove();
-      onChanged();
-    }
+    onSettled: onMoveSettled
   });
 
   const phaseMutation = useMutation({
@@ -377,17 +365,8 @@ export function StageList({
             items={ordered}
             getId={(stage) => String(stage.id)}
             onReorder={(next, moved) => {
-              const arrangement = next.map((stage) => stage.id);
-              setPendingOrder(arrangement);
-              planMutation.mutate(
-                { arrangement, moved },
-                {
-                  onSuccess: (plan) => {
-                    if (plan.kind === "order") reorderMutation.mutate(plan.orders);
-                    else setMove({ arrangement, moved, plan, replanned: false });
-                  }
-                }
-              );
+              setPendingOrder(next.map((stage) => stage.id));
+              dragMutation.mutate(dropOf(ordered, next, moved));
             }}
           >
             {(stage) => {

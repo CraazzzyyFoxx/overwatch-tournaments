@@ -264,6 +264,17 @@ describe("Dragging a stage", () => {
     expect(failed).toHaveBeenCalledWith(expect.stringContaining("«Плей-офф» уже вышел из черновика"));
   });
 
+  it("asks for another drag when the stage it was dropped next to is gone", async () => {
+    await mount();
+    await dragGroupUp();
+    saved = [group];
+
+    await answer("Переставить");
+    expect(writes).toEqual([]);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(failed).toHaveBeenCalledWith(expect.stringContaining("Перетащите этап ещё раз"));
+  });
+
   it("puts the row back and refetches when the server refuses the edit", async () => {
     applyChanges.mockRejectedValueOnce(new Error("refused"));
     await mount();

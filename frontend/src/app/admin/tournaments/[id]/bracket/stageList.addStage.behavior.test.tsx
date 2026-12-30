@@ -14,7 +14,10 @@ import en from "@/i18n/messages/en.json";
 import type { FlowRead } from "@/types/flow.types";
 import type { Stage } from "@/types/tournament.types";
 
+import { newStageSource } from "@/lib/flow/stageOrder";
+
 import { StageList } from "./components/StageList";
+import { modesFor } from "./components/stage-settings/FeedRuleFields";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -215,6 +218,32 @@ describe("Add stage", () => {
       { id: 9, source: 4, source_port: "teams", target: "stage", target_port: "participants" },
       expect.objectContaining({ source: "stage", source_port: "ranking", target: 5, target_port: "participants" })
     ]);
+  });
+
+  it("offers only the rules a stage without results can answer", () => {
+    expect(modesFor(newStageSource("round_robin"))).toEqual(["all", "top", "per_item_top"]);
+    expect(modesFor(newStageSource("swiss"))).toEqual(["all", "top", "per_item_top"]);
+    expect(modesFor(newStageSource("individual_swiss"))).toEqual(["all", "top"]);
+    expect(modesFor(newStageSource("single_elimination"))).toEqual(["all", "top"]);
+  });
+
+  it("lets everyone through instead of taking over a Swiss verdict from a deleted stage", async () => {
+    const playoff = { ...groups, id: 11, name: "Playoff", stage_type: "single_elimination", node_id: 5 } as Stage;
+    getAdminFlow.mockResolvedValue({
+      nodes: [
+        { id: 4, kind: "formation", name: "Teams", config: {}, status: "completed", position_x: 0, position_y: 0 },
+        { id: 6, kind: "filter", name: "Q", config: { mode: "swiss_status", swiss_status: "qualified" }, status: "pending" },
+        { id: 5, kind: "stage", name: "Playoff", config: {}, status: "draft", stage_id: 11, position_x: 300, position_y: 0 }
+      ],
+      edges: [{ id: 9, source_node_id: 6, source_port: "passed", target_node_id: 5, target_port: "participants" }]
+    });
+    await mount([playoff]);
+
+    await addStageNamed("Groups");
+
+    const [, changes] = applyChanges.mock.calls[0];
+    expect(changes.nodes.map((node: { ref: string }) => node.ref)).toEqual(["stage"]);
+    expect(changes.delete_node_ids).toEqual([6]);
   });
 
   it("says what to clear instead of putting a stage in front of a playoff seated by hand", async () => {

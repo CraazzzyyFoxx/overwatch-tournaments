@@ -24,11 +24,6 @@ export type StageChain = { fed: boolean; waves: Stage[][] };
 /** Who the stage `stage` takes in from `source` once the stages have changed places. */
 export type Advance = { stage: Stage; source: Stage; rule: FeedRule };
 
-type Seeds = { upper: number; lower: number };
-
-/** What the stages hold besides the flow, by stage id: which have matches, and how many seeds each custom bracket takes. */
-export type StageFacts = { matches: ReadonlySet<number>; layouts: ReadonlyMap<number, Seeds> };
-
 /** Why an edit of the flow is not made. */
 export type Obstacle =
   | { kind: "started"; stage: Stage }
@@ -95,8 +90,6 @@ function phasesFor(graph: Graph, arrangement: readonly Stage[]): StageOrders {
   );
 }
 
-const seatsOf = (stage: Stage) => stage.items.flatMap((item) => item.inputs).filter((seat) => seat.team_id !== null);
-
 /**
  * Whether participants can ever reach the node, traced up through filters, formations and stages. A formation with no
  * input makes its teams on its own, and a stage with none plays the teams seated in it by hand.
@@ -110,7 +103,7 @@ function isSupplied(graph: Graph, stages: readonly Stage[], nodeId: number): boo
   if (kind === "registration" || (isLifecycle(kind) && node.status !== "draft")) return true;
   if (incoming.length === 0) {
     const stage = stages.find((each) => each.node_id === nodeId);
-    return kind === "formation" || (stage !== undefined && seatsOf(stage).length > 0);
+    return kind === "formation" || (stage?.items.some((item) => item.inputs.some((seat) => seat.team_id !== null)) ?? false);
   }
   return incoming.every((edge) => isSupplied(graph, stages, edge.source_node_id));
 }
@@ -148,13 +141,18 @@ function neighbours(graph: Graph, nodeId: number, way: "up" | "down"): FlowNodeR
   return [...seen.values()];
 }
 
-/** The registrations, formations and stages a stage takes participants from directly or through filters. */
-const sourcesOf = (graph: Graph, stage: Stage) =>
-  neighbours(graph, stage.node_id, "up")
-    .filter((node) => isLifecycle(kindOf(node)))
-    .map((node) => node.id)
-    .sort((left, right) => left - right)
-    .join();
+/** Everything that decides who a node takes in, up to the nearest registrations, formations and stages. */
+const inputOf = (graph: Graph, nodeId: number): string =>
+  JSON.stringify(
+    graph.edges
+      .filter((edge) => edge.target_node_id === nodeId)
+      .map((edge) => {
+        const source = graph.nodes.find((node) => node.id === edge.source_node_id)!;
+        const from = isLifecycle(kindOf(source)) ? source.id : [source.kind, source.config, inputOf(graph, source.id)];
+        return JSON.stringify([edge.source_port, edge.target_port, from]);
+      })
+      .sort()
+  );
 
 /** Whether a filter means the same once `source` feeds it: no groups or participants picked by name, no Swiss verdict from a stage that gives none. */
 function fitsSource(config: FlowNodeRead["config"], source: Stage): boolean {
@@ -169,55 +167,35 @@ function fitsSource(config: FlowNodeRead["config"], source: Stage): boolean {
 const isSplit = (rule: FeedRule | null) =>
   rule !== null && (rule.mode === "top" || rule.mode === "per_item_top") && rule.upper !== null && rule.upper < rule.n;
 
-/** The seeds a rule passes into a stage of `type` out of `groups` groups; null when they cannot be counted beforehand. */
-function seedsUnder(rule: FeedRule, type: StageType, groups: number | null): Seeds | null {
-  const times = rule.mode === "top" ? 1 : rule.mode === "per_item_top" ? groups : null;
-  if (times === null) return null;
-  const upper = type === "double_elimination" ? Math.min(rule.upper ?? rule.n, rule.n) : rule.n;
-  return { upper: upper * times, lower: (rule.n - upper) * times };
+/** What `stage` holds that a new input may not fit. `teams` are those of the formation that will feed it, if one will. */
+function occupied(stage: Stage, matches: ReadonlySet<number>, teams: ReadonlySet<number>): Obstacle | null {
+  const seats = stage.items.flatMap((item) => item.inputs);
+  const byHand = seats.filter((seat) => seat.team_id !== null && seat.seat_source !== "flow");
+  // The platform seats the formation's other teams around these, each in a seat of its own.
+  const keeps = byHand.length === 0 || (byHand.every((seat) => teams.has(seat.team_id!)) && seats.length >= teams.size);
+  const by = matches.has(stage.id) ? "matches" : stage.has_custom_bracket ? "layout" : keeps ? null : "teams";
+  return by && { kind: "occupied", stage, by };
 }
 
-/** What the stage holds that a new input does not fit. `teams`: who it takes in for sure; `seeds`: how many. */
-function occupied(stage: Stage, facts: StageFacts, teams: ReadonlySet<number>, seeds: Seeds | null): Obstacle | null {
-  const by = facts.matches.has(stage.id)
-    ? "matches"
-    : seatsOf(stage).some((seat) => seat.seat_source !== "flow" && !teams.has(seat.team_id!))
-      ? "teams"
-      : null;
-  if (by) return { kind: "occupied", stage, by };
-  const layout = facts.layouts.get(stage.id);
-  const fits = !stage.has_custom_bracket || (layout?.upper === seeds?.upper && layout?.lower === seeds?.lower && seeds !== null);
-  return fits ? null : { kind: "occupied", stage, by: "layout" };
-}
-
-/** The same for a stage as `next` feeds it: a formation's teams are known by name, a stage's only by their number. */
-function occupiedIn(next: Graph, stages: readonly Stage[], stage: Stage, facts: StageFacts): Obstacle | null {
-  const incoming = next.edges.filter((edge) => edge.target_node_id === stage.node_id);
-  const teams = new Set(
-    (next.results ?? []).flatMap((row) =>
-      row.team_id != null && incoming.some((edge) => edge.source_node_id === row.node_id && edge.source_port === "teams")
-        ? [row.team_id]
-        : []
-    )
+/** The teams of the formation that feeds `stage` directly. */
+function formationTeams(graph: Graph, stage: Stage): Set<number> {
+  const formations = graph.edges.flatMap((edge) =>
+    edge.target_node_id === stage.node_id && edge.source_port === "teams" ? [edge.source_node_id] : []
   );
-  const advance = advanceInto(next, stages, stage);
-  const seeds = teams.size > 0
-    ? { upper: teams.size, lower: 0 }
-    : advance && seedsUnder(advance.rule, stage.stage_type, Math.max(1, advance.source.items.length));
-  return occupied(stage, facts, teams, seeds);
+  return new Set(
+    (graph.results ?? []).flatMap((row) => (row.team_id != null && formations.includes(row.node_id) ? [row.team_id] : []))
+  );
 }
 
-/** The first rule that splits teams between two brackets in `graph` and would feed a stage with one in `next`. */
-function lostSplit(graph: Graph, next: Graph, stages: readonly Stage[]): Obstacle | null {
-  const fedBy = (each: Graph, filter: FlowNodeRead) => {
-    const targets = new Set(neighbours(each, filter.id, "down").map((node) => node.id));
-    return stages.filter((stage) => targets.has(stage.node_id));
-  };
-  for (const filter of next.nodes) {
-    if (kindOf(filter) !== "filter" || !isSplit(ruleOfFilter(filter.config))) continue;
-    const owner = fedBy(graph, filter).find((stage) => stage.stage_type === "double_elimination");
-    const stage = fedBy(next, filter).find((each) => each.stage_type !== "double_elimination");
-    if (owner && stage) return { kind: "split", stage: stage.name, owner };
+/** A rule for two brackets that `next` puts in front of `stage`, which has one; `owner` is the stage it was made for. */
+function lostSplit(graph: Graph, next: Graph, stages: readonly Stage[], stage: Stage): Obstacle | null {
+  if (stage.stage_type === "double_elimination") return null;
+  const reads = (each: Graph, reader: Stage, filter: FlowNodeRead) =>
+    neighbours(each, reader.node_id, "up").some((node) => node.id === filter.id);
+  for (const filter of neighbours(next, stage.node_id, "up")) {
+    if (kindOf(filter) !== "filter" || !isSplit(ruleOfFilter(filter.config)) || reads(graph, stage, filter)) continue;
+    const owner = stages.find((each) => each.stage_type === "double_elimination" && reads(graph, each, filter));
+    if (owner) return { kind: "split", stage: stage.name, owner };
   }
   return null;
 }
@@ -293,7 +271,8 @@ export function planReorder(
   before: readonly Stage[],
   after: readonly Stage[],
   moved: Stage,
-  facts: StageFacts
+  /** The stages that have matches, by id. */
+  matches: ReadonlySet<number>
 ): ReorderPlan {
   const known = new Set(contradictions(graph, before));
   const agrees = (candidate: Graph) => contradictions(candidate, after).every((pair) => known.has(pair));
@@ -337,11 +316,9 @@ export function planReorder(
   const reaches = (candidate: Graph) => held.every((stage) => isSupplied(candidate, before, stage.node_id));
   const next = reaches(graph) ? swapped : feedFirstPlace(graph, swapped, held, holds);
   if (!next || !agrees(next)) return { kind: "unsupported" };
-  const split = lostSplit(graph, next, before);
-  if (split) return split;
   for (const stage of before) {
-    if (sourcesOf(graph, stage) === sourcesOf(next, stage)) continue;
-    const obstacle = occupiedIn(next, before, stage, facts);
+    if (inputOf(graph, stage.node_id) === inputOf(next, stage.node_id)) continue;
+    const obstacle = lostSplit(graph, next, before, stage) ?? occupied(stage, matches, formationTeams(next, stage));
     if (obstacle) return obstacle;
   }
   if (!reaches(next)) return { kind: "unsupported" };
@@ -384,13 +361,26 @@ export function planReorder(
   };
 }
 
-/** Whether two plans write the same and say the same; of a stage only what the organizer is shown counts. */
-export function samePlan(left: ReorderPlan, right: ReorderPlan): boolean {
-  const text = (plan: ReorderPlan) =>
-    JSON.stringify(plan, (_key, value) =>
-      value && typeof value === "object" && "node_id" in value ? [value.id, value.name, value.items.length] : value
-    );
-  return text(left) === text(right);
+/** All a plan is made from, to tell whether somebody edited it since; node names and positions change no plan. */
+export const snapshotOf = (graph: Graph, stages: readonly Stage[]): string =>
+  JSON.stringify([graph.nodes.map(({ id, kind, status, config }) => [id, kind, status, config]), graph.edges, stages]);
+
+/** A drag as a move next to one neighbour, so that it can be made in a list others have changed since. */
+export type StageDrop = { moved: number; side: "before" | "after"; neighbour: number };
+
+export function dropOf(before: readonly Stage[], after: readonly Stage[], moved: Stage): StageDrop {
+  const at = after.indexOf(moved);
+  return at < before.indexOf(moved)
+    ? { moved: moved.id, side: "before", neighbour: after[at + 1].id }
+    : { moved: moved.id, side: "after", neighbour: after[at - 1].id };
+}
+
+/** `stages` with only the dropped stage moved; null when it or its neighbour is gone. */
+export function applyDrop(stages: readonly Stage[], { moved, side, neighbour }: StageDrop): Stage[] | null {
+  const stage = stages.find((each) => each.id === moved);
+  const rest = stages.filter((each) => each.id !== moved);
+  const at = rest.findIndex((each) => each.id === neighbour);
+  return stage && at >= 0 ? rest.toSpliced(side === "before" ? at : at + 1, 0, stage) : null;
 }
 
 /**
@@ -464,8 +454,7 @@ function placeBefore(graph: Graph, stages: readonly Stage[], before: Stage): Sta
   const loose = looseInput(graph, before.node_id);
   if (loose) {
     const rule = loose.filter && ruleOfFilter(loose.filter.config);
-    // A new Swiss has no win or loss threshold yet, so nobody would qualify or be eliminated there.
-    return entryOf(graph, [before]) && placeOf(null, before, rule?.mode === "swiss_status" ? null : rule);
+    return entryOf(graph, [before]) && placeOf(null, before, rule);
   }
   const feed = classifyStageFeed(graph, before.node_id);
   const input = feed.kind === "formed" ? feed.inner : feed;
@@ -501,16 +490,24 @@ export function defaultPlace(places: readonly StagePlace[], type: StageType): St
   return end;
 }
 
-/** Why a new stage of `type` called `name` cannot go in front of `before` with `rule` between them; null when it can. */
+/**
+ * What a rule can read of a stage that is only being created. Groups, where the type has them. No Swiss verdict: it has
+ * no thresholds yet, and an individual Swiss gives neither verdicts nor places per group.
+ */
+export const newStageSource = (type: StageType): Pick<Stage, "items" | "stage_type"> => ({
+  items: BRACKET_STAGE_TYPES.includes(type) || isIndividual(type) ? [] : new Array(2),
+  stage_type: "round_robin"
+});
+
+/** Why a new stage of `type` called `name` cannot go in front of `before`; null when it can. */
 export function insertObstacle(args: {
   graph: Graph;
   name: string;
   type: StageType;
   before: Stage;
-  rule: FeedRule;
-  facts: StageFacts;
+  matches: ReadonlySet<number>;
 }): Obstacle | null {
-  const { graph, name, type, before, rule, facts } = args;
+  const { graph, name, type, before, matches } = args;
   const feed = classifyStageFeed(graph, before.node_id);
   // The new stage takes over this filter; its own rule in front of `before` is a new one.
   if (
@@ -521,7 +518,7 @@ export function insertObstacle(args: {
   ) {
     return { kind: "split", stage: name, owner: before };
   }
-  return occupied(before, facts, new Set(), seedsUnder(rule, before.stage_type, null));
+  return occupied(before, matches, new Set());
 }
 
 /** The one edit that puts a new stage in front of `before`: it takes over that stage's input, feeds it under `rule`, and takes its phase. */

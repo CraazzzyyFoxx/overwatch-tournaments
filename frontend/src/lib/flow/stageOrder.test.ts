@@ -4,15 +4,16 @@ import type { FlowChanges, FlowRead, FlowStageCreate } from "@/types/flow.types"
 import type { Stage, StageType } from "@/types/tournament.types";
 
 import {
+  applyDrop,
   defaultPlace,
+  dropOf,
   insertStageChanges,
   linkInPhase,
   insertObstacle,
   planReorder as planWith,
-  samePlan,
+  snapshotOf,
   stagePlaces,
-  type StageChain,
-  type StageFacts
+  type StageChain
 } from "./stageOrder";
 import { defaultRule, type FeedRule } from "./stageFeed";
 
@@ -58,18 +59,17 @@ const stage = (id: number, name: string, order: number, stage_type: StageType = 
     items: Array.from({ length: items }, () => ({ inputs: [] }))
   }) as unknown as Stage;
 
-/** `of` with these teams seated in it. */
-const seated = (of: Stage, teams: number[], seat_source: "manual" | "flow" = "manual") =>
+/** `of` with these teams seated in it; null is an empty seat. */
+const seated = (of: Stage, teams: (number | null)[], seat_source: "manual" | "flow" = "manual") =>
   ({ ...of, items: [{ inputs: teams.map((team_id) => ({ team_id, seat_source })) }] }) as unknown as Stage;
 
-const NOTHING: StageFacts = { matches: new Set(), layouts: new Map() };
 const planReorder = (
   flow: Parameters<typeof planWith>[0],
   before: Stage[],
   after: Stage[],
   moved: Stage,
-  facts = NOTHING
-) => planWith(flow, before, after, moved, facts);
+  matches: ReadonlySet<number> = new Set()
+) => planWith(flow, before, after, moved, matches);
 
 /** The wires of `flow` once `changes` are saved, as "source>target". */
 function wires(flow: FlowRead, changes: FlowChanges): string[] {
@@ -317,8 +317,8 @@ describe("planReorder", () => {
   });
 
   describe("a stage that already holds something", () => {
-    const up = (p: Stage, g: Stage, facts?: StageFacts, flow: Parameters<typeof planWith>[0] = playoffFirst()) =>
-      planReorder(flow, [p, g], [g, p], g, facts);
+    const up = (p: Stage, g: Stage, matches?: ReadonlySet<number>, flow: Parameters<typeof planWith>[0] = playoffFirst()) =>
+      planReorder(flow, [p, g], [g, p], g, matches);
 
     it("is refused when teams were seated by hand; seats the platform planned are planned again", () => {
       const byHand = seated(playoff, [1, 2]);
@@ -326,27 +326,43 @@ describe("planReorder", () => {
       expect(up(seated(playoff, [1, 2], "flow"), group).kind).toBe("rewire");
     });
 
-    it("keeps hand-made seats when the formation that now feeds it has those teams", () => {
+    it("keeps hand-made seats when its new formation has those teams and there is a seat for each of the others", () => {
       const results = [1, 2, 3].map((team_id) => ({ node_id: FORMATION, port: "teams", team_id }));
       const flow = { ...playoffFirst(), results } as unknown as FlowRead;
-      expect(up(playoff, seated(group, [1, 3]), undefined, flow).kind).toBe("rewire");
-      expect(up(playoff, seated(group, [1, 9]), undefined, flow)).toMatchObject({ kind: "occupied", by: "teams" });
+      expect(up(playoff, seated(group, [1, 3, null]), undefined, flow).kind).toBe("rewire");
+      expect(up(playoff, seated(group, [1, 3]), undefined, flow)).toMatchObject({ kind: "occupied", by: "teams" });
+      expect(up(playoff, seated(group, [1, 9, null]), undefined, flow)).toMatchObject({ kind: "occupied", by: "teams" });
     });
 
     it("is refused when it has matches", () => {
-      expect(up(playoff, group, { ...NOTHING, matches: new Set([playoff.id]) })).toMatchObject({
+      expect(up(playoff, group, new Set([playoff.id]))).toMatchObject({
         kind: "occupied",
         stage: playoff,
         by: "matches"
       });
     });
 
-    it("keeps a custom bracket only for the number of teams it was drawn for", () => {
+    it("is refused when its bracket was drawn by hand", () => {
       const drawn = { ...playoff, has_custom_bracket: true };
-      const layout = (upper: number, lower = 0) => ({ ...NOTHING, layouts: new Map([[drawn.id, { upper, lower }]]) });
-      expect(up(drawn, group, layout(8)).kind).toBe("rewire");
-      expect(up(drawn, group, layout(4))).toMatchObject({ kind: "occupied", by: "layout" });
-      expect(up(drawn, group)).toMatchObject({ kind: "occupied", by: "layout" });
+      expect(up(drawn, group)).toEqual({ kind: "occupied", stage: drawn, by: "layout" });
+    });
+
+    it("counts when the same stage feeds it under another rule", () => {
+      const [first, middle, last] = [stage(1, "A", 0), stage(2, "B", 1), stage(3, "C", 2)];
+      const flow = graph(
+        [[10, "stage"], [20, "stage"], [30, "stage"], [4, "filter", { config: top(4) }], [TOP8, "filter", { config: top(8) }]],
+        [
+          [101, FORMATION, "teams", 10, "participants"],
+          [102, 10, "ranking", 4, "ranking"],
+          [103, 4, "passed", 20, "participants"],
+          [104, 20, "ranking", TOP8, "ranking"],
+          [105, TOP8, "passed", 30, "participants"]
+        ]
+      );
+      const drag = (matches: ReadonlySet<number>) => planReorder(flow, [first, middle, last], [last, first, middle], last, matches);
+      expect(drag(new Set()).kind).toBe("rewire");
+      // B still reads A, but the top 8 of it instead of the top 4.
+      expect(drag(new Set([middle.id]))).toEqual({ kind: "occupied", stage: middle, by: "matches" });
     });
 
     it("counts when it is not dragged itself but gets another feeder", () => {
@@ -378,14 +394,62 @@ describe("planReorder", () => {
     expect(planReorder(flow, [playoff, group], [group, playoff], group).kind).toBe("unsupported");
   });
 
-  it("tells a plan from one made after a rename or a new rule", () => {
-    const plan = planReorder(playoffFirst(), [playoff, group], [group, playoff], group);
-    const again = { ...group, order: 7 };
-    expect(samePlan(plan, planReorder(playoffFirst(), [playoff, group], [group, playoff], group))).toBe(true);
-    expect(samePlan(plan, planReorder(playoffFirst(top(4)), [playoff, group], [group, playoff], group))).toBe(false);
-    const renamed = { ...group, name: "Groups" };
-    expect(samePlan(plan, planReorder(playoffFirst(), [playoff, renamed], [renamed, playoff], renamed))).toBe(false);
-    expect(samePlan(plan, planReorder(playoffFirst(), [playoff, again], [again, playoff], again))).toBe(false);
+  it("sees any edit made since the plan, but not a card renamed or moved on the canvas", () => {
+    const list = [playoff, group];
+    const seen = snapshotOf(playoffFirst(), list);
+    const renamed = playoffFirst();
+    renamed.nodes = renamed.nodes.map((node) => ({ ...node, name: "Renamed", position_x: 5 }));
+    expect(snapshotOf(renamed, list)).toBe(seen);
+    expect(snapshotOf(playoffFirst(top(4)), list)).not.toBe(seen);
+    expect(snapshotOf(playoffFirst(top(8), "ready"), list)).not.toBe(seen);
+    expect(snapshotOf({ ...playoffFirst(), edges: [] }, list)).not.toBe(seen);
+    expect(snapshotOf(playoffFirst(), [playoff, { ...group, order: 7 }])).not.toBe(seen);
+  });
+
+  it("repeats a drag on a list others have changed, moving nothing else", () => {
+    const [a, b, c, d] = ["A", "B", "C", "D"].map((name, index) => stage(index + 1, name, index));
+    const up = dropOf([a, b, c, d], [b, a, c, d], b);
+    expect(applyDrop([a, b, d, c], up)).toEqual([b, a, d, c]);
+    const down = dropOf([a, b, c, d], [b, c, a, d], a);
+    expect(applyDrop([a, b, d, c], down)).toEqual([b, d, c, a]);
+    expect(applyDrop([b, c, d], up)).toBeNull();
+    expect(applyDrop([a, c, d], up)).toBeNull();
+  });
+
+  it("does not hold a split against a stage that read it before the move too", () => {
+    const [first, second] = [stage(3, "First", 0), stage(4, "Second", 1)];
+    const de = stage(1, "DE", 2, "double_elimination");
+    const lower = stage(2, "Lower", 2);
+    const flow = graph(
+      [[10, "stage"], [20, "stage"], [30, "stage"], [40, "stage"], [TOP8, "filter", { config: { ...top(8), upper: 4 } }]],
+      [
+        [101, FORMATION, "teams", 30, "participants"],
+        [102, 30, "ranking", 40, "participants"],
+        [103, 40, "ranking", TOP8, "ranking"],
+        [104, TOP8, "passed", 10, "participants"],
+        [105, TOP8, "passed", 20, "participants"]
+      ]
+    );
+    expect(planReorder(flow, [first, second, de, lower], [second, first, de, lower], second).kind).toBe("rewire");
+  });
+
+  it("does not hold a split or matches of another division against a move", () => {
+    const de = stage(1, "DE", 1, "double_elimination");
+    const lower = stage(2, "Lower", 1);
+    const [first, second] = [stage(3, "First", 0), stage(4, "Second", 1)];
+    const flow = graph(
+      [[10, "stage"], [20, "stage"], [30, "stage"], [40, "stage"], [7, "formation"], [8, "stage"], [TOP8, "filter", { config: { ...top(8), upper: 4 } }]],
+      [
+        [101, 7, "teams", 8, "participants"],
+        [102, 8, "ranking", TOP8, "ranking"],
+        [103, TOP8, "passed", 10, "participants"],
+        [104, TOP8, "passed", 20, "participants"],
+        [105, FORMATION, "teams", 30, "participants"],
+        [106, 30, "ranking", 40, "participants"]
+      ]
+    );
+    const matches = new Set([de.id, lower.id]);
+    expect(planReorder(flow, [first, de, lower, second], [second, first, de, lower], second, matches).kind).toBe("rewire");
   });
 
   it("refuses to swap a stage of players with a stage of teams", () => {
@@ -486,35 +550,22 @@ describe("a place for a new stage", () => {
     expect(insert(wired(), final).stage_orders).toEqual({ 2: 2 });
   });
 
-  it("is refused in front of a stage that holds teams, matches or a bracket for another number of teams", () => {
-    const why = (before: Stage, facts = NOTHING, rule: FeedRule = { ...defaultRule(undefined), mode: "top", n: 8 }) =>
-      insertObstacle({ graph: wired(), name: "New", type: "round_robin", before, rule, facts });
+  it("is refused in front of a stage that holds teams, matches or a hand-drawn bracket", () => {
+    const why = (before: Stage, matches: ReadonlySet<number> = new Set()) =>
+      insertObstacle({ graph: wired(), name: "New", type: "round_robin", before, matches });
     expect(why(final)).toBeNull();
     expect(why(seated(final, [1]))).toMatchObject({ kind: "occupied", by: "teams" });
-    expect(why(final, { ...NOTHING, matches: new Set([final.id]) })).toMatchObject({ by: "matches" });
-    const drawn = { ...final, has_custom_bracket: true };
-    const layouts = { ...NOTHING, layouts: new Map([[final.id, { upper: 8, lower: 0 }]]) };
-    expect(why(drawn, layouts)).toBeNull();
-    expect(why(drawn, layouts, defaultRule(undefined))).toMatchObject({ by: "layout" });
+    expect(why(final, new Set([final.id]))).toMatchObject({ by: "matches" });
+    expect(why({ ...final, has_custom_bracket: true })).toMatchObject({ by: "layout" });
   });
 
   it("is refused when it would take over a rule for two brackets", () => {
     const de = { ...final, stage_type: "double_elimination" } as Stage;
     const flow = wired({ ...top(8), upper: 4 });
     const why = (type: StageType) =>
-      insertObstacle({ graph: flow, name: "New", type, before: de, rule: defaultRule(undefined), facts: NOTHING });
+      insertObstacle({ graph: flow, name: "New", type, before: de, matches: new Set() });
     expect(why("round_robin")).toEqual({ kind: "split", stage: "New", owner: de });
     expect(why("double_elimination")).toBeNull();
-  });
-
-  it("does not inherit a Swiss verdict: a new stage gives none", () => {
-    const flow = graph(
-      [[20, "stage"], [TOP8, "filter", { config: { mode: "swiss_status", swiss_status: "qualified" } }]],
-      [[103, TOP8, "passed", 20, "participants"]]
-    );
-    for (const type of ["round_robin", "swiss"] as const) {
-      expect(defaultPlace(stagePlaces(flow, [final], type), type)).toMatchObject({ before: final, rule: null });
-    }
   });
 
   it("gives the teams to a stage that replaces a deleted one, and takes over the rule it left", () => {

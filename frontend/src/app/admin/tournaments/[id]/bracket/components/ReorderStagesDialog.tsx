@@ -2,14 +2,15 @@ import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import type { Advance, ReorderPlan, StageChain } from "@/lib/flow/stageOrder";
+import type { Advance, ReorderPlan, StageChain, StageDrop } from "@/lib/flow/stageOrder";
 import type { Stage } from "@/types/tournament.types";
 
 export type StageMove = {
-  /** The list as it was dropped, by stage id. */
-  arrangement: number[];
+  drop: StageDrop;
   moved: Stage;
   plan: Extract<ReorderPlan, { kind: "rewire" }>;
+  /** `snapshotOf` what the plan was made from. */
+  seen: string;
   /** The flow was edited while the question was open: this plan replaces the one asked about. */
   replanned: boolean;
 };
