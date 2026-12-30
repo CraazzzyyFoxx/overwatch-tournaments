@@ -6,6 +6,7 @@ import asyncio
 import base64
 import copy
 import hashlib
+import tracemalloc
 from importlib import import_module
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock, patch
@@ -17,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.repository.stats import StatsMatchRepository
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
+from shared.services.stats_evidence import EvidenceError, capture_stats_evidence, owner_scopes
 from shared.testing import configure_test_cache
 from shared.testing.db import create_test_async_engine, ensure_test_postgres
 from shared.testing.facts import put_facts
@@ -230,15 +231,39 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             name, await self.session.scalar(sa.select(models.User.name).where(models.User.id == self.target_id))
         )
 
-    async def test_a_capture_leaves_no_open_cursor_in_the_transaction(self):
+    async def test_a_capture_reads_a_large_match_in_batches_and_closes_its_cursors(self):
         # Production's driver: psycopg, which the other tests use, closes a server-side cursor by itself.
         engine = create_async_engine(self.engine.url.set(drivername="postgresql+asyncpg"))
         try:
             async with AsyncSession(engine) as session:
-                await capture_stats_evidence(session, scopes=owner_scopes("match", (self.seed["match"].id,)))
+                seed = await seed_native_stats(session, f"large-{uuid4().hex[:12]}")
+                match_id = seed["match"].id
+                await session.execute(
+                    sa.text(
+                        "INSERT INTO stats.event (match_id, segment, t, type_id, data) "
+                        "SELECT e.match_id, e.segment, n, e.type_id, jsonb_build_object('text', repeat('x', 4000)) "
+                        "FROM (SELECT * FROM stats.event WHERE match_id = :match_id LIMIT 1) e, "
+                        "generate_series(1, 6000) n"
+                    ),
+                    {"match_id": match_id},
+                )
+                tracemalloc.start()
+                try:
+                    states = await capture_stats_evidence(session, scopes=owner_scopes("match", (match_id,)))
+                    _, peak = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                # A refused owner closes its cursor too: the caller may go on in the same transaction.
+                await session.execute(
+                    sa.text("UPDATE stats.match SET duration_s = 'NaN' WHERE id = :match_id"), {"match_id": match_id}
+                )
+                with self.assertRaisesRegex(EvidenceError, "non-finite"):
+                    await capture_stats_evidence(session, scopes=owner_scopes("match", (match_id,)))
                 left = await session.scalar(sa.text("SELECT count(*) FROM pg_cursors WHERE name <> ''"))
         finally:
             await engine.dispose()
+        self.assertGreater(max(state["row_count"] for state in states), 6000)
+        self.assertLess(peak, 12 * 1024 * 1024, "all 24 MB of the match's events were held at once")
         self.assertEqual(0, left)
 
     async def test_preview_counts_every_observed_stat_and_no_gap(self):
