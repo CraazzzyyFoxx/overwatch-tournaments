@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import type { Encounter } from "@/types/encounter.types";
 import type { EncounterLive, EncounterLiveState } from "@/types/stream.types";
 
@@ -142,6 +143,53 @@ describe("EncounterLiveMatch", () => {
     getEncounterLive.mockResolvedValue(live({ silent_s: 30 }));
     await tick(5_000);
     expect(host.textContent).toContain("No news from the lobby. This is the last we know.");
+  });
+
+  it("ages the last answer while the server does not answer, and drops it after sixteen minutes", async () => {
+    getEncounterLive.mockResolvedValue(live({ silent_s: 10 }));
+    await render();
+    getEncounterLive.mockRejectedValue(new TypeError("Failed to fetch"));
+    await tick(15_000);
+    expect(host.textContent).not.toContain("No news");
+    await tick(10_000);
+    expect(host.textContent).toContain("No news from the lobby.");
+    // 120 of delay and 10 of silence were behind it when it came.
+    await tick(800_000);
+    expect(host.textContent).toContain("Ilios");
+    await tick(10_000);
+    expect(host.textContent).toBe("");
+
+    getEncounterLive.mockResolvedValue(live());
+    await tick(5_000);
+    expect(host.textContent).toContain("Ilios");
+    expect(host.textContent).not.toContain("No news");
+  });
+
+  it.each([403, 404])("hides at once when the answer is %i", async (status) => {
+    await render();
+    getEncounterLive.mockRejectedValue(new ApiError(status, []));
+    await tick(5_000);
+    expect(host.textContent).toBe("");
+  });
+
+  it("can be folded away, and tells a screen reader only of silence and the end", async () => {
+    await render();
+    const status = () => [...host.querySelectorAll("[role=status], [aria-live]")].map((node) => node.textContent?.trim());
+    expect(status()).toEqual([""]);
+    getEncounterLive.mockResolvedValue(live({ silent_s: 30 }));
+    await tick(5_000);
+    expect(status()).toEqual(["No news from the lobby. This is the last we know."]);
+    getEncounterLive.mockResolvedValue(live({ state: state({ finished: true }) }));
+    await tick(5_000);
+    expect(status()).toEqual(["The map is over."]);
+
+    const fold = host.querySelector("button")!;
+    expect([fold.textContent, fold.getAttribute("aria-expanded")]).toEqual(["Map in play", "true"]);
+    act(() => fold.click());
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(host.textContent).toBe("Map in play");
+    act(() => fold.click());
+    expect(host.textContent).toContain("Ilios");
   });
 
   it("shows no chance without kills, nor for a game that has no formula", async () => {

@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { ChevronDown } from "lucide-react";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 
 import { Fact, FactGrid, SectionHead } from "@/components/match/EncounterAtoms";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { liveMapChance } from "@/disciplines/registry/live-log";
+import { ApiError } from "@/lib/api/error";
 import { useFormatter } from "@/lib/datetime/client";
 import { duelSeats } from "@/lib/encounter/seats";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
@@ -23,6 +27,26 @@ import { showsLiveStreams } from "./encounter-streams";
 const ROW = "border-t border-[color:var(--aqt-border)] px-4.5 py-3.25";
 /** The lobby reports every five seconds while the log grows: half a minute without a word is not a quiet map. */
 const SILENT_S = 30;
+/** The server forgets a report after this long, and a page it no longer answers does too. */
+const KEEP_S = 960;
+const POLL_MS = 5_000;
+
+/** No longer this viewer's to see. */
+const isGone = (error: Error | null) => error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+/** Seconds since the last answer came, by this computer's clock alone: the server's may be minutes off. */
+function useAge(answeredAt: number): number {
+  const [tick, setTick] = useState({ answeredAt, age: 0 });
+  useEffect(() => {
+    const came = Date.now();
+    const timer = setInterval(
+      () => setTick({ answeredAt, age: Math.floor((Date.now() - came) / 1000) }),
+      POLL_MS
+    );
+    return () => clearInterval(timer);
+  }, [answeredAt]);
+  return tick.answeredAt === answeredAt ? tick.age : 0;
+}
 
 /** To 5 %, and never certain: the map is still played. */
 const rounded = (chance: number) => Math.min(95, Math.max(5, Math.round(chance * 20) * 5)) / 100;
@@ -33,14 +57,19 @@ export default function EncounterLiveMatch({ encounter }: Readonly<{ encounter: 
   const format = useFormatter();
   const router = useRouter();
   const shown = showsLiveStreams(encounter);
-  const { data } = useQuery({
+  const { data, dataUpdatedAt, error } = useQuery({
     queryKey: encounterQueryKeys.live(encounter.id),
     queryFn: () => streamService.getEncounterLive(encounter.id),
     enabled: shown,
-    refetchInterval: ({ state }) => (state.data?.state ? 5_000 : 30_000),
+    refetchInterval: ({ state }) => (state.data?.state && !isGone(state.error) ? POLL_MS : 30_000),
+    // The next poll is the retry.
+    retry: false,
     meta: { suppressErrorToast: true }
   });
-  const state = shown ? data?.state : null;
+  const [open, setOpen] = useState(true);
+  const silence = (data?.silent_s ?? 0) + useAge(dataUpdatedAt);
+  const expired = data !== undefined && data.delay_s + silence >= KEEP_S;
+  const state = shown && !expired && !isGone(error) ? data?.state : null;
 
   const finished = state?.finished;
   const before = useRef(finished);
@@ -59,44 +88,54 @@ export default function EncounterLiveMatch({ encounter }: Readonly<{ encounter: 
   const kills = one.kills + two.kills > 0;
   const chanceOf = liveMapChance(encounter.discipline);
   const chance = kills && !state.finished && chanceOf ? rounded(chanceOf(one.kills, two.kills)) : null;
-  const silent = !state.finished && (data.silent_s ?? 0) >= SILENT_S;
+  const place = [state.map, state.round > 0 ? t("live.round", { n: state.round }) : null].filter(Boolean).join(" · ");
+  const news = state.finished ? t("live.finished") : silence >= SILENT_S ? t("live.silent") : null;
   const delay = data.delay_s % 60 ? formatLength(format, data.delay_s) : formatSeconds(format, data.delay_s);
 
   return (
-    <section aria-labelledby="encounter-map-heading">
-      <SectionHead
-        titleId="encounter-map-heading"
-        title={t("live.title")}
-        meta={[state.map, state.round > 0 ? t("live.round", { n: state.round }) : null].filter(Boolean).join(" · ")}
-      />
-      <Card className="overflow-hidden">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 px-4.5 py-4">
-          <Side name={names.first} ready={state.finished ? [] : one.ready} />
-          <p className="font-display text-headline font-bold tabular-nums">
-            <span className="sr-only">
-              {t("mapScoreAria", { ...names, firstScore: one.score, secondScore: two.score })}
-            </span>
-            <span aria-hidden>{`${one.score} – ${two.score}`}</span>
-          </p>
-          <Side name={names.second} ready={state.finished ? [] : two.ready} className="text-right" />
-        </div>
-        {kills ? (
-          <FactGrid>
-            <Fact label={t("live.kills")}>{`${one.kills} – ${two.kills}`}</Fact>
-            {chance === null ? null : (
-              <Fact label={t("live.chance")}>
-                {`${formatPercent(format, chance)} – ${formatPercent(format, 1 - chance)}`}
-              </Fact>
-            )}
-          </FactGrid>
-        ) : null}
-        {state.feed.length > 0 ? <LastKills feed={state.feed} /> : null}
-        <p className={cn(ROW, "text-caption text-pretty text-[color:var(--aqt-fg-muted)]")}>
-          {state.finished ? `${t("live.finished")} ` : silent ? `${t("live.silent")} ` : null}
-          {t("live.delay", { delay: delay ?? "" })}
-        </p>
-      </Card>
-    </section>
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <section aria-labelledby="encounter-map-heading">
+        <SectionHead
+          titleId="encounter-map-heading"
+          title={
+            <CollapsibleTrigger className="group/trigger flex items-center gap-2 rounded-md text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+              {t("live.title")}
+              <ChevronDown aria-hidden className={triggerChevronClass} />
+            </CollapsibleTrigger>
+          }
+          meta={open ? place : null}
+        />
+        <CollapsibleContent>
+          <Card className="overflow-hidden">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 px-4.5 py-4">
+              <Side name={names.first} ready={state.finished ? [] : one.ready} />
+              <p className="font-display text-headline font-bold tabular-nums">
+                <span className="sr-only">
+                  {t("mapScoreAria", { ...names, firstScore: one.score, secondScore: two.score })}
+                </span>
+                <span aria-hidden>{`${one.score} – ${two.score}`}</span>
+              </p>
+              <Side name={names.second} ready={state.finished ? [] : two.ready} className="text-right" />
+            </div>
+            {kills ? (
+              <FactGrid>
+                <Fact label={t("live.kills")}>{`${one.kills} – ${two.kills}`}</Fact>
+                {chance === null ? null : (
+                  <Fact label={t("live.chance")}>
+                    {`${formatPercent(format, chance)} – ${formatPercent(format, 1 - chance)}`}
+                  </Fact>
+                )}
+              </FactGrid>
+            ) : null}
+            {state.feed.length > 0 ? <LastKills feed={state.feed} /> : null}
+            <p className={cn(ROW, "text-caption text-pretty text-[color:var(--aqt-fg-muted)]")}>
+              {/* The one thing told aloud: the score and the kills change too often. */}
+              <span role="status">{news}</span> {t("live.delay", { delay: delay ?? "" })}
+            </p>
+          </Card>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
   );
 }
 
