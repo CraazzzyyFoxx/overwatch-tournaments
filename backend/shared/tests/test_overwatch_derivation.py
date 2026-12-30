@@ -1,4 +1,4 @@
-"""``derive_match``: the baseline/rank-dependent ``impact_v2`` facts, DB-free (the baselines, hero catalog and rank
+"""``derive_match``: the baseline/rank-dependent ``impact_v3`` facts, DB-free (the baselines, hero catalog and rank
 quintile reads are substituted).
 
 The scoring maths is pinned in ``test_overwatch_impact_scoring.py``; here: which facts exist, for whom and at which

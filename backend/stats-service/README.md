@@ -709,7 +709,7 @@ uv run python backfill_impact.py [--tournament-id N]
 ```
 
 The backfill enumerates Overwatch matches through game → encounter ownership, replaces only the
-derived non-character fact codes (kill-feed event counts and every `impact_v2` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
+derived non-character fact codes (kill-feed event counts, decisive kills among them, and every `impact_v3` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
 Fight metadata is reassigned as complete JSON values. Each match has its own flush/evidence/commit
 boundary. Objectiveless resolution adjusts native score facts, not accepted live-game results.
 
