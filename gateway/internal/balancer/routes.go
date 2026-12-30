@@ -235,7 +235,7 @@ var DraftRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/pause", Queue: "rpc.balancer.draft.pause", IDParam: "session_id", Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/resume", Queue: "rpc.balancer.draft.resume", IDParam: "session_id", Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/cancel", Queue: "rpc.balancer.draft.cancel", IDParam: "session_id", Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/rollback", Queue: "rpc.balancer.draft.rollback", IDParam: "session_id", Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/rollback", Queue: "rpc.balancer.draft.rollback", IDParam: "session_id", Body: true, BodyOptional: true, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/sessions/{session_id}/export", Queue: "rpc.balancer.draft.export", IDParam: "session_id", Path: []string{"tournament_id"}, Auth: edge.AuthRequired},
 	// Rank-only re-export: leaves the exported teams in place, refreshes their ranks.
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/sessions/{session_id}/export-ranks", Queue: "rpc.balancer.draft.export_ranks", IDParam: "session_id", Path: []string{"tournament_id"}, Auth: edge.AuthRequired},

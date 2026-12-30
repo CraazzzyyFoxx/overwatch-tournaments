@@ -1418,8 +1418,8 @@ Table mix.bot_lobby {
   match_id VARCHAR(128)
   created_by_user_id bigint
   indexes {
-    (encounter_id) [unique, name: "uq_custom_game_bot_lobby_encounter"]
     (callback_token_sha256) [unique, name: "uq_custom_game_bot_lobby_token"]
+    (encounter_id) [unique, name: "uq_custom_game_bot_lobby_encounter"]
     (custom_game_id) [name: "ix_custom_game_bot_lobby_custom_game_id"]
   }
 }
@@ -1840,8 +1840,8 @@ Table division_grid_tier {
   native_rank_max bigint
   canonical_number bigint
   indexes {
-    (version_id, slug) [unique]
     (version_id, sort_order) [unique]
+    (version_id, slug) [unique]
     (version_id) [name: "ix_division_grid_tier_version_id"]
   }
 }
@@ -2501,8 +2501,8 @@ Table registration.role_entity {
   entity_kind VARCHAR(16) [not null, default: `character`]
   priority int [not null]
   indexes {
-    (role_id, entity_id) [unique, name: "uq_reg_role_entity_role_entity"]
     (role_id, priority) [unique, name: "uq_reg_role_entity_role_priority"]
+    (role_id, entity_id) [unique, name: "uq_reg_role_entity_role_entity"]
     (role_id) [name: "ix_registration_role_entity_role_id"]
   }
 }
@@ -2644,9 +2644,9 @@ Table roster.team_format {
   substitute_min int [not null, default: 0]
   substitute_max int [not null, default: 0]
   indexes {
-    (custom_game_id) [unique, name: "uq_team_format_custom_game"]
-    (id, discipline) [unique, name: "uq_team_format_key"]
     (tournament_id) [unique, name: "uq_team_format_tournament"]
+    (id, discipline) [unique, name: "uq_team_format_key"]
+    (custom_game_id) [unique, name: "uq_team_format_custom_game"]
     (workspace_id, discipline) [unique, name: "uq_team_format_workspace_default"]
   }
 }
@@ -2733,6 +2733,7 @@ Table stats.ingest_job {
   hint_tournament_id bigint
   hint_encounter_id bigint
   hint_encounter_game_id bigint
+  lobby_encounter_id int
   started_at timestamptz
   finished_at timestamptz
   indexes {
@@ -3198,8 +3199,8 @@ Table tournament.challonge_match_mapping {
   challonge_match_id int [not null]
   encounter_id bigint [not null]
   indexes {
-    (source_id, challonge_match_id) [unique, name: "uq_challonge_match_mapping_source_match"]
     (source_id, encounter_id) [unique, name: "uq_challonge_match_mapping_source_encounter"]
+    (source_id, challonge_match_id) [unique, name: "uq_challonge_match_mapping_source_match"]
     (encounter_id) [name: "ix_challonge_match_mapping_encounter"]
     (source_id) [name: "ix_challonge_match_mapping_source"]
   }
@@ -3298,8 +3299,8 @@ Table tournament.encounter_link {
   target_encounter_id bigint [not null]
   target_slot int [not null]
   indexes {
-    (source_encounter_id, source_position) [unique, name: "uq_link_source_position"]
     (target_encounter_id, target_slot) [unique, name: "uq_link_target_slot"]
+    (source_encounter_id, source_position) [unique, name: "uq_link_source_position"]
   }
 }
 
@@ -3562,8 +3563,8 @@ Table tournament.prediction {
   place smallint [not null]
   team_id bigint [not null]
   indexes {
-    (tournament_id, auth_user_id, round, team_id) [unique, name: "uq_prediction_user_team"]
     (tournament_id, auth_user_id, round, place) [unique, name: "uq_prediction_user_place"]
+    (tournament_id, auth_user_id, round, team_id) [unique, name: "uq_prediction_user_team"]
     (auth_user_id) [name: "ix_prediction_auth_user_id"]
     (team_id) [name: "ix_prediction_team_id"]
   }
@@ -4140,8 +4141,8 @@ Ref: encounter.team.encounter_id > encounter.encounter.id [delete: cascade]
 Ref: encounter.team.tournament_id > encounter.encounter.tournament_id [delete: cascade]
 Ref: encounter.team.tournament_id > tournament.team.tournament_id [delete: set null (team_id)]
 Ref: encounter.team.team_id > tournament.team.id [delete: set null (team_id)]
-Ref: encounter.team_member.encounter_id > encounter.encounter.id [delete: cascade]
 Ref: encounter.team_member.encounter_id > encounter.team.encounter_id
+Ref: encounter.team_member.encounter_id > encounter.encounter.id [delete: cascade]
 Ref: encounter.team_member.encounter_team_id > encounter.team.id
 Ref: encounter.team_member.active > encounter.team.active
 Ref: encounter.team_member.workspace_member_id > workspace_member.id

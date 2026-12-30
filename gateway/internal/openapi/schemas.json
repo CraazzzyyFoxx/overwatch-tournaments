@@ -80,7 +80,7 @@
       "summary": "List anomaly feedback"
     },
     "rpc.analytics.feedback_submit": {
-      "description": "Permission: global `analytics.update`. Upserts a reviewer verdict/note for a player anomaly and returns the saved row.",
+      "description": "Permission: `analytics.update` in the tournament's workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers \"raise the rank\" and `dismissed` \"the rank is right\": the answer moves the estimate shown by later reads and never changes a rank.",
       "request": {
         "array": false,
         "ref": "analytics.AnomalyFeedbackBody"
@@ -283,7 +283,7 @@
       "summary": "Performance rows"
     },
     "rpc.analytics.player_anomalies": {
-      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind. For `kind=underrated` (the chance that the rank is set too low) `score` is the estimate before the organizer's answer.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -2708,7 +2708,7 @@
       "summary": "Get custom game statistics"
     },
     "rpc.balancer.custom.swap_seats": {
-      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players between teams inside one balance option, same role only, and returns the refreshed mix; a swap that moves a team's captain re-captains both teams. 404 when the option or either seat is missing, 422 when the seats hold different roles or sit on the same team. 409 match_live while the lobby's match is live.",
+      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players of one balance option, same role only, and returns the refreshed mix. Between teams, a swap that moves a team's captain re-captains both teams. Inside a team it trades the two players' lanes and changes nothing else; the option's lanes then stay as set by hand until the next balance. 404 when the option or either seat is missing, 422 when the seats hold different roles, or sit on the same team without two different lanes. 409 match_live while the lobby's match is live.",
       "request": {
         "array": false,
         "ref": "balancer.CustomGameSeatSwap"
@@ -2984,7 +2984,11 @@
       "summary": "Resume draft session"
     },
     "rpc.balancer.draft.rollback": {
-      "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the most recent draft action and publishes a rollback realtime event. A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
+      "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` and `expected_player_id` it refuses when the last pick is no longer the one the organizer saw (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
+      "request": {
+        "array": false,
+        "ref": "balancer.DraftRollbackRequest"
+      },
       "response": {
         "array": false,
         "ref": "balancer.DraftSessionRead"
@@ -5206,7 +5210,7 @@
       "summary": "Read a discipline's catalog sync"
     },
     "rpc.stats.impact.recompute_baselines": {
-      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v2`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
+      "description": "Permission: superuser. Rebuilds the native Overwatch baselines used for MVP-impact scoring (`stats.stat_baseline`) for the active formula version (`impact_v3`): per-role and per-hero mean/standard deviation of each impact feature's rate, the role scale, and the rank-quintile expectation and badge threshold, from the per-hero player facts and kill feeds of the most recent maps within the last 365 days (at most 5000 maps) across workspaces. Fails while the impact weights are not fitted. Returns the row count and formula version. Each run atomically replaces that discipline/version's rows and aborts rather than wiping them when aggregation yields nothing. Repeated runs are safe but scan the historical facts and clear the 10-minute baseline cache.",
       "summary": "Recompute impact baselines"
     },
     "rpc.stats.ingest.bind": {
@@ -7946,7 +7950,7 @@
       "summary": "Get whom to invite to the lobby"
     },
     "rpc.stream.cast_live": {
-      "description": "Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the rest are ignored.",
+      "description": "Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, a win, which marks the map, or the state of the map (`state`), which the match page shows after the delay. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air, except for a state: it is taken of any match of the community's tournaments (404 for another's). Over 30 reports per match in 10 seconds the rest are ignored.",
       "request": {
         "array": false,
         "ref": "stream.CastLiveReport"
@@ -8044,6 +8048,14 @@
         "ref": "stream.CastStateRead"
       },
       "summary": "Control the broadcast"
+    },
+    "rpc.stream.encounter_live": {
+      "description": "Permission: public; no authentication required (identity is optional and only used for visibility). Where the map of the encounter stood `delay_s` seconds ago, as the game's log told it: map, round, score, kills, who had a full ultimate, the last 8 kills. The delay is 120 seconds, or the tournament's stream delay when that is longer, and it is the same for everybody, captains and organizers included. `silent_s` says how long the lobby had told nothing by then. `state` is null while no report is old enough, and again 16 minutes after the last one. Both sides are team ids; a player the rosters do not know is left out, and a map the catalog does not know is null. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter never has a state.",
+      "response": {
+        "array": false,
+        "ref": "stream.LiveMatchRead"
+      },
+      "summary": "Get the map in play"
     },
     "rpc.stream.encounter_vods": {
       "description": "Permission: public; no authentication required (identity is optional and only used for visibility). First the tournament's own recordings that show the encounter (`player` is null): when it went on air, its maps and the moments marked in it. A platform that is not polled has no `vod_id`, only the channel and the times. Then the tournament POV VOD list narrowed to this encounter: only VODs that show it, each with only its chapters, ordered by team name, player name and broadcast start, so both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, answers an empty list.",
@@ -12690,6 +12702,10 @@
       "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.",
       "summary": "Delete a stage's matches"
     },
+    "rpc.tournament.stage_feed_seats": {
+      "description": "Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has, each null while it is not certain. A null `status` and no seats for any other stage.",
+      "summary": "Preview who a stage takes in"
+    },
     "rpc.tournament.stage_generate": {
       "description": "Permission: workspace `stage.update` on the stage's workspace. Enqueues a bracket-generation job (202 Accepted) for the stage.",
       "response": {
@@ -13166,6 +13182,22 @@
         "score": {
           "title": "Score",
           "type": "number"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "confirmed",
+                "dismissed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
         }
       },
       "required": [
@@ -24505,6 +24537,18 @@
     },
     "balancer.DraftPickAutopickRequest": {
       "properties": {
+        "draft_team_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Draft Team Id"
+        },
         "expected_version": {
           "title": "Expected Version",
           "type": "integer"
@@ -24697,6 +24741,17 @@
           ],
           "title": "Clock Expires At"
         },
+        "clock_remaining_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clock Remaining Ms"
+        },
         "clock_started_at": {
           "anyOf": [
             {
@@ -24820,6 +24875,7 @@
         "is_admin_override",
         "clock_started_at",
         "clock_expires_at",
+        "clock_remaining_ms",
         "overtime_started_at",
         "version"
       ],
@@ -25208,6 +25264,36 @@
         "after"
       ],
       "title": "DraftRoleEditResponse",
+      "type": "object"
+    },
+    "balancer.DraftRollbackRequest": {
+      "properties": {
+        "expected_pick_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Pick Id"
+        },
+        "expected_player_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Player Id"
+        }
+      },
+      "title": "DraftRollbackRequest",
       "type": "object"
     },
     "balancer.DraftSeedDiff": {
@@ -35700,6 +35786,26 @@
           "title": "Is Current Provenance",
           "type": "boolean"
         },
+        "lobby_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lobby Encounter Id"
+        },
+        "missing_events": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Events",
+          "type": "array"
+        },
         "observation_revision": {
           "anyOf": [
             {
@@ -35888,6 +35994,7 @@
         "first_deaths",
         "ultimate_kills",
         "support_kills",
+        "fight_swing",
         "kd",
         "kda",
         "damage_delta",
@@ -35917,7 +36024,8 @@
         "contrib_first_picks",
         "contrib_first_deaths",
         "contrib_ultimate_kills",
-        "contrib_support_kills"
+        "contrib_support_kills",
+        "contrib_fight_swing"
       ],
       "title": "LogStatsName",
       "type": "string"
@@ -36048,6 +36156,14 @@
         "filename": {
           "title": "Filename",
           "type": "string"
+        },
+        "missing_events": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Events",
+          "type": "array"
         },
         "record_id": {
           "title": "Record Id",
@@ -44783,6 +44899,38 @@
       "title": "CastInviteRead",
       "type": "object"
     },
+    "stream.CastLiveKill": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "maximum": 36000,
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "player": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Player",
+          "type": "string"
+        },
+        "victim": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Victim",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "player",
+        "victim"
+      ],
+      "title": "CastLiveKill",
+      "type": "object"
+    },
     "stream.CastLiveKills": {
       "additionalProperties": false,
       "description": "Several kills in a row by one player.",
@@ -44884,6 +45032,17 @@
           "title": "Opponents",
           "type": "array"
         },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastLiveState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "team": {
           "items": {
             "maxLength": 64,
@@ -44909,6 +45068,94 @@
         "opponents"
       ],
       "title": "CastLiveReport",
+      "type": "object"
+    },
+    "stream.CastLiveState": {
+      "additionalProperties": false,
+      "description": "Where the map stands. Pairs are ``team`` of the report, then ``opponents``.",
+      "properties": {
+        "feed": {
+          "items": {
+            "$ref": "#/components/schemas/stream.CastLiveKill"
+          },
+          "maxItems": 8,
+          "title": "Feed",
+          "type": "array"
+        },
+        "finished": {
+          "title": "Finished",
+          "type": "boolean"
+        },
+        "kills": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "title": "Kills",
+          "type": "array"
+        },
+        "ready": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "maxItems": 24,
+          "title": "Ready",
+          "type": "array"
+        },
+        "round": {
+          "maximum": 999,
+          "minimum": 0,
+          "title": "Round",
+          "type": "integer"
+        },
+        "score": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "title": "Score",
+          "type": "array"
+        },
+        "time": {
+          "maximum": 36000,
+          "minimum": 0,
+          "title": "Time",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "round",
+        "finished",
+        "score",
+        "kills",
+        "ready",
+        "feed"
+      ],
+      "title": "CastLiveState",
       "type": "object"
     },
     "stream.CastLobbyPlayerRead": {
@@ -47518,6 +47765,153 @@
         }
       },
       "title": "CastUpdate",
+      "type": "object"
+    },
+    "stream.LiveMatchKill": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "number"
+        },
+        "player": {
+          "title": "Player",
+          "type": "string"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        },
+        "victim": {
+          "title": "Victim",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "team_id",
+        "player",
+        "victim"
+      ],
+      "title": "LiveMatchKill",
+      "type": "object"
+    },
+    "stream.LiveMatchRead": {
+      "properties": {
+        "delay_s": {
+          "title": "Delay S",
+          "type": "integer"
+        },
+        "silent_s": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Silent S"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.LiveMatchState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "delay_s",
+        "silent_s",
+        "state"
+      ],
+      "title": "LiveMatchRead",
+      "type": "object"
+    },
+    "stream.LiveMatchSide": {
+      "properties": {
+        "kills": {
+          "title": "Kills",
+          "type": "integer"
+        },
+        "ready": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ready",
+          "type": "array"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "team_id",
+        "score",
+        "kills",
+        "ready"
+      ],
+      "title": "LiveMatchSide",
+      "type": "object"
+    },
+    "stream.LiveMatchState": {
+      "description": "A map in play, as the match page shows it.",
+      "properties": {
+        "feed": {
+          "items": {
+            "$ref": "#/components/schemas/stream.LiveMatchKill"
+          },
+          "title": "Feed",
+          "type": "array"
+        },
+        "finished": {
+          "title": "Finished",
+          "type": "boolean"
+        },
+        "map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "sides": {
+          "items": {
+            "$ref": "#/components/schemas/stream.LiveMatchSide"
+          },
+          "title": "Sides",
+          "type": "array"
+        },
+        "time": {
+          "title": "Time",
+          "type": "number"
+        }
+      },
+      "required": [
+        "map",
+        "time",
+        "round",
+        "finished",
+        "sides",
+        "feed"
+      ],
+      "title": "LiveMatchState",
       "type": "object"
     },
     "stream.LookupItem": {

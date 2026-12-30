@@ -25,7 +25,7 @@ export type GlossaryTerm =
   | "evidence"
   | "newcomer"
   | "why_score"
-  | "smurf"
+  | "underrated"
   | "throw"
   | "troll"
   | "sandbag"
@@ -41,7 +41,7 @@ export type GlossaryTerm =
 
 /** Anomaly ``kind`` values that have a glossary entry. */
 const ANOMALY_GLOSSARY_TERMS: ReadonlySet<GlossaryTerm> = new Set([
-  "smurf",
+  "underrated",
   "throw",
   "troll",
   "sandbag",

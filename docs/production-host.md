@@ -25,7 +25,9 @@ Where the numbers come from:
 - **Disk.** One release's image set is ~9 GB unpacked, and earlier releases stay on disk for
   rollback until the daily [`disk-cleanup.md`](./disk-cleanup.md) job removes them.
   Container logs are capped at 150 MB each. On top of that: the Postgres data, up to 2 GB
-  of WAL (`max_wal_size`), and the dump staged in `ops/backup/tmp` before upload.
+  of WAL (`max_wal_size`), up to 8 GB more while the monitoring host is away if the
+  [WAL stream](./backup-rustfs.md#wal-stream) is installed (`max_slot_wal_keep_size`), and the
+  dump staged in `ops/backup/tmp` before upload.
 - **SSD.** The bundled Postgres is tuned for it (`random_page_cost=1.1`,
   `effective_io_concurrency=200`).
 - **x86_64 only.** CI builds `linux/amd64` images
@@ -287,6 +289,9 @@ diff /root/overwatch-tournaments/ops/backup/backup.sh /root/pg-backup/backup.sh
 tail -n 3 /var/log/pg-backup.log; [ "$rc" -eq 0 ] && echo 'backup OK' || echo "STOP: backup failed, status $rc"
 ```
 
+**4. The monitoring host.** The [WAL stream](./backup-rustfs.md#wal-stream) reconnects by itself. Set the new version as
+`IMAGE` in `ops/backup/wal.sh` and `ops/backup/restore-check.sh` with the next release.
+
 **Rollback.** Step 1 and step 2 with the two versions swapped: minor versions share the data directory.
 
 ## Major upgrades of PostgreSQL
@@ -295,7 +300,8 @@ A major version needs a new data directory. [`ops/postgres/upgrade-19.sh`](../op
 from 18 to 19 on Moscow and on the dev server, with every query waiting instead of failing. The runbook with the timings
 and the way back is [`releases/2026-12-25-postgres-19.md`](./releases/2026-12-25-postgres-19.md). For the next version
 start from that script: change the versions, read the release notes for what the new planner does differently, and
-rehearse it on a copy of production again.
+rehearse it on a copy of production again. `pg_upgrade` drops the slot of the [WAL stream](./backup-rustfs.md#wal-stream):
+[what to do before and after](./backup-rustfs.md#after-a-restore-or-a-major-upgrade).
 
 What a rehearsal has to show, because no test does:
 

@@ -190,12 +190,33 @@ const withoutKeys = (value: unknown, keys: readonly string[]): unknown => {
   return value;
 };
 
+/** The decisive kills came after the capture: their catalogue entry and "All" column have no captured side. */
+const CAPTURED_META = Object.fromEntries(
+  Object.entries(STAT_META).filter(([name]) => name !== LogStatsName.FightSwing)
+);
+const CAPTURED_PRESETS = Object.fromEntries(
+  Object.entries(COLUMN_PRESETS).map(([preset, columns]) => [
+    preset,
+    columns.filter((name) => name !== LogStatsName.FightSwing)
+  ])
+);
+
 describe("lib/match-stats.ts → disciplines/overwatch/match/stats", () => {
-  const names = Object.keys(STAT_META) as LogStatsName[];
+  const names = Object.keys(CAPTURED_META) as LogStatsName[];
 
   it("keeps the catalogue constants", () => {
     expect(
-      withoutKeys(norm({ STAT_META, GROUP_COLOR, PRESET_ORDER, COLUMN_PRESETS, COMPARISON_STATS, LEADER_STATS }), DISPLAY_KEYS)
+      withoutKeys(
+        norm({
+          STAT_META: CAPTURED_META,
+          GROUP_COLOR,
+          PRESET_ORDER,
+          COLUMN_PRESETS: CAPTURED_PRESETS,
+          COMPARISON_STATS,
+          LEADER_STATS
+        }),
+        DISPLAY_KEYS
+      )
     ).toEqual(withoutKeys(read(PRE, "match-stats.constants.json").output, DISPLAY_KEYS));
   });
 
@@ -236,7 +257,7 @@ describe("lib/match-stats.ts → disciplines/overwatch/match/stats", () => {
           away: Object.fromEntries(names.map((n) => [n, teamTotal(away, round, n)]))
         },
         column_maxima: Object.fromEntries(
-          Object.entries(COLUMN_PRESETS).map(([preset, cols]) => [
+          Object.entries(CAPTURED_PRESETS).map(([preset, cols]) => [
             preset,
             columnMaxima(home, away, round, cols)
           ])

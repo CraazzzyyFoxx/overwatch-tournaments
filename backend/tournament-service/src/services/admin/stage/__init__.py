@@ -9,6 +9,7 @@ from shared.domain.stage.seeds import collect_item_team_ids as _collect_item_tea
 from src.services.admin.stage.best_of import StageBestOfMixin
 from src.services.admin.stage.bracket import StageBracketMixin
 from src.services.admin.stage.crud import StageCrudMixin, rule_values
+from src.services.admin.stage.feed_seats import StageFeedSeatsMixin
 from src.services.admin.stage.generation import StageGenerationMixin
 from src.services.admin.stage.inputs import StageInputsMixin
 from src.services.admin.stage.lifecycle import StageLifecycleMixin
@@ -22,6 +23,7 @@ class AdminStageService(
     StageInputsMixin,
     StageMergeMixin,
     StageBracketMixin,
+    StageFeedSeatsMixin,
     StageLifecycleMixin,
     StageSeedingMixin,
     StageGenerationMixin,

@@ -9,6 +9,7 @@ from shared.core.social import SocialProvider
 from shared.disciplines.overwatch.ladder import NATIVE_LADDER
 from shared.disciplines.overwatch.play_words import PLAY_WORDS
 from shared.disciplines.overwatch.stats import EVENT_TYPES, STAT_DEFS
+from shared.disciplines.overwatch.underrated import answered_estimate
 from shared.disciplines.spec import (
     DimensionSpec,
     DisciplineSpec,
@@ -238,6 +239,11 @@ SPEC = DisciplineSpec(
     identity_provider=SocialProvider.BATTLENET,
     stat_defs=STAT_DEFS,
     event_types=EVENT_TYPES,
+    # The lobby code writes each only when its host switched it on. A Workshop row type is the code of its event.
+    expected_events={
+        "kills": ("kill",),
+        "ultimates": ("ultimate_charged", "ultimate_start", "ultimate_end"),
+    },
     # The MVP badge is a stored fact (``overperformance_badge``): no member totals are ranked at read time.
     member_total_stats=(),
     configure_runtime=_configure_runtime,
@@ -255,6 +261,7 @@ SPEC = DisciplineSpec(
     achievement_eligible_keys=_achievement_eligible_keys,
     character_leaderboard=True,
     analytics=_analytics,
+    answered_estimate=answered_estimate,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,
     play_words=PLAY_WORDS,

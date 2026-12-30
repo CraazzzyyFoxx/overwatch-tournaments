@@ -1,52 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { useTranslations } from "next-intl";
-import { isUrgent, remainingMs } from "@/lib/draft/logic";
 
-interface DraftClockProps {
-  expiresAt: string | null;
-  paused: boolean;
-  compact?: boolean;
-}
+import { usePickCountdown } from "@/hooks/usePickCountdown";
+import { isUrgent } from "@/lib/draft/logic";
+import type { DraftPick } from "@/types/draft.types";
 
-/**
- * Local countdown from an absolute server deadline. At zero it waits for the
- * server event that will commit the autopick.
- */
-export function DraftClock({ expiresAt, paused, compact = false }: Readonly<DraftClockProps>) {
-  const t = useTranslations();
-  const [now, setNow] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (paused || !expiresAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [paused, expiresAt]);
+/** The pick clock of the control page. At zero it waits for the server event that will commit the autopick. */
+export function DraftClock({ pick, paused }: Readonly<{ pick: DraftPick | null; paused: boolean }>) {
+  const t = useTranslations("draft.clock");
+  const { ms } = usePickCountdown(pick, paused);
 
   if (paused) {
     return (
       <span className="tabular-nums text-[color:var(--aqt-amber)]">
-        {compact ? t("draft.clock.pauseCompact") : t("draft.clock.paused")}
+        {ms == null ? t("pauseCompact") : `${Math.ceil(ms / 1000)}s`}
       </span>
     );
   }
-  if (!expiresAt || now === null) {
-    return <span className="tabular-nums text-[color:var(--aqt-fg-muted)]">—</span>;
-  }
-
-  const ms = remainingMs(expiresAt, now);
-  if (ms <= 0) {
-    return (
-      <span className="tabular-nums text-[color:var(--aqt-rose-text)]">
-        {compact ? t("draft.clock.autoCompact") : t("draft.clock.autopicking")}
-      </span>
-    );
-  }
-  const seconds = Math.ceil(ms / 1000);
+  if (ms == null) return <span className="tabular-nums text-[color:var(--aqt-fg-muted)]">—</span>;
+  if (ms <= 0) return <span className="tabular-nums text-[color:var(--aqt-rose-text)]">{t("autoCompact")}</span>;
   const className = isUrgent(ms)
     ? "tabular-nums text-[color:var(--aqt-rose-text)] animate-pulse motion-reduce:animate-none"
     : "tabular-nums text-[color:var(--aqt-teal)]";
-  return <span className={className}>{seconds}s</span>;
+  return <span className={className}>{Math.ceil(ms / 1000)}s</span>;
 }

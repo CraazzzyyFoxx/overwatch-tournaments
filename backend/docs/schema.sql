@@ -2984,6 +2984,7 @@ CREATE TABLE stats.ingest_job (
 	hint_tournament_id BIGINT,
 	hint_encounter_id BIGINT,
 	hint_encounter_game_id BIGINT,
+	lobby_encounter_id INTEGER,
 	started_at TIMESTAMP WITH TIME ZONE,
 	finished_at TIMESTAMP WITH TIME ZONE,
 	PRIMARY KEY (id),

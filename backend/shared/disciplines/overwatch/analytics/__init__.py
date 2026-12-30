@@ -34,11 +34,13 @@ from .features.shift_features import (
 )
 from .features.standings_features import pair_features, team_rank_stats
 from .features.team_elo import load_rosters, load_series, replay_elo
-from .models.anomalies import detect_sandbags, detect_smurfs, detect_throws, detect_trolls
+from .features.underrated_rows import load_underrated_rows
+from .models.anomalies import detect_sandbags, detect_throws, detect_trolls
 from .models.match_quality import compute_match_quality
 from .models.shift_v2 import ShiftModelV2, train_shift_v2
 from .models.standings_forecast import simulate_standings
 from .models.strength import impact_score_within_role, player_strength, stabilize_small_cohort_impact
+from .models.underrated import estimate_underrated
 from .models.win_model import WinModel, posterior, train_win_model
 
 #: Model kind -> its registered algorithm name and version (the declaration the service validates artifacts against).
@@ -60,9 +62,9 @@ __all__ = (
     "compute_mvp_dominance",
     "concat_shift_frames",
     "detect_sandbags",
-    "detect_smurfs",
     "detect_throws",
     "detect_trolls",
+    "estimate_underrated",
     "extract_encounter_features",
     "extract_match_features",
     "extract_round_residuals",
@@ -74,6 +76,7 @@ __all__ = (
     "load_player_signal_profile",
     "load_rosters",
     "load_series",
+    "load_underrated_rows",
     "pair_features",
     "player_strength",
     "posterior",

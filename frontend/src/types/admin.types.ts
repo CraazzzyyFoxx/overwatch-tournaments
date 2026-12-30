@@ -517,6 +517,18 @@ export interface StageBracketPreviewMatch {
   }[];
 }
 
+/** Who an elimination stage takes in by its source stage's table as it stands: `GET /admin/stages/{id}/feed-seats`. */
+export interface StageFeedSeats {
+  /** `tied`: the source stage ended, but a tie straddles the cut. Null: no single earlier stage feeds this one. */
+  status: "tentative" | "tied" | "final" | null;
+  /** Teams the rule lets through; null while that is not certain. */
+  count: number | null;
+  /** Places the stage's matches, custom layout or hand-made slots have; null when the bracket will follow the rule. */
+  places: number | null;
+  /** In seed order, the lower bracket's starters last. */
+  seats: { team_id: number | null; name: string | null; lower: boolean }[];
+}
+
 /**
  * Where one slot of a template match gets its team: exactly one of `seed` or
  * `source_match` is set.
@@ -1563,6 +1575,8 @@ export interface LogProcessingRecord {
   attached_encounter_id: number | null;
   attached_encounter_game_id: number | null;
   attached_encounter_name: string | null;
+  /** The encounter the lobby code was copied for, as the log's own text claims; it may name no match at all. */
+  lobby_encounter_id: number | null;
   filename: string;
   status: LogProcessingStatus;
   source: string;
@@ -1584,6 +1598,8 @@ export interface LogProcessingRecord {
   is_current_provenance: boolean;
   /** Document teams in canonical order, awaiting_link only: the bind team map is keyed by `key`. */
   teams: LogDocumentTeam[];
+  /** What a processed log of the last two weeks lacks: `kills`, `ultimates`. Absent from an older worker. */
+  missing_events?: string[];
 }
 
 interface LogIngestIssue {
@@ -1692,6 +1708,8 @@ interface LogUploadItem {
   record_id: number;
   filename: string;
   attached_encounter_id: number | null;
+  /** What the lobby did not record: `kills`, `ultimates`. The log is parsed all the same. Absent from an older worker. */
+  missing_events?: string[];
 }
 
 export interface LogUploadError {

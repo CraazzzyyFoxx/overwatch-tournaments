@@ -577,7 +577,7 @@ function TurnAlert({ state }: Readonly<{ state: PickBanState }>) {
   return null;
 }
 
-/** The log dialog and, behind it, the watcher: while this match is on air the watcher also tells the broadcast the score. */
+/** The log dialog and, behind it, the watcher: it tells the match page and, on air, the broadcast how the map goes. */
 function RoomLogs({
   ref,
   encounter,
@@ -599,8 +599,8 @@ function RoomLogs({
       encounters={[encounter]}
       autoUpload
       live={
-        workspaceId != null && cast?.encounter_id === encounterId
-          ? { workspaceId, encounterId, discipline: encounter.discipline }
+        workspaceId != null
+          ? { workspaceId, encounterId, discipline: encounter.discipline, onAir: cast?.encounter_id === encounterId }
           : null
       }
       onUploaded={onUploaded}

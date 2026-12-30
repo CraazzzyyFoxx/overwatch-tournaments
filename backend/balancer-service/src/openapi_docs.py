@@ -250,7 +250,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.balancer.draft.rollback": {
         "summary": "Rollback draft pick",
-        "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the most recent draft action and publishes a rollback realtime event. A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
+        "description": "Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` and `expected_player_id` it refuses when the last pick is no longer the one the organizer saw (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.",
     },
     "rpc.balancer.draft.export": {
         "summary": "Export draft to teams",
@@ -651,10 +651,12 @@ DOCS: dict[str, dict] = {
         "summary": "Swap custom game seats",
         "description": (
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
-            "Swaps two seated players between teams inside one balance option, same role only, and "
-            "returns the refreshed mix; a swap that moves a team's captain re-captains both teams. "
-            "404 when the option or either seat is missing, 422 when the seats hold different roles or sit on the "
-            "same team."
+            "Swaps two seated players of one balance option, same role only, and returns the refreshed mix. "
+            "Between teams, a swap that moves a team's captain re-captains both teams. Inside a team it trades the "
+            "two players' lanes and changes nothing else; the option's lanes then stay as set by hand until the next "
+            "balance. "
+            "404 when the option or either seat is missing, 422 when the seats hold different roles, or sit on the "
+            "same team without two different lanes."
             " 409 match_live while the lobby's match is live."
         ),
     },

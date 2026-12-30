@@ -30,6 +30,7 @@ export function LiveLog({
           tournamentId={state.tournament_id}
           encounterId={encounterId}
           discipline={discipline}
+          onAir={state.encounter_id === encounterId}
         />
       ) : (
         <p className="text-body">{t("unsupported")}</p>
@@ -42,8 +43,15 @@ function FolderLog({
   workspaceId,
   tournamentId,
   encounterId,
-  discipline
-}: Readonly<{ workspaceId: number; tournamentId: number; encounterId: number; discipline: string | undefined }>) {
+  discipline,
+  onAir
+}: Readonly<{
+  workspaceId: number;
+  tournamentId: number;
+  encounterId: number;
+  discipline: string | undefined;
+  onAir: boolean;
+}>) {
   const t = useTranslations("cast.panel.live");
   const logT = useTranslations("accountSettings.logDirectory");
   const directory = useLogDirectory();
@@ -51,7 +59,7 @@ function FolderLog({
   useLogAutoUpload({
     enabled: directory.autoUpload,
     scope: { tournamentId, encounterId },
-    live: discipline ? { workspaceId, encounterId, discipline } : null
+    live: discipline ? { workspaceId, encounterId, discipline, onAir } : null
   });
 
   if (directory.isLoading) return null;

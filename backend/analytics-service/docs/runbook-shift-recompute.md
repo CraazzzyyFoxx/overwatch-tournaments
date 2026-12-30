@@ -6,7 +6,7 @@ The final methodology (after reverting the merit rewrite):
 - **OpenSkill** — the encounter-level Plackett-Luce replay over the 10 most recent tournaments by start date; `shift` = current division − the division of μ, `shift_sd` = σ in canonical divisions (σ/100 on the canonical grid).
 - **OpenSkill + ML** — a team-dominant backbone (`shift_w_team`·Linear-team + `shift_w_os`·OpenSkill-mu) **plus an additive, clamped individual skill term** (player strength's `local_zscore` vs the same role + the adjacent division). Everyone the v1 ratings score gets a row; a player without a match log gets the backbone alone (`log_coverage` 0). A tournament with no log at all gets no rows. The strength/ceiling of the individual term are **rank-dependent**: they decay linearly with the canonical division number (1 = top … 40 = bottom) — small at the ceiling (the same +N up there is rare, noisy and pinned against the claim cap), large at the bottom. There is no NNLS fit. The backbone carries all of the team result: strength has it removed, so the individual scales are small and only a clear outlier moves. The individual term is symmetric: without an MVP lift a negative `local_zscore` lowers the shift; with one, the larger term applies. The MVP lift counts only with ≥ 5 logged matches. `shift_sd`² = (w_team·sd_team)² + (w_os·sd_os)² + sd_indiv², sd_indiv = the active individual term's per-match scale / √(logged matches); a positive shift scaled by the placement gate scales its sd too; newcomers keep the backbone sd only. An unknown component sd leaves `shift_sd` NULL (the forecast holds).
 - **Player strength** (`analytics.performance`, algorithm row `Performance ML v2`: the names are storage keys) — over a tournament's scored maps, the playtime-weighted mean of a map's impact minus the usual impact of everyone with the same result (win, loss, draw), times `n/(n+3)`; `confidence` = `n/(n+3)`. Computed at inference from the stored `impact_points`: there is nothing to train and no artifact. Its cohort, and the key of the flag histories, is the role the player **played** (hero class with the most playtime), not the one on the roster.
-- **The smurf flag** additionally catches a strong outlier within the cohort (`local_zscore ≥ SMURF_STRONG_LOCAL_Z`) at any rank; its MVP-dominance rule needs ≥ 5 logged matches.
+- **The low-rank estimate** (`analytics.player_anomaly`, `kind = 'underrated'`) — the chance that at the next tournament in the workspace the player's rank is raised by 200 or more beyond the median change: a logistic regression over the team's map balance, the first appearance in the role, strength, the rank percentile in the role and the rank scale. Stored from 0.15, for at most a fifth of the players with a strength row. Its weights are code (`underrated_weights.py`), fitted by hand: [README](../README.md#data-owned).
 - **The forecast division is read-time and probabilistic** (`src/domain/forecast.py`): the player's mis-rating is taken as N(`shift`, `shift_sd`²) in canonical divisions; the shown move is the largest k ≤ 3 with P(m ≥ k − 0.5) ≥ `FORECAST_CONFIDENCE_THRESHOLD` (promote), else the same for a drop, else hold. The API `confidence` is the probability of the shown outcome (for hold P(−0.5 < m < 0.5)); a row without `shift_sd` holds with confidence 0. The move is applied on the canonical ladder and maps back to the nearest tier of the tournament's grid (never outside it).
 
 ## A release that changes strength, the impact formula or the standings model
@@ -14,9 +14,13 @@ Such a release is followed by steps in a fixed order, and until the last one `an
 minutes it recomputes finished tournaments whose logs or results changed, and it computes a tournament the moment it
 finishes: in between that would judge new strength against old histories and apply the previous Shift weights, and the
 steps below repair neither the shifts nor the flags. Without a standings model of the new version it writes no forecast and
-marks the title odds of every live tournament `failed` until its next result. An old worker would also write old scores over the new ones, under the
-same algorithm row. So it stays stopped from before the rollout until the steps are done, and the steps run in one-off
-containers.
+marks the title odds of every live tournament `failed` until its next result. An old worker would also write old scores over
+the new ones, under the same algorithm row. So it stays stopped from before the rollout until the steps are done, and the
+steps run in one-off containers.
+
+The release that replaces the smurf flag with the low-rank estimate (migration `underrate01`) holds the worker the same
+way: an old worker that finishes a tournament after the migration writes `smurf` rows again. When that release changes
+neither strength nor the impact formula it needs steps 1 and 2, the `smurf` check and the start in step 4, and step 5.
 
 **1. Hold the worker**, on the host, before the release is started. The rollout starts every service, so stopping the
 container is not enough:
@@ -55,30 +59,35 @@ running
 ML="$C run --rm --no-deps -T -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src.services.ml.cli"
 ```
 
-**3. Recompute**, one after another, each finished before the next. Strength reads the stored impact points, so a release
-that bumps the impact formula (`FORMULA_VERSION`) starts at a, any other at c:
+**3. Recompute**, one after another, each finished before the next: impact, the strength made of it, what is fitted on
+strength, then the standings model. A release that brings all of them takes every step; one that does not bump the impact
+formula (`FORMULA_VERSION`) starts at c:
 
 | | What | Command | Needed when |
 |---|---|---|---|
 | a | Impact baselines | the snippet below | the impact formula changed |
 | b | Impact of all history; its summary must count 0 `failed` | `$C exec -T stats-worker python backfill_impact.py` | the impact formula changed |
-| c | Shift weights | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
-| d | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
-| e | Standings model | `$ML train --cutoff $FIRST_RUNNING --models standings` | the version of `STANDINGS_MODEL` changed (3.0.0: the win model behind the title odds) |
-| f | Strengths of the running tournaments | `$ML infer --tournament <id> --models standings` for each of `running` | the release that brings 3.0.0 |
+| c | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
+| d | Weights of the low-rank estimate | `uv run python fit_underrated_weights.py --write`, from a checkout in `backend/analytics-service` | strength or the impact formula changed |
+| e | Shift weights | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
+| f | Standings model | `$ML train --cutoff $FIRST_RUNNING --models standings` | the version of `STANDINGS_MODEL` changed (3.0.0: the win model behind the title odds) |
+| g | Strengths of the running tournaments | `$ML infer --tournament <id> --models standings` for each of `running` | the release that brings 3.0.0 |
 
-Step d must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
+Step c must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
 
-Step e trains only on tournaments that were over before the cutoff started, and a model never forecasts a tournament that
+Step d only reads the database. Its weights are code: review the file and ship it with the next release. Until then the
+estimate uses the old weights ([README](../README.md#data-owned)), so the worker does not wait for them.
+
+Step f trains only on tournaments that were over before the cutoff started, and a model never forecasts a tournament that
 started before its training data ended. So the cutoff is the first of the `running` tournaments, or the latest one when
 nothing is being played. An id somebody forgot to complete long ago would leave years out: complete that one, or leave it
-out of e and f.
+out of f and g.
 
 ```bash
 FIRST_RUNNING=$(running -At | head -1 | cut -d'|' -f1); FIRST_RUNNING=${FIRST_RUNNING:-$LATEST}; echo "$FIRST_RUNNING"
 ```
 
-Step f, after e: from the first confirmed result on the worker writes no forecast any more, and without strengths the title
+Step g, after f: from the first confirmed result on the worker writes no forecast any more, and without strengths the title
 odds stay `failed` until the tournament ends. `infer` writes them; its inputs are older than the tournament. `running` must
 come back empty afterwards. Look again right before the worker starts: a tournament may have begun meanwhile.
 
@@ -103,9 +112,9 @@ PY
 
 **4. Prove the training, then start the worker.** `train` exits 0 even when it had nothing to train on, so look at both:
 
-- What steps c and e printed: `"shift"` and `"standings"` hold one entry each. `[]` means nothing was trained.
-- After step c, the artifact inference will load, read from its file. Exactly one line, with `cutoff` = `$LATEST`, `trained` after the hold
-  began, `n_rows` above 0 and `w_team` 0.9:
+- What steps e and f printed: `"shift"` and `"standings"` hold one entry each. `[]` means nothing was trained.
+- After step e, the artifact inference will load, read from its file. Exactly one line, with `cutoff` = `$LATEST`, `trained`
+  after the hold began, `n_rows` above 0 and `w_team` 0.9:
 
 ```bash
 $C run --rm --no-deps -T analytics-worker python - <<'PY'
@@ -127,7 +136,7 @@ asyncio.run(main())
 PY
 ```
 
-- After step e, the same for the standings model. Exactly one line, with `version` 3.0.0, `cutoff` = `$FIRST_RUNNING`,
+- After step f, the same for the standings model. Exactly one line, with `version` 3.0.0, `cutoff` = `$FIRST_RUNNING`,
   `trained` after the hold began, `through` before the first day of every running tournament, and `rank`, `elo` and `spread`
   above 0:
 
@@ -152,7 +161,15 @@ PY
 ```
 
 Anything else: do not start the worker, it would write shifts with the previous weights, or no forecasts and no title odds.
-Otherwise:
+
+After `underrate01`, also check that no old worker wrote a flag of the retired kind since the migration:
+
+```bash
+q -Atc "SELECT count(*) FROM analytics.player_anomaly WHERE kind = 'smurf'"   # 0
+```
+
+More than 0: with the old worker stopped, `q -c "DELETE FROM analytics.player_anomaly WHERE kind = 'smurf'"`, and check again.
+Then:
 
 ```bash
 sed -i '/^ANALYTICS_WORKER_REPLICAS=/d' .env
@@ -254,6 +271,7 @@ Then restore its scores and weights. Its trained performance artifacts are still
 $C exec -T stats-worker python backfill_impact.py   # only if the release also changed the impact formula
 $ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance
 $ML train --cutoff $LATEST --models shift   # `shift,standings` if the release brought standings 3.0.0: the old code cannot open it
+$ML backfill --from 2019-01-01 --to $(date -u +%F) --models player_anomalies   # only if the release ran `underrate01`: the smurf flags
 ```
 
 Run the check of step 4: here `w_team` must be 0.7 and the scales 0.2 and 0.8. Then put the compose file back, start the worker
@@ -274,8 +292,6 @@ $C up -d --no-deps --wait analytics-worker
 | `SHIFT_CLAMP_TOP_GRID_REF` (20.0) | output clamp: top = `grid_n_div/REF` divisions (20-tier→±1, 40-tier→±2), bottom = ±3; cuts +3 for high ranks from ANY source (incl. os_shift) | snapshotted at train → retrain shift |
 | `SHIFT_DOMINANCE_GAIN` (6.0), `SHIFT_DOMINANCE_CAP` (3.0) | raw MVP-dominance lift (≥ 5 logged matches): `(mvp_dominance−0.5)·gain` clamped to `cap`, max-blended with the local term (without a lift the local term applies alone, both signs), limited ONLY by the output clamp (bypassing the soft individual clamp) → an obvious hard carry reaches the rank ceiling | snapshotted at train → retrain shift |
 | `SHIFT_PLACEMENT_FLOOR` (0.0) | gates the POSITIVE individual lift by the team's final placement: factor ∈[floor,1] (1.0 champion → floor last place); 0.0 = no + at all for last place, even with excellent personal play | snapshotted at train → retrain shift |
-| `SMURF_STRONG_LOCAL_Z` (1.5) | strong-outlier threshold for the flag | read at infer → backfill anomalies |
-| `SMURF_MVP_DOMINANCE` (0.75) | raw MVP-dominance threshold (average `impact_rank` place across the match log, ≥ 5 logged matches) for the `raw_mvp_dominance` smurf flag | read at infer → backfill anomalies |
 | `FORECAST_CONFIDENCE_THRESHOLD` (0.8) | certainty a shown climb/drop needs | read-time (no recompute) |
 
 ## Recompute on the prod host (in tmux)
@@ -302,7 +318,7 @@ ML="$COMPOSE exec -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src
 #    shifts of finished tournaments
 $ML train --cutoff $LATEST --models shift
 $ML backfill --from $SINCE --to $(date -u +%F)
-#   ^ backfill (without --models) updates strength + player_anomalies (smurf) + shift + standings + match_quality;
+#   ^ backfill (without --models) updates strength + player_anomalies + shift + standings + match_quality;
 #     standings here rewrites the frozen forecasts of the tournaments that started after the active model's training data
 #     ended and skips the older ones: name --models to keep them all
 
@@ -316,7 +332,7 @@ curl -X POST https://<api-host>/api/v1/analytics/jobs -H "Authorization: Bearer 
 ```
 
 ## Tuning
-Individual-skill strength/ceiling (rank-dependent) / flag threshold / output clamp — via env (`SHIFT_INDIV_SCALE_TOP|BOTTOM`/`SHIFT_INDIV_CLAMP_TOP|BOTTOM`/`SHIFT_CLAMP_TOP_GRID_REF`/`SMURF_STRONG_LOCAL_Z`), then `train --models shift` (for the weights) + backfill. `LINEAR_SHIFT_SCALE` — v1 recompute only (compute job), no retrain.
+Individual-skill strength/ceiling (rank-dependent) / output clamp — via env (`SHIFT_INDIV_SCALE_TOP|BOTTOM`/`SHIFT_INDIV_CLAMP_TOP|BOTTOM`/`SHIFT_CLAMP_TOP_GRID_REF`), then `train --models shift` (for the weights) + backfill. `LINEAR_SHIFT_SCALE` — v1 recompute only (compute job), no retrain.
 
 ## Verification (read-only)
 ```bash
@@ -327,8 +343,8 @@ $COMPOSE exec analytics-worker python -m src.services.ml.cli --discipline overwa
   tournament) and `no_moves`. A method earns the default only if it beats `organizer`; agreement with organizer moves
   (`backtest`) is secondary — organizers move players while looking at this analytics.
 - UI spot check: climb/drop appear only at confidence ≥ `FORECAST_CONFIDENCE_THRESHOLD`; a player promoted last time
-  gets no renewed climb from the same results; a strong skill outlier is flagged (smurf) at any rank; manual admin
-  shifts are intact.
+  gets no renewed climb from the same results; at most a fifth of the players with a strength row carry the low-rank
+  estimate; manual admin shifts are intact.
 
 ## Safety / rollback
 - The recompute **does not touch** the manual shift (`AnalyticsPlayer.shift`, an admin-panel field) — only `change_shift`.

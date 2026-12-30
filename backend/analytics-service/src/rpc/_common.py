@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from functools import partial
 
+from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
+from shared.models.identity.auth_user import AuthUser
 from shared.rpc.common import (
     actor,
     dump,
@@ -37,6 +40,7 @@ __all__ = (
     "optional_actor",
     "require_active",
     "require_permission",
+    "require_analytics_update",
     "require_id",
     "require_query_int",
     "dump",
@@ -44,3 +48,24 @@ __all__ = (
 )
 
 envelope = partial(_envelope, service="analytics")
+
+
+def require_analytics_update(user: AuthUser, workspace_id: int | None) -> None:
+    """``analytics.update`` in the workspace; the global grant when there is none."""
+    if workspace_id is not None:
+        if not user.has_workspace_permission(workspace_id, "analytics", "update"):
+            raise HTTPException(
+                status_code=403,
+                detail=Refusal(
+                    "permission_required",
+                    "analytics.update permission required for this workspace.",
+                    permission="analytics.update",
+                ),
+            )
+    elif not user.has_permission("analytics", "update"):
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required", "analytics.update permission required.", permission="analytics.update"
+            ),
+        )

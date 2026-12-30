@@ -46,23 +46,37 @@ vi.mock("next/link", () => ({
 }));
 // dnd-kit resolves its own React copy under pnpm (see PickupPlayerSheet.behavior.test.tsx), so it renders inertly here
 // and a drop is delivered by calling the context's own handler.
+type Grab = { active: { data: { current: unknown } } };
 type Drop = { active: { id: string }; over: { id: string } | null };
+type SeatHook = { id: string; data: unknown; disabled?: boolean };
 const dnd = vi.hoisted(() => ({
+  grab: undefined as ((event: Grab) => void) | undefined,
   drop: undefined as ((event: Drop) => void) | undefined,
-  useDraggable: vi.fn((_: { disabled?: boolean }) => ({ listeners: {}, setNodeRef: () => {}, isDragging: false }))
+  useDraggable: vi.fn((_: SeatHook) => ({ listeners: {}, setNodeRef: () => {}, isDragging: false })),
+  useDroppable: vi.fn((_: SeatHook) => ({ setNodeRef: () => {}, isOver: false }))
 }));
 vi.mock("@dnd-kit/core", () => ({
-  DndContext: ({ children, onDragEnd }: { children: React.ReactNode; onDragEnd: (event: Drop) => void }) => {
+  DndContext: ({
+    children,
+    onDragStart,
+    onDragEnd
+  }: {
+    children: React.ReactNode;
+    onDragStart: (event: Grab) => void;
+    onDragEnd: (event: Drop) => void;
+  }) => {
+    dnd.grab = onDragStart;
     dnd.drop = onDragEnd;
     return children;
   },
+  pointerWithin: () => [],
   DragOverlay: () => null,
   PointerSensor: class {},
   KeyboardSensor: class {},
   useSensor: () => null,
   useSensors: () => [],
   useDraggable: dnd.useDraggable,
-  useDroppable: () => ({ setNodeRef: () => {}, isOver: false })
+  useDroppable: dnd.useDroppable
 }));
 // The rasteriser is the export pipeline's, not this panel's.
 const captureSpies = vi.hoisted(() => ({
@@ -366,6 +380,14 @@ afterEach(async () => {
 
 const draggable = () => dnd.useDraggable.mock.calls.map(([options]) => !options.disabled);
 
+/** Picks a seat up and names the seats that take it. */
+function targetsOf(uuid: string) {
+  const data = dnd.useDraggable.mock.calls.findLast(([options]) => options.id === uuid)?.[0].data;
+  dnd.useDroppable.mockClear();
+  act(() => dnd.grab?.({ active: { data: { current: data } } }));
+  return new Set(dnd.useDroppable.mock.calls.filter(([options]) => !options.disabled).map(([options]) => options.id));
+}
+
 describe("the table", () => {
   it("seats both teams from the stored balance, each player at the rating of the seat they got", async () => {
     const scope = await mount(game());
@@ -511,6 +533,47 @@ describe("the table", () => {
 
     act(() => dnd.drop?.({ active: { id: "7" }, over: { id: "9" } }));
     expect(handlers.onSwapSeats).toHaveBeenCalledWith(1, "7", "9");
+  });
+});
+
+describe("where a dragged seat can land", () => {
+  const TEAMS = [["1", "2", "3", "4"], ["5", "6", "7", "8"]];
+  const mountDeadlock = (annotations?: unknown) => {
+    const balanceResult = {
+      players: Object.fromEntries(TEAMS.flat().map((id) => [id, { name: `P${id}`, ratings: { agent: 2000 } }])),
+      variants: [{ teams: TEAMS.map((agent, id) => ({ id, roster: { agent } })), statistics: {}, annotations }]
+    };
+    return mount(game({ lobbies: [lobbyRow({ balance_result: balanceResult })] }), { owner: DEADLOCK_OWNER });
+  };
+
+  it("takes a teammate of another lane or any opponent, not the lane's own partner, and swaps once", async () => {
+    await mountDeadlock({ lane_matchup: { manual: true, teams: [[["1", "2"], ["3", "4"]], [["5", "6"], ["7", "8"]]] } });
+
+    expect(targetsOf("1")).toEqual(new Set(["3", "4", "5", "6", "7", "8"]));
+
+    act(() => dnd.drop?.({ active: { id: "1" }, over: { id: "3" } }));
+    expect(handlers.onSwapSeats).toHaveBeenCalledOnce();
+    expect(handlers.onSwapSeats).toHaveBeenCalledWith(0, "1", "3");
+  });
+
+  it("gives a finger a grip on a board with lanes only, and keeps it off the shared picture", async () => {
+    const lanes = { lane_matchup: { teams: [[["1", "2"], ["3", "4"]], [["5", "6"], ["7", "8"]]] } };
+    const grips = (scope: ParentNode) => scope.querySelectorAll(".lucide-grip-vertical").length;
+    expect(grips(await mountDeadlock(lanes))).toBe(8);
+    expect(grips(await mountDeadlock())).toBe(0);
+    captureSpies.capturing = true;
+    expect(grips(await mountDeadlock(lanes))).toBe(0);
+  });
+
+  it("takes only opponents when the option has no lanes", async () => {
+    await mountDeadlock();
+    expect(targetsOf("1")).toEqual(new Set(["5", "6", "7", "8"]));
+  });
+
+  it("takes no seat of another role", async () => {
+    // karin on tank against Tolgrn on support, DemonDimon beside her on damage.
+    await mount(game());
+    expect(targetsOf("7")).toEqual(new Set());
   });
 });
 

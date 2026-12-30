@@ -389,6 +389,7 @@ function TeamRows({
                             key={`${player.id}-${anomaly.kind}-${index}`}
                             kind={anomaly.kind}
                             reasons={anomaly.reasons}
+                            score={anomaly.score}
                             label="short"
                           />
                         ))}

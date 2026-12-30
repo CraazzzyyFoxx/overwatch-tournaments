@@ -26,6 +26,7 @@ import flowService from "@/services/flow.service";
 import tournamentService from "@/services/tournament.service";
 import { standingsCuts } from "@/lib/flow/standingsCuts";
 import pickBanService from "@/services/pickBan.service";
+import streamService from "@/services/stream.service";
 import captainService from "@/services/captain.service";
 import FfaLobbyTable from "@/components/ffa/FfaLobbyTable";
 import type { Encounter } from "@/types/encounter.types";
@@ -36,6 +37,7 @@ import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import EncounterHeader, { type EncounterHeaderFact } from "./components/EncounterHeader";
 import EncounterMapRow from "./components/EncounterMapRow";
 import LobbyMaps from "./components/LobbyMaps";
+import EncounterLiveMatch from "./components/EncounterLiveMatch";
 import EncounterLiveStreams from "./components/EncounterLiveStreams";
 import EncounterWatch from "./components/EncounterWatch";
 import { showsLiveStreams } from "./components/encounter-streams";
@@ -155,12 +157,18 @@ const EncounterPage = async (props: {
     getTranslations(),
     getFormatter(),
     pregame,
-    // Read here so the live list, which stands above the tab's content, does not push it down when it arrives.
+    // Read here so what is live, which stands above the tab's content, does not push it down when it arrives.
     !isLobby(encounter) && showsLiveStreams(encounter)
-      ? queryClient.prefetchQuery({
-          ...tournamentStreamsQueryOptions(encounter.tournament_id),
-          queryFn: () => getLiveStreams(encounter.tournament_id)
-        })
+      ? Promise.all([
+          queryClient.prefetchQuery({
+            ...tournamentStreamsQueryOptions(encounter.tournament_id),
+            queryFn: () => getLiveStreams(encounter.tournament_id)
+          }),
+          queryClient.prefetchQuery({
+            queryKey: encounterQueryKeys.live(encounter.id),
+            queryFn: () => streamService.getEncounterLive(encounter.id, { timeout: 2_000 })
+          })
+        ])
       : null
   ]);
 
@@ -313,6 +321,7 @@ const EncounterPage = async (props: {
         />
 
         {/* On every tab: a series with no map on record yet has no overview tab. */}
+        <EncounterLiveMatch encounter={encounter} />
         <EncounterLiveStreams encounter={encounter} />
 
         {active === "overview" ? (

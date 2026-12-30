@@ -1,7 +1,7 @@
-"""Shared constants of the MVP impact formula (``impact_v2``).
+"""Shared constants of the MVP impact formula (``impact_v3``).
 
-The formula and its storage are specified in ``docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md``. Feature
-keys are ``LogStatsName`` member NAMES. Bump ``FORMULA_VERSION`` whenever weights or baseline semantics change:
+The formula and its storage are specified in ``docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md``; v3 adds the
+``FightSwing`` feature. Feature keys are ``LogStatsName`` member NAMES. Bump ``FORMULA_VERSION`` whenever weights or baseline semantics change:
 baselines are versioned by it and stored scores keep the version they were computed with until a full backfill.
 The fitted weights live in ``shared.disciplines.overwatch.impact_weights`` (written by ``stats-service/fit_impact_weights.py``).
 """
@@ -10,7 +10,7 @@ from typing import Final
 
 from shared.core.enums import HeroClass, LogStatsName
 
-FORMULA_VERSION: Final = "impact_v2"
+FORMULA_VERSION: Final = "impact_v3"
 
 #: The rated roles a stint is scored in: the hero classes (``flex`` is a roster slot, never a hero class).
 IMPACT_ROLES: Final = tuple(hero_class.name for hero_class in HeroClass if hero_class is not HeroClass.flex)
@@ -36,13 +36,19 @@ IMPACT_FEATURES: Final = (
     "FirstDeaths",
     "UltimateKills",
     "SupportKills",
+    "FightSwing",
 )
 
-#: Features counted from the kill feed (attributed to the killer's hero, or the victim's for ``FirstDeaths``). A match
-#: without a kill feed scores them as 0 and they never enter a baseline from such a match.
-EVENT_STATS: Final = ("FirstPicks", "FirstDeaths", "UltimateKills", "SupportKills")
+#: Features counted from the kill feed (attributed to the killer's hero, or the victim's for ``FirstDeaths``;
+#: ``FightSwing`` sits on both). A match without a kill feed scores them as 0 and they never enter a baseline from such a
+#: match.
+EVENT_STATS: Final = ("FirstPicks", "FirstDeaths", "UltimateKills", "SupportKills", "FightSwing")
 
-#: The ridge prior of the weight fit: the ``impact_v1`` weights, 0 for the features v1 did not score.
+#: What a kill moves its side's chance of winning the fight by, by how far the fight is from even before it. Measured on
+#: 5,035 maps; stable since 2024.
+FIGHT_SWING: Final = (0.305, 0.15, 0.036, 0.009)
+
+#: The ridge prior of the weight fit: the ``impact_v1`` weights, 0 for the features v1 did not score but ``FightSwing``.
 PRIOR_WEIGHTS: Final[dict[str, float]] = {
     "Eliminations": 1.3,
     "FinalBlows": 0.4,
@@ -64,6 +70,7 @@ PRIOR_WEIGHTS: Final[dict[str, float]] = {
     "FirstDeaths": -0.45,
     "UltimateKills": 0.5,
     "SupportKills": 0.3,
+    "FightSwing": 1.0,  # not a v1 weight: with 0 the ridge keeps the feature near nothing
 }
 
 #: Feature NAME -> the stat its per-map contribution is stored under.

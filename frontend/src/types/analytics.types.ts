@@ -65,6 +65,8 @@ export interface AnalyticsAnomaly {
   confidence?: number;
   reasons: string[];
   encounter_id?: number | null;
+  /** The organizer's answer; the score of the low-rank estimate already has it in it. */
+  verdict?: AnomalyVerdict | null;
 }
 
 export interface TournamentAnalyticsSummary {
@@ -130,7 +132,7 @@ export interface StandingsDistribution {
   position_histogram: Record<string, number>; // {"1": count, "2": count, ...}
 }
 
-type AnomalyKind = "smurf" | "troll" | "throw" | "sandbag";
+type AnomalyKind = "underrated" | "troll" | "throw" | "sandbag";
 
 interface AnomalyFlag {
   player_id: number;
@@ -138,6 +140,7 @@ interface AnomalyFlag {
   score: number;
   reasons: string[];
   encounter_id?: number;
+  verdict?: AnomalyVerdict | null;
 }
 
 export interface MatchQuality {

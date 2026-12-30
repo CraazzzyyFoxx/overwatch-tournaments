@@ -64,23 +64,7 @@ async def _require_actor(
                 detail=Refusal("superuser_required", "Training ML models is restricted to superusers."),
             )
         return
-    if workspace_id is not None:
-        if not user.has_workspace_permission(workspace_id, "analytics", "update"):
-            raise HTTPException(
-                status_code=403,
-                detail=Refusal(
-                    "permission_required",
-                    "analytics.update permission required for this workspace.",
-                    permission="analytics.update",
-                ),
-            )
-    elif not user.has_permission("analytics", "update"):
-        raise HTTPException(
-            status_code=403,
-            detail=Refusal(
-                "permission_required", "analytics.update permission required.", permission="analytics.update"
-            ),
-        )
+    c.require_analytics_update(user, workspace_id)
 
 
 def register(broker: Any, logger: Any) -> None:

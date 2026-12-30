@@ -325,7 +325,7 @@ export interface paths {
         };
         /**
          * Player anomalies
-         * @description Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.
+         * @description Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind. For `kind=underrated` (the chance that the rank is set too low) `score` is the estimate before the organizer's answer.
          *
          *     RPC subject: `rpc.analytics.player_anomalies`
          */
@@ -355,7 +355,7 @@ export interface paths {
         put?: never;
         /**
          * Submit anomaly feedback
-         * @description Permission: global `analytics.update`. Upserts a reviewer verdict/note for a player anomaly and returns the saved row.
+         * @description Permission: `analytics.update` in the tournament's workspace. Upserts a reviewer verdict/note for a player anomaly and returns the saved row; 404 if the tournament is hidden from the caller or has no such anomaly for this player. For `kind=underrated`, `confirmed` answers "raise the rank" and `dismissed` "the rank is right": the answer moves the estimate shown by later reads and never changes a rank.
          *
          *     RPC subject: `rpc.analytics.feedback_submit`
          */
@@ -1525,7 +1525,7 @@ export interface paths {
         put?: never;
         /**
          * Rollback draft pick
-         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the most recent draft action and publishes a rollback realtime event. A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
+         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` and `expected_player_id` it refuses when the last pick is no longer the one the organizer saw (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
          *
          *     RPC subject: `rpc.balancer.draft.rollback`
          */
@@ -3702,6 +3702,28 @@ export interface paths {
          *     RPC subject: `rpc.stream.cast_current_style`
          */
         get: operations["get__api_v1_streams_cast__workspace_id__style"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/encounter/{encounter_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the map in play
+         * @description Permission: public; no authentication required (identity is optional and only used for visibility). Where the map of the encounter stood `delay_s` seconds ago, as the game's log told it: map, round, score, kills, who had a full ultimate, the last 8 kills. The delay is 120 seconds, or the tournament's stream delay when that is longer, and it is the same for everybody, captains and organizers included. `silent_s` says how long the lobby had told nothing by then. `state` is null while no report is old enough, and again 16 minutes after the last one. Both sides are team ids; a player the rosters do not know is left out, and a map the catalog does not know is null. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter never has a state.
+         *
+         *     RPC subject: `rpc.stream.encounter_live`
+         */
+        get: operations["get__api_v1_streams_encounter__encounter_id__live"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8288,6 +8310,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stages/{stage_id}/feed-seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview who a stage takes in
+         * @description Permission: workspace `stage.read` on the stage's workspace. For an elimination stage fed by an earlier stage: its seats in seed order with the teams the source's current table sends into them (null while a place is free), how many teams the rule lets through and how many places the stage already has, each null while it is not certain. A null `status` and no seats for any other stage.
+         *
+         *     RPC subject: `rpc.tournament.stage_feed_seats`
+         */
+        get: operations["get__api_v1_admin_stages__stage_id__feed_seats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stages/{stage_id}/generate": {
         parameters: {
             query?: never;
@@ -11953,7 +11997,7 @@ export interface paths {
         put?: never;
         /**
          * Swap custom game seats
-         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players between teams inside one balance option, same role only, and returns the refreshed mix; a swap that moves a team's captain re-captains both teams. 404 when the option or either seat is missing, 422 when the seats hold different roles or sit on the same team. 409 match_live while the lobby's match is live.
+         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Swaps two seated players of one balance option, same role only, and returns the refreshed mix. Between teams, a swap that moves a team's captain re-captains both teams. Inside a team it trades the two players' lanes and changes nothing else; the option's lanes then stay as set by hand until the next balance. 404 when the option or either seat is missing, 422 when the seats hold different roles, or sit on the same team without two different lanes. 409 match_live while the lobby's match is live.
          *
          *     RPC subject: `rpc.balancer.custom.swap_seats`
          */
@@ -13053,7 +13097,7 @@ export interface paths {
         put?: never;
         /**
          * Report the game's log
-         * @description Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the rest are ignored.
+         * @description Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, a win, which marks the map, or the state of the map (`state`), which the match page shows after the delay. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air, except for a state: it is taken of any match of the community's tournaments (404 for another's). Over 30 reports per match in 10 seconds the rest are ignored.
          *
          *     RPC subject: `rpc.stream.cast_live`
          */
@@ -13813,6 +13857,11 @@ export interface components {
             reasons?: string[];
             /** Score */
             score: number;
+            /**
+             * Verdict
+             * @default null
+             */
+            verdict: AnalyticsAnalyticsAnomalyVerdictAnyOf0 | null;
         };
         /** AnalyticsJobRow */
         "analytics.AnalyticsJobRow": {
@@ -16221,6 +16270,11 @@ export interface components {
         };
         /** DraftPickAutopickRequest */
         "balancer.DraftPickAutopickRequest": {
+            /**
+             * Draft Team Id
+             * @default null
+             */
+            draft_team_id: number | null;
             /** Expected Version */
             expected_version: number;
             /**
@@ -16299,6 +16353,8 @@ export interface components {
         "balancer.DraftPickRead": {
             /** Clock Expires At */
             clock_expires_at: string | null;
+            /** Clock Remaining Ms */
+            clock_remaining_ms: number | null;
             /** Clock Started At */
             clock_started_at: string | null;
             /** Draft Team Id */
@@ -16489,6 +16545,19 @@ export interface components {
             /** Player Version */
             player_version: number;
             role: components["schemas"]["balancer.RoleRef"];
+        };
+        /** DraftRollbackRequest */
+        "balancer.DraftRollbackRequest": {
+            /**
+             * Expected Pick Id
+             * @default null
+             */
+            expected_pick_id: number | null;
+            /**
+             * Expected Player Id
+             * @default null
+             */
+            expected_player_id: number | null;
         };
         /** DraftSeedDiff */
         "balancer.DraftSeedDiff": {
@@ -22061,6 +22130,54 @@ export interface components {
              * @default 750
              */
             switch_ms: number;
+        };
+        /** LiveMatchKill */
+        "stream.LiveMatchKill": {
+            /** At */
+            at: number;
+            /** Player */
+            player: string;
+            /** Team Id */
+            team_id: number;
+            /** Victim */
+            victim: string;
+        };
+        /** LiveMatchRead */
+        "stream.LiveMatchRead": {
+            /** Delay S */
+            delay_s: number;
+            /** Silent S */
+            silent_s: number | null;
+            state: components["schemas"]["stream.LiveMatchState"] | null;
+        };
+        /** LiveMatchSide */
+        "stream.LiveMatchSide": {
+            /** Kills */
+            kills: number;
+            /** Ready */
+            ready: string[];
+            /** Score */
+            score: number;
+            /** Team Id */
+            team_id: number;
+        };
+        /**
+         * LiveMatchState
+         * @description A map in play, as the match page shows it.
+         */
+        "stream.LiveMatchState": {
+            /** Feed */
+            feed: components["schemas"]["stream.LiveMatchKill"][];
+            /** Finished */
+            finished: boolean;
+            /** Map */
+            map: string | null;
+            /** Round */
+            round: number;
+            /** Sides */
+            sides: components["schemas"]["stream.LiveMatchSide"][];
+            /** Time */
+            time: number;
         };
         /**
          * StreamChapterRead
@@ -30423,6 +30540,16 @@ export interface components {
              */
             is_current_provenance: boolean;
             /**
+             * Lobby Encounter Id
+             * @default null
+             */
+            lobby_encounter_id: number | null;
+            /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
+            /**
              * Observation Revision
              * @default null
              */
@@ -30515,6 +30642,11 @@ export interface components {
             attached_encounter_id: number | null;
             /** Filename */
             filename: string;
+            /**
+             * Missing Events
+             * @default []
+             */
+            missing_events: string[];
             /** Record Id */
             record_id: number;
         };
@@ -31070,6 +31202,15 @@ export interface components {
             /** Invite Tag */
             invite_tag: string | null;
         };
+        /** CastLiveKill */
+        "stream.CastLiveKill": {
+            /** At */
+            at: number;
+            /** Player */
+            player: string;
+            /** Victim */
+            victim: string;
+        };
         /**
          * CastLiveKills
          * @description Several kills in a row by one player.
@@ -31101,6 +31242,8 @@ export interface components {
             map: string | null;
             /** Opponents */
             opponents: string[];
+            /** @default null */
+            state: components["schemas"]["stream.CastLiveState"] | null;
             /** Team */
             team: string[];
             /**
@@ -31108,6 +31251,32 @@ export interface components {
              * @default false
              */
             won: boolean;
+        };
+        /**
+         * CastLiveState
+         * @description Where the map stands. Pairs are ``team`` of the report, then ``opponents``.
+         */
+        "stream.CastLiveState": {
+            /** Feed */
+            feed: components["schemas"]["stream.CastLiveKill"][];
+            /** Finished */
+            finished: boolean;
+            /** Kills */
+            kills: [
+                number,
+                number
+            ];
+            /** Ready */
+            ready: string[];
+            /** Round */
+            round: number;
+            /** Score */
+            score: [
+                number,
+                number
+            ];
+            /** Time */
+            time: number;
         };
         /**
          * CastLobbyPlayerRead
@@ -43074,7 +43243,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["balancer.DraftRollbackRequest"];
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -51254,6 +51427,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stream.CastStyleRead"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_encounter__encounter_id__live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                encounter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.LiveMatchRead"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -68816,6 +69049,84 @@ export interface operations {
         };
     };
     delete__api_v1_admin_stages__stage_id__encounters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_admin_stages__stage_id__feed_seats: {
         parameters: {
             query?: never;
             header?: never;
@@ -93026,6 +93337,10 @@ export enum PathsApiV1BalancerWorkspacesWorkspace_idCustomGamesGetParametersQuer
     open = "open",
     history = "history"
 }
+export enum AnalyticsAnalyticsAnomalyVerdictAnyOf0 {
+    confirmed = "confirmed",
+    dismissed = "dismissed"
+}
 export enum AnalyticsPlayerAnalyticsPredicted_direction {
     promote = "promote",
     demote = "demote",
@@ -93247,6 +93562,7 @@ export enum StatsLogStatsName {
     first_deaths = "first_deaths",
     ultimate_kills = "ultimate_kills",
     support_kills = "support_kills",
+    fight_swing = "fight_swing",
     kd = "kd",
     kda = "kda",
     damage_delta = "damage_delta",
@@ -93276,7 +93592,8 @@ export enum StatsLogStatsName {
     contrib_first_picks = "contrib_first_picks",
     contrib_first_deaths = "contrib_first_deaths",
     contrib_ultimate_kills = "contrib_ultimate_kills",
-    contrib_support_kills = "contrib_support_kills"
+    contrib_support_kills = "contrib_support_kills",
+    contrib_fight_swing = "contrib_fight_swing"
 }
 export enum StatsPlayHighlightKind {
     rank = "rank",

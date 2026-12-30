@@ -1,6 +1,6 @@
 """A stage's bracket before it is generated: planned rounds, preview, custom template."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict
 from typing import Any
 
@@ -35,6 +35,13 @@ from src.services.admin.stage_common import (
     _bracket_seeds,
 )
 from src.services.individual_swiss.standings import DEFAULT_PLAYOFF_TEAMS
+
+
+def _seed_counts(stage: models.Stage, breakdowns: Iterable[Any]) -> tuple[int, int]:
+    """The upper and lower starters among a stage's input rows; only a double elimination has a lower bracket."""
+    lowers = [isinstance(one, dict) and one.get("bracket") == "lower" for one in breakdowns]
+    lower = sum(lowers) if stage.stage_type == enums.StageType.DOUBLE_ELIMINATION else 0
+    return len(lowers) - lower, lower
 
 
 def _rounds_ahead(stage: models.Stage, generated: Mapping[int | None, int]) -> list[int]:
@@ -353,15 +360,9 @@ class StageBracketMixin(StageServiceBase):
         return await self._projected_bracket_seed_counts(session, stage)
 
     async def _projected_bracket_seed_counts(self, session: AsyncSession, stage: models.Stage) -> tuple[int, int]:
-        """The upper/lower seed counts the stage's flow input will seat: its rows, minus the lower starters (only a
-        double-elimination stage has a lower bracket). ``(0, 0)`` without rows."""
+        """The upper/lower seed counts the stage's flow input will seat: its rows. ``(0, 0)`` without rows."""
         _, rows = await self._stage_input_rows(session, stage)
-        lower = (
-            sum((row.breakdown or {}).get("bracket") == "lower" for row in rows)
-            if stage.stage_type == enums.StageType.DOUBLE_ELIMINATION
-            else 0
-        )
-        return len(rows) - lower, lower
+        return _seed_counts(stage, (row.breakdown for row in rows))
 
     async def _estimated_bracket_seed_counts(self, session: AsyncSession, stage: models.Stage) -> tuple[int, int]:
         """For drawing only (preview, planned rounds): ``_projected_bracket_seed_counts``, except that a stage fed by

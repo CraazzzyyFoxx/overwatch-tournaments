@@ -20,7 +20,8 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.core.impact import CONTRIBUTION_STATS
+from shared.core.enums import LogStatsName
+from shared.core.impact import CONTRIBUTION_STATS, EVENT_STATS
 from shared.models.identity.auth_user import AuthUser
 from shared.models.platform.audit import AuditLog
 from shared.services.audit import AuditSource, record_audit
@@ -29,10 +30,7 @@ CODEC = "stats01-semantic/2"
 OWNER_BATCH = 100
 ROW_BATCH = 1000
 DERIVED_CODES = (
-    "first_picks",
-    "first_deaths",
-    "ultimate_kills",
-    "support_kills",
+    *(LogStatsName[name].value for name in EVENT_STATS),
     "impact_points",
     "impact_rank",
     "overperformance_score",

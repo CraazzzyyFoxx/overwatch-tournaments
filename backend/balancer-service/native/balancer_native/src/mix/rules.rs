@@ -5,7 +5,10 @@
 //! on partial sums) and homogeneous of degree 1 in rating (Python rescales it
 //! back from the canonical rating scale like the other rating-unit terms).
 //! A rule may also group each team's seats (lanes); that grouping is computed
-//! only for the variants returned, never kept per candidate.
+//! only for the variants returned, never kept per candidate. `evaluate` may
+//! give the groups instead, and the rule then scores exactly those.
+
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -91,13 +94,24 @@ impl Rule {
         scratch: &mut RuleScratch,
     ) -> f32 {
         match self {
-            Rule::LaneMatchup(rule) => rule.best(r1, r2, budget, scratch).0,
+            Rule::LaneMatchup(rule) => {
+                let every = 0..rule.count();
+                rule.best(r1, r2, [every.clone(), every], budget, scratch).0
+            }
         }
     }
 
-    pub(crate) fn result(&self, r1: &[i32], r2: &[i32], scratch: &mut RuleScratch) -> RuleResult {
+    /// The rule's verdict on these seat ratings, for the cheapest groups or,
+    /// when `given` (per team, per group, seat indices), for exactly those.
+    pub(crate) fn result(
+        &self,
+        r1: &[i32],
+        r2: &[i32],
+        given: Option<&[Vec<Vec<usize>>; 2]>,
+        scratch: &mut RuleScratch,
+    ) -> Result<RuleResult, String> {
         match self {
-            Rule::LaneMatchup(rule) => rule.result(r1, r2, scratch),
+            Rule::LaneMatchup(rule) => rule.result(r1, r2, given, scratch),
         }
     }
 }
@@ -170,6 +184,27 @@ impl LaneMatchup {
         &self.assignments[idx * self.team_size..(idx + 1) * self.team_size]
     }
 
+    /// The one assignment that seats a team in `lanes`, as a search range.
+    fn only(&self, lanes: &[Vec<usize>]) -> Result<Range<usize>, String> {
+        let misfit = || format!("lane_matchup lanes {lanes:?} do not fit the layout");
+        if lanes.len() != self.offsets.len() {
+            return Err(misfit());
+        }
+        let mut wanted = vec![u8::MAX; self.team_size];
+        for (lane, seats) in lanes.iter().enumerate() {
+            for &seat in seats {
+                wanted[seat] = lane as u8;
+            }
+        }
+        // As many entries as seats, so a seat named twice leaves another unseated.
+        let named: usize = lanes.iter().map(Vec::len).sum();
+        self.assignments
+            .chunks_exact(self.team_size)
+            .position(|assignment| named == self.team_size && assignment == wanted)
+            .map(|idx| idx..idx + 1)
+            .ok_or_else(misfit)
+    }
+
     /// Per assignment: the team's ratings in lane order, each lane strongest
     /// first, into `sorted` (stride `team_size`), and the sum of each lane's
     /// strongest-minus-weakest into `cohesion`.
@@ -197,13 +232,14 @@ impl LaneMatchup {
         }
     }
 
-    /// Cheapest pairing of a team-1 and a team-2 assignment: `(penalty, a1,
-    /// a2)`. Ties go to the first pair in enumeration order. A penalty above
-    /// `budget` is only a lower bound.
+    /// Cheapest pairing of a team-1 and a team-2 assignment out of `among`:
+    /// `(penalty, a1, a2)`. Ties go to the first pair in enumeration order. A
+    /// penalty above `budget` is only a lower bound.
     fn best(
         &self,
         r1: &[i32],
         r2: &[i32],
+        among: [Range<usize>; 2],
         budget: f32,
         scratch: &mut RuleScratch,
     ) -> (f32, usize, usize) {
@@ -216,10 +252,11 @@ impl LaneMatchup {
         self.tabulate(r1, sorted1, cohesion1);
         self.tabulate(r2, sorted2, cohesion2);
         let n = self.team_size;
+        let [among1, among2] = among;
         let mut best = (f32::INFINITY, 0, 0);
-        for a1 in 0..self.count() {
+        for a1 in among1 {
             let row1 = &sorted1[a1 * n..(a1 + 1) * n];
-            for a2 in 0..self.count() {
+            for a2 in among2.clone() {
                 let cohesion = self.cohesion_weight * (cohesion1[a1] + cohesion2[a2]) as f32;
                 let bound = best.0.min(budget);
                 if cohesion > bound {
@@ -236,8 +273,18 @@ impl LaneMatchup {
         best
     }
 
-    fn result(&self, r1: &[i32], r2: &[i32], scratch: &mut RuleScratch) -> RuleResult {
-        let (penalty, a1, a2) = self.best(r1, r2, f32::INFINITY, scratch);
+    fn result(
+        &self,
+        r1: &[i32],
+        r2: &[i32],
+        given: Option<&[Vec<Vec<usize>>; 2]>,
+        scratch: &mut RuleScratch,
+    ) -> Result<RuleResult, String> {
+        let among = match given {
+            Some([first, second]) => [self.only(first)?, self.only(second)?],
+            None => [0..self.count(), 0..self.count()],
+        };
+        let (penalty, a1, a2) = self.best(r1, r2, among, f32::INFINITY, scratch);
         let lanes = |ratings: &[i32], assignment: &[u8]| -> Vec<Vec<usize>> {
             let mut lanes = vec![Vec::new(); self.offsets.len()];
             for (seat, &lane) in assignment.iter().enumerate() {
@@ -249,13 +296,13 @@ impl LaneMatchup {
             }
             lanes
         };
-        RuleResult {
+        Ok(RuleResult {
             penalty,
             groups: [
                 lanes(r1, self.assignment(a1)),
                 lanes(r2, self.assignment(a2)),
             ],
             teams: Vec::new(),
-        }
+        })
     }
 }

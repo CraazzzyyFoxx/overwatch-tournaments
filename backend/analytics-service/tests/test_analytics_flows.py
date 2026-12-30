@@ -248,7 +248,7 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
                             [
                                 {
                                     "player_id": player.id,
-                                    "kind": "smurf",
+                                    "kind": "underrated",
                                     "score": 0.71,
                                     "reasons": ["impact above cohort"],
                                 }
@@ -274,8 +274,8 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
         self.assertEqual(2.0, serialized_team.manual_shift)
         self.assertEqual(2, serialized_team.total_shift)
         self.assertEqual(0.8413, serialized_team.avg_confidence)
-        self.assertEqual("smurf", serialized_team.anomalies[0].kind)
-        self.assertEqual("smurf", serialized_player.anomalies[0].kind)
+        self.assertEqual("underrated", serialized_team.anomalies[0].kind)
+        self.assertEqual("underrated", serialized_player.anomalies[0].kind)
         self.assertEqual("promote", serialized_player.predicted_direction)
         self.assertEqual(-2, serialized_player.predicted_delta)
         # P(m ≥ 1.5) for m ~ N(1.6, 0.1²): the probability of the shown two-division climb.
@@ -383,7 +383,7 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
     async def _rpc_read(self, identity: dict | None, workspace_id: int) -> tuple[dict, AsyncMock]:
         """One flagged player, of a team forecast third, of a tournament of workspace 5, read through
         ``rpc.analytics.get_analytics``."""
-        flag = {"player_id": 42, "kind": "smurf", "score": 0.71, "reasons": ["top_impact"]}
+        flag = {"player_id": 42, "kind": "underrated", "score": 0.71, "reasons": ["low_rank"]}
         anomalies = AsyncMock(return_value=[(501, [flag])])
         service = analytics_flows.analytics_read_service
         rows = [(_team(), _player(), _shift(), _analytics())]
@@ -420,8 +420,8 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
             with self.subTest(role):
                 data, _ = await self._rpc_read(_identity(5, role), 5)
 
-                self.assertEqual("smurf", data["teams"][0]["anomalies"][0]["kind"])
-                self.assertEqual("smurf", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
+                self.assertEqual("underrated", data["teams"][0]["anomalies"][0]["kind"])
+                self.assertEqual("underrated", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
                 self.assertEqual(1, data["summary"]["anomaly_count"])
 
     async def test_the_forecast_is_withheld_until_a_series_is_finished(self) -> None:
@@ -474,7 +474,7 @@ class FlagReadPermissionTests(IsolatedAsyncioTestCase):
         row = SimpleNamespace(
             encounter_id=501, algorithm_id=3, competitiveness=1, predictability=2, skill_balance=3, quality_score=4
         )
-        self.flag = {"player_id": 42, "kind": "smurf"}
+        self.flag = {"player_id": 42, "kind": "underrated"}
         self.flags = AsyncMock(return_value=[(501, [self.flag])])
         self.rows = {"player_anomalies": AsyncMock(return_value=[]), "feedback_list": AsyncMock(return_value=[])}
         for target, name, stub in (

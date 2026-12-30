@@ -47,6 +47,10 @@ describe("topContributions", () => {
     expect(topContributions(facts).map(({ value }) => value)).toEqual([1.2, 0.9, 0.4, -1.5, -0.5]);
     expect(topContributions(undefined)).toEqual([]);
   });
+  it("names the decisive kills", () => {
+    const facts = { contrib_eliminations: 0.4, contrib_fight_swing: 1.4, contrib_final_blows: 1.2 };
+    expect(topContributions(facts)[0]).toEqual({ labelKey: "matches.stat.fightSwing", value: 1.4 });
+  });
   it("drops contributions that would read 0.00", () => {
     const facts = { contrib_eliminations: 0.004, contrib_deaths: -0.003, contrib_final_blows: 0.02 };
     expect(topContributions(facts).map(({ value }) => value)).toEqual([0.02]);

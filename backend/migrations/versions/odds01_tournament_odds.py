@@ -1,7 +1,7 @@
 """Store the title and place odds of a live tournament, and the strengths they start from.
 
 Revision ID: odds01
-Revises: predict02
+Revises: underrate01
 """
 
 from collections.abc import Sequence
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "odds01"
-down_revision: str | Sequence[str] | None = "predict02"
+down_revision: str | Sequence[str] | None = "underrate01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -45,7 +45,7 @@ MVP_MIN_MATCHES = ow_module("features.mvp_dominance").MVP_MIN_MATCHES
 _ow = SimpleNamespace(
     ShiftModelV2=ow_analytics.ShiftModelV2,
     train_shift_v2=exports.train_shift_v2,
-    detect_smurfs=exports.detect_smurfs,
+    compute_match_quality=exports.compute_match_quality,
     detect_trolls=exports.detect_trolls,
     detect_sandbags=exports.detect_sandbags,
     detect_throws=exports.detect_throws,
@@ -163,11 +163,11 @@ def load_fixture_models() -> dict[str, typing.Any]:
 
 
 def _legacy_equivalent(frame: pd.DataFrame) -> pd.DataFrame:
-    """Inputs on which the current shift blend and smurf MVP rule reproduce the frozen receipts.
+    """Inputs on which the current shift blend reproduces the frozen receipts.
 
-    Both changed on purpose after capture: a negative ``local_zscore`` now lowers the shift, and the MVP lift and the
-    smurf MVP rule need ``MVP_MIN_MATCHES`` logged matches. Clipping the z at 0 and granting the logged matches keeps the
-    rest of each model comparable bit-for-bit; the unit tests cover the two changes themselves.
+    It changed on purpose after capture: a negative ``local_zscore`` now lowers the shift, and the MVP lift needs
+    ``MVP_MIN_MATCHES`` logged matches. Clipping the z at 0 and granting the logged matches keeps the rest of the model
+    comparable bit-for-bit; the unit tests cover the two changes themselves.
     """
     legacy = frame.assign(mvp_matches=MVP_MIN_MATCHES)
     if "performance_v2_local_zscore" in legacy:
@@ -225,6 +225,7 @@ def _value_dict(values: dict) -> dict:
 
 def _anomaly_profile(rng: np.random.Generator) -> pd.DataFrame:
     n = 16
+    # The columns no detector reads stay: each draw moves the seeded generator for the ones after it.
     profile = pd.DataFrame(
         {
             "player_id": np.arange(100, 100 + n),
@@ -240,7 +241,6 @@ def _anomaly_profile(rng: np.random.Generator) -> pd.DataFrame:
             "confidence": rng.uniform(0.2, 1.0, size=n),
         }
     )
-    profile = _legacy_equivalent(profile)
     profile["local_zscore_history"] = [
         [float(v) for v in rng.normal(loc=0.4 if i % 3 else -1.0, size=3 + i % 2).round(3)] for i in range(n)
     ]
@@ -257,14 +257,7 @@ def _anomaly_outputs() -> dict:
             for number, value in enumerate(series, start=1):
                 rounds.append({"player_id": player, "encounter_id": encounter, "round": number, "y_perf": float(value)})
     residuals = pd.DataFrame(rounds)
-    settings = config.settings
     return {
-        "smurf_defaults": _ow.detect_smurfs(profile),
-        "smurf_settings": _ow.detect_smurfs(
-            profile,
-            strong_local_z_threshold=settings.smurf_strong_local_z,
-            mvp_dominance_threshold=settings.smurf_mvp_dominance,
-        ),
         "trolls": _ow.detect_trolls(profile, z_threshold=-1.35),  # the default when the receipt was taken
         "sandbags": _ow.detect_sandbags(profile),
         "throws": _ow.detect_throws(residuals),
