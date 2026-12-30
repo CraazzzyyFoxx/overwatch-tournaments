@@ -432,7 +432,7 @@ describe("admin override", () => {
     await click(apply);
 
     expect(m.override.mutate).toHaveBeenCalledWith(
-      { pickId: 11, playerId: 7, version: 4, role: "support", dimension: "player_role", note: "captain AFK" },
+      { pickId: 11, teamId: 1, playerId: 7, version: 4, role: "support", dimension: "player_role", note: "captain AFK" },
       expect.anything()
     );
   });
@@ -471,6 +471,21 @@ describe("admin override", () => {
     });
     await type(body.querySelector<HTMLInputElement>(NOTE)!, "captain 1 is AFK");
     await show({ snapshot: movedOn(), actingTeamId: 2, subject: player({ id: 9 }), selection: { playerId: 9, role: "support" } });
+
+    expect(body.querySelector<HTMLInputElement>(NOTE)?.value).toBe("");
+    expect(buttonStartingWith("island.action.overrideRole")?.disabled).toBe(true);
+  });
+
+  it("forgets the reason with the pick it was typed for, when the organizer goes back to their own team", async () => {
+    const { body, show } = await open({
+      gating: { ...ADMIN, isCaptain: true, myTeamId: 2 },
+      actingTeamId: 1,
+      overrideMode: true,
+      selection: { playerId: 7, role: "support" }
+    });
+    await type(body.querySelector<HTMLInputElement>(NOTE)!, "captain 1 is AFK");
+    await show({ actingTeamId: 2, overrideMode: false });
+    await show({ actingTeamId: 1, overrideMode: true });
 
     expect(body.querySelector<HTMLInputElement>(NOTE)?.value).toBe("");
     expect(buttonStartingWith("island.action.overrideRole")?.disabled).toBe(true);

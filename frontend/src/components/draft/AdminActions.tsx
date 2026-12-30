@@ -58,17 +58,17 @@ export function AdminActions({ board, mutations, ontology, divisionGrid, onOpenP
     movedOn(rollingBack ? "rollback" : "turn", confirming?.pick ?? null) ??
     (confirming?.action === "autopick" && paused ? t("shell.banner.pausedAdmin") : null);
 
-  const runLifecycle = (action: "pause" | "resume" | "rollback", pickId?: number) => {
+  const runLifecycle = (action: "pause" | "resume" | "rollback", pick?: DraftPick) => {
     mutations.lifecycle.mutate(
-      { sessionId: session.id, action, pickId },
+      { sessionId: session.id, action, pick },
       { onSuccess: () => notify.success(t(`admin.done.${action}`)) }
     );
   };
   const confirm = () => {
-    if (refusal == null && rollingBack) runLifecycle("rollback", confirming.pick.id);
+    if (refusal == null && rollingBack) runLifecycle("rollback", confirming.pick);
     else if (refusal == null && current) {
       mutations.autopick.mutate(
-        { pickId: current.id, version: current.version },
+        { pickId: current.id, teamId: current.draft_team_id, version: current.version },
         { onSuccess: () => notify.success(t("admin.done.autopick")) }
       );
     }

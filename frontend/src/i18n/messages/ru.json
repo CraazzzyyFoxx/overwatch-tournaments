@@ -1573,7 +1573,6 @@
       "pauseCompact": "ПАУЗА",
       "paused": "пауза",
       "autoCompact": "АВТО",
-      "autopicking": "автопик…",
       "remaining": "На пик осталось {seconds, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}}",
       "idle": "Таймер пика не запущен",
       "overtime": "Овертайм"

@@ -901,11 +901,17 @@ class DraftLifecycleService:
         await self.delete_session(session, draft)
 
     async def rollback(
-        self, session: AsyncSession, draft_session: DraftSession, *, expected_pick_id: int | None = None
+        self,
+        session: AsyncSession,
+        draft_session: DraftSession,
+        *,
+        expected_pick_id: int | None = None,
+        expected_player_id: int | None = None,
     ) -> DraftSession:
         """Rollback the last resolved pick, resetting player/pick states and pausing the draft.
 
-        409 ``rollback_not_last_pick`` when that is another pick than ``expected_pick_id``, the one the organizer saw.
+        409 ``rollback_not_last_pick`` when that is another pick than the organizer saw: ``expected_pick_id`` by row,
+        ``expected_player_id`` when the same row was rolled back and made again.
 
         409 ``rollback_frees_captain`` when the pick seated the player a mix host has since crowned (Replace captain):
         freed, they would captain the team from the pool. The host crowns a player who stays on the team first."""
@@ -914,8 +920,10 @@ class DraftLifecycleService:
         last_resolved = await self.picks_repo.last_resolved(session, draft_session.id)
         if last_resolved is None:
             raise _err("no_picks_to_rollback", "There are no resolved picks to rollback")
-        if expected_pick_id is not None and last_resolved.id != expected_pick_id:
-            raise _err("rollback_not_last_pick", f"The last pick is now {last_resolved.overall_no}, not the one shown")
+        if (expected_pick_id is not None and last_resolved.id != expected_pick_id) or (
+            expected_player_id is not None and last_resolved.picked_player_id != expected_player_id
+        ):
+            raise _err("rollback_not_last_pick", "The last pick is no longer the one shown")
 
         picks_to_revert = await self.picks_repo.list_from(session, draft_session.id, last_resolved.overall_no)
 
@@ -1135,6 +1143,7 @@ class DraftLifecycleService:
         pick: DraftPick,
         *,
         expected_version: int,
+        expected_team_id: int | None = None,
         actor_auth_user_id: int,
     ) -> None:
         """The admin's "autopick now": resolve ``pick`` by the autopick strategy and publish ``draft.autopicked``."""
@@ -1143,6 +1152,7 @@ class DraftLifecycleService:
             draft,
             pick,
             expected_version=expected_version,
+            expected_team_id=expected_team_id,
             actor_auth_user_id=actor_auth_user_id,
             # The cause is a property of the path: this is the admin's button, the
             # clock's own call is the one that reports ``expiry``.
@@ -1168,6 +1178,7 @@ class DraftLifecycleService:
             pick,
             player_id=payload.player_id,
             expected_version=payload.expected_version,
+            expected_team_id=payload.draft_team_id,
             actor_user_id=actor_user_id,
             target_role=await self.resolve_role(session, draft, payload.target_role),
         )

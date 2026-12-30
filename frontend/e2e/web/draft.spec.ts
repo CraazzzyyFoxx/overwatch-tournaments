@@ -329,9 +329,11 @@ test("an organizer's action stays on the turn it was opened on, whoever picks un
     await expectOnClock(3);
     // The server says the same to a page that has not heard of the newer pick.
     const { picks } = await board();
-    const late = await adminApi.raw("POST", `${d.lifecycle}/rollback`, { body: { expected_pick_id: picks[0].id } });
-    expect(late.status()).toBe(409);
-    expect(await late.text()).toContain("rollback_not_last_pick");
+    for (const body of [{ expected_pick_id: picks[0].id }, { expected_pick_id: picks[1].id, expected_player_id: picks[0].picked_player_id }]) {
+      const late = await adminApi.raw("POST", `${d.lifecycle}/rollback`, { body });
+      expect(late.status()).toBe(409);
+      expect(await late.text()).toContain("rollback_not_last_pick");
+    }
     await expectOnClock(3);
   });
 

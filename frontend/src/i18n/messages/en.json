@@ -1573,7 +1573,6 @@
       "pauseCompact": "PAUSE",
       "paused": "paused",
       "autoCompact": "AUTO",
-      "autopicking": "autopicking…",
       "remaining": "{seconds, plural, one {# second} other {# seconds}} left to pick",
       "idle": "Pick clock is not running",
       "overtime": "Overtime"

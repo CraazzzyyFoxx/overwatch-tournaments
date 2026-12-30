@@ -37,7 +37,7 @@ import { CareerStats, CareerTables } from "./island/PlayerCareer";
 import { PlayerNote, RegistrationAnswers } from "./island/RegistrationSection";
 import { RoleTiles } from "./island/RoleTiles";
 import { actionBorder, clockColor, isMyTurnFor } from "./PickPill";
-import { useMovedOn } from "./useMovedOn";
+import { sameTurn, useMovedOn } from "./useMovedOn";
 
 interface PickIslandProps {
   board: DraftBoard;
@@ -308,11 +308,12 @@ function IslandFooter({
   const movedOnFrom = useMovedOn(board);
   const holds = held?.playerId === player.id;
   if (overrideMode && board.session.allow_admin_override && current && !holds) {
-    if (held && held.pick.id !== current.id) setNote("");
+    if (held && !sameTurn(held.pick, current)) setNote("");
     setHeld({ playerId: player.id, pick: current });
-  } else if (!overrideMode && held && held.pick.id === current?.id) {
+  } else if (!overrideMode && held && sameTurn(held.pick, current)) {
     // A captain who runs the draft went back to preparing their own pick.
     setHeld(null);
+    setNote("");
   }
   // The answer to the override itself moves the board too.
   const movedOn = holds && !overridePending ? movedOnFrom("turn", held.pick) : null;
@@ -352,7 +353,7 @@ function IslandFooter({
     const reason = note.trim();
     if (!current || !chosen || reason.length === 0 || overridePending || !canOverride || paused) return;
     mutations.override.mutate(
-      { pickId: current.id, playerId: player.id, version: current.version, role: chosen.role, dimension, note: reason },
+      { pickId: current.id, teamId: current.draft_team_id, playerId: player.id, version: current.version, role: chosen.role, dimension, note: reason },
       {
         onSuccess: () => {
           const message = t("overrideSuccess", { player: displayName });

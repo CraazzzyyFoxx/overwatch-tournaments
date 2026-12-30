@@ -148,6 +148,8 @@ class DraftPickSelectRequest(BaseModel):
 
 class DraftPickAutopickRequest(BaseModel):
     expected_version: int
+    #: The team the organizer saw on the clock.
+    draft_team_id: int | None = None
     reason: Literal["expiry", "admin"] = "expiry"
 
 
@@ -165,13 +167,16 @@ class DraftPickExtendRequest(BaseModel):
 
 
 class DraftRollbackRequest(BaseModel):
-    #: The pick the organizer means to undo. A page that names none rolls back whichever is last.
+    #: The pick the organizer means to undo, and whom it had taken: a pick rolled back and made again keeps its id.
+    #: A page that names none rolls back whichever is last.
     expected_pick_id: int | None = None
+    expected_player_id: int | None = None
 
 
 class DraftPickOverrideRequest(BaseModel):
     expected_version: int
     player_id: int | None = None
+    #: The team the organizer saw on the clock.
     draft_team_id: int | None = None
     target_role: RoleRef | None = None
     note: str | None = None

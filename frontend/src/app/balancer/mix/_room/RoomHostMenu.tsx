@@ -16,11 +16,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
+import { useMovedOn } from "@/components/draft/useMovedOn";
 import type { DraftMutations } from "@/hooks/useDraftData";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { lastResolvedPick } from "@/lib/draft/room-model";
 import adminService from "@/services/admin.service";
-import type { DraftBoard, DraftLifecycleAction } from "@/types/draft.types";
+import type { DraftBoard, DraftLifecycleAction, DraftPick } from "@/types/draft.types";
 import type { PickBanState } from "@/types/tournament.types";
 
 import type { RoomPhase } from "./room-model";
@@ -83,11 +84,18 @@ export function RoomHostMenu({
   const session = board?.session ?? null;
   const current = board?.current_pick ?? null;
   const lastPick = board == null ? null : lastResolvedPick(board);
-  /** `pickId`: the pick a rollback is meant for. */
-  const lifecycle = (action: DraftLifecycleAction, pickId?: number) => {
+  // The menu acts at a press, on the picks it was opened on: a captain may pick while it stands open.
+  const [opened, setOpened] = useState<{ turn: DraftPick | null; last: DraftPick | null } | null>(null);
+  const movedOn = useMovedOn(board);
+  const turnMoved = movedOn("turn", opened?.turn);
+  const turnGone = opened?.turn == null || turnMoved != null;
+  const lastMoved = movedOn("rollback", opened?.last);
+  const reason = (text: string | null) =>
+    text == null ? null : <span className="block text-caption text-muted-foreground">{text}</span>;
+  const lifecycle = (action: DraftLifecycleAction, pick?: DraftPick | null) => {
     if (session == null) return;
     draftMutations.lifecycle.mutate(
-      { sessionId: session.id, action, pickId },
+      { sessionId: session.id, action, pick },
       { onSuccess: action === "cancel" ? () => notify.success(tDraft("cancelled")) : undefined }
     );
   };
@@ -112,15 +120,18 @@ export function RoomHostMenu({
         {live && current != null ? (
           <>
             <DropdownMenuItem
-              disabled={draftMutations.autopick.isPending}
+              disabled={turnGone || draftMutations.autopick.isPending}
               onSelect={() =>
-                draftMutations.autopick.mutate({ pickId: current.id, version: current.version })
+                draftMutations.autopick.mutate({ pickId: current.id, teamId: current.draft_team_id, version: current.version })
               }
             >
-              {t("autopick")}
+              <span>
+                {t("autopick")}
+                {reason(turnMoved)}
+              </span>
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={draftMutations.extendClock.isPending}
+              disabled={turnGone || draftMutations.extendClock.isPending}
               onSelect={() =>
                 draftMutations.extendClock.mutate({
                   pickId: current.id,
@@ -134,8 +145,14 @@ export function RoomHostMenu({
           </>
         ) : null}
         {live || paused ? (
-          <DropdownMenuItem disabled={draftPending || lastPick == null} onSelect={() => lifecycle("rollback", lastPick?.id)}>
-            {t("rollback")}
+          <DropdownMenuItem
+            disabled={draftPending || opened?.last == null || lastMoved != null}
+            onSelect={() => lifecycle("rollback", opened?.last)}
+          >
+            <span>
+              {t("rollback")}
+              {reason(lastMoved)}
+            </span>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
@@ -179,7 +196,7 @@ export function RoomHostMenu({
   if (items == null) return null;
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => setOpened(open ? { turn: current, last: lastPick } : null)}>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="outline" size="sm" aria-label={t("menu")}>
             <MoreHorizontal aria-hidden="true" />

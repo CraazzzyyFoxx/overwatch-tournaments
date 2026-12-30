@@ -109,13 +109,7 @@ export function AdminControlRoom({
             <div className="lg:text-right">
               <Eyebrow>{t("clock")}</Eyebrow>
               <div className="mt-1 font-onest text-4xl font-semibold">
-                {/* compact: at this size the long forms ("autopicking…") wrap
-                    the strip on a phone, and PAUSE/AUTO say the same thing. */}
-                <DraftClock
-                  expiresAt={currentPick?.clock_expires_at ?? null}
-                  paused={session.status === "paused"}
-                  compact
-                />
+                <DraftClock pick={currentPick} paused={session.status === "paused"} />
               </div>
             </div>
             {/* Leaving for the room is the primary action while live; while

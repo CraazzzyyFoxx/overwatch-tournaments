@@ -1525,7 +1525,7 @@ export interface paths {
         put?: never;
         /**
          * Rollback draft pick
-         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` it refuses when another pick is the last one by now (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
+         * @description Permission: whoever runs the session's owner -- a tournament workspace's `team.create`, or the mix's host or a co-host (or a superuser). Rolls back the last pick, pauses the draft and publishes a rollback realtime event. With `expected_pick_id` and `expected_player_id` it refuses when the last pick is no longer the one the organizer saw (409 rollback_not_last_pick). A mix draft refuses to roll back the pick that seated its team's current captain (409 rollback_frees_captain): the host replaces the captain with a player who stays first.
          *
          *     RPC subject: `rpc.balancer.draft.rollback`
          */
@@ -16199,6 +16199,11 @@ export interface components {
         };
         /** DraftPickAutopickRequest */
         "balancer.DraftPickAutopickRequest": {
+            /**
+             * Draft Team Id
+             * @default null
+             */
+            draft_team_id: number | null;
             /** Expected Version */
             expected_version: number;
             /**
@@ -16477,6 +16482,11 @@ export interface components {
              * @default null
              */
             expected_pick_id: number | null;
+            /**
+             * Expected Player Id
+             * @default null
+             */
+            expected_player_id: number | null;
         };
         /** DraftSeedDiff */
         "balancer.DraftSeedDiff": {

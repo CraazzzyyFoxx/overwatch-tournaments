@@ -329,7 +329,7 @@ describe("an organizer's confirmation", () => {
     const extended = { ...onClockPick, version: 3 };
     show(board({ picks: [extended], current_pick: extended }));
     press(named(dialog(), "shell.admin.autopickNow"));
-    expect(autopick).toHaveBeenCalledWith({ pickId: 1, version: 3 }, expect.anything());
+    expect(autopick).toHaveBeenCalledWith({ pickId: 1, teamId: 10, version: 3 }, expect.anything());
     unmount();
   });
 
@@ -337,7 +337,7 @@ describe("an organizer's confirmation", () => {
     const { show, unmount } = mount(afterOne);
     press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
     press(named(dialog(), "shell.admin.rollbackPick"));
-    expect(lifecycle).toHaveBeenCalledWith({ sessionId: 1, action: "rollback", pickId: 1 }, expect.anything());
+    expect(lifecycle).toHaveBeenCalledWith({ sessionId: 1, action: "rollback", pick: taken(onClockPick, 50) }, expect.anything());
 
     lifecycle.mockReset();
     press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
@@ -345,6 +345,27 @@ describe("an organizer's confirmation", () => {
     expect(dialog().textContent).toContain('picked:{"pick":2,"team":"Team 11","player":"P51"}');
     press(named(dialog(), "island.close"));
     expect(lifecycle).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("a rollback leaves the player another organizer had the captain take instead", () => {
+    const { show, unmount } = mount(afterOne);
+    press(named(document, 'shell.admin.rollbackPick:{"pick":1}'));
+    show(board({ picks: [taken(onClockPick, 51), second], current_pick: second }));
+    expect(dialog().textContent).toContain('picked:{"pick":1,"team":"Team 10","player":"P51"}');
+    press(named(dialog(), "island.close"));
+    expect(lifecycle).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test("the autopick is not for another team that got the same pick", () => {
+    const { show, unmount } = mount(board());
+    openMenu();
+    press(named(document, "shell.admin.autopickNow"));
+    const reseated = { ...onClockPick, draft_team_id: 11 };
+    show(board({ picks: [reseated], current_pick: reseated }));
+    press(named(dialog(), "island.close"));
+    expect(autopick).not.toHaveBeenCalled();
     unmount();
   });
 

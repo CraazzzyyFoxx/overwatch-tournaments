@@ -482,7 +482,12 @@ def register(broker: Any, logger: Any) -> None:
             await ensure_organizer(session, user, draft)
             payload = schemas.DraftPickAutopickRequest.model_validate(c.payload(data))
             await lifecycle_service.autopick_pick(
-                session, draft, pick, expected_version=payload.expected_version, actor_auth_user_id=user.id
+                session,
+                draft,
+                pick,
+                expected_version=payload.expected_version,
+                expected_team_id=payload.draft_team_id,
+                actor_auth_user_id=user.id,
             )
             await session.commit()
             return await board_service.session_read(session, draft)

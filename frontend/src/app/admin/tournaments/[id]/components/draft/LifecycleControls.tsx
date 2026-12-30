@@ -40,6 +40,7 @@ export function LifecycleControls({
   const t = useTranslations("draftAdmin.controlRoom");
   const tDraft = useTranslations("draftAdmin");
   const tCommon = useTranslations("common");
+  const tBanner = useTranslations("draftRedesign.shell.banner");
   const resumeReasonId = useId();
   const mutations = useDraftMutations(
     tournamentQueryKeys.draftBoard(tournamentId, formationNodeId)
@@ -60,7 +61,10 @@ export function LifecycleControls({
   const lastPick = lastResolvedPick(board);
   const pending = mutations.lifecycle.isPending || mutations.autopick.isPending || exportMutation.isPending;
   // The autopick and the rollback are about the pick they were opened on. Their own answer moves the board too.
-  const refusal = pending ? null : movedOn(confirmedAction === "rollback" ? "rollback" : "turn", confirming?.pick ?? null);
+  const refusal = pending
+    ? null
+    : (movedOn(confirmedAction === "rollback" ? "rollback" : "turn", confirming?.pick) ??
+      (confirmedAction === "autopick" && session.status === "paused" ? tBanner("pausedAdmin") : null));
 
   const toggleClock = () => {
     const action = session.status === "paused" ? "resume" : "pause";
@@ -82,7 +86,7 @@ export function LifecycleControls({
     if (action === "autopick") {
       if (!currentPick) return;
       mutations.autopick.mutate(
-        { pickId: currentPick.id, version: currentPick.version },
+        { pickId: currentPick.id, teamId: currentPick.draft_team_id, version: currentPick.version },
         {
           onSuccess: () => {
             notify.success(t("actionSuccess.autopick"));
@@ -107,7 +111,7 @@ export function LifecycleControls({
       return;
     }
     mutations.lifecycle.mutate(
-      { sessionId: session.id, action, pickId: confirming?.pick?.id },
+      { sessionId: session.id, action, pick: confirming?.pick },
       { onSuccess: () => notifyResult([]) }
     );
   };

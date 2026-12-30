@@ -19,6 +19,7 @@ import type {
   DraftBoard,
   DraftEventData,
   DraftLifecycleAction,
+  DraftPick,
   DraftPresenceState,
   DraftRole,
   DraftRoleEditRequest,
@@ -436,8 +437,8 @@ export function useDraftMutations(boardKey: QueryKey) {
   });
 
   const autopick = useMutation({
-    mutationFn: (v: { pickId: number; version: number }) =>
-      draftService.autopick(v.pickId, { expected_version: v.version, reason: "admin" }),
+    mutationFn: (v: { pickId: number; teamId: number; version: number }) =>
+      draftService.autopick(v.pickId, { expected_version: v.version, draft_team_id: v.teamId, reason: "admin" }),
     onSettled: invalidate,
     meta: { errorTitle: t("autopick") },
   });
@@ -445,6 +446,7 @@ export function useDraftMutations(boardKey: QueryKey) {
   const override = useMutation({
     mutationFn: (v: {
       pickId: number;
+      teamId: number;
       playerId: number;
       version: number;
       role: DraftRole;
@@ -454,6 +456,7 @@ export function useDraftMutations(boardKey: QueryKey) {
       draftService.override(v.pickId, {
         player_id: v.playerId,
         expected_version: v.version,
+        draft_team_id: v.teamId,
         target_role: v.dimension ? toRoleRef(v.role, null, v.dimension) : null,
         note: v.note
       }),
@@ -462,9 +465,13 @@ export function useDraftMutations(boardKey: QueryKey) {
   });
 
   const lifecycle = useMutation({
-    /** `pickId`: the pick a rollback is meant for. */
-    mutationFn: (v: { sessionId: number; action: DraftLifecycleAction; pickId?: number }) =>
-      draftService.lifecycle(v.sessionId, v.action, v.pickId == null ? undefined : { expected_pick_id: v.pickId }),
+    /** `pick`: the one a rollback is meant for, as the organizer saw it. */
+    mutationFn: (v: { sessionId: number; action: DraftLifecycleAction; pick?: DraftPick | null }) =>
+      draftService.lifecycle(
+        v.sessionId,
+        v.action,
+        v.pick ? { expected_pick_id: v.pick.id, expected_player_id: v.pick.picked_player_id } : undefined
+      ),
     onSettled: invalidate,
     meta: { errorTitle: ({ action }: { action: DraftLifecycleAction }) => t(`lifecycle.${action}`) },
   });

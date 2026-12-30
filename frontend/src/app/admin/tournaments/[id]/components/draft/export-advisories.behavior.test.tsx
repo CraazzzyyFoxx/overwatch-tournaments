@@ -13,10 +13,10 @@ import { LifecycleControls } from "./LifecycleControls";
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: () => "Today" }) }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn(), apiError: vi.fn() } }));
-vi.mock("@/services/draft.service", () => ({ default: { listSessions: vi.fn(), lifecycle: vi.fn(), exportDraft: vi.fn() } }));
+vi.mock("@/services/draft.service", () => ({ default: { listSessions: vi.fn(), lifecycle: vi.fn(), exportDraft: vi.fn(), autopick: vi.fn() } }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/ConfirmDialog", () => ({
-  ConfirmDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
-    open ? <button onClick={onConfirm}>Confirm export</button> : null
+  ConfirmDialog: ({ open, onConfirm, intent }: { open: boolean; onConfirm: () => void; intent: { description: string } }) =>
+    open ? <><p>{intent.description}</p><button onClick={onConfirm}>Confirm export</button></> : null
 }));
 
 const session = { id: 7, status: "completed", format: "snake", rounds: 4, created_at: null } as DraftSession;
@@ -135,7 +135,21 @@ describe("control room rollback", () => {
 
     await click("actions.rollback");
     await click("Confirm export");
-    expect(draftService.lifecycle).toHaveBeenCalledWith(7, "rollback", { expected_pick_id: 2 });
+    expect(draftService.lifecycle).toHaveBeenCalledWith(7, "rollback", { expected_pick_id: 2, expected_player_id: 2 });
+  });
+});
+
+describe("control room autopick", () => {
+  it("open when the pause comes, says so and does nothing", async () => {
+    const pick = { id: 1, overall_no: 1, draft_team_id: 1, status: "on_clock", picked_player_id: null, version: 1 };
+    const board = (status: string) =>
+      ({ session: { ...session, status }, current_pick: pick, picks: [pick], teams: [], players: [] }) as unknown as DraftBoard;
+    await mount(<LifecycleControls tournamentId={5} board={board("live")} />);
+    await click("actions.autopick");
+    await mount(<LifecycleControls tournamentId={5} board={board("paused")} />);
+    expect(container.textContent).toContain("pausedAdmin");
+    await click("Confirm export");
+    expect(draftService.autopick).not.toHaveBeenCalled();
   });
 });
 

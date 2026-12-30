@@ -116,6 +116,7 @@
     "draftAdmin",
     "draftRedesign.admin.movedOn",
     "draftRedesign.failed",
+    "draftRedesign.shell.banner",
     "encounterScore",
     "encounters",
     "errors",
