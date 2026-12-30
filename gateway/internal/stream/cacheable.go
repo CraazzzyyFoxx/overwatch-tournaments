@@ -36,5 +36,7 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/streams/encounter/{encounter_id}/vods":   {Extract: respcache.TTLOnly(), AuthedRead: true},
 	// As often as the lobby reports: one call per window however many watch. The
 	// copy only makes the state later than the worker's delay, never fresher.
+	// Accepted: a longer delay or a tournament just hidden reaches everybody
+	// within these five seconds, not at once.
 	"/api/v1/streams/encounter/{encounter_id}/live": {Extract: respcache.TTLOnly(), AuthedRead: true, TTL: 5 * time.Second},
 }

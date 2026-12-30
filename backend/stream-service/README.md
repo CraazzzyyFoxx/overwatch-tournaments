@@ -113,7 +113,9 @@ what was on air and, as `broadcast_started_at`, since when OBS had been live. A 
 on air: score, kills, who has an ultimate, the last kills. It touches neither the broadcast nor a result, and
 no event announces it. The match page reads it (`encounter_live`) once it is `max(120, pov_stream_delay_s)`
 seconds old: an ultimate known sooner would help the other team. The delay is kept here and holds for
-everybody, because a captain or an organizer may be playing.
+everybody, because a captain or an organizer may be playing. A report that is behind the last one of the same
+map is dropped for a minute after that one: it came late or from a second log. After the minute it is the same
+map played again.
 
 **Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's ten
 scenes. A tournament renders its own choice, a style or one of the platform's themes, else that of the

@@ -19,6 +19,7 @@ __all__ = (
     "KILLS_BANNER_TIME",
     "LIVE_LOGS_LIMIT",
     "RosterPlayer",
+    "falls_behind",
     "killer",
     "kills_banner",
     "lobby_tag",
@@ -112,6 +113,15 @@ def standing(report: CastLiveReport, team_id: int, other_id: int, roster: Collec
             if kill.player in names and kill.victim in names
         ],
     )
+
+
+def falls_behind(state: LiveMatchState, last: LiveMatchState) -> bool:
+    """Whether ``state`` is from before ``last`` on the same map. Match time stands still between rounds."""
+
+    def reached(of: LiveMatchState) -> tuple[float, bool, int, int]:
+        return of.time, of.finished, sum(side.score for side in of.sides), sum(side.kills for side in of.sides)
+
+    return state.map == last.map and reached(state) < reached(last)
 
 
 def streak_key(log: str, player: RosterPlayer, at: float) -> str:

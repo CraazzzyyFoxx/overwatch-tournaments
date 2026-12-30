@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import sqlalchemy as sa
 from pydantic import ValidationError
+from redis.asyncio.client import Pipeline
 
 from shared import models
 from shared.core import enums
@@ -16,10 +17,11 @@ from shared.models.identity.auth_user import AuthUser
 from shared.models.stream.cast import CastMoment, CastState
 from src.rpc import cast as rpc
 from src.rpc import reads
+from src.schemas.cast import LiveMatchState
 from src.services import cast as cast_module
 from src.services import cast_live as live_module
 from src.services.cast import REPORT_LIMIT
-from src.services.live_match import LIVE_KEEP_S
+from src.services.live_match import LIVE_KEEP_S, live_match_service
 from tests.test_cast_db import DISCIPLINE, CastDbCase
 
 
@@ -393,6 +395,70 @@ class CastLiveDbTest(CastDbCase):
         self.now += timedelta(seconds=LIVE_KEEP_S)
         await self._tell(self.alpha, state=self._state())
         self.assertEqual(await self.redis.zcard(f"cast:match:{self.first.id}"), 1)
+
+    async def test_a_fresh_report_does_not_bring_an_expired_one_back(self) -> None:
+        """Else the page would tell that the lobby has just spoken."""
+        await self._tell(self.alpha, state=self._state(time=100))
+        self.now += timedelta(seconds=LIVE_KEEP_S - 10)
+        await self._tell(self.alpha, state=self._state(time=1000))
+        self.assertEqual((await self._live()).state.time, 100)
+        self.now += timedelta(seconds=10)
+        self.assertIsNone((await self._live()).state)
+
+    async def _shown(self) -> tuple[Any, ...]:
+        """The report told last, once it may be seen: map, time, finished, score."""
+        self.now += timedelta(seconds=120)
+        state = (await self._live()).state
+        self.now -= timedelta(seconds=120)
+        return state.map, state.time, state.finished, [side.score for side in state.sides]
+
+    async def test_a_late_report_neither_reopens_a_map_nor_takes_a_score_back(self) -> None:
+        one, two = self.maps[0].name, self.maps[1].name
+        await self._tell(self.alpha, map_=one, state=self._state(time=500, score=[1, 0]))
+        self.now += timedelta(seconds=1)
+        # Match time stands still between rounds.
+        await self._tell(self.alpha, map_=one, state=self._state(time=500, score=[2, 0]))
+        self.now += timedelta(seconds=1)
+        await self._tell(self.alpha, map_=one, state=self._state(time=500, score=[1, 0]))
+        self.assertEqual(await self._shown(), (one, 500, False, [2, 0]))
+
+        await self._tell(self.alpha, map_=one, state=self._state(time=500, score=[2, 0], finished=True))
+        for late in ({"time": 495}, {"time": 500, "score": [2, 0]}):
+            self.now += timedelta(seconds=1)
+            # The other captain made a log of the same map: his players come first in it.
+            await self._tell(self.bravo, log="other.txt", map_=one, state=self._state(**late))
+        self.assertEqual(await self._shown(), (one, 500, True, [2, 0]))
+
+        # The next map is no late report.
+        await self._tell(self.alpha, log="2.txt", map_=two, state=self._state(time=3, score=[0, 0]))
+        self.assertEqual(await self._shown(), (two, 3, False, [0, 0]))
+
+    async def test_a_map_played_again_starts_a_minute_after_the_last_word_of_the_first_time(self) -> None:
+        name = self.maps[0].name
+        await self._tell(self.alpha, map_=name, state=self._state(time=500, finished=True))
+        self.now += timedelta(seconds=59)
+        await self._tell(self.alpha, log="2.txt", map_=name, state=self._state(time=3))
+        self.assertEqual((await self._shown())[1:3], (500, True))
+        self.now += timedelta(seconds=1)
+        await self._tell(self.alpha, log="2.txt", map_=name, state=self._state(time=5))
+        self.assertEqual((await self._shown())[1:3], (5, False))
+
+    async def test_two_reports_at_once_leave_the_further_one(self) -> None:
+        def told(time: int) -> LiveMatchState:
+            return LiveMatchState(map=None, time=time, round=1, finished=False, sides=[], feed=[])
+
+        look, further = Pipeline.zrange, [told(100)]
+
+        async def overtaken(pipe: Pipeline, *args: Any, **kwargs: Any) -> Any:
+            found = await look(pipe, *args, **kwargs)
+            if further:  # between the look of the first report and its write
+                await live_match_service.keep(self.redis, self.first.id, further.pop(), self.now)
+            return found
+
+        with patch.object(Pipeline, "zrange", overtaken):
+            await live_match_service.keep(self.redis, self.first.id, told(90), self.now + timedelta(seconds=1))
+        self.now += timedelta(seconds=121)
+        self.assertEqual((await self._live()).state.time, 100)
 
     async def test_the_delay_of_the_players_streams_holds_the_state_too(self) -> None:
         self.cup.pov_stream_delay_s = 300
