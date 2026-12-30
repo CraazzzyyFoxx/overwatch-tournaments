@@ -106,7 +106,8 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
 - **A restore knows how far it has to get.** For PostgreSQL a damaged or deleted end of the WAL is simply the end. So the
   service reads every 2 seconds which position the monitoring host has confirmed as written to disk and keeps it in
   `<stream>/confirmed`. A restore to the last change that ends before it says `NOT COMPLETE`. Only damage to what came
-  after that position stays unnoticed: 2 seconds, or up to 20 when a WAL segment had just ended and nothing followed.
+  after that position stays unnoticed: normally 2 seconds, up to 20 when a WAL segment had just ended, and in rare cases
+  longer while nobody writes to the database.
 - **The check asks production how far it is**, restores, and fails if the copy or `confirmed` ends earlier. Its log line and
   `owt_wal_restore_last_change_age_seconds` say how old the newest restored change was. It runs in `owt-wal-check`:
   1 GB of memory, no network, removed afterwards, and never while `restore-check.sh` restores.
@@ -271,9 +272,14 @@ It prints `restored, the last change is of … UTC`. That is the moment you go b
   the newest one is damaged or gone. The copy runs all the same, with everything before the hole, and the message says of
   when its last change is. Compare that with the newest hourly dump, take the later one. For the copy go on with step 2.
   `an unknown position` means that only the file `confirmed` is gone: the copy may be whole, compare all the same.
-- `recovery failed`: WAL that this base itself needs is damaged. Remove the directory and name the base before it, from
-  `ls -d "$WAL_DIR"/*/base/*`: `ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<name>`. It goes up to the damage
-  and says `NOT COMPLETE`, see there.
+- `recovery failed`: WAL that this base itself needs is damaged. The base before it in the same stream goes up to the
+  damage and then says `NOT COMPLETE`, see there. The first line of the output names the stream and the base that failed:
+
+  ```bash
+  docker rm -fv owt-wal-restore; rm -rf "$HOME/restore"
+  (. ops/backup/mirror.env; ls -d "$WAL_DIR"/<stream>/base/*)
+  ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<the one before>
+  ```
 - `no base for the current stream`: the stream has just started over. The message lists the older bases. If that was after
   a gap, name the newest: `ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<name>` restores all that its stream
   received. If production had been rolled back, that brings the rolled back changes home too: take the newest hourly dump.

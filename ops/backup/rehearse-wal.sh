@@ -49,7 +49,7 @@ prod() { docker exec owt-wal-prod psql -U system -d postgres -XAtq -v ON_ERROR_S
 prod_up() { # data directory
 	docker run -d --name owt-wal-prod --network none --user "$(id -u):$(id -g)" -v /etc/passwd:/etc/passwd:ro \
 		-v "$1:/data" -v "$WORK/run:/var/run/postgresql" -e PGDATA=/data -e POSTGRES_USER=system \
-		-e POSTGRES_HOST_AUTH_METHOD=trust "$IMAGE" -c checkpoint_timeout=30s >/dev/null
+		-e POSTGRES_HOST_AUTH_METHOD=trust "$IMAGE" -c checkpoint_timeout=30s -c autovacuum=off >/dev/null
 	# Not the entrypoint's temporary server: that one runs as a child, the real one is process 1.
 	for _ in $(seq 60); do
 		[ "$(docker exec owt-wal-prod cat /proc/1/comm)" = postgres ] && prod -c 'SELECT 1' >/dev/null 2>&1 && return
@@ -141,9 +141,12 @@ for _ in $(seq 50); do prod -c "INSERT INTO t DEFAULT VALUES"; done
 end=$(position)
 last=$(prod -c "SELECT max(id) FROM t")
 confirmed "$end"
-# Never committed. The server dies in the middle of it, so the WAL ends inside a record: that is no damage.
-prod -c "INSERT INTO t SELECT FROM generate_series(1, 1000000) WHERE pg_sleep(0.001) IS NOT NULL" >/dev/null 2>&1 &
-sleep 5
+# The server dies when only the full pages of a long record are flushed: the WAL ends inside it, and that is no damage.
+# These two would flush the rest of it.
+docker exec owt-wal-prod bash -c "kill -STOP $(prod -c "SELECT string_agg(pid::text, ' ') FROM pg_stat_activity
+	WHERE backend_type IN ('background writer', 'checkpointer')")"
+prod -c BEGIN -c "SELECT pg_logical_emit_message(false, 'cut', repeat('x', 100000))" -c "SELECT pg_sleep(60)" >/dev/null 2>&1 &
+sleep 3
 docker kill -s KILL owt-wal-prod >/dev/null
 docker rm -fv owt-wal-prod >/dev/null
 rm -rf "$WORK/data"
@@ -160,7 +163,9 @@ docker rm -v owt-wal-restore >/dev/null
 replayed=$(restored "SELECT pg_last_wal_replay_lsn() - '0/0'")
 docker rm -fv owt-wal-restore >/dev/null
 received=$({ cmp -l "$(find "$WORK/wal" -name '*.partial')" /dev/zero 2>/dev/null || true; } | tail -1 | awk '{ print $1 }')
-say "row $wanted at the moment, row $last at the end, $((received - replayed % 16777216)) bytes of an unfinished record after it"
+unfinished=$((received - replayed % 16777216))
+[ "$unfinished" -gt 8192 ] || die "the WAL does not end inside a record: this proves less than it should"
+say "row $wanted at the moment, row $last at the end, $unfinished bytes of an unfinished record after it"
 
 say "a segment from the middle is gone: PostgreSQL is content with less, the restore must not be"
 old=$(cat "$WORK/wal/.current")

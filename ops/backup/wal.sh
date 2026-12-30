@@ -91,7 +91,7 @@ continues() { # stream directory, timeline and LSN of the slot: does what the sl
 # How far the WAL is safely on this disk: a restore has to get there, and after a disaster production cannot be asked.
 # With --synchronous the slot stands where pg_receivewal has flushed. PostgreSQL often sends WAL up to the end of a page,
 # in the middle of a record, where no replay ends: those positions are passed over. Any other is the end of a record, and
-# one comes within 15 s even when nothing else is written, because the server then logs a snapshot.
+# one comes soon even when nothing else is written: 15 s after a change at the latest the server logs a snapshot.
 keep_position() { # stream directory
 	local kept lsn at
 	kept=$(content "$1/confirmed")
@@ -260,8 +260,8 @@ check() {
 	[ -n "$kept" ] && { [ $(($(position "$tip") % 8192)) = 0 ] || [ "$(position "$kept")" -ge "$(position "$tip")" ]; } ||
 		die "the WAL came, but its confirmed position stays at ${kept:-nothing}, production already was at $tip"
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
-	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
 	prune "${bases[-1]}"
+	[ "$(current_stream)" = "$current" ] || die "production became another database meanwhile: this proves nothing about it"
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) restore ok, the newest change was $age s old"
