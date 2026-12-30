@@ -2,36 +2,6 @@
   "version": 1,
   "exceptions": [
     {
-      "path": "backend/analytics-service/scripts/convert_discipline_artifacts.py",
-      "rule": "discipline-code",
-      "token": "overwatch",
-      "context": "DISCIPLINE = \"overwatch\"",
-      "count": 1,
-      "reason": "P6 one-off model artifact converter (old -> shared.disciplines.overwatch class paths)",
-      "owner": "P9",
-      "remove_when": "analytics artifacts are converted"
-    },
-    {
-      "path": "backend/analytics-service/scripts/convert_discipline_artifacts.py",
-      "rule": "discipline-code",
-      "token": "overwatch",
-      "context": "_NEW = \"shared.disciplines.overwatch.analytics.models.\"",
-      "count": 1,
-      "reason": "P6 one-off model artifact converter (old -> shared.disciplines.overwatch class paths)",
-      "owner": "P9",
-      "remove_when": "analytics artifacts are converted"
-    },
-    {
-      "path": "backend/analytics-service/src/services/ml/training/drift.py",
-      "rule": "catalog-label",
-      "token": "hero_id",
-      "context": "\"hero_id\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
       "path": "backend/stats-service/src/services/hero/queries.py",
       "rule": "catalog-label",
       "token": "hero_id",
@@ -834,6 +804,16 @@
     {
       "path": "backend/shared/core/enums.py",
       "rule": "stat-code",
+      "token": "fight_swing",
+      "context": "FightSwing = \"fight_swing\"",
+      "count": 1,
+      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
+      "owner": "P9",
+      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
+    },
+    {
+      "path": "backend/shared/core/enums.py",
+      "rule": "stat-code",
       "token": "damage_delta",
       "context": "DamageDelta = \"damage_delta\"  # self calculated",
       "count": 1,
@@ -1136,6 +1116,16 @@
       "rule": "stat-code",
       "token": "contrib_support_kills",
       "context": "ContribSupportKills = \"contrib_support_kills\"",
+      "count": 1,
+      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
+      "owner": "P9",
+      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
+    },
+    {
+      "path": "backend/shared/core/enums.py",
+      "rule": "stat-code",
+      "token": "contrib_fight_swing",
+      "context": "ContribFightSwing = \"contrib_fight_swing\"",
       "count": 1,
       "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
       "owner": "P9",
@@ -1480,46 +1470,6 @@
       "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
       "owner": "P9",
       "remove_when": "identifier is migrated with its data/URL"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "first_picks",
-      "context": "\"first_picks\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "first_deaths",
-      "context": "\"first_deaths\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "ultimate_kills",
-      "context": "\"ultimate_kills\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "support_kills",
-      "context": "\"support_kills\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
     },
     {
       "path": "backend/shared/services/stats_evidence.py",

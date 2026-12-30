@@ -2,7 +2,7 @@
 
 These assertions lock in the structural guarantees of each bracket type.
 
-Does not touch the database: ``src.domain.bracket`` is pure.
+Does not touch the database: ``shared.domain.bracket`` is pure.
 """
 
 from __future__ import annotations
@@ -19,19 +19,19 @@ sys.path.insert(0, str(backend_root / "tournament-service"))
 
 
 from shared.core.enums import StageItemInputType, StageType  # noqa: E402
-from src.domain.bracket import (  # noqa: E402
+from shared.domain.bracket import (  # noqa: E402
     double_elimination,
     round_robin,
     single_elimination,
     swiss,
 )
-from src.domain.bracket.engine import (  # noqa: E402
+from shared.domain.bracket.engine import (  # noqa: E402
     generate_bracket,
     placeholder_bracket,
     placeholder_seeds,
 )
-from src.domain.bracket.types import AdvancementEdge, BracketSkeleton, Pairing  # noqa: E402
-from src.domain.stage.seeds import bracket_seeds  # noqa: E402
+from shared.domain.bracket.types import AdvancementEdge, BracketSkeleton, Pairing  # noqa: E402
+from shared.domain.stage.seeds import bracket_seeds  # noqa: E402
 
 
 def _local_ids(skeleton) -> set[int]:

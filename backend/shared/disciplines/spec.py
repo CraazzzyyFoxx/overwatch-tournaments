@@ -302,6 +302,9 @@ class DisciplineSpec:
     #: The analytics module: ``None`` for a game with no features or models (LoL), which is unsupported by
     #: analytics - never served another game's module.
     analytics: AnalyticsModule | None = field(default=None, compare=False)
+    #: ``answered_estimate(kind, score, verdict)``: a stored flag's score with the organizer's answer in it. Beside
+    #: ``analytics``, not in it: the read service applies it without importing that module. ``None``: no score moves.
+    answered_estimate: Callable[[str, float, str | None], float] | None = field(default=None, compare=False)
     #: ``pick_ban_presets()``: the module's built-in pick/ban rulesets, imported only when called; ``None`` for a game
     #: that offers none.
     pick_ban_presets: Callable[[], tuple[Preset, ...]] | None = field(default=None, compare=False)

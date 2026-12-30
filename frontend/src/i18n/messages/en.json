@@ -2298,7 +2298,7 @@
       "colMove2": "Move 2",
       "colMove1": "Move 1",
       "colSignal": "Signal",
-      "colImpact": "Impact",
+      "colImpact": "Strength",
       "colVsLocal": "vs similar",
       "colConfidence": "Confidence",
       "colManual": "Manual",
@@ -2306,6 +2306,7 @@
       "editManualShift": "Edit manual shift",
       "save": "Save changes",
       "localPercentileTitle": "Local percentile {value} / n={n}",
+      "precisionTitle": "Precision: how far to trust the strength. Few maps, low precision.",
       "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}",
       "shiftFailed": "Could not save the manual shift"
     },
@@ -2352,55 +2353,30 @@
       "verdictFailed": "Could not save the verdict"
     },
     "anomalyReason": {
-      "top_impact": "Among the strongest performers in their role",
-      "low_rank": "Registered at a low rank for results this strong",
-      "cohort_overperformance": "Outplayed others of the same role and division",
-      "strong_cohort_outlier": "Far above peers of the same role and division",
-      "raw_mvp_dominance": "Consistently tops the match scoreboard (MVP) for their rank",
+      "strong_team_result": "The team won clearly more maps than it lost",
+      "first_appearance": "First tournament here in this role",
+      "high_strength": "Played better than others with the same results",
+      "low_rank": "One of the lower ranks in the role at this tournament",
       "single_tournament_underperformance": "Played well below their level this tournament",
       "sustained_underperformance": "Consistently below their level across recent tournaments",
       "sharp_recent_drop": "A sharp drop from their usual results",
       "mid_series_drop": "Results dropped sharply mid-series"
     },
+    "underrated": {
+      "raise": "Raise the rank",
+      "right": "The rank is right",
+      "raiseNote": "Noted. The rank itself has not changed: set it in the registrations of the next tournament."
+    },
     "explanation": {
       "trigger": "Why this score?",
       "title": "What drove this score",
-      "subtitle": "The stats that pushed it above or below the average for this role.",
+      "subtitle": "The stats in which the player was furthest above or below everyone with the same map result.",
       "raised": "raised",
       "lowered": "lowered",
       "loading": "Loading…",
       "unavailable": "No explanation available yet.",
       "otherFeature": "Another stat",
       "failed": "Could not load the explanation"
-    },
-    "features": {
-      "final_blows_p10": "Final blows / 10 min",
-      "hero_damage_p10": "Hero damage / 10 min",
-      "all_damage_p10": "All damage / 10 min",
-      "damage_blocked_p10": "Damage blocked / 10 min",
-      "damage_taken_p10": "Damage taken / 10 min",
-      "objective_kills_p10": "Objective kills / 10 min",
-      "solo_kills_p10": "Solo kills / 10 min",
-      "eliminations_p10": "Eliminations / 10 min",
-      "deaths_p10": "Deaths / 10 min",
-      "healing_p10": "Healing / 10 min",
-      "self_healing_p10": "Self-healing / 10 min",
-      "defensive_assists_p10": "Defensive assists / 10 min",
-      "offensive_assists_p10": "Offensive assists / 10 min",
-      "weapon_accuracy": "Weapon accuracy",
-      "critical_hit_accuracy": "Critical-hit accuracy",
-      "ult_economy": "Ult economy",
-      "mu_gap": "Skill gap vs opponent",
-      "opp_avg_mu": "Opponent strength",
-      "team_avg_mu": "Own team strength",
-      "rank": "Registration SR",
-      "won": "Won the map",
-      "score_delta": "Score margin",
-      "is_home": "Played at home",
-      "is_newcomer": "Newcomer",
-      "home_score": "Home score",
-      "away_score": "Away score",
-      "per10minSuffix": " / 10 min"
     },
     "glossary": {
       "confidence": {
@@ -2412,12 +2388,12 @@
         "plain": "An organizer's manual override for this player (0 = none). Set by hand; recalculation never changes it."
       },
       "impact": {
-        "label": "Impact",
-        "plain": "How much better or worse the player did than expected for the match-up — 0–100 within their role."
+        "label": "Strength",
+        "plain": "How the player did on their maps compared with everyone in the tournament who had the same result, 0 to 100 among those who played the same role. The percentage beside it is how far to trust it: few maps, low precision."
       },
       "vs_local": {
         "label": "vs similar players",
-        "plain": "Performance compared to players of the same role and nearby division (0 = average, ＋ above, − below)."
+        "plain": "The same strength against those who played the same role and are of a nearby division (0 = average, ＋ above, − below)."
       },
       "points": {
         "label": "Move signal",
@@ -2469,12 +2445,12 @@
       },
       "why_score": {
         "label": "Why this score",
-        "plain": "The player stats that pushed the impact score up or down the most."
+        "plain": "The player stats that pushed the strength up or down the most."
       },
-      "smurf": {
-        "label": "Possible smurf",
-        "short": "Smurf",
-        "plain": "Playing well above their division — could be a strong player on an under-ranked account."
+      "underrated": {
+        "label": "Rank may be set too low",
+        "short": "Low rank?",
+        "plain": "The chance that at this player's next tournament here the rank is raised by 200 or more beyond the usual change. It is learned from past tournaments; on average it happens to about one player in ten."
       },
       "throw": {
         "label": "Possible throw",
@@ -2522,8 +2498,8 @@
         "plain": "Climb or drop appears only when the model is at least 80% sure the player belongs in a higher or lower division, and the size is the largest move it is that sure of. Otherwise the player holds."
       },
       "impact_percentile": {
-        "label": "Impact percentile",
-        "plain": "Where a player's impact ranks among others in the same role and division — 90 means they beat almost everyone at their level."
+        "label": "Strength percentile",
+        "plain": "Where the player's strength ranks among everyone in the tournament who played the same role: 90 means it is higher than almost all of them."
       }
     },
     "hero": {
@@ -2574,17 +2550,18 @@
         "drop": "Predicted to drop",
         "hold": "Predicted to hold",
         "divMove": "Div {from} → Div {to}",
-        "impact": "Impact",
+        "impact": "Strength",
         "confidence": "Confidence",
-        "impactElite": "elite for this tier",
+        "impactElite": "among the best in the role they played",
         "impactAbove": "above the median",
         "impactMid": "around the median",
         "impactBelow": "below the median",
+        "precision": "precision {pct, number, percent}",
         "confidencePlenty": "plenty of data",
         "confidenceSolid": "solid sample",
         "confidenceThin": "thin sample",
-        "percentileTitle": "Impact percentile",
-        "percentileVs": "vs Div {division} {role}s",
+        "percentileTitle": "Strength percentile",
+        "percentileVs": "vs the tournament, same role played",
         "flagBody": "Automatically raised for review — not a verdict. Tap the ⓘ to see what \"{kind}\" means.",
         "whyTitle": "Why the model says this",
         "roleLine": "{role} · Div {division} · {team}"
@@ -2597,9 +2574,9 @@
       "why": {
         "flag": "Flagged as {kind} — the model is holding its forecast until it sees more.",
         "flagSignal": "Signal strength {score} · still under review.",
-        "climbImpact": "Top-tier impact among Div {division} {role}s this event.",
+        "climbImpact": "Among the strongest in the tournament in the role they played.",
         "climbConfidence": "The model is {pct, number, percent} confident — enough evidence to suggest a climb.",
-        "dropImpact": "Bottom-tier impact for a Div {division} {role}.",
+        "dropImpact": "Among the weakest in the tournament in the role they played.",
         "dropConsistent": "Consistent across {maps} maps, so the model leans toward a drop.",
         "holdInBand": "Performing about where a Div {division} player should — no move expected.",
         "holdThin": "Sample is still thin, so confidence is only {pct, number, percent}.",
@@ -2897,6 +2874,7 @@
       "firstDeaths": "First Deaths",
       "ultimateKills": "Ultimate Kills",
       "supportKills": "Support Kills",
+      "fightSwing": "Decisive kills",
       "heroDamageDealt": "Hero Damage",
       "allDamageDealt": "All Damage",
       "barrierDamageDealt": "Barrier Damage",
@@ -3986,6 +3964,22 @@
         "title": "No standings yet",
         "description": "The table appears once the first round is played."
       }
+    },
+    "odds": {
+      "title": "Team chances",
+      "finishedTitle": "Chances before the start",
+      "team": "Team",
+      "start": "Before the start",
+      "finishedStart": "Title chance",
+      "now": "Now",
+      "place": "Place",
+      "champion": "1st place",
+      "out": "Out, {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "showAll": "Show all {count, plural, one {# team} other {# teams}}",
+      "showLess": "Show less",
+      "hidden": "Chances are hidden while predictions are open.",
+      "waiting": "Chances appear once the playoff teams are known.",
+      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket."
     },
     "predictions": {
       "sectionTitle": "Predictions",
@@ -8615,6 +8609,7 @@
     "already_on_team": "This player is already on another team in this tournament. Remove them from it first.",
     "already_workspace_member": "This account is already a member of the workspace.",
     "analytics_job_running": "Analytics is already being calculated. Wait for it to finish, then start a new run.",
+    "analytics_model_not_trained": "This model is no longer trained.",
     "analytics_unsupported": "Analytics is not calculated for this game.",
     "api_key_expiry_required": "A superuser key needs an expiry. Set a date in the future.",
     "api_key_name_required": "Enter a name for the key.",

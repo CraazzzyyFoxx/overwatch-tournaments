@@ -629,6 +629,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/tournaments/{id}","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{id}/flow","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{id}/moments","auth":"optional","success":200,"table":"stats.PublicReadRoutes"},
+  {"method":"GET","pattern":"/api/v1/tournaments/{id}/odds","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{id}/pick-ban/outcomes","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{id}/player-standings","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{id}/player-stats","auth":"optional","success":200,"table":"stats.PublicReadRoutes"},

@@ -24,7 +24,9 @@ from shared.core import errors
 from shared.domain.analytics import MATCH_QUALITY_MODEL, PERFORMANCE_MODEL, STANDINGS_MODEL
 from shared.testing.stats_parity import _DATES, STAMP, _insert, seed_native_sentinel
 from src.core import config
+from src.services.analytics.read_queries import analytics_read_service
 from src.services.analytics.reads import flows_service
+from src.services.ml.features.standings_features import build_team_priors
 from tests.ow_analytics import exports
 
 OW = "overwatch"
@@ -248,7 +250,7 @@ async def _read_histories(session: AsyncSession, ids: dict[str, int]) -> dict[st
     )
     out["performance"] = await exports.load_performance_features(session, [*career, tid, ids["tournament"] - 1])
     out["profile"] = await exports.load_player_signal_profile(session, tid, workspace_id=ws)
-    out["synergy"] = await exports.team_synergy_features(session, tid, workspace_id=ws)
+    out["priors"] = await build_team_priors(session, tid, discipline=OW, workspace_id=ws)
     return out
 
 
@@ -275,10 +277,11 @@ def test_overwatch_history_readers_ignore_foreign_game_rows_and_foreign_algorith
                     seeded = _sync(url, lambda conn: _seed_lol_history(conn, ids, sentinel=False))
                     after = await _read_histories(session, ids)
                     # The preconditions that make the comparison meaningful.
-                    assert seeded["member_count"] >= 2, "synergy needs two Overwatch teammates"
+                    assert seeded["member_count"] > 0
                     assert not before["rank"].empty and not before["performance"].empty
-                    assert not before["profile"].empty and not before["synergy"].empty
-                    for name in ("rank", "performance", "profile", "synergy"):
+                    assert not before["profile"].empty
+                    assert not before["priors"].empty
+                    for name in before:
                         assert _canonical(after[name]) == _canonical(before[name]), name
                     # ... and the foreign rows really exist: an unscoped read sees them.
                     unscoped = await session.scalar(
@@ -346,7 +349,7 @@ def test_stored_prediction_reads_are_owner_and_declared_algorithm_gated(stats_pa
             conn.execute(
                 sa.text(
                     "INSERT INTO analytics.player_anomaly(tournament_id,player_id,kind,score,confidence,reasons,"
-                    "created_at,updated_at) VALUES (:t,:p,'smurf',1,1,CAST('[]' AS json),:d,:d)"
+                    "created_at,updated_at) VALUES (:t,:p,'underrated',0.3,1,CAST('[]' AS json),:d,:d)"
                 ),
                 {"t": tournament, "p": player, "d": STAMP},
             )
@@ -359,6 +362,8 @@ def test_stored_prediction_reads_are_owner_and_declared_algorithm_gated(stats_pa
         try:
             async with AsyncSession(engine, expire_on_commit=False) as session:
                 lol_tid, tid = seeded["lol_tid"], ids["tournament"]
+                ranks = sa.select(models.Player.id, models.Player.rank).order_by(models.Player.id)
+                ranks_before = (await session.execute(ranks)).all()
                 # The unsupported discipline's preserved rows are never served, by any of the five readers.
                 assert await flows_service.list_performance(session, lol_tid) == []
                 assert await flows_service.list_performance(session, lol_tid, algorithm_id=seeded["declared"]) == []
@@ -381,13 +386,20 @@ def test_stored_prediction_reads_are_owner_and_declared_algorithm_gated(stats_pa
                 assert await flows_service.list_match_quality(session, tid, algorithm_id=seeded["foreign"]) == []
                 assert len(await flows_service.list_player_anomalies(session, tid)) == 1
                 # Feedback follows the same gate: refused (and nothing written) for the unsupported discipline.
-                feedback = {"kind": "smurf", "verdict": "confirmed", "note": None, "reviewer_user_id": None}
+                feedback = {"kind": "underrated", "verdict": "dismissed", "note": None, "reviewer_user_id": None}
                 with pytest.raises(errors.ApiHTTPException) as refused:
                     await flows_service.upsert_feedback(
                         session, tournament_id=lol_tid, player_id=seeded["lol_player"], **feedback
                     )
                 assert refused.value.status_code == 404
                 assert await flows_service.list_feedback(session, lol_tid) == []
+                # Nor is a flag nobody raised answered: another kind, or another tournament's player.
+                for player, kind in ((seeded["ow_player"], "throw"), (seeded["lol_player"], "underrated")):
+                    with pytest.raises(errors.ApiHTTPException) as refused:
+                        await flows_service.upsert_feedback(
+                            session, tournament_id=tid, player_id=player, **{**feedback, "kind": kind}
+                        )
+                    assert refused.value.status_code == 404
                 assert (
                     await session.scalar(sa.select(sa.func.count()).select_from(models.AnalyticsAnomalyFeedback)) == 0
                 )
@@ -396,6 +408,12 @@ def test_stored_prediction_reads_are_owner_and_declared_algorithm_gated(stats_pa
                 )
                 assert written.tournament_id == tid
                 assert len(await flows_service.list_feedback(session, tid)) == 1
+                # The answer moves what is read; the stored estimate stays, and so does every rank.
+                ((_, [flag]),) = await analytics_read_service.get_match_quality_anomalies(session, tid, 0)
+                assert flag["score"] == pytest.approx(0.055, abs=0.0005) and flag["verdict"] == "dismissed"
+                (stored,) = await flows_service.list_player_anomalies(session, tid)
+                assert stored.score == 0.3
+                assert (await session.execute(ranks)).all() == ranks_before
                 await session.rollback()
                 # The foreign algorithm alone carries a contribution for this player: it is not an explanation.
                 assert await flows_service.get_explanation(session, seeded["ow_player"], tid) is None

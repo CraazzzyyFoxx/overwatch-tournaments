@@ -1,5 +1,5 @@
-"""``tournament.flow_node`` reads for services that do not own the flow graph (balancer, draft), and the
-``flow_node_schedule`` full-replace write."""
+"""``tournament.flow_node`` reads for services that do not own the flow graph (balancer, draft), the release of a stage a
+person took back, and the ``flow_node_schedule`` full-replace write."""
 
 from __future__ import annotations
 
@@ -36,6 +36,15 @@ class FlowNodeRepository(BaseRepository[models.FlowNode]):
             .where(self.model.id == node_id)
             .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
+        )
+
+    async def release_reopened_stage(self, session: AsyncSession, stage_id: int | None) -> None:
+        """A match left the stage: the standings may complete it again although a person took it back. Every other change
+        of a match is seen on the match itself (``FlowNodeService.sync_stage_completion``)."""
+        await session.execute(
+            sa.update(self.model)
+            .where(self.model.stage_id == stage_id, self.model.reopened_at.is_not(None))
+            .values(reopened_at=None)
         )
 
 

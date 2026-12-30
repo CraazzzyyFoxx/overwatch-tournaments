@@ -54,6 +54,8 @@ class FlowNode(db.TimeStampIntegerMixin):
     position_y: Mapped[float] = mapped_column(Float(), default=0, server_default="0")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: A person took the completed stage back then: the standings leave it open until one of its matches changes.
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class FlowEdge(db.TimeStampIntegerMixin):

@@ -1,15 +1,17 @@
-"""Pure computation for MVP impact scoring (``impact_v2``).
+"""Pure computation for MVP impact scoring (``impact_v3``).
 
 Deterministic and DB-free: fight assignment, kill-feed attribution, hero stints and the z-composite scoring of
-``docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md`` §3. IO (baselines, facts, rank quintiles) lives in the
-callers: the live derivation (``ingest.derive_match``), the history backfill and the baseline recompute.
+``docs/superpowers/specs/2026-10-31-mvp-impact-v2-design.md`` §3, plus the decisive kills of v3 (:func:`kill_price`). IO
+(baselines, facts, rank quintiles) lives in the callers: the live derivation (``ingest.derive_match``), the history
+backfill and the baseline recompute.
 
 A **stint** is one player on one hero in one segment (a round, or the whole map at segment 0): a row of
 :func:`build_stints` with ``player_id, segment, hero, role, seconds`` and one count column per ``IMPACT_FEATURES``
 NAME. ``hero`` is a catalog entity id; ``role`` the hero's class (``tank``/``damage``/``support``) or ``None``.
 """
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,6 +22,7 @@ from shared.core import enums
 from shared.core.impact import (
     CONTRIBUTION_STATS,
     EVENT_STATS,
+    FIGHT_SWING,
     FORMULA_VERSION,
     IMPACT_FEATURES,
     MIN_SECONDS,
@@ -39,6 +42,8 @@ __all__ = (
     "build_stints",
     "dominant_roles",
     "feature_terms",
+    "fight_swings",
+    "kill_price",
     "score_match",
     "score_players",
 )
@@ -46,7 +51,7 @@ __all__ = (
 Weights = Mapping[str, Mapping[str, float]]
 
 #: A new "fight" (teamfight cluster) starts after a lull longer than this many seconds between consecutive kills — or
-#: at any round boundary (see :func:`assign_fights`). Fights feed first_picks / first_deaths.
+#: at any round boundary (see :func:`assign_fights`). Fights feed first_picks / first_deaths / fight_swing.
 FIGHT_GAP_SECONDS = 15.0
 
 _EVENT_COLS = list(EVENT_STATS)
@@ -89,34 +94,39 @@ def assign_fights(kill_feed: Sequence[KillRow | models.StatsEvent]) -> None:
         prev = kill
 
 
+def kill_price(lead: int) -> float:
+    """``lead``: the killer's side's kills minus its deaths in this fight, before this kill."""
+    return FIGHT_SWING[min(lead if lead >= 0 else -lead - 1, len(FIGHT_SWING) - 1)]
+
+
 def build_event_counts(
     kill_feed: Sequence[KillRow | models.StatsEvent],
     hero_types: Mapping[int, enums.HeroClass],
     *,
-    member_user_ids: Mapping[int, int],
+    teams: Mapping[int, Hashable],
 ) -> pd.DataFrame:
-    """Kill-feed counts per ``(player_id, segment, hero)``; ``player_id`` is ``member_user_ids[member]``.
+    """Kill-feed counts per ``(player_id, segment, hero)``; ``teams`` gives the side of every member of the feed.
 
     The first kill of each fight (by time) is a FirstPick for the killer (unless a self-kill) and a FirstDeath for the
     victim. Self-kills never count as Ultimate/Support kills. FirstPicks/UltimateKills/SupportKills sit on the killer's
     hero, FirstDeaths on the victim's; ``hero`` is ``None`` when the log named no hero. Round segments only — a caller
     wanting map totals sums them.
+
+    FightSwing adds each kill's :func:`kill_price` to the killer and takes it from the victim. A self-kill or a death
+    without a killer takes it from the victim alone and still moves the fight's lead.
     """
     columns = ["player_id", "segment", "hero", *_EVENT_COLS]
     if not kill_feed:
         return pd.DataFrame(columns=columns)
-
-    def member(member_id: int | None) -> int | None:
-        return member_user_ids[member_id] if member_id is not None else None
 
     rows = pd.DataFrame(
         {
             "time": [k.t for k in kill_feed],
             "segment": [k.segment for k in kill_feed],
             "fight": [(k.data or {}).get("fight") for k in kill_feed],
-            "killer": [member(k.actor_member_id) for k in kill_feed],
+            "killer": [k.actor_member_id for k in kill_feed],
             "killer_hero": [k.entity_id for k in kill_feed],
-            "victim": [member(k.target_member_id) for k in kill_feed],
+            "victim": [k.target_member_id for k in kill_feed],
             "victim_hero": [k.related_entity_id for k in kill_feed],
             "is_ult": [(k.data or {}).get("ability") == AbilityEvent.Ultimate.value for k in kill_feed],
         },
@@ -124,13 +134,13 @@ def build_event_counts(
     ).sort_values("time", kind="stable")
     rows["is_self"] = [k is not None and k == v for k, v in zip(rows["killer"], rows["victim"], strict=True)]
 
-    counters: dict[tuple[int, int, int | None], dict[str, int]] = {}
+    counters: dict[tuple[int, int, int | None], dict[str, float]] = {}
 
-    def bump(player: int | None, segment: int, hero: int | None, stat: str) -> None:
+    def bump(player: int | None, segment: int, hero: int | None, stat: str, amount: float = 1) -> None:
         if player is None or pd.isna(player):
             return
         key = (int(player), int(segment), None if hero is None or pd.isna(hero) else int(hero))
-        counters.setdefault(key, dict.fromkeys(_EVENT_COLS, 0))[stat] += 1
+        counters.setdefault(key, dict.fromkeys(_EVENT_COLS, 0))[stat] += amount
 
     for r in rows.groupby("fight", sort=False, dropna=False).head(1).itertuples(index=False):
         if not r.is_self:
@@ -141,12 +151,38 @@ def build_event_counts(
             bump(r.killer, r.segment, r.killer_hero, "UltimateKills")
         if r.victim_hero is not None and hero_types.get(int(r.victim_hero)) == enums.HeroClass.support:
             bump(r.killer, r.segment, r.killer_hero, "SupportKills")
+    fallen: Counter = Counter()  # by fight
+    deaths: Counter = Counter()  # by fight and side
+    for r in rows[[victim is not None for victim in rows["victim"]]].itertuples(index=False):
+        side = (r.fight, teams[r.victim])
+        price = kill_price(deaths[side] - (fallen[r.fight] - deaths[side]))
+        fallen[r.fight] += 1
+        deaths[side] += 1
+        if not r.is_self:
+            bump(r.killer, r.segment, r.killer_hero, "FightSwing", price)
+        bump(r.victim, r.segment, r.victim_hero, "FightSwing", -price)
 
     out = pd.DataFrame(
         [{"player_id": p, "segment": s, "hero": h, **stats} for (p, s, h), stats in counters.items()],
         columns=columns,
     )
     return out.sort_values(["player_id", "segment", "hero"], na_position="first", kind="stable").reset_index(drop=True)
+
+
+def fight_swings(events: pd.DataFrame) -> list[tuple[int, int, float]]:
+    """``(player, segment, swing)`` of everybody in the kill feed: per round, and for the whole map at segment 0.
+
+    ``events`` is :func:`build_event_counts` output. Nobody else gets one, so the swings of a segment add up to 0 apart
+    from the deaths without a killer.
+    """
+    if events.empty:
+        return []
+    rounds = events[events["segment"] > 0].groupby(["player_id", "segment"])["FightSwing"].sum()
+    totals = rounds.groupby(level="player_id").sum()
+    return [
+        *((int(player), int(segment), float(value)) for (player, segment), value in rounds.items()),
+        *((int(player), 0, float(value)) for player, value in totals.items()),
+    ]
 
 
 def build_stints(

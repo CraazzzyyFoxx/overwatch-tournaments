@@ -9,10 +9,10 @@ every other compute job). Wired from ``serve_rpc.py``.
 
 Auth: create_job / recalculate / points gate per
 ``_require_actor`` (compute → workspace-scoped ``analytics.update``; train_ml →
-superuser). On top of the permission gate, every workspace-scoped GPU job
+superuser). On top of the permission gate, every workspace-scoped job
 (``kind=compute``) also requires the workspace to be verified or
 trusted — see ``shared.domain.workspace_tier``: self-service workspaces start
-``unverified`` and must not burn GPU time (403 ``workspace_not_verified``).
+``unverified`` and must not burn compute time (403 ``workspace_not_verified``).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
+from shared.domain.analytics import require_trained_kinds
 from shared.jobs import JobConflict
 from src.core import db
 from src.core.jobs import (
@@ -63,23 +64,7 @@ async def _require_actor(
                 detail=Refusal("superuser_required", "Training ML models is restricted to superusers."),
             )
         return
-    if workspace_id is not None:
-        if not user.has_workspace_permission(workspace_id, "analytics", "update"):
-            raise HTTPException(
-                status_code=403,
-                detail=Refusal(
-                    "permission_required",
-                    "analytics.update permission required for this workspace.",
-                    permission="analytics.update",
-                ),
-            )
-    elif not user.has_permission("analytics", "update"):
-        raise HTTPException(
-            status_code=403,
-            detail=Refusal(
-                "permission_required", "analytics.update permission required.", permission="analytics.update"
-            ),
-        )
+    c.require_analytics_update(user, workspace_id)
 
 
 def register(broker: Any, logger: Any) -> None:
@@ -97,6 +82,11 @@ def register(broker: Any, logger: Any) -> None:
         await _require_actor(body, workspace_id, user)
         if body.kind == JOB_KIND_COMPUTE:
             await require_verified_workspace(session, workspace_id)
+        else:
+            try:
+                require_trained_kinds(body.algorithms or ())
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=Refusal("analytics_model_not_trained", str(exc)))
         # Every admission names a tournament that must lie in the requested workspace; a named model or a training
         # also needs a discipline with analytics models. Without ``algorithms`` a compute job is automatic
         # enrichment, which the worker turns into an empty summary for a discipline with no analytics module.

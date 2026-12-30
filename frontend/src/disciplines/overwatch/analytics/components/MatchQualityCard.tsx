@@ -1,12 +1,10 @@
 "use client";
 
 import React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import TeamName from "@/components/TeamName";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -14,8 +12,9 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useFormatter } from "@/lib/datetime/client";
 import analyticsService from "@/services/analytics.service";
 import encounterService from "@/services/encounter.service";
-import { AnomalyVerdict, MatchQuality } from "@/types/analytics.types";
+import type { MatchQuality } from "@/types/analytics.types";
 import AnomalyFlag from "@/disciplines/overwatch/analytics/components/AnomalyFlag";
+import FlagAnswer from "@/disciplines/overwatch/analytics/components/FlagAnswer";
 import InfoDot from "@/disciplines/overwatch/analytics/components/InfoDot";
 import { analyticsQueryKeys } from "@/lib/analytics/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
@@ -34,59 +33,9 @@ function qualityTone(score: number): string {
   return "var(--aqt-rose)";
 }
 
-function FeedbackButtons({
-  current,
-  pending,
-  onVerdict,
-}: Readonly<{
-  current?: AnomalyVerdict;
-  pending: boolean;
-  onVerdict: (verdict: AnomalyVerdict) => void;
-}>) {
-  const t = useTranslations();
-  const confirmLabel = t("analytics.matchQuality.confirm");
-  const dismissLabel = t("analytics.matchQuality.dismiss");
-
-  return (
-    <span className="inline-flex items-center">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={pending}
-        aria-pressed={current === "confirmed"}
-        aria-label={confirmLabel}
-        title={confirmLabel}
-        onClick={() => onVerdict("confirmed")}
-      >
-        <Check
-          aria-hidden
-          className={current === "confirmed" ? "text-[color:var(--aqt-up)]" : undefined}
-        />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={pending}
-        aria-pressed={current === "dismissed"}
-        aria-label={dismissLabel}
-        title={dismissLabel}
-        onClick={() => onVerdict("dismissed")}
-      >
-        <X
-          aria-hidden
-          className={current === "dismissed" ? "text-[color:var(--aqt-rose)]" : undefined}
-        />
-      </Button>
-    </span>
-  );
-}
-
 /**
  * Match Quality view — one row per encounter: its quality score, the three
- * sub-scores and, for those who may review them, the anomaly flags to confirm
- * or dismiss.
+ * sub-scores and, for those who may review them, the anomaly flags to answer.
  */
 export default function MatchQualityCard({ tournamentId, playerNames }: Readonly<MatchQualityCardProps>) {
   const { hasPermission } = usePermissions();
@@ -94,43 +43,11 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
   const format = useFormatter();
   // The global right, as the server asks for these reads: a community's own admin may lack it, so not `canSeeFlags`.
   const canReview = hasPermission("analytics.update");
-  const queryClient = useQueryClient();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: analyticsQueryKeys.matchQuality(tournamentId, canReview),
     queryFn: () => analyticsService.getMatchQuality(tournamentId),
     staleTime: 60_000,
-  });
-
-  // Reviewer verdicts (only fetched for users who can act on them).
-  const { data: feedback } = useQuery({
-    queryKey: analyticsQueryKeys.anomalyFeedback(tournamentId),
-    queryFn: () => analyticsService.getAnomalyFeedback(tournamentId),
-    enabled: canReview,
-    staleTime: 60_000,
-  });
-
-  const verdictByKey = React.useMemo(
-    () => new Map((feedback ?? []).map((f) => [`${f.player_id}-${f.kind}`, f.verdict])),
-    [feedback],
-  );
-
-  const feedbackMutation = useMutation({
-    mutationFn: (input: { playerId: number; kind: string; verdict: AnomalyVerdict }) =>
-      analyticsService.submitAnomalyFeedback({
-        tournament_id: tournamentId,
-        player_id: input.playerId,
-        kind: input.kind,
-        verdict: input.verdict,
-      }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: analyticsQueryKeys.anomalyFeedback(tournamentId),
-      }),
-    meta: {
-      errorTitle: t("analytics.matchQuality.verdictFailed"),
-      errorRow: ({ playerId, kind }: { playerId: number; kind: string }) => `${playerId}:${kind}`
-    },
   });
 
   // Encounters so each row names its two teams instead of a raw id.
@@ -244,22 +161,17 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
                             key={`${flag.player_id}-${flag.kind}-${index}`}
                             className="inline-flex items-center gap-1.5"
                           >
-                            <AnomalyFlag kind={flag.kind} reasons={flag.reasons} label="short" />
+                            <AnomalyFlag kind={flag.kind} reasons={flag.reasons} score={flag.score} label="short" />
                             {playerNames?.get(flag.player_id) ? (
                               <span className="text-caption text-[color:var(--aqt-fg-muted)]">
                                 {playerNames.get(flag.player_id)}
                               </span>
                             ) : null}
-                            <FeedbackButtons
-                              current={verdictByKey.get(`${flag.player_id}-${flag.kind}`)}
-                              pending={feedbackMutation.isPending}
-                              onVerdict={(verdict) =>
-                                feedbackMutation.mutate({
-                                  playerId: flag.player_id,
-                                  kind: flag.kind,
-                                  verdict,
-                                })
-                              }
+                            <FlagAnswer
+                              tournamentId={tournamentId}
+                              playerId={flag.player_id}
+                              kind={flag.kind}
+                              verdict={flag.verdict}
                             />
                           </span>
                         ))}

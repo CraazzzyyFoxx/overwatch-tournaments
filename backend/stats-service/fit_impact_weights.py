@@ -1,4 +1,4 @@
-"""Fit the ``impact_v2`` weights against map wins and gate them (design R2.Q2, R3.Q8, R4).
+"""Fit the weights of the current impact formula against map wins and gate them (design R2.Q2, R3.Q8, R4).
 
 Usage::
 
@@ -7,9 +7,10 @@ Usage::
 Read-only and bounded: one ``READ ONLY`` transaction with a statement timeout, reading only the ``--max-maps`` most
 recent maps of the window. Per role and feature, a team's exposure is the playtime-weighted sum of its stints'
 winsorised z-scores (map baselines from the training split); a ridge-regularised logistic regression on
-``home − away`` exposure predicts the home win of decisive maps and is shrunk towards the v1 weights. The ridge λ is
-the smallest one on the grid that leaves every v1 weight's sign intact (R4.Q1): the contributions the tooltip shows
-keep their meaning. The last 20 % of maps (by time) are held out for the acceptance checks; ``--write`` rewrites
+``home − away`` exposure predicts the home win of decisive maps and is shrunk towards the prior: the v1 weights plus 1.0
+for ``FightSwing``. The ridge λ is the smallest one on the grid that leaves every prior weight's sign intact (R4.Q1):
+the contributions the tooltip shows keep their meaning. The last 20 % of maps (by time) are held out for the acceptance
+checks, one of them that the new points predict wins at least as well as the stored ones; ``--write`` rewrites
 ``shared/disciplines/overwatch/impact_weights.py`` only when every check passes.
 """
 
@@ -24,7 +25,13 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from shared.core.impact import HERO_BASELINE_MIN_ROWS, IMPACT_FEATURES, IMPACT_ROLES, PRIOR_WEIGHTS
+from shared.core.impact import (
+    FORMULA_VERSION,
+    HERO_BASELINE_MIN_ROWS,
+    IMPACT_FEATURES,
+    IMPACT_ROLES,
+    PRIOR_WEIGHTS,
+)
 from shared.disciplines.overwatch import impact
 from shared.disciplines.overwatch.baseline_rows import build_baseline_rows
 
@@ -123,7 +130,7 @@ class Fit:
 
 
 def fit_weights(x: np.ndarray, y: np.ndarray) -> Fit:
-    """Scale the prior to log-odds, then take the smallest grid λ whose fit flips no v1 weight's sign (R4.Q1).
+    """Scale the prior to log-odds, then take the smallest grid λ whose fit flips no prior weight's sign (R4.Q1).
 
     Features the prior leaves at 0 may take either sign. As λ grows the fit tends to the prior, so the grid's top
     normally qualifies; when even it flips a sign the fit is refused rather than shipped with misleading contributions.
@@ -131,14 +138,14 @@ def fit_weights(x: np.ndarray, y: np.ndarray) -> Fit:
     prior = np.asarray([PRIOR_WEIGHTS[feature] for _, feature in _COLUMNS])
     scale = float(ridge_logistic((x @ prior)[:, None], y, np.ones(1), 1e-6)[0])
     if scale <= 0.0:
-        raise RuntimeError(f"The v1 composite does not predict wins (scale {scale:.3f}); refusing to fit around it")
+        raise RuntimeError(f"The prior composite does not predict wins (scale {scale:.3f}); refusing to fit around it")
     signed = prior != 0.0
     for lam in LAMBDAS:
         w = ridge_logistic(x, y, scale * prior, lam) / scale
         if np.all(np.sign(w[signed]) == np.sign(prior[signed])):
             break
     else:
-        raise RuntimeError(f"Every λ up to {LAMBDAS[-1]} flips a v1 weight's sign; refusing to write")
+        raise RuntimeError(f"Every λ up to {LAMBDAS[-1]} flips a prior weight's sign; refusing to write")
     weights = {role: {} for role in IMPACT_ROLES}
     for (role, feature), value in zip(_COLUMNS, w, strict=True):
         weights[role][feature] = round(float(value), 4)
@@ -171,8 +178,9 @@ def _spread(deviations: dict[int, float]) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class Report:
-    auc_v2: float
-    auc_v1: float
+    auc_new: float
+    #: Of the points stored for the same maps, whichever formula wrote them.
+    auc_stored: float
     role_mvp_share: dict[str, float]
     role_slot_share: dict[str, float]
     #: Max |hero deviation| on the training stints, against the baselines built from them.
@@ -185,7 +193,7 @@ class Report:
     @property
     def checks(self) -> dict[str, bool]:
         return {
-            "auc": not np.isnan(self.auc_v2) and (np.isnan(self.auc_v1) or self.auc_v2 >= self.auc_v1),
+            "auc": not np.isnan(self.auc_new) and (np.isnan(self.auc_stored) or self.auc_new >= self.auc_stored),
             "role_share": all(
                 abs(self.role_mvp_share.get(role, 0.0) - self.role_slot_share.get(role, 0.0)) <= ROLE_SHARE_TOLERANCE
                 for role in IMPACT_ROLES
@@ -203,7 +211,7 @@ def validate(
     threshold: float | None,
     weights: dict[str, dict[str, float]],
     outcomes: pd.DataFrame,
-    v1_points: pd.DataFrame,
+    stored_points: pd.DataFrame,
 ) -> Report:
     """The R3.Q8/R4.Q2 checks: held-out segment-0 stints scored with the fitted weights and the training baselines
     (``rows``); hero bias in-sample on ``train`` and, on the holdout, against role-only baselines."""
@@ -238,8 +246,8 @@ def validate(
     holdout_deviations = hero_deviations(holdout, baselines, weights)
     worst = max(holdout_deviations.items(), key=lambda item: abs(item[1]), default=(None, 0.0))
     return Report(
-        auc_v2=team_auc(players, "ImpactPoints"),
-        auc_v1=team_auc(v1_points, "value") if not v1_points.empty else float("nan"),
+        auc_new=team_auc(players, "ImpactPoints"),
+        auc_stored=team_auc(stored_points, "value") if not stored_points.empty else float("nan"),
         role_mvp_share={str(k): float(v) for k, v in mvp_share.items()},
         role_slot_share={str(k): float(v) for k, v in slot_share.items()},
         hero_fit=_spread(hero_deviations(train, baselines, weights))[0],
@@ -251,10 +259,10 @@ def validate(
 
 def render_weights_module(fit: Fit, report: Report, *, maps: int, since: datetime) -> str:
     lines = [
-        '"""Fitted ``impact_v2`` weights — generated by ``backend/stats-service/fit_impact_weights.py``; do not edit by hand.',
+        f'"""Fitted ``{FORMULA_VERSION}`` weights — generated by ``backend/stats-service/fit_impact_weights.py``; do not edit by hand.',
         "",
         f"Fitted {datetime.now(UTC):%Y-%m-%d} on {fit.train_maps} decisive training maps ({maps} maps since {since:%Y-%m-%d});",
-        f"ridge λ={fit.lam}, prior scale {fit.scale:.4f}. Holdout: AUC v2 {report.auc_v2:.4f} vs v1 {report.auc_v1:.4f};",
+        f"ridge λ={fit.lam}, prior scale {fit.scale:.4f}. Holdout: AUC {report.auc_new:.4f} vs stored points {report.auc_stored:.4f};",
         "MVP share by role "
         + ", ".join(f"{r} {report.role_mvp_share.get(r, 0.0):.3f}" for r in IMPACT_ROLES)
         + " vs slots "
@@ -281,7 +289,7 @@ def render_weights_module(fit: Fit, report: Report, *, maps: int, since: datetim
 
 async def _load(since: datetime, max_maps: int) -> tuple:
     """Everything the fit reads, bounded: the ``max_maps`` most recent maps of the window, and only their scores,
-    stored v1 points and dates. One ``READ ONLY`` transaction with a statement timeout."""
+    stored impact points and dates. One ``READ ONLY`` transaction with a statement timeout."""
     import sqlalchemy as sa
 
     from shared import models
@@ -305,7 +313,7 @@ async def _load(since: datetime, max_maps: int) -> tuple:
         ).all()
         lines = player_lines(discipline="overwatch")
         points = stat_value(lines.c["values"], LogStatsName.ImpactPoints, discipline="overwatch")
-        v1 = (
+        stored = (
             await session.execute(
                 sa.select(lines.c.match_id, lines.c.encounter_team_id.label("team_id"), points.label("value")).where(
                     lines.c.match_id.in_(ids),
@@ -321,7 +329,7 @@ async def _load(since: datetime, max_maps: int) -> tuple:
                 ).where(models.StatsMatch.id.in_(ids))
             )
         ).all()
-    return inputs, score_rows, v1, dict(played)
+    return inputs, score_rows, stored, dict(played)
 
 
 def outcomes_from_scores(score_rows: list, played: dict) -> pd.DataFrame:
@@ -339,7 +347,7 @@ def outcomes_from_scores(score_rows: list, played: dict) -> pd.DataFrame:
 
 async def _main(since_days: int, max_maps: int, write: bool) -> None:
     since = datetime.now(UTC) - timedelta(days=since_days)
-    inputs, score_rows, v1_rows, played = await _load(since, max_maps)
+    inputs, score_rows, stored_rows, played = await _load(since, max_maps)
     stints = inputs.stints
     outcomes = outcomes_from_scores(score_rows, played)
     outcomes = outcomes[outcomes["match_id"].isin(set(stints["match_id"]))].sort_values(["played_at", "match_id"])
@@ -355,13 +363,14 @@ async def _main(since_days: int, max_maps: int, write: bool) -> None:
     x, y, _ = design(exposures(train, impact.baseline_set(feature_rows, None)), outcomes)
     fit = fit_weights(x, y)
     rows, threshold = build_baseline_rows(train, inputs.quintiles, fit.weights)
-    v1 = pd.DataFrame(v1_rows, columns=["match_id", "team_id", "value"])
-    report = validate(train, holdout, rows, threshold, fit.weights, outcomes, v1[v1["match_id"].isin(holdout_ids)])
+    stored = pd.DataFrame(stored_rows, columns=["match_id", "team_id", "value"])
+    stored = stored[stored["match_id"].isin(holdout_ids)]
+    report = validate(train, holdout, rows, threshold, fit.weights, outcomes, stored)
 
     print(f"λ={fit.lam} scale={fit.scale:.4f} badge threshold (train)={threshold}")
     for role in IMPACT_ROLES:
         print(f"{role:8s}", " ".join(f"{f}={fit.weights[role][f]:+.3f}" for f in IMPACT_FEATURES))
-    print(f"AUC v2 {report.auc_v2:.4f} vs v1 {report.auc_v1:.4f}")
+    print(f"AUC {FORMULA_VERSION} {report.auc_new:.4f} vs stored points {report.auc_stored:.4f}")
     print("MVP share", report.role_mvp_share, "slot share", report.role_slot_share)
     print(
         f"hero bias: in-sample max {report.hero_fit:.3f}; holdout max/mean {report.hero_holdout[0]:.3f}/"
@@ -377,7 +386,7 @@ async def _main(since_days: int, max_maps: int, write: bool) -> None:
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Fit and gate the impact_v2 weights (read-only).")
+    parser = argparse.ArgumentParser(description=f"Fit and gate the {FORMULA_VERSION} weights (read-only).")
     parser.add_argument("--since-days", type=int, default=365, help="History window in days (default 365).")
     parser.add_argument(
         "--max-maps", type=int, default=DEFAULT_MAX_MAPS, help=f"Most recent maps to read (default {DEFAULT_MAX_MAPS})."

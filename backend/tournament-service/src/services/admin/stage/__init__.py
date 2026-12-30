@@ -5,7 +5,7 @@ puts them back together and ``stage_service`` is the instance callers use.
 """
 
 # Re-exported: ``standings.swiss_auto_round`` reads the item seeds through this module.
-from src.domain.stage.seeds import collect_item_team_ids as _collect_item_team_ids
+from shared.domain.stage.seeds import collect_item_team_ids as _collect_item_team_ids
 from src.services.admin.stage.best_of import StageBestOfMixin
 from src.services.admin.stage.bracket import StageBracketMixin
 from src.services.admin.stage.crud import StageCrudMixin, rule_values

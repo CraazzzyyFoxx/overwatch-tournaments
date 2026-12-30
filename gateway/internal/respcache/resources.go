@@ -39,6 +39,8 @@ var resourcePatterns = map[string][]string{
 	"tournament.structure": nil,
 	// A node's status moves the tournament status and what every page offers.
 	"tournament.flow": nil,
+	// Never cached: a stale copy could show odds while predictions are open.
+	"tournament.odds": {},
 	// The public participants list, plus the detail read that embeds live
 	// participants_count / registrations_count.
 	"tournament.registrations": {"/registration/list", bareTournamentDetailPattern},

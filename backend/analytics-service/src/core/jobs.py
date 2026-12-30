@@ -68,7 +68,7 @@ job_runtime: JobService = JobService(
 
 
 async def require_verified_workspace(session: AsyncSession, workspace_id: int | None) -> None:
-    """GPU gate: a workspace-scoped compute/train/infer job only runs for a
+    """Compute gate: a workspace-scoped compute/train/infer job only runs for a
     verified or trusted workspace. Global (``workspace_id is None``) jobs are
     superuser/global-permission territory and stay ungated."""
     if workspace_id is None:

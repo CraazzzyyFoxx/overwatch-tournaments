@@ -15,7 +15,7 @@ sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "tournament-service"))
 
 
-best_of = importlib.import_module("src.domain.admin.best_of")
+best_of = importlib.import_module("shared.domain.best_of")
 stage_service = importlib.import_module("src.services.admin.stage")
 stage_best_of = importlib.import_module("src.services.admin.stage.best_of")
 enums = importlib.import_module("shared.core.enums")
