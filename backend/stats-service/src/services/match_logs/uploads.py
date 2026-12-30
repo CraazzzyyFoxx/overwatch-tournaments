@@ -30,6 +30,7 @@ from src.services.ingest.jobs import lock_object, provenance_classifier
 from src.services.match_logs.admin_reads import _validate_attached_encounter
 from src.services.match_logs.limits import (
     MATCH_NOT_FINISHED_MESSAGE,
+    lobby_match_number,
     match_log_finished,
     match_log_oversize_message,
     max_base64_length,
@@ -152,6 +153,7 @@ class UploadService:
                 hint_tournament_id=tournament_id,
                 hint_encounter_id=attached_encounter_id,
                 hint_encounter_game_id=None,
+                lobby_encounter_id=lobby_match_number(content),
                 classify_existing=provenance_classifier(s3),
             )
             if _created:

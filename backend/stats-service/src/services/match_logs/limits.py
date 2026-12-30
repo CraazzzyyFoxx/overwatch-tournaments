@@ -1,8 +1,11 @@
 """Upload-time checks on a match log's bytes: one message, every enforcement path."""
 
 import csv
+import re
 
 MATCH_NOT_FINISHED_MESSAGE = "Match is not finished yet: the log has no match_end event"
+#: The cells after the type of the row our lobby code writes once: match time, script version, match number.
+_LOBBY_MATCH_ROW = re.compile(rb"^[^,\r\n]*,[ \t]*owt_match[ \t]*,(.*)", re.MULTILINE)
 
 
 def max_base64_length(max_bytes: int) -> int:
@@ -27,3 +30,14 @@ def match_log_finished(content: bytes) -> bool:
     """
     lines = content.decode("utf-8", errors="replace").splitlines()
     return any(len(row) > 2 and row[1].strip() == "match_end" for row in csv.reader(lines))
+
+
+def lobby_match_number(content: bytes) -> int | None:
+    """The match number (``encounter.id``) our lobby code wrote into the log, or ``None``. The file's claim: only
+    ``ingest.binding`` decides what it may do."""
+    row = _LOBBY_MATCH_ROW.search(content)
+    cells = [] if row is None else row[1].split(b",")
+    text = cells[2].strip() if len(cells) > 2 else b""
+    # ``bytes.isdigit`` knows ASCII digits only; ten of them hold every number the column does.
+    number = int(text) if text.isdigit() and len(text) <= 10 else 0
+    return number if 0 < number < 2**31 else None
