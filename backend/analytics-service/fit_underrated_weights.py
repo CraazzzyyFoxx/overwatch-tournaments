@@ -19,7 +19,7 @@ import asyncio
 import pathlib
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -56,7 +56,8 @@ SHIPPED = Fit(INTERCEPT, WEIGHTS, ANSWER, OUTCOMES)
 def outcomes(rows: pd.DataFrame) -> pd.DataFrame:
     """Adds ``next_at`` and ``move``: the change to the next rank in the same community and role. A tournament opens a
     new rank scale when the median change of the people coming back into it is ``NEW_SCALE`` or more; across scales there
-    is no move."""
+    is no move. Nor is there one into a tournament that starts with this one or before it ends: that rank was set without
+    this result."""
     rows = rows.sort_values(["started_at", "ended_at", "tournament_id", "player_id"])
     person = rows.groupby(["workspace_id", "user_id", "role"])
     came_back = (rows["rank"] - person["rank"].shift(1)).groupby(rows["tournament_id"]).median()
@@ -64,9 +65,9 @@ def outcomes(rows: pd.DataFrame) -> pd.DataFrame:
     opens = order["tournament_id"].map(came_back).abs() >= NEW_SCALE
     scale = opens.groupby(order["workspace_id"]).cumsum().set_axis(order["tournament_id"])
     same = person["tournament_id"].shift(-1).map(scale) == rows["tournament_id"].map(scale)
-    return rows.assign(
-        next_at=person["started_at"].shift(-1), move=(person["rank"].shift(-1) - rows["rank"]).where(same)
-    )
+    next_at = person["started_at"].shift(-1)
+    after = (next_at > rows["started_at"]) & (next_at >= rows["ended_at"])
+    return rows.assign(next_at=next_at, move=(person["rank"].shift(-1) - rows["rank"]).where(same & after))
 
 
 def with_answers(rows: pd.DataFrame, given: Iterable[tuple[int, str, datetime]]) -> pd.DataFrame:
@@ -123,14 +124,16 @@ def train(rows: pd.DataFrame, cut: pd.Timestamp | None) -> Fit:
     return Fit(float(w[0]), weights, float(w[-1]), len(rows))
 
 
-def predict(fit: Fit, rows: pd.DataFrame) -> np.ndarray:
+def predict(fit: Fit, rows: pd.DataFrame, answers: pd.Series | float = 0.0) -> np.ndarray:
+    """The stored estimate, or the one shown after ``answers``."""
     pull = sum(weight * (rows[f] - mean) / sd for f, (weight, mean, sd) in fit.weights.items())
-    return _sigmoid((fit.intercept + pull + fit.answer * rows["answer"]).to_numpy())
+    return _sigmoid((fit.intercept + pull + fit.answer * answers).to_numpy())
 
 
 def walk_forward(rows: pd.DataFrame) -> pd.DataFrame:
     """The players a mark can be given to, with their outcome ``y``, the ``estimate`` of a fit on what was known when
-    their tournament started, and ``base``, the share raised in that training set."""
+    their tournament started, the same after the organizer's answer (``answered_estimate``), and ``base``, the share
+    raised in that training set."""
     out = []
     for _, field in rows.groupby("tournament_id", sort=False):
         cut = field["started_at"].iloc[0]
@@ -140,7 +143,12 @@ def walk_forward(rows: pd.DataFrame) -> pd.DataFrame:
         field = field[field["logged"]]
         if y.sum() < MIN_TRAIN_RAISES or field.empty:
             continue
-        out.append(field.assign(estimate=predict(train(rows, cut), field), base=y.mean()))
+        fit = train(rows, cut)
+        out.append(
+            field.assign(
+                estimate=predict(fit, field), answered_estimate=predict(fit, field, field["answer"]), base=y.mean()
+            )
+        )
     return pd.concat(out)
 
 
@@ -149,8 +157,8 @@ def log_loss(y: pd.Series, p: pd.Series | np.ndarray) -> float:
 
 
 def since_fit(rows: pd.DataFrame) -> pd.DataFrame:
-    """The outcomes that became known after the shipped file was fitted."""
-    return rows[rows["move"].notna() & (rows["next_at"] > pd.Timestamp(FITTED_AT, tz=UTC))]
+    """The outcomes the shipped file was fitted without: the next tournament had not started (``_load``)."""
+    return rows[rows["move"].notna() & (rows["next_at"] >= pd.Timestamp(FITTED_AT))]
 
 
 def checks(rows: pd.DataFrame, walked: pd.DataFrame, fit: Fit) -> dict[str, bool]:
@@ -160,21 +168,21 @@ def checks(rows: pd.DataFrame, walked: pd.DataFrame, fit: Fit) -> dict[str, bool
     return {
         "data": fit.outcomes >= MIN_OUTCOMES and float(rows.loc[rows["logged"], "strength"].std()) > MIN_STRENGTH_SD,
         "constant": all(log_loss(o["y"], o["estimate"]) < log_loss(o["y"], o["base"]) for o in (walked, recent)),
-        # The reasons shown under an estimate name these directions.
-        "signs": min(weight["map_balance"], weight["first"], weight["strength"]) > 0.0 > weight["rank_pct"],
+        # The reasons shown under an estimate name these directions, and "Raise the rank" must raise it.
+        "signs": min(weight["map_balance"], weight["first"], weight["strength"], fit.answer) > 0.0 > weight["rank_pct"],
         "shipped": len(fresh) < MIN_SHIPPED_OUTCOMES
         or log_loss(fresh["y"], fresh["estimate"]) <= log_loss(fresh["y"], predict(SHIPPED, fresh)),
     }
 
 
-def render(fit: Fit, *, today: date) -> str:
+def render(fit: Fit, *, fitted_at: datetime) -> str:
     lines = [
         '"""Weights of the chance that a rank is set too low, written by ``analytics-service/fit_underrated_weights.py``; '
         'do not edit by hand."""',
         "",
         "from typing import Final",
         "",
-        f'FITTED_AT: Final = "{today.isoformat()}"',
+        f'FITTED_AT: Final = "{fitted_at.isoformat(timespec="seconds")}"',
         f"OUTCOMES: Final = {fit.outcomes}",
         f"INTERCEPT: Final = {round(fit.intercept, 4)!r}",
         "#: feature -> (log-odds per standard deviation, mean, standard deviation)",
@@ -187,7 +195,9 @@ def render(fit: Fit, *, today: date) -> str:
     return "\n".join(lines) + "\n"
 
 
-async def _load() -> pd.DataFrame:
+async def _load(fitted_at: datetime) -> pd.DataFrame:
+    """The rows of the tournaments started before ``fitted_at``: the ranks of a later one may still change, and its
+    outcomes belong to the next fit."""
     import sqlalchemy as sa
 
     from shared import models
@@ -199,6 +209,7 @@ async def _load() -> pd.DataFrame:
         await session.execute(sa.text("SET TRANSACTION READ ONLY"))
         await session.execute(sa.text(f"SET LOCAL statement_timeout = '{STATEMENT_TIMEOUT}'"))
         rows = await load_underrated_rows(session)
+        rows = rows[rows["started_at"] < fitted_at]
         given = await session.execute(
             sa.select(
                 feedback.player_id, feedback.verdict, sa.func.coalesce(feedback.updated_at, feedback.created_at)
@@ -209,7 +220,8 @@ async def _load() -> pd.DataFrame:
 
 
 async def _main(write: bool) -> None:
-    rows = await _load()
+    fitted_at = datetime.now(UTC).replace(microsecond=0)
+    rows = await _load(fitted_at)
     fit, walked = train(rows, None), walk_forward(rows)
     passed = checks(rows, walked, fit)
     print(
@@ -219,6 +231,12 @@ async def _main(write: bool) -> None:
         f"walk-forward log loss {log_loss(walked['y'], walked['estimate']):.4f}, "
         f"constant {log_loss(walked['y'], walked['base']):.4f}, over {len(walked)} players"
     )
+    answered = walked[walked["answer"] != 0.0]
+    if not answered.empty:
+        print(
+            f"players with an answer: log loss {log_loss(answered['y'], answered['answered_estimate']):.4f} after it, "
+            f"{log_loss(answered['y'], answered['estimate']):.4f} before, over {len(answered)}"
+        )
     print(f"intercept {fit.intercept:+.4f}, answer {fit.answer:+.4f}")
     for feature, (weight, mean, sd) in fit.weights.items():
         print(f"  {feature:12s} weight {weight:+.4f} mean {mean:+.4f} sd {sd:.4f}")
@@ -228,7 +246,7 @@ async def _main(write: bool) -> None:
     if write:
         if not all(passed.values()):
             raise SystemExit("Checks failed: weights not written")
-        WEIGHTS_FILE.write_text(render(fit, today=datetime.now(UTC).date()), encoding="utf-8")
+        WEIGHTS_FILE.write_text(render(fit, fitted_at=fitted_at), encoding="utf-8")
         print(f"wrote {WEIGHTS_FILE}")
 
 

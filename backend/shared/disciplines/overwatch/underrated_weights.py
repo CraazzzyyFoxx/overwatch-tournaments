@@ -2,7 +2,7 @@
 
 from typing import Final
 
-FITTED_AT: Final = "2026-12-30"
+FITTED_AT: Final = "2026-12-30T00:00:00+00:00"
 OUTCOMES: Final = 7093
 INTERCEPT: Final = -2.3531
 #: feature -> (log-odds per standard deviation, mean, standard deviation)

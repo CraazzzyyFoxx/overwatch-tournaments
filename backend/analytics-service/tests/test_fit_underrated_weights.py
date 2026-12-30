@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime
 
 import fit_underrated_weights as fit
 import numpy as np
@@ -89,17 +89,71 @@ def test_an_answer_counts_only_before_the_next_tournament_starts() -> None:
     assert answers[[101, 102, 103]].tolist() == [1.0, -1.0, 0.0]
 
 
+def test_a_tournament_that_overlaps_the_next_one_has_no_outcome() -> None:
+    """The rank of the next one was set before this one's maps were played."""
+    ranks = {1: 1000, 2: 1100, 3: 1200}
+    for start, end, known in ((10, 11, 0), (10, 21, 0), (20, 20, 0), (10, 20, 3), (10, 19, 3)):
+        first = [{**row, "started_at": _day(start), "ended_at": _day(end)} for row in _tournament(1, ranks)]
+        # The next one starts on day 20, or on the first one's own day.
+        second = [{**row, "started_at": _day(20 if end != 11 else 10)} for row in _tournament(2, ranks)]
+        assert _rows(first, second)["move"].notna().sum() == known, (start, end)
+
+
+def test_the_forecast_never_sees_the_answers_of_its_own_tournament(monkeypatch) -> None:
+    monkeypatch.setattr(fit, "MIN_TRAIN_RAISES", 1)
+    first = {user: 1000 + 10 * user for user in range(1, 8)}
+    second = {**first, 1: first[1] + 300, 2: first[2] + 300}
+    third = {**second, 3: second[3] + 300}
+    # Only the third is tested: it is the first to start after an outcome is known, and the fourth gives its own.
+    silent = _rows(*(_tournament(n, ranks) for n, ranks in enumerate((first, second, second, third), start=1)))
+    monkeypatch.setattr(fit, "FITTED_AT", _day(0).isoformat())
+    monkeypatch.setattr(fit, "MIN_SHIPPED_OUTCOMES", 1)
+
+    def shipped(rows: pd.DataFrame) -> float:
+        """The loss of the shipped weights the check compares with."""
+        losses: list[float] = []
+        original = fit.log_loss
+        with monkeypatch.context() as patch:
+            patch.setattr(fit, "log_loss", lambda y, p: losses.append(original(y, p)) or losses[-1])
+            fit.checks(rows, fit.walk_forward(rows), fit.SHIPPED)
+        return losses[-1]
+
+    # Answers about the tested tournament, given before its outcome.
+    answered = fit.with_answers(silent, [(303, "confirmed", _day(35)), (304, "dismissed", _day(35))])
+    walked = fit.walk_forward(answered)
+    assert walked["estimate"].tolist() == fit.walk_forward(silent)["estimate"].tolist()
+    assert shipped(answered) == shipped(silent)
+    moved = (walked["answered_estimate"] - walked["estimate"]).set_axis(walked["user_id"])
+    assert moved[3] > 0 > moved[4] and moved[5] == 0
+
+    # An answer whose outcome is already known does teach.
+    taught = fit.walk_forward(fit.with_answers(silent, [(101, "dismissed", _day(15))]))
+    assert taught["estimate"].tolist() != fit.walk_forward(silent)["estimate"].tolist()
+
+
 def test_the_written_file_is_the_shipped_one_for_the_shipped_fit() -> None:
-    rendered = fit.render(fit.SHIPPED, today=date.fromisoformat(fit.FITTED_AT))
+    rendered = fit.render(fit.SHIPPED, fitted_at=datetime.fromisoformat(fit.FITTED_AT))
 
     assert rendered == fit.WEIGHTS_FILE.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(("feature", "weight"), [("strength", -0.1), ("rank_pct", 0.1)])
-def test_a_weight_that_contradicts_its_reason_is_refused(feature: str, weight: float) -> None:
+def test_an_outcome_known_at_the_fit_is_not_new_later_that_day(monkeypatch) -> None:
+    rows = _rows(_tournament(1, {1: 1000, 2: 1100}), _tournament(2, {1: 1300, 2: 1100}))
+    noon = _day(20) + pd.Timedelta(hours=12)
+    rows = rows.assign(next_at=rows["next_at"].where(rows["next_at"].isna(), noon))
+
+    monkeypatch.setattr(fit, "FITTED_AT", (noon + pd.Timedelta(hours=6)).isoformat())
+    assert fit.since_fit(rows).empty
+    monkeypatch.setattr(fit, "FITTED_AT", noon.isoformat())
+    assert len(fit.since_fit(rows)) == 2
+
+
+@pytest.mark.parametrize(("feature", "weight"), [("strength", -0.1), ("rank_pct", 0.1), ("answer", -0.1)])
+def test_a_weight_that_contradicts_its_meaning_is_refused(feature: str, weight: float) -> None:
     rows = _rows(_tournament(1, {1: 1000, 2: 1100}), _tournament(2, {1: 1300, 2: 1100}))
     walked = fit.known(rows, None).assign(y=[1.0, 0.0], estimate=[0.9, 0.1], base=0.5)
-    flipped = {**fit.WEIGHTS, feature: (weight, 0.0, 1.0)}
+    flipped = fit.WEIGHTS if feature == "answer" else {**fit.WEIGHTS, feature: (weight, 0.0, 1.0)}
+    answer = weight if feature == "answer" else 2.0
 
     assert fit.checks(rows, walked, fit.SHIPPED)["signs"]
-    assert not fit.checks(rows, walked, fit.Fit(fit.INTERCEPT, flipped, 2.0, 1))["signs"]
+    assert not fit.checks(rows, walked, fit.Fit(fit.INTERCEPT, flipped, answer, 1))["signs"]
