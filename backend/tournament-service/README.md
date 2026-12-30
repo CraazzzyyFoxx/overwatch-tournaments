@@ -84,6 +84,7 @@ Method groups:
 | Lifecycle | `tournament_copy_sources`, `tournament_archive` | The past tournaments a new one can be copied from; archive / unarchive a completed tournament |
 | Individual Swiss | `get_player_standings`, `get_individual_rounds`, `player_standing_pins_set`, `individual_swiss_lock_qualification` | The personal table and round teams (public reads), organizer pins, and the qualification lock |
 | Podium predictions | `predictions_*` | A tournament's predictions, its table and the community's all-time one (public reads); the caller's own save |
+| Title odds | `odds_get` | Every team's chance to win, computed by `analytics-worker` into `analytics.tournament_odds` and served here, because this service owns the rule for when predictions are open. No number leaves while one is (public read, never cached) |
 | Flow | get_flow, flow_get, flow_apply, flow_node_transition, flow_node_schedule_set | The tournament's node graph with resolved ports and per-node results (public read; admin read adds validation issues and the port catalogue), graph edits under the frozen-node rules, node lifecycle moves and node schedules |
 | Images | `teams.image_*`, `tournaments.image_*`, `regteam_image_*` | Binary upload/delete (base64 on the wire) to S3 |
 | Scrims | `scrim_*` | Ad-hoc room provisioning, claiming and closing |

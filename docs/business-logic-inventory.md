@@ -567,7 +567,17 @@ At most one pending/running job per workspace (partial unique → 409).
 
 Shift (`actual div − predicted`) feeds achievement `div_change` / `div_level`.
 
-Match quality scores an encounter (competitiveness, predictability, skill balance) from series scores + pre-encounter team µ.
+Match quality scores an encounter (competitiveness, predictability, skill balance) from series scores + the teams' strength before the tournament.
+
+### Predicted place and title odds
+
+Two different numbers, both built on a team's strength before the tournament (ranks and an Elo of past series).
+
+- **Predicted place** (`analytics.standings_distribution`): a virtual double round robin, so it is about the team, not its draw. Rewritten until the first series is finished, then frozen. Until then `get_analytics` returns no `predicted_place` and `standings` no rows, except to who may update the tournament's analytics.
+- **Title odds** (`analytics.tournament_odds`): the real bracket from its current state, 1000 times, after every confirmed series. Computed by `analytics-worker`; a series in progress counts as not played, a tie at the cut is a coin toss, and a team that left is still playing unless technical losses, a pinned last place or a new seat say otherwise.
+- **Formats without odds**: FFA lobbies, aggregates, rankings of people, an individual Swiss while it is played (`unsupported`: no block). `waiting` until the next stage is wired or seated and every manual filter has its choice.
+- **Shown** (`tournament-service/src/services/odds.py`): `hidden`, with no number, while either podium prediction is open, for everybody; `finished` with the final places and the chances from before the start, and no block when none were stored. Neither the gateway nor the browser keeps a copy, and the server render does not read them.
+- **Known limits**: whoever looked just before the second prediction opened has seen odds one series old. The frozen predicted place stays public through that window, and also while a new formation's teams are predicted after a played qualifier: the qualifier's first finished series has released it.
 
 Feature extraction reads players' whole-match totals (`stats.match_line`, `entity_id IS NULL`) joined to `tournament.player` — a tournament-scoped roster, not `workspace_member`.
 

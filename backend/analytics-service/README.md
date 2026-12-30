@@ -54,6 +54,14 @@ sets 9108 and is consistent. This is a defect, not a convention.
   the 30 latest tournaments before the cutoff and stored as the `standings` artifact.
 - **Frozen forecast** — the forecast (and the strengths it starts from) is rewritten until the first series is finished and
   then left alone, so over- and underperformance keeps one yardstick. Only the CLI's `infer` and `backfill` rewrite it later.
+  Until then the public tournament read has no `predicted_place` and the standings distribution is empty, except for a
+  viewer with `analytics.update` in the tournament's own workspace: the numbers would be a hint for the predictions.
+- **Title odds** — while a tournament is live, every team's chance to win and its likely places, on the real bracket: the
+  frozen strengths are corrected by the series played so far and the rest is played out 1000 times with the engines that
+  run it (`src/services/live_odds.py`, `src/domain/odds.py`). One row per tournament in `analytics.tournament_odds`,
+  `ready`, `waiting` (a playoff neither wired nor seated), `unsupported` or `failed`; `start` keeps the chances from
+  before the first series. This service only writes them: `rpc.tournament.odds_get` of tournament-service serves them,
+  since it knows when predictions are open.
 - **Model lifecycle** — training, calibration, backtesting, and the
   artifact registry that marks one artifact active per model kind.
 - **Recompute orchestration** — one `AnalyticsJob` row per recomputation, its staged
@@ -107,7 +115,7 @@ fans it out to WebSocket clients. Events are workspace-scoped — a job with no
 `workspace_id` publishes nothing. Redis being unavailable degrades to "no progress
 events", not to a failed job.
 
-**Scheduled work** — `analytics-worker` runs one APScheduler job, and both processes run the
+**Scheduled work** — `analytics-worker` runs two APScheduler jobs, and both processes run the
 1 s `event_outbox_drain` (safe on any number of replicas):
 
 - `analytics_late_changes` every 5 minutes (`src/worker/late_changes.py`) creates a `compute` job for each
@@ -117,13 +125,18 @@ events", not to a failed job.
   workspace. Like the resume of a redelivered `running` job, this relies on `analytics-worker` being
   a single replica.
 
+- `analytics_live_odds` every 15 seconds (`src/worker/live_odds.py`) recomputes the odds of each live tournament of a
+  verified workspace whose `tournament.recalculation_state.completed_generation` is newer than the one its odds were
+  computed from, hidden ones included. A write emits the `tournament.odds` resource, which carries no numbers. A run
+  that fails is stored as `failed` and waits for the next result.
+
 The service publishes no domain events of its own.
 
 ## Data owned
 
 Writes the whole `analytics` schema: `algorithms`, `player_shift`, `shifts`, `performance`,
-`standings_distribution`, `match_quality`, `player_anomaly`, `anomaly_feedback`,
-`ml_model_artifact`, and `job`. Every derived row is keyed on `algorithm_id`, so two
+`standings_distribution`, `tournament_odds`, `match_quality`, `player_anomaly`, `anomaly_feedback`,
+`ml_model_artifact`, and `job`. Every derived row but the odds is keyed on `algorithm_id`, so two
 algorithms can hold different opinions about the same `(tournament, player)` without
 overwriting each other. It also writes `realtime.workspace_event` rows for job progress and
 `event_outbox` rows for its queue dispatches.

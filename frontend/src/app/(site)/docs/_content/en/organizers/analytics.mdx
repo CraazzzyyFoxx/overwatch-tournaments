@@ -27,7 +27,17 @@ For every team the model names an expected place, and after the games the actual
 
 Inside a team card you also see **Predicted standings distribution** — the team's chance of finishing in the top 1, top 3 and top 8. That block is for organizers only.
 
-None of this is final. The figures are computed when the tournament completes, and again when new logs arrive or a result is corrected later, or when an organizer recalculates.
+The forecast is fixed at the start: once the first series is finished, neither an edited rank nor a recompute moves it, so every team is judged by one yardstick. Before that only those allowed to change analytics see it, so that it gives no hint to people making predictions. It is about the team, not its bracket, so a hard draw does not make the expected place worse.
+
+The other figures are not final. They are computed when the tournament completes, and again when new logs arrive or a result is corrected later, or when an organizer recalculates.
+
+## Team chances on the tournament page
+
+While an Overwatch tournament is played in a community the platform has verified, its **Overview** shows each team's chance to win. You do not start anything: the chances are recomputed after every confirmed series. They are hidden from everyone while predictions are open; see **Team chances** in [Tournaments](/docs/players/tournaments).
+
+- **Formats without chances**: a tournament with FFA lobbies or an **Aggregate** node, one that ranks players instead of teams, and an individual Swiss while it is being played.
+- **Chances later**: when the next stage is neither wired nor seated, or a manual filter has no choice yet, the card says that the chances appear once the playoff teams are known. Connect the stages in the flow, and they are there from the first series.
+- **A team that left**: the site has no "withdrawn" mark. Give the team technical losses in the matches it has left, pin its last place, or seat another team instead of it. Without that the team is still counted as playing and takes chances from the others.
 
 ## A player's numbers
 
