@@ -256,7 +256,8 @@ the broker connection is up and every consumer of the process runs.
   failure stay active. Messages that do dead-letter (TTL expiry, broker-side nack, a
   `tournament_state_changed` handler error) land on `<queue>.dlq`.
 - **Do not scale `analytics-worker`.** APScheduler runs in-process with no leader lock, so
-  a second replica would run the late-changes check twice and fail the other's running jobs. Replicating `analytics-svc` is
+  a second replica would run the late-changes check twice and fail the other's running jobs.
+  `ANALYTICS_WORKER_REPLICAS=0` keeps it stopped through a release (see the runbook). Replicating `analytics-svc` is
   fine.
 - **Cost traps.** Training builds feature frames across every tournament up to the cutoff;
   the feature cache is what keeps that tolerable, and clearing it makes the next training

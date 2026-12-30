@@ -59,21 +59,33 @@ async def run_performance_for_tournament(
 
     The rows keep the ``Performance ML v2`` algorithm: its name is a storage key. No artifact is involved.
 
-    Returns the number of rows written. Idempotent: existing rows for
-    ``(tournament_id, player_id, algorithm_id)`` are deleted before insert.
+    Returns the number of rows written. The tournament's stored rows are replaced even by an empty result: a row nobody
+    replaces would go on being shown, and judged by the flags, as this tournament's strength. A ``workspace_id`` that is
+    not the tournament's own writes and clears nothing.
     """
     owned = await tournament_module(session, tournament_id)
     if owned is None:
         logger.info("Tournament %d has no analytics module; no strength to compute", tournament_id)
         return 0
     _, exports = owned
+    if workspace_id is not None and workspace_id != await get_tournament_workspace_id(session, tournament_id):
+        logger.warning(
+            "Tournament %d is not in workspace %d; its strength is left as it is", tournament_id, workspace_id
+        )
+        return 0
     # Read directly, not through the feature cache: a frame cached before an impact backfill holds the old points.
     maps = await exports.extract_match_features(session, [tournament_id], workspace_id=workspace_id)
     per_player = exports.player_strength(maps, await exports.load_played_roles(session, [tournament_id]))
-    if per_player.empty:
-        logger.info("No scored maps for tournament_id=%d; nothing to write", tournament_id)
-        return 0
     algorithm_id = (await registry_service.ensure_algorithm(session, exports.MODELS["performance"].algorithm_name)).id
+    stored = sa.delete(models.AnalyticsPerformance).where(
+        models.AnalyticsPerformance.tournament_id == tournament_id,
+        models.AnalyticsPerformance.algorithm_id == algorithm_id,
+    )
+    if per_player.empty:
+        logger.info("No scored maps for tournament_id=%d; clearing its stored strength", tournament_id)
+        await session.execute(stored)
+        await session.commit()
+        return 0
     per_player["impact_score"] = exports.impact_score_within_role(per_player)
     # Canonical OW division per player so the local-performance cohort bands are
     # comparable across workspaces; an unranked player has none (role-wide cohort).
@@ -86,13 +98,7 @@ async def run_performance_for_tournament(
     # instead of a coarse, unstable empirical percentile.
     per_player = exports.stabilize_small_cohort_impact(per_player)
 
-    # Idempotent upsert: delete existing rows for this tournament/algorithm, then insert.
-    await session.execute(
-        sa.delete(models.AnalyticsPerformance).where(
-            models.AnalyticsPerformance.tournament_id == tournament_id,
-            models.AnalyticsPerformance.algorithm_id == algorithm_id,
-        )
-    )
+    await session.execute(stored)
     insert_rows = [
         {
             "tournament_id": int(row["tournament_id"]),

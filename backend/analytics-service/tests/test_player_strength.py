@@ -65,15 +65,15 @@ def test_a_short_stint_hardly_moves_the_mean() -> None:
     assert per_map["after"] > 0.6
 
 
-def test_contributions_sum_to_the_strength_and_come_largest_first() -> None:
+def test_contributions_go_through_the_same_steps_as_the_impact_and_come_largest_first() -> None:
     result = ow.player_strength(
         _maps((1, 1, 1, 5.0, 600), (1, 2, 1, 1.0, 300), (2, 1, -1, 2.0, 600), (2, 2, -1, -4.0, 450)), {}
     )
 
     for row in result.itertuples():
         assert [entry["feature"] for entry in row.contributions] == ["eliminations", "deaths"]
-        assert sum(entry["shap"] for entry in row.contributions) == pytest.approx(row.raw_value)
-        assert abs(row.contributions[0]["shap"]) >= abs(row.contributions[1]["shap"])
+        # Three times the impact and minus twice the impact, map by map.
+        assert [entry["shap"] for entry in row.contributions] == pytest.approx([3 * row.raw_value, -2 * row.raw_value])
         assert all(entry["value"] is None for entry in row.contributions)
 
 

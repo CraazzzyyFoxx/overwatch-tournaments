@@ -182,6 +182,26 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
             workspace_ids=[1, 3],
         )
 
+    async def test_a_stored_job_for_a_retired_model_fails_with_the_reason(self) -> None:
+        # Admitted by the previous release, run by this one.
+        job = _job()
+        job.kind = job_runner.JOB_KIND_TRAIN_ML
+        job.algorithms = ["performance"]
+        session = SimpleNamespace(rollback=AsyncMock(), commit=AsyncMock())
+
+        with (
+            patch.object(job_runner, "update_progress", AsyncMock()),
+            patch.object(job_runner.runner_service.runtime, "get", AsyncMock(return_value=job)),
+            patch.object(job_runner.runner_service.runtime, "mark_running", AsyncMock()),
+            patch.object(job_runner.runner_service.runtime, "mark_succeeded", AsyncMock()) as mark_succeeded,
+            patch.object(job_runner.runner_service.runtime, "mark_failed", AsyncMock()) as mark_failed,
+            patch.object(job_runner.runner_service, "_emit", AsyncMock()),
+        ):
+            await job_runner.runner_service.run_job(session, job.id)
+
+        mark_succeeded.assert_not_awaited()
+        self.assertTrue(mark_failed.await_args.kwargs["error"].startswith("performance cannot be trained"))
+
 
 class AnalyticsJobServiceTests(TestCase):
     def test_failed_progress_stage_marks_job_as_reconcilable(self) -> None:

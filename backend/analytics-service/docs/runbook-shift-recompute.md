@@ -9,26 +9,75 @@ The final methodology (after reverting the merit rewrite):
 - **The smurf flag** additionally catches a strong outlier within the cohort (`local_zscore ≥ SMURF_STRONG_LOCAL_Z`) at any rank; its MVP-dominance rule needs ≥ 5 logged matches.
 - **The forecast division is read-time and probabilistic** (`src/domain/forecast.py`): the player's mis-rating is taken as N(`shift`, `shift_sd`²) in canonical divisions; the shown move is the largest k ≤ 3 with P(m ≥ k − 0.5) ≥ `FORECAST_CONFIDENCE_THRESHOLD` (promote), else the same for a drop, else hold. The API `confidence` is the probability of the shown outcome (for hold P(−0.5 < m < 0.5)); a row without `shift_sd` holds with confidence 0. The move is applied on the canonical ladder and maps back to the nearest tier of the tournament's grid (never outside it).
 
-## After a release that changes strength or the impact formula
-Pick a time when no tournament is about to finish. Strength reads the stored impact points, so a release that also bumps
-the impact formula (`FORMULA_VERSION`) does its steps 1 and 2 before step 4.
+## A release that changes strength, the impact formula or the standings model
+Such a release is followed by steps in a fixed order, and until the last one `analytics-worker` must not run. Every five
+minutes it recomputes finished tournaments whose logs or results changed, and it computes a tournament the moment it
+finishes: in between that would judge new strength against old histories and apply the previous Shift weights, and the
+steps below repair neither the shifts nor the flags. Without a standings model of the new version it writes no forecast and
+marks the title odds of every live tournament `failed` until its next result. An old worker would also write old scores over the new ones, under the
+same algorithm row. So it stays stopped from before the rollout until the steps are done, and the steps run in one-off
+containers.
 
-| # | Step | Command | Needed when |
+**1. Hold the worker**, on the host, before the release is started. The rollout starts every service, so stopping the
+container is not enough:
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+HOLD=$(date -u +%FT%TZ); echo "$HOLD"   # write it down: step 5 needs it
+printf '\nANALYTICS_WORKER_REPLICAS=0\n' >> .env
+$C stop analytics-worker
+$C ps --all analytics-worker   # exited; no `exec` or `run` of the ML CLI is left either
+```
+
+Keep the hold under six days: the automatic check looks back seven, and so do the events step 5 reads.
+
+A job this interrupts is run again later (step 5).
+
+**2. Release** as usual. The migrations and the rollout leave the worker at zero copies. Then:
+
+```bash
+export IMAGE_TAG=<the new tag>
+$C ps --all analytics-worker   # no container
+$C ps stats-worker             # on the new tag, healthy
+grep -E 'SHIFT_W_TEAM|SHIFT_INDIV_SCALE' backend/env/analytics.env   # nothing: the environment wins over the new defaults
+q() { $C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' sh "$@"; }   # an external database: its own psql
+# The training cutoff: the latest Overwatch tournament that is not hidden, in the order the training itself uses.
+LATEST=$(q -Atc "SELECT id FROM tournament.tournament WHERE discipline = 'overwatch' AND NOT is_hidden
+  ORDER BY coalesce(start_date, created_at) DESC, coalesce(end_date, start_date, created_at) DESC, id DESC LIMIT 1")
+echo "$LATEST"
+ML="$C run --rm --no-deps -T -e DB_STATEMENT_TIMEOUT=1800000 analytics-worker python -m src.services.ml.cli"
+```
+
+**3. Recompute**, one after another, each finished before the next. Strength reads the stored impact points, so a release
+that bumps the impact formula (`FORMULA_VERSION`) starts at a, any other at c:
+
+| | What | Command | Needed when |
 |---|---|---|---|
-| 1 | Baselines, right after the rollout | the snippet below | the impact formula changed |
-| 2 | Impact of all history | in `stats-worker`: `python backfill_impact.py` | the impact formula changed |
-| 3 | Shift weights (right after the rollout when steps 1 and 2 do not apply) | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
-| 4 | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
-| 5 | Achievements, per workspace | `POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, discipline in the body | the impact formula changed |
+| a | Impact baselines | the snippet below | the impact formula changed |
+| b | Impact of all history; its summary must count 0 `failed` | `$C exec -T stats-worker python backfill_impact.py` | the impact formula changed |
+| c | Shift weights | `$ML train --cutoff $LATEST --models shift` | strength or the shift weights changed |
+| d | Strength of past tournaments | `$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance` | strength or the impact formula changed |
+| e | Standings model | `$ML train --cutoff $LATEST --models standings` | the version of `STANDINGS_MODEL` changed (3.0.0: the win model behind the title odds) |
+| f | Strengths of the running tournaments | the query below, then `$ML infer --tournament <id> --models standings` for each | the release that brings 3.0.0 |
 
-`$ML` and `$LATEST` are defined under "Recompute on the prod host". Before step 3 check that `backend/env/analytics.env` does
-not set `SHIFT_W_TEAM` or `SHIFT_INDIV_SCALE_*`: the environment wins over the defaults.
+Step d must name `--models performance`: without it `backfill` also rewrites `analytics.shifts`, the flags and the forecasts
+frozen when those tournaments began.
 
-Step 1 has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the
+Step f, after e: a forecast is frozen by the first finished series, so the worker leaves the old one of a running tournament
+alone. That one has no strengths, and the title odds would stay `failed` until the tournament ends. `infer` replaces it; its
+inputs are older than the tournament. List them, and run the query again afterwards: it must come back empty.
+
+```bash
+q -c "SELECT t.id, t.name FROM tournament.tournament t WHERE t.discipline = 'overwatch' AND t.status = 'live'
+  AND EXISTS (SELECT 1 FROM analytics.standings_distribution d WHERE d.tournament_id = t.id AND d.strength IS NULL)"
+```
+
+Step a has an RPC (`rpc.stats.impact.recompute_baselines`, superuser) but no HTTP route, so run the same function in the
 container. It commits by itself and refuses unfitted weights:
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T -e DB_STATEMENT_TIMEOUT=1800000 stats-worker python - <<'PY'
+$C exec -T -e DB_STATEMENT_TIMEOUT=1800000 stats-worker python - <<'PY'
 import asyncio
 from shared.disciplines.overwatch import baselines
 from src.core import db
@@ -43,21 +92,167 @@ asyncio.run(main())
 PY
 ```
 
-**Shifts of finished tournaments stay as they are.**
+**4. Prove the training, then start the worker.** `train` exits 0 even when it had nothing to train on, so look at both:
 
-- Step 4 must name `--models performance`: without it `backfill` also rewrites `analytics.shifts` and the flags.
-- Do not start `compute` jobs for finished tournaments. One exception: a tournament that finishes between the rollout and
-  the last step gets its `compute` job once more at the end.
-- The impact backfill does not wake the automatic recompute: `late_changes` looks at `ingest_job.finished_at` and
-  `encounter.confirmed_at`, and the backfill touches neither.
-- A log or a corrected result that arrives after the finish still recomputes that one tournament, with the new formula.
-- On a past tournament's page the strength is new while its stored shift and flags are the old ones.
+- What steps c and e printed: `"shift"` and `"standings"` hold one entry each. `[]` means nothing was trained.
+- After step c, the artifact inference will load, read from its file. Exactly one line, with `cutoff` = `$LATEST`, `trained` after the hold
+  began, `n_rows` above 0 and `w_team` 0.9:
 
-**Check:** `max(created_at)` of `analytics.shifts` over the tournaments finished before the deploy is older than the deploy (a
-recompute deletes and reinserts the rows).
+```bash
+$C run --rm --no-deps -T analytics-worker python - <<'PY'
+import asyncio
+import sqlalchemy as sa
+from shared.models import MLModelArtifact as Artifact
+from src.core import db
+from src.services.ml.models.base import load_artifact
 
-**Rolling back the release that introduced strength:** deploy the previous release. Its trained artifacts are still active, so
-run its `backfill --models performance` and `train --models shift`.
+async def main():
+    async with db.async_session_maker() as session:
+        for row in await session.scalars(sa.select(Artifact).where(Artifact.model_kind == "shift", Artifact.is_active)):
+            model = load_artifact(row.storage_uri)
+            print("cutoff", row.training_cutoff_tournament_id, "trained", row.updated_at or row.created_at,
+                  "n_rows", (row.metrics or {}).get("n_rows"), "w_team", model.w_team,
+                  "scales", model.indiv_scale_top, model.indiv_scale_bottom)
+
+asyncio.run(main())
+PY
+```
+
+- After step e, the same for the standings model. Exactly one line, with `version` 3.0.0, `cutoff` = `$LATEST`, `trained`
+  after the hold began, and `rank`, `elo` and `spread` above 0:
+
+```bash
+$C run --rm --no-deps -T analytics-worker python - <<'PY'
+import asyncio
+import sqlalchemy as sa
+from shared.models import MLModelArtifact as Artifact
+from src.core import db
+from src.services.ml.models.base import load_artifact
+
+async def main():
+    async with db.async_session_maker() as session:
+        for row in await session.scalars(sa.select(Artifact).where(Artifact.model_kind == "standings", Artifact.is_active)):
+            model = load_artifact(row.storage_uri)
+            print("version", row.version, "cutoff", row.training_cutoff_tournament_id,
+                  "trained", row.updated_at or row.created_at,
+                  "rank", model.rank_weight, "elo", model.elo_weight, "spread", model.spread)
+
+asyncio.run(main())
+PY
+```
+
+Anything else: do not start the worker, it would write shifts with the previous weights, or no forecasts and no title odds.
+Otherwise:
+
+```bash
+sed -i '/^ANALYTICS_WORKER_REPLICAS=/d' .env
+$C up -d --no-deps --wait analytics-worker   # with IMAGE_TAG still exported
+```
+
+**5. Let it catch up, then start what it cannot see.** By itself it finds:
+
+- A job requested in the last hour still waits in the `analytics_job` queue and runs at once.
+- An older one lost its message to the queue's one-hour limit. It keeps the workspace's only slot until it is two hours old;
+  then the five-minute check closes it as failed and starts a new `compute` job if the tournament changed. A training or a
+  recalculation somebody asked for by hand is only closed: ask for it again.
+- A log that arrived and a result that was confirmed or corrected in the last seven days (`LOOKBACK` in
+  `src/worker/late_changes.py`), by their time in the database: the first check after a quiet ten minutes starts the job of
+  their tournament, if it is finished. One job per workspace runs at a time, the rest follow.
+
+It does not find a tournament that was finished during the hold when its last log and result are older than that: the event
+that announces a finish expires after five minutes, and nothing else about it is recent. So wait 15 minutes, then until no
+job is active:
+
+```bash
+q -c "SELECT id, tournament_id, kind, status, created_at FROM analytics.job WHERE status IN ('pending', 'running')"
+```
+
+and list the tournaments that finished since a day before the hold (one may have been cut off by it) without a full compute
+job after that:
+
+```bash
+q -v hold="$HOLD" <<'SQL'
+SELECT t.id, t.workspace_id, t.name, f.finished_at
+FROM (
+    SELECT (payload_json->>'tournament_id')::bigint AS tournament_id, max(created_at) AS finished_at
+    FROM event_outbox
+    WHERE event_type = 'tournament_state_changed'
+      AND created_at >= :'hold'::timestamptz - interval '1 day'
+      AND payload_json->>'new_status' = 'completed'
+      AND coalesce(payload_json->>'old_status', '') NOT IN ('completed', 'archived')
+    GROUP BY 1
+) f
+JOIN tournament.tournament t ON t.id = f.tournament_id
+JOIN workspace w ON w.id = t.workspace_id
+WHERE t.discipline = 'overwatch'
+  AND t.status IN ('completed', 'archived')
+  AND w.verification_status IN ('verified', 'trusted')
+  AND NOT EXISTS (
+      SELECT 1 FROM analytics.job j
+      WHERE j.tournament_id = t.id AND j.kind = 'compute' AND j.status <> 'failed'
+        AND coalesce(j.algorithms::text, 'null') = 'null' AND j.created_at >= f.finished_at
+  )
+ORDER BY f.finished_at;
+SQL
+```
+
+Start each one listed by hand, one at a time per workspace (a second one is refused with 409 while the first runs), then
+run the query again: it must come back empty.
+
+```bash
+curl -X POST "https://<api-host>/api/v1/analytics/jobs?workspace_id=<workspace_id>" -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" -d '{"kind":"compute","tournament_id":<id>}'
+```
+
+**6. Achievements**, when the impact formula changed, per workspace, at any time after step b:
+`POST /api/v1/admin/ws/{id}/achievements/rules/evaluate`, with the discipline in the body.
+
+**Shifts of tournaments finished before the release stay as they are.** Do not start `compute` jobs for them. Neither backfill wakes the automatic
+one: `late_changes` looks at `ingest_job.finished_at` and `encounter.confirmed_at`, and they touch neither. A log or a corrected
+result that arrives after the finish still recomputes that one tournament, with the new formula. On a past tournament's
+page the strength is new while its stored shift and flags are the old ones.
+
+**Check:** `max(created_at)` of `analytics.shifts` over the tournaments finished before the release is older than the release (a
+recompute deletes and reinserts the rows), except those with a late change.
+
+### Rolling back the release that introduced strength
+The previous release does not know `ANALYTICS_WORKER_REPLICAS`: its rollout starts the worker, which takes a waiting job at once
+and would compute it with the new Shift weights. `rollout.sh` names its compose file itself, so an override file is not read.
+Hold the worker in the checked-out compose file instead, and run the rollout by hand, not through the deploy workflow. The
+database stays on the newer schema, so there is no migration to run.
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+PREV=<the previous tag>
+# Before anything stops: the daily cleanup may have removed these images. Refused? `docker login ghcr.io` first.
+IMAGE_TAG=$PREV $C pull --quiet --policy missing
+HOLD=$(date -u +%FT%TZ); echo "$HOLD"
+$C stop analytics-worker
+git fetch --tags --force origin && git checkout --detach "refs/tags/$PREV"
+sed -i '/^  analytics-worker:$/,/^    deploy:$/ s/^    deploy:$/    deploy:\n      replicas: 0/' docker-compose.production.yml
+export IMAGE_TAG=$PREV
+$C config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["analytics-worker"]["deploy"]["replicas"])'   # 0
+flock -n /run/lock/owt-deploy.lock make prod-rollout PROD_SIZE=<the repository variable PROD_SIZE, medium when unset>
+$C ps --all analytics-worker   # no container
+```
+
+Then restore its scores and weights. Its trained performance artifacts are still active, only the Shift file was overwritten.
+`q`, `LATEST` and `ML` are defined as in step 2, now with the previous image:
+
+```bash
+$C exec -T stats-worker python backfill_impact.py   # only if the release also changed the impact formula
+$ML backfill --from 2019-01-01 --to $(date -u +%F) --models performance
+$ML train --cutoff $LATEST --models shift   # `shift,standings` if the release brought standings 3.0.0: the old code cannot open it
+```
+
+Run the check of step 4: here `w_team` must be 0.7 and the scales 0.2 and 0.8. Then put the compose file back, start the worker
+and go through step 5:
+
+```bash
+git checkout -- docker-compose.production.yml
+$C up -d --no-deps --wait analytics-worker
+```
 
 ## env knobs (`backend/env/analytics.env`)
 | env | what | when it applies |

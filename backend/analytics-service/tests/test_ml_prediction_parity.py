@@ -24,11 +24,13 @@ from unittest.mock import patch
 import joblib
 import numpy as np
 import pandas as pd
+import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from shared.disciplines.overwatch import analytics as ow_analytics
+from shared.division_grid import DEFAULT_GRID
 from src.core import config
 from src.services.ml.features.shift_features import build_shift_feature_frame
 from src.services.ml.inference.match_quality_runner import _match_scores
@@ -221,8 +223,7 @@ def _value_dict(values: dict) -> dict:
     return {key: (list(value) if isinstance(value, list) else value) for key, value in values.items()}
 
 
-def _anomaly_outputs() -> dict:
-    rng = np.random.default_rng(77)
+def _anomaly_profile(rng: np.random.Generator) -> pd.DataFrame:
     n = 16
     profile = pd.DataFrame(
         {
@@ -243,6 +244,12 @@ def _anomaly_outputs() -> dict:
     profile["local_zscore_history"] = [
         [float(v) for v in rng.normal(loc=0.4 if i % 3 else -1.0, size=3 + i % 2).round(3)] for i in range(n)
     ]
+    return profile
+
+
+def _anomaly_outputs() -> dict:
+    rng = np.random.default_rng(77)
+    profile = _anomaly_profile(rng)
     rounds = []
     for player, drop in ((200, True), (201, False), (202, True)):
         for encounter in (1, 2):
@@ -457,6 +464,29 @@ def test_fixture_set_is_complete_and_old_shift_state_lacks_later_fields() -> Non
     }
     state = _fixture_state("shift_old_missing")
     assert "indiv_scale_top" not in state and "clamp_top_grid_ref" not in state
+
+
+def test_the_live_defaults_differ_from_the_receipts_only_where_intended() -> None:
+    """The receipts replay the defaults of their day; these are today's."""
+    profile = _anomaly_profile(np.random.default_rng(77))
+    flagged = {flag["player_id"] for flag in _ow.detect_trolls(profile)}
+    then = {flag["player_id"] for flag in _golden()["synthetic"]["anomalies"]["trolls"]}
+    # A mean of -1.41 over the last three tournaments no longer makes player 100 a troll.
+    assert then - flagged == {100} and flagged <= then and 110 in flagged
+
+    # An artifact from before the scales existed: 0.1 divisions per sd at the top of the ladder, 0.4 at the bottom.
+    model = load_fixture_models()["shift_old_missing"]
+    ladder = pd.DataFrame(
+        {
+            "linear_stable_shift": 0.0,
+            "os_shift": 0.0,
+            "performance_v2_local_zscore": 1.0,
+            "tournaments_played": 3,
+            "is_newcomer": False,
+            "current_div": [DEFAULT_GRID.min_division, DEFAULT_GRID.max_division],
+        }
+    )
+    assert model.predict(ladder).tolist() == pytest.approx([0.1, 0.4])
 
 
 def test_foreign_discipline_rows_do_not_change_overwatch_outputs(stats_parity_database) -> None:
