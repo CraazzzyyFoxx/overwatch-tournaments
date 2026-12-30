@@ -494,8 +494,8 @@ class PredictionService:
         return len(standing.team_ids) if standing is not None and standing.state == "open" else None
 
     async def is_open(self, session: AsyncSession, tournament_id: int) -> bool:
-        """Whether either prediction is open. Both are judged by one reading of the first: read twice, it could reopen
-        in between and hide the second."""
+        """Whether either prediction is open. It takes several statements: a caller who acts on "neither" reads them in
+        one snapshot."""
         first = await self._standing(session, tournament_id)
         second = await self._second_standing(session, tournament_id, first)
         return first.state == "open" or (second is not None and second.state == "open")

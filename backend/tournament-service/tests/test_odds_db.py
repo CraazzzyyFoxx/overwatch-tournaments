@@ -94,21 +94,28 @@ class OddsTests(GroupCase):
         await self.encounter(0, 1, started_at=NOW)
         self.assertEqual("live", await self.state())
 
-    async def test_a_group_deleted_during_the_read_does_not_free_the_numbers(self) -> None:
-        """Without its only started matches the first prediction is open again, which must not hide the open second."""
+    async def test_a_change_during_the_read_does_not_free_the_numbers(self) -> None:
+        """The second prediction is open. Then the group loses its matches and is live again, in one transaction: the first
+        one opens and the second one closes, so a prediction is open before and after, whichever half a read sees."""
         await self.store()
         await self.play_group()
         await self.move(self.group_node_id, "completed")
         await self.move(self.playoff_node_id, "ready")
-        standing = prediction_service._standing
+        self.assertEqual("hidden", await self.state())
+        standing, node = prediction_service._standing, models.FlowNode
 
-        async def then_delete(session: Any, tournament_id: int) -> Any:
+        async def then_change(session: Any, tournament_id: int) -> Any:
             found = await standing(session, tournament_id)
-            await self.change(sa.delete(models.Encounter).where(models.Encounter.tournament_id == tournament_id))
+            await self.change(
+                sa.delete(models.Encounter).where(models.Encounter.tournament_id == tournament_id),
+                sa.update(node).where(node.id == self.group_node_id).values(status="live", completed_at=None),
+                sa.update(node).where(node.id == self.playoff_node_id).values(status="pending"),
+            )
             return found
 
-        with patch.object(prediction_service, "_standing", then_delete):
+        with patch.object(prediction_service, "_standing", then_change):
             self.assertEqual("hidden", await self.state())
+        self.assertEqual("hidden", await self.state())
 
     async def test_nothing_to_show(self) -> None:
         await self.play_group()

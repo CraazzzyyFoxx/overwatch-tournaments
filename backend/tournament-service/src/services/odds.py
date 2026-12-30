@@ -23,8 +23,8 @@ class OddsService:
         self.repo = repo
 
     async def read(self, session: AsyncSession, tournament_id: int) -> TournamentOdds:
-        """The odds of an existing tournament; no number while either prediction is open, whoever asks."""
-        # Read before the check: odds stored after it could belong to a prediction that opened meanwhile.
+        """The odds of an existing tournament; no number while either prediction is open, whoever asks. ``session`` must
+        read one snapshot."""
         row = await self.repo.get(session, tournament_id)
         if await prediction_service.is_open(session, tournament_id):
             return _without_numbers("hidden")
