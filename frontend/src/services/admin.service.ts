@@ -138,6 +138,7 @@ import {
   AuditLogQuery,
   AuditLogRead,
   StageBracketPreviewMatch,
+  StageFeedSeats,
   BracketTemplate,
   BracketTemplateRead,
   PregameRoomsRead,
@@ -1547,6 +1548,12 @@ class AdminService {
     const response = await apiFetch(`/api/v1/admin/stages/${stageId}/bracket-preview`);
     const data: { matches: StageBracketPreviewMatch[] } = await response.json();
     return data.matches;
+  }
+
+  /** Whom the earlier stage's current table sends into `stageId`, planned by the code that seats them. */
+  async getStageFeedSeats(stageId: number): Promise<StageFeedSeats> {
+    const response = await apiFetch(`/api/v1/admin/stages/${stageId}/feed-seats`);
+    return response.json();
   }
 
   /**

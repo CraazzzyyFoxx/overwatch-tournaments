@@ -122,6 +122,7 @@ export function BracketLayoutSection({
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.stageBracketPreview(stage.id) });
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.stagePlannedRounds(stage.id) });
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.stages(stage.tournament_id) });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.stageFeedSeats(stage.tournament_id, stage.id) });
   };
 
   const saveMutation = useMutation({

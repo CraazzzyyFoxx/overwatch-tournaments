@@ -119,6 +119,9 @@ export const adminQueryKeys = {
     ["admin", "tournament", tournamentId, "player-standings"] as const,
   tournamentStandings: (tournamentId: KeyPart) =>
     ["admin", "tournament", tournamentId, "standings"] as const,
+  /** Under the standings' prefix: the source stage's table decides who sits where, so what refreshes it refreshes this. */
+  stageFeedSeats: (tournamentId: KeyPart, stageId: KeyPart) =>
+    ["admin", "tournament", tournamentId, "standings", "feed-seats", stageId] as const,
   tournamentTeamsCount: (tournamentId: KeyPart) =>
     ["admin", "tournament", tournamentId, "teams", "count"] as const,
   users: () => ["admin", "users"] as const,

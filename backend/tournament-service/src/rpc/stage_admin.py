@@ -103,6 +103,17 @@ def register(broker: Any, logger: Any) -> None:
 
         return await _run(logger, op)
 
+    @broker.subscriber("rpc.tournament.stage_feed_seats")
+    async def _stage_feed_seats(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            stage_id = _path_int(data, "stage_id")
+            ws_id = await auth.get_stage_workspace_id(session, stage_id)
+            ensure_workspace_permission(user, ws_id, "stage", "read")
+            return await stage_service.get_feed_seats(session, stage_id)
+
+        return await _run(logger, op)
+
     # ── bracket template (read / save / reset) ────────────────────────────
 
     @broker.subscriber("rpc.tournament.stage_bracket_template_get")

@@ -517,6 +517,18 @@ export interface StageBracketPreviewMatch {
   }[];
 }
 
+/** Who an elimination stage takes in by its source stage's table as it stands: `GET /admin/stages/{id}/feed-seats`. */
+export interface StageFeedSeats {
+  /** `tied`: the source stage ended, but a tie straddles the cut. Null: no single earlier stage feeds this one. */
+  status: "tentative" | "tied" | "final" | null;
+  /** Teams the rule lets through; null while that is not certain. */
+  count: number | null;
+  /** Places the stage's matches, custom layout or hand-made slots have; null when the bracket will follow the rule. */
+  places: number | null;
+  /** In seed order, the lower bracket's starters last. */
+  seats: { team_id: number | null; name: string | null; lower: boolean }[];
+}
+
 /**
  * Where one slot of a template match gets its team: exactly one of `seed` or
  * `source_match` is set.
