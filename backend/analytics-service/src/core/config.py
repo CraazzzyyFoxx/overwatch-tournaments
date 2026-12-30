@@ -84,14 +84,5 @@ class AppConfig(BaseServiceSettings):
     # gate at last place. Retrain to snapshot.
     shift_placement_floor: float = 0.0
 
-    # Smurf flag: a local_zscore (skill vs same role + nearby division) at/above
-    # this flags the player as a strong cohort outlier regardless of rank (in
-    # addition to the classic low-rank smurf rule).
-    smurf_strong_local_z: float = 1.5
-    # Smurf flag: a raw match-log ``mvp_dominance`` (mean per-match MVP position,
-    # 0.5 = median) at/above this flags a consistent scoreboard-topper that the
-    # result-adjusted impact/local_zscore under-credit.
-    smurf_mvp_dominance: float = 0.75
-
 
 settings = AppConfig()

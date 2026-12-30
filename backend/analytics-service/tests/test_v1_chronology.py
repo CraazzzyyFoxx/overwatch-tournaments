@@ -341,11 +341,8 @@ class PlayerProfileWindowTests(_DatabaseTestCase):
             self.db.tournament(tid, started)
             self.db.performance(tid, self.db.player(tid, user_id=10, rank=2500), raw_value)
 
-        # Both read the logs in PostgreSQL's own syntax; without them the window and the roster roles are what is left.
-        with (
-            patch.object(player_profile, "compute_mvp_dominance", AsyncMock(return_value=pd.DataFrame())),
-            patch.object(player_profile, "load_played_roles", AsyncMock(return_value={})),
-        ):
+        # It reads the logs in PostgreSQL's own syntax; without it the window and the roster roles are what is left.
+        with patch.object(player_profile, "load_played_roles", AsyncMock(return_value={})):
             profile = await player_profile.load_player_signal_profile(self.db.shim, 61, history_depth=1, workspace_id=1)
 
         # Tournament 61 plus the one tournament started before it (62), oldest first; 60 started after 61.

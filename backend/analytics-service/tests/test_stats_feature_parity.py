@@ -139,7 +139,6 @@ _REDUCTIONS = {
     "encounter": {"home_avg_rank", "away_avg_rank", "home_std_rank", "away_std_rank", "rank_gap"},
     "round": {"y_perf"},
     "dominance": {"mvp_dominance"},
-    "profile": {"kd", "weapon_accuracy", "final_blows_p10", "mvp_dominance"},
 }
 # The profile history window is now the latest tournaments by start date, not an id range (ids are not chronological):
 # it reaches tournaments the frozen id window missed, which stays its chronologically latest part.

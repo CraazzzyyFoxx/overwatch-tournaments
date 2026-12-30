@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from src.core.analytics_exports import tournament_module
-from src.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -64,15 +63,8 @@ async def run_player_anomalies_for_tournament(
         tournament_id,
         workspace_id=workspace_id,
     )
-    flags: list[dict[str, typing.Any]] = []
+    flags = exports.estimate_underrated(await exports.load_underrated_rows(session, [tournament_id]))
     if not profile.empty:
-        flags.extend(
-            exports.detect_smurfs(
-                profile,
-                strong_local_z_threshold=settings.smurf_strong_local_z,
-                mvp_dominance_threshold=settings.smurf_mvp_dominance,
-            )
-        )
         flags.extend(exports.detect_trolls(profile))
         flags.extend(exports.detect_sandbags(profile))
 

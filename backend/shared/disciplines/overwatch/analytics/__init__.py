@@ -41,11 +41,13 @@ from .features.standings_features import (
     team_strength_frame,
 )
 from .features.synergy import team_synergy_features
-from .models.anomalies import detect_sandbags, detect_smurfs, detect_throws, detect_trolls
+from .features.underrated_rows import load_underrated_rows
+from .models.anomalies import detect_sandbags, detect_throws, detect_trolls
 from .models.match_quality import compute_match_quality
 from .models.shift_v2 import ShiftModelV2, train_shift_v2
 from .models.standings_v2 import WinProbabilityModel, simulate_standings, train_standings_v2
 from .models.strength import impact_score_within_role, player_strength, stabilize_small_cohort_impact
+from .models.underrated import estimate_underrated
 
 #: Model kind -> its registered algorithm name and version (the declaration the service validates artifacts against).
 MODELS = {
@@ -66,9 +68,9 @@ __all__ = (
     "compute_mvp_dominance",
     "concat_shift_frames",
     "detect_sandbags",
-    "detect_smurfs",
     "detect_throws",
     "detect_trolls",
+    "estimate_underrated",
     "extract_encounter_features",
     "extract_match_features",
     "extract_round_residuals",
@@ -78,6 +80,7 @@ __all__ = (
     "load_played_roles",
     "load_player_rank_history",
     "load_player_signal_profile",
+    "load_underrated_rows",
     "player_strength",
     "simulate_standings",
     "stabilize_small_cohort_impact",
