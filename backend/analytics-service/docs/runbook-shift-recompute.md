@@ -50,9 +50,10 @@ q() { $C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v O
 LATEST=$(q -Atc "SELECT id FROM tournament.tournament WHERE discipline = 'overwatch' AND NOT is_hidden
   ORDER BY coalesce(start_date, created_at) DESC, coalesce(end_date, start_date, created_at) DESC, id DESC LIMIT 1")
 echo "$LATEST"
-# Tournaments that are being played and have no team strengths from before they started, the first one first.
+# Tournaments that are being played and have no team strengths from before they started, the first one first. Hidden ones
+# are left out: a community's Scrims container is one, it is always live and never gets strengths.
 running() { q "$@" -c "SELECT t.id, t.start_date, t.name FROM tournament.tournament t
-  WHERE t.discipline = 'overwatch' AND t.status = 'live' AND NOT EXISTS (
+  WHERE t.discipline = 'overwatch' AND t.status = 'live' AND NOT t.is_hidden AND NOT EXISTS (
     SELECT 1 FROM analytics.standings_distribution d WHERE d.tournament_id = t.id AND d.strength IS NOT NULL)
   ORDER BY coalesce(t.start_date, t.created_at), t.id"; }
 running
