@@ -93,10 +93,15 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
 - **`max_slot_wal_keep_size` is 8 GB.** That is about 20 days at 0.4 GB a day, with room for a migration that rewrites
   the database (1.4 GB) several times. With the usual 2 GB of WAL on top it leaves over 30 of the 44 GB free on
   production. Past it production drops the WAL and the slot is lost: the database is never at risk.
-- **Seven bases stay, eight after the next one is taken.** Eight times 1.5 GB, 3 GB of WAL and one copy for the check
-  are about 17 GB. Nothing is deleted until a restore has worked, so while the check fails the disk fills by 2 GB a day.
+- **Every base of the last seven days stays, and the newest one before them,** so that any moment of the week has a base
+  to start from. With one a night that is nine at most: 9 × 1.5 GB, 3 GB of WAL and one copy for the check are about
+  18 GB. Each base beyond the nightly one, after a lost slot or by hand, adds 1.5 GB for a week. Nothing is deleted until
+  a restore has worked, so while the check fails the disk fills by 2 GB a day.
 - **A lost slot heals itself.** `wal.sh stream` makes a new slot, a new directory in `WAL_DIR` and a new base. The older
   directory still restores to any moment up to the gap.
+- **One directory per unbroken stream.** `WAL_DIR/.current` names the one being written. A new one starts after a gap and
+  when production became another database: a new cluster, or the same one restored to an earlier moment. The check and
+  a restore without a moment use the current one only, or changes that were rolled back would return.
 - **The check asks production how far it is**, restores, and fails if the copy ends earlier. Its log line and
   `owt_wal_restore_last_change_age_seconds` say how old the newest restored change was. It runs in `owt-wal-check`:
   1 GB of memory, no network, removed afterwards, and never while `restore-check.sh` restores.
@@ -116,7 +121,7 @@ They cannot change or delete data. Three things make that true, keep all of them
 
 ### Install
 
-The monitoring host needs systemd, bash 4.3+, Docker, and 20 GB free. Its commands run in the checkout, as the user whose
+The monitoring host needs systemd, bash 5.1+ (`bash --version`), Docker, and 25 GB free. Its commands run in the checkout, as the user whose
 crontab runs `mirror.sh`; that must not be root. Production's run as root. Nothing restarts the database.
 
 **1. Monitoring host: a key.** Keep the two printed lines, the public key and a password for the role.
@@ -248,7 +253,14 @@ ops/backup/wal.sh restore "$HOME/restore"
 ```
 
 It prints `restored, the last change is of … UTC`. That is the moment you go back to. To look at the data first:
-`docker exec -it owt-wal-restore psql -U system -d anak_v5`.
+`docker exec -it owt-wal-restore psql -U system -d anak_v5`. If it stops instead:
+
+- `NOT COMPLETE`: a WAL segment is missing or damaged, it names which. The copy runs all the same, with everything before
+  the hole, and the message says of when its last change is. Compare that with the newest hourly dump, take the later
+  one. For the copy go on with step 2.
+- `no base for the current stream`: the stream has just started over. The message lists the older bases. If that was after
+  a gap, name the newest: `ops/backup/wal.sh restore "$HOME/restore" <stream>/base/<name>` restores all that its stream
+  received. If production had been rolled back, that brings the rolled back changes home too: take the newest hourly dump.
 
 **2. Monitoring host.** Wait for the command to finish, it writes everything to disk:
 
@@ -297,8 +309,10 @@ docker exec owt-wal-restore pg_dump -U system -d anak_v5 -Fc -t '<schema>.<table
 
 To put production back as a whole go on with step 2 above: everything written after that moment is lost.
 
-- `recovery ended before configured recovery target was reached`: the moment is after the last received change, or in a gap
-  of the stream. Remove the container and the directory, then take an earlier moment, or none.
+- `recovery ended before configured recovery target was reached`: PostgreSQL refuses a moment it cannot reach. It is after
+  the last received change of that base's stream, or behind missing WAL, which the script names. Remove the container and
+  the directory. An earlier moment works; so does the base itself, `<stream>/base/<name>` from the first line of the
+  output instead of the moment: it goes as far as there is WAL and says how far that was.
 - `no base from before …`: older than the bases kept. Take a daily dump, they go back 90 days.
 
 When done, on the monitoring host: `docker rm -fv owt-wal-restore; rm -rf "$HOME/restore"`.
@@ -313,7 +327,8 @@ docker exec db_postgres psql -U system -d postgres -Atc 'SHOW max_slot_wal_keep_
 docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)"
 ```
 
-The service finds the slot within seconds and starts a new stream with a new base: `journalctl -u owt-wal -f`.
+The service finds the slot within seconds and starts a new stream with a new base: `journalctl -u owt-wal -f`. Until
+`base ok` only the dumps cover what is written from now on.
 
 For a **major upgrade** also run `sudo systemctl stop owt-wal` on the monitoring host before it, and set the new image in
 `ops/backup/wal.sh` and `ops/backup/restore-check.sh` before you start the service again. The upgrade has to carry
@@ -351,8 +366,8 @@ sed -i '/^WAL_/d' ops/backup/mirror.env
 ### Rehearsal
 
 `ops/backup/rehearse-wal.sh` proves all of this against a throwaway server on any Linux machine with Docker except the
-monitoring host: `kill -9`, a deleted data directory, a chosen moment, a lost slot. Run it after a change to `wal.sh` and
-before a major upgrade (`IMAGE=postgres:<new>`).
+monitoring host: `kill -9`, a deleted data directory, a chosen moment, a missing segment, a production rolled back to an
+earlier moment, a lost slot. CI runs it when `wal.sh` changes; run it before a major upgrade (`IMAGE=postgres:<new>`).
 
 ---
 
@@ -436,7 +451,8 @@ Stop on any `MergeError` or deferred-constraint `IntegrityError` and record the 
 | `BackupMirrorMissing` | the monitoring host's cron and `mirror.sh` log; production's `authorized_keys` |
 | `BackupWalStreamBehind` | `journalctl -u owt-wal -n 50` on the monitoring host: ssh key or `known_hosts`, `pg_hba.conf`, no slot, full disk |
 | `BackupWalSlotNearLimit` | the same log: the stream must run before 8 GB are full. A lost slot heals on `sudo systemctl restart owt-wal`; the bases before it end at the gap |
-| `BackupWalBaseMissing`, `BackupWalRestoreFailed` | the monitoring host's crontab and `wal.sh` log. `WAL is missing`: run `wal.sh base`, then `wal.sh check` |
+| `BackupWalBaseNever` | the stream runs, but its first base failed: `journalctl -u owt-wal`, then run `wal.sh base` by hand |
+| `BackupWalBaseMissing`, `BackupWalRestoreFailed` | the monitoring host's crontab and `wal.sh` log. `WAL is missing` or `has no base yet`: run `wal.sh base`, then `wal.sh check` |
 | `BackupRunFailed` | same log; rclone credentials / Postgres container down |
 | `pg_restore -l` failed | truncated dump (disk, interrupted `docker exec`) |
 | `BackupDumpSuspiciouslySmall` | wrong database or empty dump |

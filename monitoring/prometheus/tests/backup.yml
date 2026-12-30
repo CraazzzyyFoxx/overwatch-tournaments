@@ -46,6 +46,22 @@ tests:
           - labels: '{alertname="BackupWalStreamBehind"}'
             value: 1
 
+  - name: the stream runs, but no base ever succeeds
+    interval: 1m
+    input_series:
+      - series: 'pg_up{job="postgres"}'
+        values: "1x600"
+      - series: 'pg_replication_slots_active{slot_name="wal_home"}'
+        values: "1x600"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 5h
+      - expr: count by (alertname) (ALERTS{alertname=~"BackupWal.*", alertstate="firing"})
+        eval_time: 7h
+        exp_samples:
+          - labels: '{alertname="BackupWalBaseNever"}'
+            value: 1
+
   - name: the receiver is gone and the slot fills up
     interval: 1m
     input_series:

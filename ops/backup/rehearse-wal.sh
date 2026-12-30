@@ -1,6 +1,7 @@
 #!/bin/bash
 # Proves ops/backup/wal.sh against a throwaway production: the last committed row survives a killed server and a deleted
-# data directory, a chosen moment is met, and a lost slot heals. About five minutes, on Linux with Docker, not as root.
+# data directory, a chosen moment is met, a hole in the WAL and a history that production has left are refused, a lost slot
+# heals even after a crash half-way, and a week of bases stays. A few minutes, on Linux with Docker, not as root.
 # Never on the monitoring host itself: it uses the same container names. Only ssh, systemd and Prometheus are replaced.
 set -euo pipefail
 WAL=$(cd "$(dirname "$0")" && pwd)/wal.sh
@@ -18,6 +19,7 @@ cleanup() {
 die() { echo "FAILED: $*" >&2; tail -n 40 "$WORK/stream.log" >&2 || true; exit 1; }
 say() { echo "=== $*"; }
 
+PASSWORD=$(openssl rand -hex 16)
 mkdir "$WORK"/{bin,run,ssh,mirror,wal}
 : >"$WORK/pushed"
 REAL_DOCKER=$(command -v docker)
@@ -25,7 +27,11 @@ REAL_DOCKER=$(command -v docker)
 printf '#!/bin/sh\nexec sleep infinity\n' >"$WORK/bin/ssh"
 cat >"$WORK/bin/docker" <<SHIM
 #!/bin/sh
-case "\$*" in *owt-monitoring-prometheus-1*) exec cat >>"$WORK/pushed" ;; esac
+case "\$*" in
+*owt-monitoring-prometheus-1*) exec cat >>"$WORK/pushed" ;;
+*pg_basebackup*) [ ! -e "$WORK/no-base" ] || exit 1 ;;
+*CREATE_REPLICATION_SLOT*) ! rm "$WORK/crash" 2>/dev/null || exit 1 ;;
+esac
 exec "$REAL_DOCKER" "\$@"
 SHIM
 chmod +x "$WORK"/bin/*
@@ -34,7 +40,7 @@ MIRROR_DIR=$WORK/mirror
 WAL_DIR=$WORK/wal
 SSH_DIR=$WORK/ssh
 SOURCE_HOST=nowhere
-WAL_PASSWORD=rehearsal
+WAL_PASSWORD=$PASSWORD
 ENV
 export PATH="$WORK/bin:$PATH" ENVFILE="$WORK/env" RUNTIME_DIRECTORY="$WORK/run"
 
@@ -53,6 +59,7 @@ prod_up() { # data directory
 }
 STREAM=
 stream_on() { # systemd's part
+	: >"$WORK/stream.log"
 	(while :; do "$WAL" stream || true; sleep 1; done) >>"$WORK/stream.log" 2>&1 &
 	STREAM=$!
 }
@@ -74,13 +81,26 @@ proven() { # number of checks that must have passed
 	done
 	die "no base with a proven restore"
 }
+logged() { # pattern
+	for _ in $(seq 60); do
+		! grep -q "$1" "$WORK/stream.log" || return 0
+		sleep 1
+	done
+	die "the stream did not say: $1"
+}
+refused() { # pattern, command: it has to fail, and for that reason
+	local pattern=$1
+	shift
+	! "$@" >"$WORK/refusal" 2>&1 || die "went through: $*"
+	grep -q "$pattern" "$WORK/refusal" || { cat "$WORK/refusal" >&2; die "refused, but not with '$pattern': $*"; }
+}
 restored() { docker exec owt-wal-restore psql -U system -d postgres -XAtqc "$1"; }
 streams() { find "$WORK/wal" -mindepth 1 -maxdepth 1 -name '2*' | wc -l; }
 
 say "production with the runbook's role, rules, limit and slot"
 mkdir "$WORK/data"
 prod_up "$WORK/data"
-prod -c "CREATE ROLE wal_stream LOGIN REPLICATION PASSWORD 'rehearsal'" \
+prod -c "CREATE ROLE wal_stream LOGIN REPLICATION PASSWORD '$PASSWORD'" \
 	-c "ALTER SYSTEM SET max_slot_wal_keep_size = '64MB'" -c "ALTER SYSTEM SET max_wal_size = '64MB'" \
 	-c "CREATE TABLE t (id bigserial, at timestamptz DEFAULT clock_timestamp())"
 # Over the socket, so `local`; the runbook has the same two lines with `host`.
@@ -88,7 +108,7 @@ docker exec owt-wal-prod sed -i \
 	-e '1i local replication wal_stream scram-sha-256' -e '1i local all wal_stream reject' /data/pg_hba.conf
 prod -c "SELECT pg_reload_conf()" -c "SELECT pg_create_physical_replication_slot('wal_home', true)" >/dev/null
 sleep 1
-! docker exec -e PGPASSWORD=rehearsal owt-wal-prod psql -U wal_stream -d postgres -c 'SELECT 1' >/dev/null 2>&1 ||
+! docker exec -e PGPASSWORD="$PASSWORD" owt-wal-prod psql -U wal_stream -d postgres -c 'SELECT 1' >/dev/null 2>&1 ||
 	die "the replication role can open a normal session"
 
 say "the first stream takes and proves a base by itself"
@@ -96,11 +116,13 @@ stream_on
 proven 1
 
 say "rows, a moment to return to, more rows, kill -9, the data directory is gone"
-prod -c "INSERT INTO t SELECT FROM generate_series(1, 1000)"
+prod -c "SELECT pg_switch_wal()" -c "INSERT INTO t SELECT FROM generate_series(1, 1000)" >/dev/null
 sleep 2
 moment=$(prod -c "SELECT now() AT TIME ZONE 'UTC'")
 wanted=$(prod -c "SELECT max(id) FROM t")
 sleep 2
+middle=$(prod -c "INSERT INTO t DEFAULT VALUES" -c "SELECT pg_walfile_name(pg_current_wal_lsn())")
+prod -c "SELECT pg_switch_wal()" >/dev/null
 for _ in $(seq 50); do last=$(prod -c "INSERT INTO t DEFAULT VALUES RETURNING id"); done
 sleep 1
 docker kill -s KILL owt-wal-prod >/dev/null
@@ -112,31 +134,68 @@ partial=$(find "$WORK/wal" -name '*.partial' | wc -l)
 
 "$WAL" restore "$WORK/moment" "$moment"
 [ "$(restored 'SELECT max(id) FROM t')" = "$wanted" ] || die "the moment $moment: not $wanted"
-docker rm -fv owt-wal-restore >/dev/null
-"$WAL" restore "$WORK/restored"
-[ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the last committed row $last is lost"
 docker stop -t 120 owt-wal-restore >/dev/null
 docker rm -v owt-wal-restore >/dev/null
+"$WAL" restore "$WORK/restored"
+[ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the last committed row $last is lost"
+docker rm -fv owt-wal-restore >/dev/null
 say "row $wanted at the moment, row $last at the end"
 
-say "production starts on the restored directory: no slot, so the stream refuses and says why"
-prod_up "$WORK/restored"
+say "a segment from the middle is gone: PostgreSQL is content with less, the restore must not be"
+old=$(cat "$WORK/wal/.current")
+mv "$WORK/wal/$old/wal/$middle" "$WORK/middle"
+refused "NOT COMPLETE.*missing: $middle" "$WAL" restore "$WORK/hole"
+[ "$(restored "SELECT coalesce(max(id), 0) < $last FROM t")" = t ] || die "the hole was not one"
+docker rm -fv owt-wal-restore >/dev/null
+mv "$WORK/middle" "$WORK/wal/$old/wal/$middle"
+
+say "production goes back to the moment. No slot, so the stream refuses and says why"
+prod_up "$WORK/moment"
+touch "$WORK/no-base"
 stream_on
-sleep 10
-grep -q 'production has no slot' "$WORK/stream.log" || die "the missing slot was not reported"
+logged 'production has no slot'
+refused 'no base for the current stream' "$WAL" restore "$WORK/discarded"
+
+say "the first new base fails: what production was rolled back from proves nothing and comes back only when named"
 prod -c "SELECT pg_create_physical_replication_slot('wal_home', true)" >/dev/null
+logged 'streaming into'
+refused 'the current stream has no base' "$WAL" check
+refused 'no base for the current stream' "$WAL" restore "$WORK/discarded"
+old_bases=("$WORK/wal/$old"/base/*)
+"$WAL" restore "$WORK/discarded" "${old_bases[0]#"$WORK/wal/"}"
+[ "$(restored 'SELECT max(id) FROM t')" = "$last" ] || die "the named base did not bring back row $last"
+docker rm -fv owt-wal-restore >/dev/null
+stream_off
+rm "$WORK/no-base"
+stream_on
 proven 2
 [ "$(streams)" -ge 2 ] || die "the restored server continued the old stream"
 
-say "the monitoring host is away until the slot is lost"
+say "the monitoring host is away until the slot is lost, and dies between dropping it and making a new one"
 stream_off
 for _ in $(seq 20); do
 	prod -c "INSERT INTO t SELECT FROM generate_series(1, 200000)" -c "SELECT pg_switch_wal()" -c CHECKPOINT >/dev/null
 	[ "$(prod -c "SELECT wal_status FROM pg_replication_slots")" != lost ] || break
 done
 [ "$(prod -c "SELECT wal_status FROM pg_replication_slots")" = lost ] || die "the slot did not get lost"
+touch "$WORK/crash"
 stream_on
 proven 3
 grep -q 'the slot was lost, starting over' "$WORK/stream.log" || die "the lost slot was not reported"
+[ ! -e "$WORK/crash" ] || die "there was no crash between drop and create"
 [ "$(prod -c "SELECT wal_status <> 'lost' AND active FROM pg_replication_slots")" = t ] || die "the new slot is not in use"
+
+say "many bases in one day do not push out the one that a week ago starts from"
+bases=$WORK/wal/$(cat "$WORK/wal/.current")/base
+(
+	flock 8
+	newest=("$bases"/*)
+	for ago in '20 days' '10 days' {1..8}' hours'; do
+		cp -a "${newest[0]}" "$bases/$(date -u -d "$ago ago" +%Y%m%d-%H%M%S)"
+	done
+) 8>"$WORK/mirror/.restore.lock"
+"$WAL" check
+kept=("$bases"/*)
+[ ${#kept[@]} = 10 ] || die "not the week's nine bases and one before it: ${kept[*]##*/}"
+[[ ${kept[0]##*/} == "$(date -u -d '10 days ago' +%Y%m%d)"-* ]] || die "the wrong old base stayed: ${kept[0]##*/}"
 say "PASSED"

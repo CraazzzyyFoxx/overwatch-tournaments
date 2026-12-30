@@ -5,17 +5,24 @@
 #   wal.sh stream                  the service owt-wal: ssh tunnel and pg_receivewal. Ends when either does, systemd restarts it
 #   wal.sh check                   restores the newest base with all WAL since into a throwaway, then prunes
 #   wal.sh base                    takes a base backup
-#   wal.sh restore <dir> [<UTC>]   builds a data directory: the last received change, or that moment
+#   wal.sh restore <dir> [<UTC> | <stream>/base/<name>]
+#                                  builds a data directory: the last received change, that moment, or the end of that base's stream
 #
 # Crontab here, UTC, at the end of the mirror's line so that it never restores next to restore-check.sh:
 #   ...; <checkout>/ops/backup/wal.sh check >> <log> 2>&1; <checkout>/ops/backup/wal.sh base >> <log> 2>&1
 # On top of what mirror.sh reads, ops/backup/mirror.env has WAL_DIR and WAL_PASSWORD; SSH_DIR has the key wal_ed25519.
 #
-# $WAL_DIR/<started>-<system id>/{wal,base/<finished>}: one directory per unbroken stream, because a base is worth nothing
-# past a gap. Prune deletes only after a restore has worked.
+# $WAL_DIR/<started>-<system id>/{identity,wal,base/<finished>}: one directory per unbroken stream, because a base is worth
+# nothing past a gap; $WAL_DIR/.current names the one being written. Prune deletes only after a restore has worked.
 set -euo pipefail
 shopt -s nullglob
 umask 077 # all of it is the database
+
+die() { echo "$(date -u +%FT%TZ) STOP: $*" >&2; exit 1; }
+# `wait -n` with a list of jobs: before 5.1 it returns for any job.
+[ $((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1])) -ge 501 ] || die "needs bash 5.1, this is $BASH_VERSION"
+[ "$(id -u)" != 0 ] || die "run it as the user of the mirror's crontab: PostgreSQL does not start as root"
+
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1090
 . "${ENVFILE:-$SCRIPT_DIR/mirror.env}"
@@ -25,11 +32,7 @@ IMAGE=${IMAGE:-postgres:19.0} # production's
 SOCKET_DIR=${RUNTIME_DIRECTORY:-/run/owt-wal}
 SLOT=wal_home
 SUPER=system
-KEEP=7 # nights
 STAMP=%Y%m%d-%H%M%S
-
-die() { echo "$(date -u +%FT%TZ) STOP: $*" >&2; exit 1; }
-[ "$(id -u)" != 0 ] || die "run it as the user of the mirror's crontab: PostgreSQL does not start as root"
 
 # One restore or base at a time; restore-check.sh takes the same lock.
 lock() {
@@ -47,21 +50,33 @@ push() { # metric, value: straight into this host's Prometheus, for monitoring/p
 	printf '# TYPE %s gauge\n%s %s\n' "$1" "$1" "$2" |
 		docker exec -i owt-monitoring-prometheus-1 promtool push metrics http://127.0.0.1:9090
 }
-newest() { # name of the current stream's directory
-	local all=("$WAL_DIR"/*/wal)
-	[ ${#all[@]} = 0 ] || basename "${all[-1]%/wal}"
+content() { [ ! -e "$1" ] || cat "$1"; }
+current_stream() { content "$WAL_DIR/.current"; }
+
+production() { # sets tip, its WAL position, and identity: a restored server keeps its system id, but not its timeline's history
+	local answer system timeline
+	answer=$(repl IDENTIFY_SYSTEM)
+	IFS='|' read -r system timeline tip _ <<<"$answer"
+	identity="$system $timeline"
+	if [ "$timeline" != 1 ]; then
+		answer=$(repl "TIMELINE_HISTORY $timeline")
+		identity+=$'\n'$answer
+	fi
+}
+of_production() { # stream: positions can only be compared within one history
+	[ -n "$1" ] && [ "$(content "$WAL_DIR/$1/identity")" = "$identity" ]
 }
 
 continues() { # stream directory, timeline and LSN of the slot: does what the slot still holds join what is here?
 	local wal=$1/wal n=$((16#${3%/*} * 256 + (16#${3#*/} >> 24))) have
 	segment() { printf '%s/%08X%08X%08X' "$wal" "$1" $(($2 / 256)) $(($2 % 256)); }
-	have=("$wal"/*)
+	have=("$wal"/* "$1"/base/*)
 	[ ${#have[@]} = 0 ] || [ -e "$(segment "$2" "$n")" ] || [ -e "$(segment "$2" "$n").partial" ] ||
 		[ -e "$(segment "$2" $((n - 1)))" ]
 }
 
 stream() {
-	local tunnel receiver system slot lsn timeline current have
+	local tunnel receiver limit slot lsn timeline current have dropped=$WAL_DIR/.slot-dropped
 	# shellcheck disable=SC2046
 	trap 'docker rm -fv owt-wal >/dev/null 2>&1; kill $(jobs -p) 2>/dev/null' EXIT
 	trap 'exit 0' TERM INT
@@ -76,27 +91,43 @@ stream() {
 		sleep 1
 	done
 
-	system=$(repl IDENTIFY_SYSTEM | cut -d'|' -f1)
-	[ "$(repl 'SHOW max_slot_wal_keep_size')" != -1 ] ||
-		die "max_slot_wal_keep_size is not set on production: with this host offline the slot would fill its disk"
+	production
+	limit=$(repl 'SHOW max_slot_wal_keep_size')
+	[[ $limit =~ ^[1-9][0-9]*[kMGT]?B$ ]] ||
+		die "max_slot_wal_keep_size on production is '$limit', not a size: with this host offline the slot would fill its disk"
+	current=$(current_stream)
+	# Before the slot is looked at: from here on no restore takes the history production has left for the newest one.
+	if [ -n "$current" ] && ! of_production "$current"; then
+		echo "production no longer is the database of stream $current"
+		rm "$WAL_DIR/.current"
+		current=''
+	fi
+
 	slot=$(repl "READ_REPLICATION_SLOT $SLOT") # type|LSN|timeline
-	case $slot in
-	'||') die "production has no slot $SLOT: create it, docs/backup-rustfs.md, \"After a restore or a major upgrade\"" ;;
-	'physical||') # no LSN: this host was away for longer than max_slot_wal_keep_size
+	if [ "$slot" = 'physical||' ]; then # no LSN: this host was away for longer than max_slot_wal_keep_size
 		echo "the slot was lost, starting over with a new one"
+		echo "$identity" >"$dropped"
 		repl "DROP_REPLICATION_SLOT $SLOT"
+		slot='||'
+	fi
+	if [ "$slot" = '||' ]; then
+		[ "$(content "$dropped")" = "$identity" ] ||
+			die "production has no slot $SLOT: create it, docs/backup-rustfs.md, \"After a restore or a major upgrade\""
 		repl "CREATE_REPLICATION_SLOT $SLOT PHYSICAL (RESERVE_WAL)" >/dev/null
 		slot=$(repl "READ_REPLICATION_SLOT $SLOT")
-		;;
-	esac
+	fi
+	[[ $slot == physical\|?*\|?* ]] || die "cannot make sense of the slot: $slot"
+	rm -f "$dropped"
 	IFS='|' read -r _ lsn timeline <<<"$slot"
 
-	current=$(newest)
 	# Killed or out of disk while it made the file: pg_receivewal refuses it for ever, and nothing was written there yet.
 	[ -z "$current" ] || find "$WAL_DIR/$current/wal" -name '*.partial' ! -size 16777216c -delete
-	if [[ $current != *-"$system" ]] || ! continues "$WAL_DIR/$current" "$timeline" "$lsn"; then
-		current=$(date -u +$STAMP)-$system
-		mkdir -p "$WAL_DIR/$current/wal" "$WAL_DIR/$current/base"
+	if [ -z "$current" ] || ! continues "$WAL_DIR/$current" "$timeline" "$lsn"; then
+		current=$(date -u +$STAMP)-${identity%% *}
+		mkdir "$WAL_DIR/$current" "$WAL_DIR/$current/wal" "$WAL_DIR/$current/base"
+		echo "$identity" >"$WAL_DIR/$current/identity"
+		echo "$current" >"$WAL_DIR/.current.new"
+		mv -T "$WAL_DIR/.current.new" "$WAL_DIR/.current"
 		echo "new stream $current from $lsn"
 	fi
 
@@ -105,24 +136,43 @@ stream() {
 	receiver=$!
 	echo "streaming into $current"
 	have=("$WAL_DIR/$current"/base/*)
-	[ ${#have[@]} -gt 0 ] || ("$SCRIPT_DIR/wal.sh" base && "$SCRIPT_DIR/wal.sh" check) &
+	[ ${#have[@]} -gt 0 ] || ("$SCRIPT_DIR/wal.sh" base "$current" && "$SCRIPT_DIR/wal.sh" check) &
 	wait -n "$tunnel" "$receiver" || true
 	die "the tunnel or pg_receivewal ended"
 }
 
-base() {
-	local current
+base() { # [stream]
+	local stream
 	lock
-	current=$(newest)
-	[ -n "$current" ] || die "no stream yet: journalctl -u owt-wal"
+	stream=${1:-$(current_stream)}
+	[ -n "$stream" ] || die "no stream yet: journalctl -u owt-wal"
+	production
+	of_production "$stream" || die "production no longer is the database of stream $stream: journalctl -u owt-wal"
 	rm -rf "$WAL_DIR"/*/.new
 	# Not under production's owt-db.lock: unlike pg_dump it locks no table, so a migration does not wait for it.
-	pg pg_basebackup -D "/wal/$current/.new" -X stream --checkpoint=spread --max-rate=20M --no-password
-	pg pg_verifybackup --quiet "/wal/$current/.new"
+	pg pg_basebackup -D "/wal/$stream/.new" -X stream --checkpoint=spread --max-rate=20M --no-password
+	pg pg_verifybackup --quiet "/wal/$stream/.new"
 	# Named by its end: it can only be restored to a later moment.
-	mv "$WAL_DIR/$current/.new" "$WAL_DIR/$current/base/$(date -u +$STAMP)"
+	mv -T "$WAL_DIR/$stream/.new" "$WAL_DIR/$stream/base/$(date -u +$STAMP)"
 	push owt_wal_base_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) base ok, $(du -sh "$WAL_DIR" | cut -f1) in $WAL_DIR"
+}
+
+first_segment() { sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]*\))$/\1/p' "$1/backup_label"; } # base
+received() { # base: sets newest, the number of the newest segment of its stream, and absent, the segments missing before it
+	local wal=${1%/base/*}/wal start file top='' n found
+	start=$(first_segment "$1")
+	for file in "$wal"/*; do
+		file=${file##*/}
+		if [[ $file =~ ^[0-9A-F]{24}(\.partial)?$ && ${file:8:16} > $top ]]; then top=${file:8:16}; fi
+	done
+	newest=$((16#0${top:0:8} * 256 + 16#0${top:8:8}))
+	absent=()
+	for ((n = 16#${start:8:8} * 256 + 16#${start:16:8}; n < newest; n++)); do
+		printf -v file '%08X%08X' $((n / 256)) $((n % 256))
+		found=("$wal"/????????"$file" "$1"/pg_wal/????????"$file") # on any timeline, or in the base itself
+		[ ${#found[@]} -gt 0 ] || absent+=("${start:0:8}$file")
+	done
 }
 
 query() { docker exec "$1" psql -U "$SUPER" -d postgres -XAtq -v ON_ERROR_STOP=1 -c "$2"; }
@@ -132,6 +182,7 @@ recover() { # base, directory to build, container, moment or ''
 	touch "$2/recovery.signal"
 	# The settings are arguments, so none stay in the directory. The limits keep it from starving the host.
 	# .partial is the segment still being written; it may get its final name between the first two attempts.
+	# A moment it cannot reach is a failure of PostgreSQL itself. Without one it stops at the first hole and is content.
 	docker run -d --name "$3" --network none --user "$(id -u):$(id -g)" --memory 1g --memory-swap 1g --shm-size 256m \
 		-v "$2:/data" -v "${1%/base/*}/wal:/wal:ro" --entrypoint postgres "$IMAGE" -D /data \
 		-c listen_addresses= -c shared_buffers=256MB -c logging_collector=off -c hot_standby=off \
@@ -145,66 +196,96 @@ recover() { # base, directory to build, container, moment or ''
 }
 
 check() {
-	local bases tip asked arrived age
+	local current bases asked answer arrived age
 	lock
-	bases=("$WAL_DIR"/*/base/*)
-	[ ${#bases[@]} -gt 0 ] || die "no base yet"
+	current=$(current_stream)
+	bases=("$WAL_DIR/$current"/base/*)
+	[ -n "$current" ] && [ ${#bases[@]} -gt 0 ] || die "the current stream has no base yet: nothing restores production as it is now"
 	trap 'docker rm -fv owt-wal-check >/dev/null 2>&1; rm -rf "$WAL_DIR/.check"' EXIT
 	docker rm -fv owt-wal-check >/dev/null 2>&1 || true
 	rm -rf "$WAL_DIR/.check"
 	asked=$(date +%s)
-	tip=$(repl IDENTIFY_SYSTEM | cut -d'|' -f3)
+	production
+	of_production "$current" || die "production no longer is the database of stream $current: journalctl -u owt-wal"
 	recover "${bases[-1]}" "$WAL_DIR/.check" owt-wal-check ''
-	# Recovery stops at the first hole without an error. Production's own position tells whether everything came.
-	IFS='|' read -r arrived age <<<"$(query owt-wal-check "SELECT pg_last_wal_replay_lsn() >= '$tip',
-		greatest(0, round($asked - extract(epoch FROM pg_last_xact_replay_timestamp())))")"
-	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was: WAL is missing"
+	# Production's own position tells whether everything came.
+	answer=$(query owt-wal-check "SELECT pg_last_wal_replay_lsn() >= '$tip',
+		greatest(0, round($asked - extract(epoch FROM pg_last_xact_replay_timestamp())))")
+	IFS='|' read -r arrived age <<<"$answer"
+	received "${bases[-1]}"
+	[ "$arrived" = t ] || die "recovery stopped before $tip, where production already was: WAL is missing ${absent[*]}"
 	docker exec owt-wal-check pg_dumpall -U "$SUPER" >/dev/null # reads every table
 	push owt_wal_restore_last_change_age_seconds "$age"
 	push owt_wal_restore_last_success_timestamp_seconds "$(date +%s)"
 	echo "=== $(date -u +%FT%TZ) restore ok, the newest change was $age s old"
-	prune
+	prune "$current"
 }
 
-prune() {
-	local bases wal kept extra
-	bases=("$WAL_DIR"/*/base/*)
-	extra=$((${#bases[@]} - KEEP))
-	[ "$extra" -le 0 ] || rm -rf "${bases[@]:0:extra}"
+prune() { # current stream
+	local cutoff base wal kept='' bases
+	# What is younger than a week, and the newest base before that: the days in between start from it.
+	cutoff=$(date -u -d '7 days ago' +$STAMP)
+	for base in "$WAL_DIR"/*/base/*; do
+		[[ ${base##*/} < $cutoff ]] || continue
+		if [[ ${base##*/} > ${kept##*/} ]]; then
+			[ -z "$kept" ] || rm -rf "$kept"
+			kept=$base
+		else
+			rm -rf "$base"
+		fi
+	done
 	for wal in "$WAL_DIR"/*/wal; do
-		kept=("${wal%/wal}"/base/*)
-		if [ ${#kept[@]} -gt 0 ]; then
-			pg pg_archivecleanup "/wal/${wal#"$WAL_DIR/"}" \
-				"$(sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]*\))$/\1/p' "${kept[0]}/backup_label")"
-		elif [ "$wal" != "$WAL_DIR/$(newest)/wal" ]; then
+		bases=("${wal%/wal}"/base/*)
+		if [ ${#bases[@]} -gt 0 ]; then
+			pg pg_archivecleanup "/wal/${wal#"$WAL_DIR/"}" "$(first_segment "${bases[0]}")"
+		elif [ "$wal" != "$WAL_DIR/$1/wal" ]; then
 			rm -rf "${wal%/wal}"
 		fi
 	done
 }
 
 restore() {
-	local dir=${1:-} moment='' stamp='' bases candidate base=''
-	[[ $dir == /* && ! -e $dir ]] || die "usage: $0 restore <absolute path that does not exist yet> [<moment, UTC>]"
+	local dir=${1:-} want=${2:-} moment='' stamp='' current all bases candidate base='' answer lsn at
+	[[ $dir == /* && ! -e $dir ]] ||
+		die "usage: $0 restore <absolute path that does not exist yet> [<moment, UTC> | <stream>/base/<name>]"
 	! docker inspect owt-wal-restore >/dev/null 2>&1 || die "an earlier restore is there: docker rm -fv owt-wal-restore"
-	if [ -n "${2:-}" ]; then
-		moment=$(date -u -d "$2" '+%F %T.%6N+00')
-		stamp=$(date -u -d "$2" +$STAMP)
-	fi
 	lock
-	bases=("$WAL_DIR"/*/base/*)
-	for candidate in "${bases[@]}"; do
-		[[ -n $stamp && ${candidate##*/} > $stamp ]] || base=$candidate
-	done
-	[ -n "$base" ] || die "no base from before ${moment:-now}. There are: ${bases[*]##*/}"
+	all=("$WAL_DIR"/*/base/*)
+	if [[ $want == */base/* ]]; then
+		base=$WAL_DIR/${want%/}
+		[ -e "$base/backup_label" ] || base=''
+	elif [ -n "$want" ]; then
+		moment=$(date -u -d "$want" '+%F %T.%6N+00')
+		stamp=$(date -u -d "$want" +$STAMP)
+		for candidate in "${all[@]}"; do
+			if [[ ! ${candidate##*/} > $stamp && ${candidate##*/} > ${base##*/} ]]; then base=$candidate; fi
+		done
+	else
+		current=$(current_stream)
+		bases=("$WAL_DIR/$current"/base/*)
+		# An older stream may hold changes that production was rolled back from, so it is never taken unasked.
+		[ -z "$current" ] || [ ${#bases[@]} = 0 ] || base=${bases[-1]}
+	fi
+	[ -n "$base" ] || die "no base for ${want:-the current stream, ${current:-which does not exist}}. Name a moment, or one of:
+$(printf '  %s\n' "${all[@]#"$WAL_DIR/"}")"
 	echo "base ${base#"$WAL_DIR/"}, up to ${moment:-the last received change}"
+	received "$base"
+	[ ${#absent[@]} = 0 ] || echo "WAL is missing here: ${absent[*]}"
 	recover "$base" "$dir" owt-wal-restore "$moment"
-	echo "restored, the last change is of $(query owt-wal-restore \
-		"SELECT coalesce((pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC')::text || ' UTC', 'the base itself')")"
+	answer=$(query owt-wal-restore "SELECT pg_last_wal_replay_lsn(),
+		coalesce((pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC')::text || ' UTC', 'the base itself')")
+	lsn=${answer%%|*} at=${answer#*|}
+	# The start of the newest segment, less 1 MB: a crash may leave the record that crosses into it unfinished.
+	[ -n "$moment" ] || { [ ${#absent[@]} = 0 ] &&
+		[ $(((16#${lsn%/*} << 32) + 16#${lsn#*/})) -ge $((newest * 16777216 - 1048576)) ]; } ||
+		die "NOT COMPLETE. Newer WAL was received, but replay ended at $lsn; missing: ${absent[*]:-nothing, so a segment is damaged}
+owt-wal-restore runs with the last state before that, the last change is of $at. Nothing newer can be restored from this base"
+	echo "restored, the last change is of $at"
 	echo "look:  docker exec -it owt-wal-restore psql -U $SUPER -d <database>"
 	echo "then:  docker stop -t 120 owt-wal-restore, and $dir is a data directory to start production on"
 }
 
 case ${1:-} in
 stream | base | check | restore) "$@" ;;
-*) die "usage: $0 stream | base | check | restore <dir> [<moment, UTC>]" ;;
+*) die "usage: $0 stream | base | check | restore <dir> [<moment, UTC> | <stream>/base/<name>]" ;;
 esac
