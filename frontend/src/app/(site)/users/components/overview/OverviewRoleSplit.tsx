@@ -112,7 +112,7 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters, subRoles }: 
                 height={44}
               />
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 font-onest text-base font-bold leading-none text-[color:var(--aqt-fg)]">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-onest text-base font-bold leading-none text-[color:var(--aqt-fg)] wrap-anywhere">
                   <PlayerRoleIcon role={b.role.role} ontology={ontology} size={14} color={b.color} decorative />
                   {b.label}
                   {b.subRole ? (
