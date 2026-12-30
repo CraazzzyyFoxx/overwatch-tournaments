@@ -51,6 +51,15 @@ describe("statisticsService leaderboards", () => {
     });
   });
 
+  it("reads a board as the viewer without the shared Data Cache only when asked", async () => {
+    await statisticsService.getChampions(null, { workspaceId: 7 });
+    await statisticsService.getChampions(null, { workspaceId: 2, asViewer: true });
+
+    expect(calls[0].options).toMatchObject({ skipAuth: true, next: { revalidate: 60 } });
+    expect(calls[1].options).toMatchObject({ skipAuth: false, cache: "no-store", query: { workspace_id: 2 } });
+    expect(calls[1].options?.next).toBeUndefined();
+  });
+
   it("reads the players table descending, leaving an empty search out of the URL", async () => {
     await statisticsService.getPlayers(null, { sort: "winrate", query: "", page: 2, perPage: 20 }, { skipWorkspace: true });
     await statisticsService.getPlayers("lol", { sort: "titles", query: "fox", page: 1, perPage: 20 }, { workspaceId: 7 });
