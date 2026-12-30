@@ -651,8 +651,12 @@ def test_a_run_that_does_not_give_everybody_one_place_is_no_answer() -> None:
     semis = [_encounter(1, 1, (1, 4), (2, 0)), _encounter(2, 1, (2, 3), (2, 0)), _encounter(3, 2, (1, 2))]
     main = _stage(StageType.SINGLE_ELIMINATION, _item(2, (1, 2, 5, 6), StageItemType.SINGLE_BRACKET), stage_id=2)
     open_end = OddsStage(qualifier, status="completed", encounters=semis)
-    places = _places(_plan(range(1, 7), open_end, _drawn(main, (1, 2, 5, 6), first_id=10)))
+    final = _drawn(main, (1, 2, 5, 6), first_id=10)
+    places = _places(_plan(range(1, 7), open_end, final))
     assert ((places == 1).sum(axis=1) == 1).all()
+    # Seated by hand, without an edge, and the later playoff was made first.
+    nodes = [_node(1, FlowNodeKind.STAGE, main), _node(2, FlowNodeKind.STAGE, qualifier)]
+    assert refusal(_plan(range(1, 7), open_end, final, nodes=nodes)) is None
     assert refusal(_plan((1, 2, 3, 4), open_end)) == "failed"
 
     # A playoff that was called off before its first round ended leaves the title to the group.
