@@ -153,7 +153,7 @@ def walk_forward(rows: pd.DataFrame) -> pd.DataFrame:
 
 
 def log_loss(y: pd.Series, p: pd.Series | np.ndarray) -> float:
-    return float(-np.mean(np.where(y == 1.0, np.log(p), np.log1p(-p))))
+    return float(-np.mean(np.where(y.astype(bool), np.log(p), np.log1p(-p))))
 
 
 def since_fit(rows: pd.DataFrame) -> pd.DataFrame:
@@ -225,13 +225,13 @@ async def _main(write: bool) -> None:
     fit, walked = train(rows, None), walk_forward(rows)
     passed = checks(rows, walked, fit)
     print(
-        f"outcomes {fit.outcomes}, raised {int(raised(known(rows, None)).sum())}, answers {int((rows['answer'] != 0).sum())}"
+        f"outcomes {fit.outcomes}, raised {int(raised(known(rows, None)).sum())}, answers {int(rows['answer'].astype(bool).sum())}"
     )
     print(
         f"walk-forward log loss {log_loss(walked['y'], walked['estimate']):.4f}, "
         f"constant {log_loss(walked['y'], walked['base']):.4f}, over {len(walked)} players"
     )
-    answered = walked[walked["answer"] != 0.0]
+    answered = walked[walked["answer"].astype(bool)]
     if not answered.empty:
         print(
             f"players with an answer: log loss {log_loss(answered['y'], answered['answered_estimate']):.4f} after it, "
