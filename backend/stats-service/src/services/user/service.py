@@ -37,6 +37,7 @@ from shared.services.division_grid.resolution import (
 )
 from shared.services.person_display import load_person_displays
 from shared.services.realtime import Resource, resource_generation
+from shared.services.tournament.visibility import community_tournament_ids_subquery
 from shared.services.user_cache import (
     COMPARE_GENERATIONS,
     tournament_generations,
@@ -721,7 +722,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare_population:v2:{self.discipline}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare_population:v3:{self.discipline}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -753,7 +754,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
+            "backend:user_compare:v7:{id}:{self.discipline}:{baseline}:{target_user_id}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{grid_version}"
         ),
         lock=True,
@@ -1004,7 +1005,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_character_compare_baseline:v1:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
+            "backend:user_character_compare_baseline:v2:{self.discipline}:{hero_id}:{map_id}:{role}:{div_min}:{div_max}:"
             "{tournament_id}:{workspace_id}:{stats_key}:{grid_version}"
         ),
         lock=True,
@@ -1058,7 +1059,7 @@ class UserService(DisciplineQueries):
         generations=COMPARE_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_character_compare:v6:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
+            "backend:user_character_compare:v7:{id}:{self.discipline}:{baseline}:{target_user_id}:{left_hero_id}:"
             "{right_hero_id}:{map_id}:{role}:{div_min}:{div_max}:{tournament_id}:{workspace_id}:"
             "{stats_key}:{grid_version}"
         ),
@@ -1231,7 +1232,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.user_profile_cache_ttl,
-        key="backend:user_profile:v3:{id}:{self._discipline}:{workspace_id}:native",
+        key="backend:user_profile:v4:{id}:{self._discipline}:{workspace_id}:native",
     )
     async def get_profile(
         self,
@@ -1264,6 +1265,7 @@ class UserService(DisciplineQueries):
                 schemas.CharacterPlaytimePaginationParams(user_id=user.id, sort="playtime", order="desc"),
                 discipline=self.discipline,
                 workspace_id=workspace_id,
+                tournament_ids=community_tournament_ids_subquery(workspace_id),
             )
 
         teams, played = await self._played_tournaments(session, user.id, workspace_id)
@@ -1529,7 +1531,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_tournaments:v5:{id}:{self._discipline}:{workspace_id}:native",
+        key="backend:user_tournaments:v6:{id}:{self._discipline}:{workspace_id}:native",
     )
     async def get_tournaments(
         self, session: AsyncSession, id: int, workspace_id: int | None = None, *, grid: DivisionGrid | None
@@ -2081,7 +2083,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_characters:v3:{id}:{self.discipline}:{workspace_id}:{tournament_id}:{stats_key}:{params.page}:{params.per_page}",
+        key="backend:user_characters:v4:{id}:{self.discipline}:{workspace_id}:{tournament_id}:{stats_key}:{params.page}:{params.per_page}",
         lock=True,
     )
     async def _get_heroes_cached(
@@ -2234,7 +2236,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_teammates:v3:{id}:{self.discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}",
+        key="backend:user_teammates:v4:{id}:{self.discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}",
     )
     async def get_best_teammates(
         self,
@@ -2270,7 +2272,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_rivals:v1:{id}:{self.discipline}:{workspace_id}:{limit}",
+        key="backend:user_rivals:v2:{id}:{self.discipline}:{workspace_id}:{limit}",
     )
     async def get_rivals(
         self, session: AsyncSession, id: int, *, limit: int, workspace_id: int | None = None
@@ -2300,7 +2302,7 @@ class UserService(DisciplineQueries):
         generations=user_generations("{user_id}"),
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_encounters:v10:{user_id}:{self._discipline}:{workspace_id}:{params.page}:{params.per_page}:"
+            "backend:user_encounters:v11:{user_id}:{self._discipline}:{workspace_id}:{params.page}:{params.per_page}:"
             "{params.sort}:{params.order}:{params.entities}:{result_filter}:{stage}:{mvp1}:{has_logs}:{opponent}"
         ),
         lock=True,
@@ -2357,7 +2359,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=user_generations("{user_id}"),
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_matches_summary:v2:{user_id}:{self.discipline}:{workspace_id}:{opponents_limit}",
+        key="backend:user_matches_summary:v3:{user_id}:{self.discipline}:{workspace_id}:{opponents_limit}",
     )
     async def get_matches_summary(
         self,

@@ -36,25 +36,26 @@ var PublicReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/statistics/season", Queue: "rpc.stats.statistics.season", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/records", Queue: "rpc.stats.statistics.records", Query: []string{"discipline", "workspace_id"}, Auth: edge.AuthNone},
 	// --- users (literals + /{id}/...; the directory and the bare /{name} slug resolution are app-service's
-	// app.ReadRoutes, whose /{name} the /overview literals out-rank by ServeMux specificity) ---
+	// app.ReadRoutes, whose /{name} the /overview literals out-rank by ServeMux specificity). AuthOptional on every
+	// read about one player: the worker 404s a hidden workspace or tournament. ---
 	{Method: "GET", Pattern: "/api/v1/users/overview", Queue: "rpc.stats.users.overview", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/overview/stats", Queue: "rpc.stats.users.overview_stats", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/overview/catalog", Queue: "rpc.stats.users.overview_catalog", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare", Queue: "rpc.stats.users.compare", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare/characters", Queue: "rpc.stats.users.compare_characters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/profile", Queue: "rpc.stats.users.get_profile", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/draft-card", Queue: "rpc.stats.users.draft_card", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/profile", Queue: "rpc.stats.users.get_profile", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/draft-card", Queue: "rpc.stats.users.draft_card", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/tournaments", Queue: "rpc.stats.users.tournaments", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/tournaments/{tournament_id}", Queue: "rpc.stats.users.tournament", IDParam: "id", Path: []string{"tournament_id"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/tournaments/{tournament_id}/encounters", Queue: "rpc.stats.users.tournament_encounters", IDParam: "id", Path: []string{"tournament_id"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/tournaments/{tournament_id}/leaderboard", Queue: "rpc.stats.users.tournament_leaderboard", IDParam: "id", Path: []string{"tournament_id"}, Query: []string{"stat"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/maps", Queue: "rpc.stats.users.maps", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/maps/summary", Queue: "rpc.stats.users.maps_summary", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/encounters", Queue: "rpc.stats.users.encounters", IDParam: "id", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/matches/summary", Queue: "rpc.stats.users.matches_summary", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/encounters", Queue: "rpc.stats.users.encounters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/matches/summary", Queue: "rpc.stats.users.matches_summary", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/characters", Queue: "rpc.stats.users.characters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/teammates", Queue: "rpc.stats.users.teammates", IDParam: "id", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/users/{id}/rivals", Queue: "rpc.stats.users.rivals", IDParam: "id", Query: []string{"discipline", "workspace_id", "limit"}, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/teammates", Queue: "rpc.stats.users.teammates", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/rivals", Queue: "rpc.stats.users.rivals", IDParam: "id", Query: []string{"discipline", "workspace_id", "limit"}, Auth: edge.AuthOptional},
 }
 
 // AchievementsSubtreeRoutes is mounted at /api/v1/achievements/ via the

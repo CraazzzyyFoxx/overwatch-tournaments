@@ -2,8 +2,8 @@
 
 Re-exports ``shared.rpc.common`` — the gateway envelope/param-decoding
 plumbing is identical across every typed-RPC service and lives there as the
-single source of truth. ``require_discipline``/``optional_discipline``, ``gate_tournament``
-(which wraps ``shared.services.tournament.visibility``) and ``analytics_context`` serve the public statistics reads.
+single source of truth. ``require_discipline``/``optional_discipline``, ``gate_tournament``/``gate_workspace``
+(which wrap ``shared.services.tournament.visibility``) and ``analytics_context`` serve the public statistics reads.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from shared.rpc.common import (
 from shared.rpc.common import (
     envelope as _envelope,
 )
-from shared.services.tournament.visibility import ensure_tournament_viewable
+from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
 from shared.services.workspace_scope import (
     WorkspaceContext,
     WorkspaceScope,
@@ -58,6 +58,7 @@ __all__ = (
     "actor",
     "optional_actor",
     "gate_tournament",
+    "gate_workspace",
     "require_active",
     "require_superuser",
     "require_id",
@@ -132,6 +133,17 @@ async def gate_tournament(session: Any, data: dict[str, Any], tournament_id: int
     if tournament_id is None:
         return
     await ensure_tournament_viewable(session, optional_actor(data), int(tournament_id))
+
+
+async def gate_workspace(session: Any, data: dict[str, Any]) -> None:
+    """404 ``?workspace_id=`` of a hidden workspace for an ineligible viewer, before any cached read.
+
+    No-op for ``all`` or no workspace: reads about one player leave hidden workspaces out there for everyone. The route
+    must be AuthOptional so identity reaches here; without one the viewer is anonymous.
+    """
+    workspace_id = q_workspace_id(data)
+    if workspace_id is not None:
+        await ensure_workspace_viewable(session, optional_actor(data), workspace_id)
 
 
 async def analytics_context(session: Any, scope: WorkspaceScope | None, discipline: str | None) -> WorkspaceContext:

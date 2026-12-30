@@ -17,6 +17,7 @@ from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from shared.services.cache_generations import versioned
+from shared.services.tournament.visibility import community_scope
 from shared.services.user_cache import RARITY_GENERATIONS
 from src.core import config
 
@@ -273,9 +274,11 @@ class AchievementQueries:
         """
         rarity_map = await self._get_rarity_map(session, workspace_id=workspace_id)
 
-        query = sa.select(AchievementRule).where(AchievementRule.enabled.is_(True)).order_by(AchievementRule.id)
-        if workspace_id:
-            query = query.where(AchievementRule.workspace_id == workspace_id)
+        query = (
+            sa.select(AchievementRule)
+            .where(AchievementRule.enabled.is_(True), community_scope(AchievementRule.workspace_id, workspace_id))
+            .order_by(AchievementRule.id)
+        )
         if discipline is not None:
             query = query.where(AchievementRule.discipline == discipline)
 
@@ -419,7 +422,10 @@ class AchievementQueries:
             )
             .select_from(effective_rows)
             .join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id)
-            .where(AchievementRule.enabled.is_(True))
+            .where(
+                AchievementRule.enabled.is_(True),
+                community_scope(AchievementRule.workspace_id, workspace_id, tournament_id),
+            )
         )
 
         if tournament_id is not None:

@@ -21,9 +21,16 @@ Cache note: public read serializers are cashews-cached WITHOUT the viewer.
 ``assert_tournament_viewable`` / ``ensure_tournament_viewable`` read the
 tournament fresh (uncached) and must be called BEFORE any cached read, so an
 ineligible viewer is rejected before the shared cache is consulted.
+
+Reads about one PLAYER span tournaments and are cached without the viewer too, so
+they never filter by viewer: ``community_scope`` leaves hidden workspaces out of
+the all-communities scope for everyone, and a read scoped to one workspace is
+gated by ``ensure_workspace_viewable`` first.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +52,10 @@ __all__ = (
     "can_view_workspace_tournaments",
     "assert_tournament_viewable",
     "ensure_tournament_viewable",
+    "ensure_workspace_viewable",
     "admin_visible_workspace_ids",
+    "community_scope",
+    "community_tournament_ids_subquery",
     "visible_tournaments_predicate",
     "visible_tournament_ids_subquery",
     "completed_encounters_clauses",
@@ -149,6 +159,13 @@ async def ensure_tournament_viewable(session: AsyncSession, user: AuthUser | Non
     await _gate(session, user, row, workspace_is_hidden=row.workspace_is_hidden)
 
 
+async def ensure_workspace_viewable(session: AsyncSession, user: AuthUser | None, workspace_id: int) -> None:
+    """404 unless ``user`` may read the tournaments of ``workspace_id``; a missing workspace gets the same 404."""
+    hidden = await session.scalar(sa.select(Workspace.is_hidden).where(Workspace.id == workspace_id))
+    if hidden is None or not can_view_workspace_tournaments(user, workspace_id, hidden):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
+
+
 async def _gate(
     session: AsyncSession,
     user: AuthUser | None,
@@ -182,6 +199,41 @@ def admin_visible_workspace_ids(user: AuthUser) -> list[int]:
     return [ws for ws in user.get_workspace_ids() if user.is_workspace_admin(ws)]
 
 
+def _outside_hidden_workspaces(
+    workspace_id_column: sa.ColumnElement[int], member_workspace_ids: Sequence[int] = ()
+) -> sa.ColumnElement[bool]:
+    """The row's workspace is not hidden, or is one of ``member_workspace_ids``."""
+    hidden_workspaces = sa.select(Workspace.id).where(Workspace.is_hidden.is_(True))
+    if member_workspace_ids:
+        hidden_workspaces = hidden_workspaces.where(Workspace.id.notin_(member_workspace_ids))
+    # An array, not NOT IN (subquery): PostgreSQL 19 plans that as an anti join it expects to return one row, and the
+    # nested loops it then picks turn a 0.3 s statistics read into 44 s.
+    return workspace_id_column != sa.all_(sa.func.array(hidden_workspaces.scalar_subquery()))
+
+
+def community_scope(
+    workspace_id_column: sa.ColumnElement[int], workspace_id: int | None, tournament_id: int | None = None
+) -> sa.ColumnElement[bool]:
+    """The rows a read about one player covers, by the workspace that owns them (see the cache note above).
+
+    One workspace's when ``workspace_id`` is given, else every workspace's that is not hidden. A read of one
+    ``tournament_id`` is not the all-communities scope: ``ensure_tournament_viewable`` decides it. The caller gates
+    both ids and filters by the tournament itself.
+    """
+    if workspace_id is not None:
+        return workspace_id_column == workspace_id
+    if tournament_id is not None:
+        return sa.true()
+    return _outside_hidden_workspaces(workspace_id_column)
+
+
+def community_tournament_ids_subquery(workspace_id: int | None) -> sa.Select[tuple[int]]:
+    """Ids of the tournaments of ``community_scope`` that are not hidden themselves."""
+    return sa.select(Tournament.id).where(
+        Tournament.is_hidden.is_(False), community_scope(Tournament.workspace_id, workspace_id)
+    )
+
+
 def visible_tournaments_predicate(user: AuthUser | None) -> sa.ColumnElement[bool]:
     """SQL predicate for list filtering. Apply to BOTH the page and count query.
 
@@ -213,15 +265,8 @@ def visible_tournaments_predicate(user: AuthUser | None) -> sa.ColumnElement[boo
     # viewers produce exactly one clause).
     tournament_visible = clauses[0] if len(clauses) == 1 else sa.or_(*clauses)
 
-    hidden_workspaces = sa.select(Workspace.id).where(Workspace.is_hidden.is_(True))
     member_workspace_ids = user.get_workspace_ids() if user is not None else []
-    if member_workspace_ids:
-        hidden_workspaces = hidden_workspaces.where(Workspace.id.notin_(member_workspace_ids))
-    # An array, not NOT IN (subquery): PostgreSQL 19 plans that as an anti join it expects to return one row, and the
-    # nested loops it then picks turn a 0.3 s statistics read into 44 s.
-    workspace_visible = Tournament.workspace_id != sa.all_(sa.func.array(hidden_workspaces.scalar_subquery()))
-
-    return sa.and_(tournament_visible, workspace_visible)
+    return sa.and_(tournament_visible, _outside_hidden_workspaces(Tournament.workspace_id, member_workspace_ids))
 
 
 def visible_tournament_ids_subquery(user: AuthUser | None):

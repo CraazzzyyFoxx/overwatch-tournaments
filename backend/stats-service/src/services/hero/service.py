@@ -1,3 +1,4 @@
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -142,6 +143,7 @@ class HeroService:
         *,
         discipline: str,
         workspace_id: int | None = None,
+        tournament_ids: sa.Select[tuple[int]] | None = None,
     ) -> pagination.Paginated[schemas.CharacterPlaytime]:
         """One game's character playtime shares — delegates to `CatalogEntityRepository.playtime`."""
         user_id: int | None = None if params.user_id == "all" else params.user_id
@@ -150,6 +152,7 @@ class HeroService:
             user_id=user_id,
             tournament_id=params.tournament_id,
             workspace_id=workspace_id,
+            tournament_ids=tournament_ids,
         )
         characters = sorted(characters, key=lambda row: float(row[1]), reverse=True)
         total = len(characters)

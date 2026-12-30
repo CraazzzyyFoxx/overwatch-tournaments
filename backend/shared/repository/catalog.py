@@ -110,6 +110,7 @@ class CatalogEntityRepository(BaseRepository[models.CatalogEntity]):
         user_id: int | typing.Literal["all"] | None = "all",
         tournament_id: int | None = None,
         workspace_id: int | None = None,
+        tournament_ids: sa.Select[tuple[int]] | None = None,
     ) -> Sequence[tuple[models.CatalogEntity, float]]:
         """Aggregated per-hero playtime share.
 
@@ -119,6 +120,8 @@ class CatalogEntityRepository(BaseRepository[models.CatalogEntity]):
         - ``user_id``: a specific user id, or ``"all"`` / ``None`` for everyone.
         - ``tournament_id``: restrict to one tournament.
         - ``workspace_id``: restrict to one workspace.
+        - ``tournament_ids``: the tournaments that count without a ``tournament_id``; by default those an anonymous
+          viewer may see.
 
         The caller is responsible for any sorting/pagination on the result —
         the dataset is intrinsically small (at most one row per hero).
@@ -134,7 +137,9 @@ class CatalogEntityRepository(BaseRepository[models.CatalogEntity]):
         if user_id is not None and user_id != "all":
             playtime_filters.append(lines.c.player_id == user_id)
         if tournament_id is None:
-            playtime_filters.append(lines.c.tournament_id.in_(visible_tournament_ids_subquery(None)))
+            if tournament_ids is None:
+                tournament_ids = visible_tournament_ids_subquery(None)
+            playtime_filters.append(lines.c.tournament_id.in_(tournament_ids))
         else:
             playtime_filters.append(lines.c.tournament_id == tournament_id)
         if workspace_id is not None:

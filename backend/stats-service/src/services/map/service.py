@@ -9,6 +9,7 @@ from shared import models
 from shared.core import pagination
 from shared.repository.stats_reads import duel_matches
 from shared.services.cache_generations import versioned
+from shared.services.tournament.visibility import community_scope
 from shared.services.user_cache import user_generations
 from src import schemas
 from src.core import config
@@ -32,7 +33,7 @@ class MapService:
         generations=user_generations("{id}"),
         ttl=config.settings.users_cache_ttl,
         key=(
-            "backend:user_maps:v2:{id}:{discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:"
+            "backend:user_maps:v3:{id}:{discipline}:{workspace_id}:{params.page}:{params.per_page}:{params.sort}:"
             "{params.order}:{params.query}:{params.fields}:{params.min_count}:"
             "{params.mode_id}:{params.tournament_id}:{params.entities}"
         ),
@@ -281,6 +282,7 @@ class MapService:
                 models.Player.is_substitution.is_(False),
             )
         )
+        in_scope = community_scope(matches.c.workspace_id, workspace_id, params.tournament_id)
         teamless = teamless_seat_ids(user_id).subquery("user_teamless_seats")
         teamless_sides = (
             sa.select(
@@ -296,7 +298,7 @@ class MapService:
                 ),
             )
         )
-        user_match_teams = sa.union(team_sides, teamless_sides).cte("user_match_teams")
+        user_match_teams = sa.union(team_sides.where(in_scope), teamless_sides.where(in_scope)).cte("user_match_teams")
 
         user_home_score = sa.case(
             (user_match_teams.c.user_is_home, user_match_teams.c.home_score),
@@ -327,18 +329,10 @@ class MapService:
             .group_by(models.CatalogEntity.id)
         )
 
-        if params.tournament_id or workspace_id:
+        if params.tournament_id:
             subquery_query = subquery_query.join(
                 models.Encounter, models.Encounter.id == user_match_teams.c.encounter_id
-            )
-
-            if params.tournament_id:
-                subquery_query = subquery_query.where(models.Encounter.tournament_id == params.tournament_id)
-
-            if workspace_id:
-                subquery_query = subquery_query.join(
-                    models.Tournament, models.Tournament.id == models.Encounter.tournament_id
-                ).where(models.Tournament.workspace_id == workspace_id)
+            ).where(models.Encounter.tournament_id == params.tournament_id)
 
         if params.mode_id:
             # The match's own mode, not the map's catalog parent: one map can be played in several modes.

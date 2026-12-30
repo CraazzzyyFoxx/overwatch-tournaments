@@ -3,6 +3,7 @@
 Each handler rebuilds its query-params model via ``build_query_model`` (or
 pulls ad-hoc scalars with ``_common.q*``), resolves the WorkspaceContext and
 calls one flow. Responses use the default ``exclude_none=False`` serialization.
+Every read about one player calls ``_common.gate_workspace`` first: a hidden workspace is its members' alone.
 The identity reads (directory, search, profile slug) are app-service's ``rpc.app.users.*``.
 """
 
@@ -126,6 +127,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _compare(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             stats = _stats(data)
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             ws = await c.analytics_context(session, _compare_scope(data), stats.discipline)
             qp = build_query_model(schemas.UserCompareQueryParams, data.get("query"))
@@ -144,6 +146,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _compare_characters(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             stats = _stats(data)
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             ws = await c.analytics_context(session, _compare_scope(data), stats.discipline)
             qp = build_query_model(schemas.UserCharacterCompareQueryParams, data.get("query"))
@@ -162,6 +165,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _get_profile(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = c.optional_discipline(data)
+            await c.gate_workspace(session, data)
             ws = await resolve_workspace_context(session, c.q_workspace_scope(data), discipline=discipline)
             # ``ws.normalizer`` is the one ``_roles_on_game_grid`` would otherwise rebuild (same workspace and game).
             return await UserService.of(discipline).get_profile(
@@ -179,6 +183,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             workspace_id = _ws_id(data)
             if workspace_id is None:
                 raise HTTPException(status_code=400, detail="workspace_id=all is not supported for the draft card")
+            await c.gate_workspace(session, data)
             return await stats.get_draft_card(session, c.require_id(data), workspace_id=workspace_id)
 
         return await c.envelope(logger, "users.draft_card", op, session_factory=_SF)
@@ -189,6 +194,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             # Optional game (spec §6.6, §8.1): absent or "all" lists every game's tournaments, each naming its own.
             discipline = c.optional_discipline(data)
             stats = UserService.of(discipline)
+            await c.gate_workspace(session, data)
             ws = await resolve_workspace_context(session, c.q_workspace_scope(data), discipline=discipline)
             return await stats.get_tournaments(session, c.require_id(data), workspace_id=ws.id, grid=ws.grid)
 
@@ -241,6 +247,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _maps(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = c.require_discipline(data)
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             qp = build_query_model(schemas.UserMapsSearchQueryParams[_MAPS_SORT], data.get("query"))
             return await map_service.get_top_user(
@@ -257,6 +264,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _maps_summary(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = c.require_discipline(data)
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             qp = build_query_model(schemas.UserMapsSearchQueryParams[_MAPS_SORT], data.get("query"))
             return await map_service.get_top_user_summary(
@@ -278,6 +286,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             if mvp1 and discipline is None:
                 # MVP placement is ranked on one game's facts.
                 raise HTTPException(status_code=422, detail="mvp1 requires discipline")
+            await c.gate_workspace(session, data)
             stats = UserService.of(discipline)
             qp = build_query_model(pagination.PaginationSortQueryParams[_ENCOUNTER_SORT], data.get("query"))
             return await stats.get_encounters_by_user(
@@ -298,6 +307,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _matches_summary(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             stats = _stats(data)
+            await c.gate_workspace(session, data)
             return await stats.get_matches_summary(session, c.require_id(data), workspace_id=_ws_id(data))
 
         return await c.envelope(logger, "users.matches_summary", op, session_factory=_SF)
@@ -306,6 +316,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _characters(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             stats = _stats(data)
+            await c.gate_workspace(session, data)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             qp = build_query_model(pagination.PaginationQueryParams, data.get("query"))
             raw_stats = c.q(data, "stats") or []
@@ -328,6 +339,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     @broker.subscriber("rpc.stats.users.teammates", channel=channel)
     async def _teammates(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
+            await c.gate_workspace(session, data)
             qp = build_query_model(pagination.PaginationSortQueryParams[_TEAMMATES_SORT], data.get("query"))
             return await _stats(data).get_best_teammates(
                 session,
@@ -341,6 +353,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     @broker.subscriber("rpc.stats.users.rivals", channel=channel)
     async def _rivals(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
+            await c.gate_workspace(session, data)
             qp = build_query_model(schemas.UserRivalsQueryParams, data.get("query"))
             return await _stats(data).get_rivals(session, c.require_id(data), limit=qp.limit, workspace_id=_ws_id(data))
 

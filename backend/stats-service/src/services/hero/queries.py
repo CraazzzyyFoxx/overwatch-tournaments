@@ -18,7 +18,7 @@ from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
 from shared.repository.stats_queries import stat_value
 from shared.repository.stats_reads import duel_matches
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
-from shared.services.tournament.visibility import visible_tournament_ids_subquery
+from shared.services.tournament.visibility import community_scope, visible_tournament_ids_subquery
 from src.services.discipline_queries import DisciplineQueries
 
 __all__ = ("HeroQueries",)
@@ -90,10 +90,9 @@ class HeroQueries(DisciplineQueries):
                 models.Encounter.tournament_id == tournament_id
             )
 
-        if workspace_id is not None:
-            overall_play_time_subquery = overall_play_time_subquery.join(
-                models.Tournament, models.Tournament.id == models.Encounter.tournament_id
-            ).where(models.Tournament.workspace_id == workspace_id)
+        overall_play_time_subquery = overall_play_time_subquery.where(
+            community_scope(models.Encounter.workspace_id, workspace_id, tournament_id)
+        )
 
         query = (
             sa.select(
@@ -124,10 +123,7 @@ class HeroQueries(DisciplineQueries):
         if tournament_id is not None:
             query = query.where(models.Encounter.tournament_id == tournament_id)
 
-        if workspace_id is not None:
-            query = query.join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id).where(
-                models.Tournament.workspace_id == workspace_id
-            )
+        query = query.where(community_scope(models.Encounter.workspace_id, workspace_id, tournament_id))
 
         query = query.group_by(models.CatalogEntity.id, self._matches.c.map_entity_id).order_by(
             sa.text("playtime DESC")
@@ -181,20 +177,13 @@ class HeroQueries(DisciplineQueries):
                     self._matches.c.map_entity_id.in_(maps_ids),
                     # Mix stats live only inside the mix (mix encounters have no tournament).
                     self._matches.c.tournament_id.is_not(None),
+                    community_scope(self._matches.c.workspace_id, workspace_id, tournament_id),
                 )
             )
         )
 
-        if tournament_id is not None or workspace_id is not None:
-            hero_match_q = hero_match_q.join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
-
-            if tournament_id is not None:
-                hero_match_q = hero_match_q.where(models.Encounter.tournament_id == tournament_id)
-
-            if workspace_id is not None:
-                hero_match_q = hero_match_q.join(
-                    models.Tournament, models.Tournament.id == models.Encounter.tournament_id
-                ).where(models.Tournament.workspace_id == workspace_id)
+        if tournament_id is not None:
+            hero_match_q = hero_match_q.where(self._matches.c.tournament_id == tournament_id)
 
         hero_match = hero_match_q.cte("hero_match")
 

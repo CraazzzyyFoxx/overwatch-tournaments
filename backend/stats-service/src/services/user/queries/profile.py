@@ -16,7 +16,7 @@ from shared.repository.participant_result import is_member_tournament_row
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import tournament_effective_version_id_expr
-from shared.services.tournament.visibility import visible_tournament_ids_subquery
+from shared.services.tournament.visibility import community_scope, community_tournament_ids_subquery
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
 
@@ -107,10 +107,10 @@ class UserProfileQueries(DisciplineQueries):
 
     def _in_tournament_scope(self, query: sa.Select, workspace_id: int | None) -> sa.Select:
         """``query`` (its encounter joined) kept to this game's tournaments, and to the workspace's when given."""
-        query = query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id).where(
-            *self.discipline_filter(models.Tournament.discipline)
+        return query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id).where(
+            *self.discipline_filter(models.Tournament.discipline),
+            community_scope(models.Tournament.workspace_id, workspace_id),
         )
-        return query if workspace_id is None else query.where(models.Tournament.workspace_id == workspace_id)
 
     async def get_teams(
         self,
@@ -132,6 +132,7 @@ class UserProfileQueries(DisciplineQueries):
             models.WorkspaceMember.player_id == user_id,
             models.Player.is_substitution.is_(False),
             models.Tournament.is_hidden.is_(False),
+            community_scope(models.Tournament.workspace_id, workspace_id),
             played_encounter,
             is_member_tournament_row(),
         )
@@ -154,9 +155,6 @@ class UserProfileQueries(DisciplineQueries):
             .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
             .where(sa.and_(*scope))
         )
-        if workspace_id is not None:
-            total_query = total_query.where(models.Tournament.workspace_id == workspace_id)
-            query = query.where(models.Tournament.workspace_id == workspace_id)
 
         query = params.apply_pagination_sort(query, models.Team)
         result = await session.scalars(query)
@@ -184,11 +182,10 @@ class UserProfileQueries(DisciplineQueries):
             .where(
                 models.Tournament.id.in_(played),
                 models.Tournament.is_hidden.is_(False),
+                community_scope(models.Tournament.workspace_id, workspace_id, tournament_id),
                 *self.discipline_filter(models.Tournament.discipline),
             )
         )
-        if workspace_id is not None:
-            query = query.where(models.Tournament.workspace_id == workspace_id)
         if tournament_id is not None:
             query = query.where(models.Tournament.id == tournament_id)
         return (await session.scalars(query)).all()
@@ -228,11 +225,10 @@ class UserProfileQueries(DisciplineQueries):
             .where(
                 models.WorkspaceMember.player_id == user_id,
                 models.ParticipantResult.placement.is_not(None),
+                community_scope(models.Tournament.workspace_id, workspace_id),
                 *self.discipline_filter(models.Tournament.discipline),
             )
         )
-        if workspace_id is not None:
-            query = query.where(models.Tournament.workspace_id == workspace_id)
         # ``placement IS NOT NULL`` above.
         rows = typing.cast(typing.Iterable[tuple[int, int, int]], await session.execute(query))
         return {tournament_id: (placement, size) for tournament_id, placement, size in rows}
@@ -300,7 +296,7 @@ class UserProfileQueries(DisciplineQueries):
         scoped = [
             q.where(
                 models.Tournament.discipline == self.discipline,
-                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
             for q in (team_sides, teamless_sides)
         ]
@@ -420,7 +416,7 @@ class UserProfileQueries(DisciplineQueries):
                 # so exclude unconditionally; admins/allowlisted view hidden
                 # tournaments through the gated tournament pages instead.
                 models.Tournament.is_hidden.is_(False),
-                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
             # Newest event first by the tournament chronology (an undated tournament at its creation time).
             .order_by(*(c.desc() for c in tournament_chrono_key()))
@@ -706,7 +702,7 @@ class UserProfileQueries(DisciplineQueries):
         teammate_player = sa.orm.aliased(models.Player, name="teammate_player")
         self_member = sa.orm.aliased(models.WorkspaceMember, name="self_member")
         teammate_member = sa.orm.aliased(models.WorkspaceMember, name="teammate_member")
-        workspace_scope = [models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []
+        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
 
         shared_teams = (
             sa.select(
@@ -725,7 +721,7 @@ class UserProfileQueries(DisciplineQueries):
                 teammate_player.is_substitution.is_(False),
                 teammate_member.player_id != user_id,
                 models.Tournament.discipline == self.discipline,
-                *workspace_scope,
+                in_scope,
             )
             .distinct()
             .cte("shared_teams")
@@ -755,7 +751,7 @@ class UserProfileQueries(DisciplineQueries):
                 teammate_row.is_substitute.is_(False),
                 teammate_member.player_id != user_id,
                 models.Tournament.discipline == self.discipline,
-                *workspace_scope,
+                in_scope,
             )
             .distinct()
             .cte("shared_lobbies")
@@ -925,7 +921,7 @@ class UserProfileQueries(DisciplineQueries):
             .join(matches, sa.and_(matches.c.id == me.match_id, matches.c.workspace_id == wm.workspace_id))
             .where(
                 wm.player_id == user_id,
-                matches.c.tournament_id.in_(visible_tournament_ids_subquery(None)),
+                matches.c.tournament_id.in_(community_tournament_ids_subquery(workspace_id)),
                 *([matches.c.workspace_id == workspace_id] if workspace_id is not None else []),
             )
             .cte("rival_matches")

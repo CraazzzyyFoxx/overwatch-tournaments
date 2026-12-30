@@ -11,7 +11,7 @@ every call — on a statement whose text changes with the population size, so no
 is ever reused.
 
 The population is now a subquery. The only thing that must not change is WHICH
-users it covers, so that is what these tests pin, against a real (SQLite) database
+users it covers, so that is what these tests pin, against a real database
 and through ``compare_hero_candidates_select`` itself rather than a re-stated
 predicate. Each exclusion below is a clause someone added on purpose:
 substitutions and unfinished tournaments are out.
@@ -20,51 +20,28 @@ substitutions and unfinished tournaments are out.
 from __future__ import annotations
 
 import re
-import sys
-from pathlib import Path
+import uuid
+from typing import Any
 from unittest import TestCase
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-backend_root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(backend_root))
-sys.path.insert(0, str(backend_root / "stats-service"))
-
-
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB  # noqa: E402
-
-from shared import models  # noqa: E402
-from shared.core import enums  # noqa: E402
-from shared.division_grid import DivisionGrid  # noqa: E402
-from shared.models.catalog.role import CatalogRole, RoleDimension  # noqa: E402
-from shared.models.tournament.player_role import PlayerRole  # noqa: E402
-from shared.schemas.role import RoleRef  # noqa: E402
-from shared.testing import create_sqlite_tables  # noqa: E402
-from src.services.user.queries import _scope  # noqa: E402
-from src.services.user.queries.compare import UserCompareQueries  # noqa: E402
+from shared import models
+from shared.core import enums
+from shared.division_grid import DivisionGrid
+from shared.models.catalog.role import CatalogRole, RoleDimension
+from shared.models.tournament.player_role import PlayerRole
+from shared.schemas.role import RoleRef
+from shared.testing import ensure_test_postgres
+from shared.testing.db import postgres_psycopg_url
+from src.services.user.queries import _scope
+from src.services.user.queries.compare import UserCompareQueries
 
 compare_queries = UserCompareQueries.of("overwatch")
 
-
-@compiles(JSONB, "sqlite")
-def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-@compiles(ARRAY, "sqlite")
-def _compile_array_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-@compiles(sa.BigInteger, "sqlite")
-def _compile_bigint_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "INTEGER"
-
-
+# Names of the seeded rows; the database assigns their ids (``self.ids``).
 TOURNAMENT = 84
 OTHER_TOURNAMENT = 85
 OTHER_WORKSPACE_TOURNAMENT = 86
@@ -107,82 +84,101 @@ def _grid() -> DivisionGrid:
 
 class HeroCompareBaselineScopeTests(TestCase):
     def setUp(self) -> None:
-        tables = [
-            models.User.__table__,
-            models.WorkspaceMember.__table__,
-            models.Tournament.__table__,
-            models.Player.__table__,
-            PlayerRole.__table__,
-            CatalogRole.__table__,
-            RoleDimension.__table__,
-        ]
-        self.engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-        with self.engine.begin() as conn:
-            for schema in sorted({t.schema for t in tables if t.schema}):
-                conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
-            create_sqlite_tables(conn, tables)
-        self.session = Session(self.engine)
+        """One transaction, rolled back."""
+        ensure_test_postgres()
+        engine = sa.create_engine(postgres_psycopg_url())
+        self.addCleanup(engine.dispose)
+        self.session = Session(engine)
         self.addCleanup(self.session.close)
-        self.session.execute(
-            sa.insert(RoleDimension.__table__).values(
-                id=1, discipline="overwatch", code="player_role", name="Role", selection_mode="single", rated=True
-            )
-        )
-        role_ids = {ref: index for index, ref in enumerate((ROLE, OTHER_ROLE), 1)}
-        for ref, role_id in role_ids.items():
-            self.session.execute(
-                sa.insert(CatalogRole.__table__).values(
-                    id=role_id, dimension_id=1, code=ref.role, name=ref.role, attrs={}
+        tag = uuid.uuid4().hex[:10]
+        self.ids: dict[str, dict[int, int]] = {"workspace": {}, "tournament": {}, "user": {}}
+        roles = {
+            role.code: role
+            for role in self.session.scalars(
+                sa.select(CatalogRole)
+                .join(RoleDimension, RoleDimension.id == CatalogRole.dimension_id)
+                .where(
+                    RoleDimension.discipline == "overwatch",
+                    RoleDimension.code == ROLE.dimension,
+                    CatalogRole.code.in_((ROLE.role, OTHER_ROLE.role)),
+                    CatalogRole.workspace_id.is_(None),
                 )
             )
-
+        }
+        for key in (WORKSPACE, OTHER_WORKSPACE):
+            self.ids["workspace"][key] = self._add(models.Workspace(slug=f"w{key}-{tag}", name=f"w{key}")).id
+        teams: dict[int, int] = {}
         for tournament_id, workspace_id, finished in (
             (TOURNAMENT, WORKSPACE, True),
             (OTHER_TOURNAMENT, WORKSPACE, True),
             (UNFINISHED, WORKSPACE, False),
             (OTHER_WORKSPACE_TOURNAMENT, OTHER_WORKSPACE, True),
         ):
-            self.session.execute(
-                sa.insert(models.Tournament.__table__).values(
-                    id=tournament_id,
-                    workspace_id=workspace_id,
+            tournament = self._add(
+                models.Tournament(
+                    workspace_id=self.ids["workspace"][workspace_id],
                     name=f"T{tournament_id}",
-                    slug=f"t{tournament_id}",
+                    slug=f"t{tournament_id}-{tag}",
+                    status=enums.TournamentStatus.COMPLETED,
                     is_finished=finished,
                 )
             )
+            self.ids["tournament"][tournament_id] = tournament.id
+            teams[tournament_id] = self._add(
+                models.Team(tournament_id=tournament.id, name="team", balancer_name="team")
+            ).id
+        members: dict[int, int] = {}
         for user_id in (*(row[0] for row in _ROSTER), NEVER_PLAYED):
-            self.session.execute(sa.insert(models.User.__table__).values(id=user_id, name=f"user{user_id}"))
-            self.session.execute(
-                sa.insert(models.WorkspaceMember.__table__).values(
-                    id=user_id,
-                    workspace_id=OTHER_WORKSPACE if user_id == OTHER_WORKSPACE_ONLY else WORKSPACE,
-                    player_id=user_id,
+            self.ids["user"][user_id] = self._add(models.User(name=f"zz{tag}-{user_id}")).id
+            workspace = OTHER_WORKSPACE if user_id == OTHER_WORKSPACE_ONLY else WORKSPACE
+            members[user_id] = self._add(
+                models.WorkspaceMember(
+                    workspace_id=self.ids["workspace"][workspace], player_id=self.ids["user"][user_id]
                 )
-            )
+            ).id
         for user_id, tournament_id, role, substitution in _ROSTER:
-            self.session.execute(
-                sa.insert(models.Player.__table__).values(
-                    id=user_id,
+            player = self._add(
+                models.Player(
                     name=f"user{user_id}",
                     rank=100,
-                    tournament_id=tournament_id,
-                    workspace_member_id=user_id,
-                    team_id=1,
+                    tournament_id=self.ids["tournament"][tournament_id],
+                    workspace_member_id=members[user_id],
+                    team_id=teams[tournament_id],
                     is_substitution=substitution,
                 )
             )
+            leaf = roles[role.role]
             self.session.execute(
-                sa.insert(PlayerRole.__table__).values(player_id=user_id, dimension_id=1, role_id=role_ids[role])
+                sa.insert(PlayerRole.__table__).values(
+                    player_id=player.id, dimension_id=leaf.dimension_id, role_id=leaf.id
+                )
             )
-        self.session.commit()
 
-    def _candidates(self, **filters: object) -> set[int]:
+    def _add(self, row: Any) -> Any:
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def _scoped(self, filters: dict[str, Any]) -> dict[str, Any]:
+        """``filters`` with the ids of the workspace and tournament they name."""
+        return filters | {
+            f"{kind}_id": self.ids[kind][filters[f"{kind}_id"]]
+            for kind in ("workspace", "tournament")
+            if filters.get(f"{kind}_id") is not None
+        }
+
+    def _seeded(self, query: sa.Select) -> set[int]:
+        """The seeded users ``query`` finds; the database holds others too."""
+        names = {user_id: name for name, user_id in self.ids["user"].items()}
+        return {names[user_id] for user_id in self.session.scalars(query) if user_id in names}
+
+    def _candidates(self, **filters: Any) -> set[int]:
         """Run the real helper the statement embeds."""
-        select = compare_queries.compare_hero_candidates_select(user_ids=None, grid=_grid(), **filters)  # type: ignore[arg-type]
-        return {int(row[0]) for row in self.session.execute(select)}
+        return self._seeded(
+            compare_queries.compare_hero_candidates_select(user_ids=None, grid=_grid(), **self._scoped(filters))
+        )
 
-    def _population(self, **filters: object) -> set[int]:
+    def _population(self, **filters: Any) -> set[int]:
         """The set the caller used to resolve for itself — what must not change."""
         query = sa.select(models.User.id)
         if any(value is not None for value in filters.values()):
@@ -191,10 +187,10 @@ class HeroCompareBaselineScopeTests(TestCase):
                     models.User.id,
                     discipline="overwatch",
                     grid=_grid(),
-                    **filters,  # type: ignore[arg-type]
+                    **self._scoped(filters),
                 )
             )
-        return {int(row[0]) for row in self.session.execute(query)}
+        return self._seeded(query)
 
     def test_the_cohort_excludes_every_row_it_is_meant_to(self) -> None:
         self.assertEqual({QUALIFIES}, self._candidates(**_FILTER_SETS[0]))
@@ -232,19 +228,16 @@ class HeroCompareBaselineScopeTests(TestCase):
     def test_an_explicit_list_is_still_honoured(self) -> None:
         self.assertEqual(
             {QUALIFIES, NEVER_PLAYED},
-            {
-                int(row[0])
-                for row in self.session.execute(
-                    compare_queries.compare_hero_candidates_select(
-                        user_ids=[QUALIFIES, NEVER_PLAYED],
-                        role=ROLE,
-                        div_min=None,
-                        div_max=None,
-                        tournament_id=TOURNAMENT,
-                        grid=_grid(),
-                    )
+            self._seeded(
+                compare_queries.compare_hero_candidates_select(
+                    user_ids=[self.ids["user"][QUALIFIES], self.ids["user"][NEVER_PLAYED]],
+                    role=ROLE,
+                    div_min=None,
+                    div_max=None,
+                    tournament_id=self.ids["tournament"][TOURNAMENT],
+                    grid=_grid(),
                 )
-            },
+            ),
             msg="an explicit list must win over the cohort filters, unchanged",
         )
 

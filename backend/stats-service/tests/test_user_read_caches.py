@@ -254,7 +254,7 @@ class CharactersCacheTests(_CacheTestBase):
         compute.assert_awaited_once()
         # Versioned (rows gained fields).
         self.assertTrue(stored)
-        self.assertTrue(all(key.startswith("backend:user_characters:v3:101:") for key in stored), stored)
+        self.assertTrue(all(key.startswith("backend:user_characters:v4:101:") for key in stored), stored)
 
     async def test_stats_order_and_duplicates_share_one_key(self) -> None:
         get_user, svc, compute, records = self._patch_deps()
@@ -325,7 +325,7 @@ class VersionedEncounterFamiliesTests(_CacheTestBase):
             await read()
             stored = sorted([key async for key in cache.scan("backend:*")])
             self.assertEqual(
-                ["backend:user_encounters:v10:404:", "backend:user_tournament_encounters:v10:404:"],
+                ["backend:user_encounters:v11:404:", "backend:user_tournament_encounters:v10:404:"],
                 [key[: key.index("404:") + 4] for key in stored],
             )
             await read()

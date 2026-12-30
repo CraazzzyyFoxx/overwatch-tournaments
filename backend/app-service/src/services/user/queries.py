@@ -10,6 +10,7 @@ from shared import models
 from shared.core import pagination, utils
 from shared.core.social import GAME_PROVIDERS, SocialProvider, normalize_social_handle
 from shared.services.search import matching_players
+from shared.services.tournament.visibility import community_scope
 
 __all__ = ("MIN_SEARCH_LENGTH", "UserIdentityQueries", "queries", "user_entities")
 
@@ -63,8 +64,9 @@ class UserIdentityQueries:
         """The ``limit`` closest players ``query`` finds (:func:`matching_players`), with ``total``, how many it finds.
 
         Of equally close players the one with more tournaments goes first. ``tournaments_count`` is the number the
-        directory shows: finished tournaments the player was no substitute in. A hidden one counts for nobody, or
-        the number, and the order alone, would give it away.
+        directory shows: finished tournaments the player was no substitute in. A hidden one, or one of a hidden
+        workspace unless ``workspace_id`` names it, counts for nobody, or the number, and the order alone, would give
+        it away.
         """
         if len(query.strip()) < MIN_SEARCH_LENGTH:
             return []
@@ -78,10 +80,9 @@ class UserIdentityQueries:
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
                 models.Tournament.is_hidden.is_(False),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
         )
-        if workspace_id is not None:
-            played = played.where(models.Tournament.workspace_id == workspace_id)
         tournaments_count = played.correlate(models.User).scalar_subquery().label("tournaments_count")
         stmt = (
             sa.select(
