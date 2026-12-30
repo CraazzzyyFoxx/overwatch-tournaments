@@ -91,8 +91,11 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
 | `wal.sh check`, `wal.sh base` | monitoring host, cron | nightly: restore the newest base with all WAL since, delete what is no longer needed, take the next base |
 
 - **`max_slot_wal_keep_size` is 8 GB.** That is about 20 days at 0.4 GB a day, with room for a migration that rewrites
-  the database (1.4 GB) several times. With the usual 2 GB of WAL on top it leaves over 30 of the 44 GB free on
-  production. Past it production drops the WAL and the slot is lost: the database is never at risk.
+  the database (1.4 GB) several times. Past it production drops the WAL and the slot is lost.
+- **It limits what the slot keeps, not the disk.** PostgreSQL applies it only when a checkpoint ends: one starts every 5
+  minutes or after about 2 GB of WAL (`max_wal_size`). Between two of them `pg_wal` can grow past 8 GB, by as much as is
+  written meanwhile. 44 GB are free on production, so there is room, but the disk is what to watch: `HostDiskSpaceLow`
+  fires below 15 %, about 14 GB.
 - **Every base of the last seven days stays, and the newest one before them,** so that any moment of the week has a base
   to start from. With one a night that is nine at most: 9 × 1.5 GB, 3 GB of WAL and one copy for the check are about
   18 GB. Each base beyond the nightly one, after a lost slot or by hand, adds 1.5 GB for a week. Nothing is deleted until
@@ -113,14 +116,15 @@ days. **Installed or not:** `systemctl is-active owt-wal` on the monitoring host
   1 GB of memory, no network, removed afterwards, and never while `restore-check.sh` restores.
 - **While the monitoring host is down, the only alert is that it is down:** production posts it to Discord
   ([`monitoring/README.md`](../monitoring/README.md)). The stream stands still then, the dumps go on, and production
-  drops the WAL past 8 GB.
+  drops the WAL past 8 GB at the next checkpoint.
 - **Releases** need no pause. `pg_basebackup` locks no table, so it does not take `/run/lock/owt-db.lock`, and a migration
   during it is only more WAL. It reads at most 20 MB/s.
 - **Images.** Nothing new runs on production, so `ops/cleanup` and Docker Hub's limits there do not matter. The
   monitoring host uses the `postgres` image `owt-copy` already runs.
 
 What somebody who broke into the monitoring host gets on production: one TCP address and a role that can only replicate.
-They can read the whole database, which that host holds anyway, drop or add slots (bounded by the 8 GB) and cause load.
+They can read the whole database, which that host holds anyway, drop or add slots (each cut to 8 GB at a checkpoint) and
+cause load.
 They cannot change or delete data. Three things make that true, keep all of them:
 
 - **An account of its own, not `root`.** An ssh key that may forward may also open unix sockets, whatever `permitopen`
@@ -195,9 +199,11 @@ docker exec db_postgres psql -U system -d postgres -c 'SELECT line_number, datab
   -c 'SHOW max_slot_wal_keep_size'
 ```
 
-**5. Production: the slot.** From here on production keeps WAL for the other side, so go on with step 6 at once.
+**5. Production: the slot.** From here on production keeps WAL for the other side, so go on with step 6 at once. The first
+command must show 25 GB or more available:
 
 ```bash
+df -h /
 docker exec db_postgres psql -U system -d postgres -c "SELECT pg_create_physical_replication_slot('wal_home', true)
   WHERE current_setting('max_slot_wal_keep_size') = '8GB'"
 ```
@@ -247,7 +253,11 @@ Check. The log says `streaming into …`, some minutes later `base ok` and then 
 ```bash
 docker exec db_postgres psql -U system -d postgres -c "SELECT active, wal_status, pg_size_pretty(safe_wal_size) AS left,
   pg_size_pretty(pg_current_wal_lsn() - restart_lsn) AS behind FROM pg_replication_slots WHERE slot_name = 'wal_home'"
+docker exec db_postgres psql -U system -d postgres -Atc 'SELECT pg_size_pretty(sum(size)) FROM pg_ls_waldir()'; df -h /
 ```
+
+The last two say what WAL takes on production's disk now and what is free. Look again the next day: the first must stay
+around 2 GB at most while the stream runs.
 
 Then time a restore to the last change (below, step 1) and write the result here: how long it takes is not known before.
 Remove it afterwards, or the next one refuses to start: `docker rm -fv owt-wal-restore; rm -rf "$HOME/restore"`.
