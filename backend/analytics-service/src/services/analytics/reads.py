@@ -163,6 +163,7 @@ def _anomaly_to_pydantic(
             confidence=(float(payload["confidence"]) if payload.get("confidence") is not None else None),
             reasons=reasons,
             encounter_id=int(raw_encounter_id) if raw_encounter_id is not None else None,
+            verdict=payload.get("verdict"),
         )
     except TypeError, ValueError:
         return None
@@ -596,6 +597,11 @@ class AnalyticsReadFlowsService:
             raise errors.ApiHTTPException(
                 status_code=404,
                 detail=[errors.ApiExc(code="not_found", msg="Analytics is not available for this tournament.")],
+            )
+        if not await self.player_anomalies.list_by_tournament(session, tournament_id, player_id=player_id, kind=kind):
+            raise errors.ApiHTTPException(
+                status_code=404,
+                detail=[errors.ApiExc(code="not_found", msg="There is no such flag.")],
             )
         existing = await self.feedback.get_by_key(
             session,

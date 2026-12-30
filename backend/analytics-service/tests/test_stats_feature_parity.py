@@ -282,7 +282,7 @@ async def _native_scores_roster_attribution_and_analytics_reads(stats_parity_dat
                 sa.insert(models.AnalyticsPlayerAnomaly).values(
                     tournament_id=ids["tournament"],
                     player_id=ids["roster_player"],
-                    kind="smurf",
+                    kind="underrated",
                     score=0.9,
                     confidence=0.8,
                     reasons=["native"],

@@ -4,8 +4,8 @@ Bespoke, non-job mutations: manual shift override (``POST /analytics/shift``) an
 anomaly-feedback upsert (``POST /v2/player-anomalies/feedback``). Heavier compute
 lives behind job-control (``jobs_control.py``). Wired from ``serve_rpc.py``.
 
-Auth: all require a global ``analytics.update`` permission (gateway
-``AuthRequired`` + ``has_permission``).
+Auth: the shift needs the global ``analytics.update``; feedback needs it in the
+tournament's own workspace, the same right that shows the flags there.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any
 
 from faststream.rabbit.annotations import RabbitMessage
 
+from shared.services.workspace_scope import get_tournament_workspace_id
 from src import schemas
 from src.core import db
 from src.schemas.ml import AnomalyFeedbackBody, AnomalyFeedbackRow
@@ -39,8 +40,9 @@ def register(broker: Any, logger: Any) -> None:
     async def _feedback_submit(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.actor(data)
-            c.require_permission(user, "analytics", "update")
+            c.require_active(user)
             body = AnomalyFeedbackBody.model_validate(c.payload(data))
+            c.require_analytics_update(user, await get_tournament_workspace_id(session, body.tournament_id))
             reviewer_id = int(user.id) if getattr(user, "id", None) is not None else None
             row = await flows_service.upsert_feedback(
                 session,
