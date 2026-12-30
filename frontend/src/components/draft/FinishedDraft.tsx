@@ -13,6 +13,7 @@ import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { getDivisionLabel, resolveDivisionFromRank } from "@/lib/divisions/grid";
 import { outcomeRows, type OutcomeRow, type OutcomeSeat, type OutcomeSort } from "@/lib/draft/outcome-model";
 import { roundDirection, roundNumbers, type TeamView } from "@/lib/draft/room-model";
@@ -74,6 +75,7 @@ export function FinishedDraft({
 }: Readonly<FinishedDraftProps>) {
   const t = useTranslations("draftRedesign");
   const slotLabel = useSlotLabel(ontology);
+  const subRoleName = useSubRoleLabel();
   // Uncontrolled for the same reason as the pool's: the URL is written late and would eat what is being typed.
   const searchRef = useRef<HTMLInputElement>(null);
   const [heroes, setHeroes] = useState<ReadonlySet<string>>(() => new Set());
@@ -97,11 +99,15 @@ export function FinishedDraft({
   const found = useMemo(() => {
     if (query === "" && heroes.size === 0) return null;
     return new Set(
-      filterDraftPlayers(players, { role: "all", sort: "rank", query }, null, { sorted: false, roleName: slotLabel })
+      filterDraftPlayers(players, { role: "all", sort: "rank", query }, null, {
+        sorted: false,
+        roleName: slotLabel,
+        subRoleName
+      })
         .filter((player) => heroes.size === 0 || allPlayerHeroes(player).some((hero) => heroes.has(hero.slug)))
         .map((player) => player.id)
     );
-  }, [players, query, heroes, slotLabel]);
+  }, [players, query, heroes, slotLabel, subRoleName]);
 
   const isMine = (teamId: number) => followed.has(teamId) || teamId === myTeamId;
   const matches = (seat: OutcomeSeat) =>

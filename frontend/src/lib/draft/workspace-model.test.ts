@@ -11,7 +11,8 @@ import {
   slotRankForPlayer,
   optionForSelection,
   playerRoles,
-  parseDraftViewParams
+  parseDraftViewParams,
+  withPlayedSubRoles
 } from "./workspace-model";
 
 const players = [
@@ -137,6 +138,48 @@ describe("extended filterDraftPlayers search", () => {
     const strict = mkPlayer({ id: 4, primary_role: { dimension: "player_role", role: "damage" }, secondary_roles: [{ dimension: "player_role", role: "tank" }] });
     expect(playerRoles(strict)).toEqual(["damage", "tank"]);
     expect(filterDraftPlayers([strict], { role: "support", sort: "rank", query: "" })).toEqual([]);
+  });
+});
+
+describe("withPlayedSubRoles", () => {
+  const role = (code: string) => ({ dimension: "player_role", role: code });
+  const search = (pool: DraftPlayer[], query: string, subRoleName?: (slug: string) => string | null) =>
+    filterDraftPlayers(pool, { role: "all", sort: "rank", query }, null, { subRoleName }).map((entry) => entry.id);
+
+  it("keeps the registration's own sub-role and fills the other role", () => {
+    const both = mkPlayer({
+      user_id: 7, primary_role: role("damage"), secondary_roles: [role("support")], role_sub_roles: { damage: "flex" }
+    });
+    const [merged] = withPlayedSubRoles([both], new Map([[7, { damage: "hitscan", support: "light_heal" }]]));
+    expect(merged.role_sub_roles).toEqual({ damage: "flex", support: "light_heal" });
+    // The server's board stays as it came.
+    expect(both.role_sub_roles).toEqual({ damage: "flex" });
+  });
+
+  it("adds nothing for a role the player does not offer, so the search does not find them by it", () => {
+    const played = new Map([[7, { damage: "hitscan", support: "main_heal" }]]);
+    const pool = withPlayedSubRoles([mkPlayer({ user_id: 7, primary_role: role("support") })], played);
+    expect(pool[0].role_sub_roles).toEqual({ support: "main_heal" });
+    expect(search(pool, "hitscan")).toEqual([]);
+    expect(search(pool, "main_heal")).toEqual([1]);
+  });
+
+  it("is found by the sub-role's name as the row shows it", () => {
+    const pool = [mkPlayer({ role_sub_roles: { support: "main_heal" } })];
+    expect(search(pool, "основной хил")).toEqual([]);
+    expect(search(pool, "основной хил", () => "Основной хил")).toEqual([1]);
+  });
+
+  it("returns what it was given when there is nothing to add", () => {
+    const pool = [mkPlayer({ user_id: null }), mkPlayer({ id: 2, user_id: 7, role_sub_roles: { support: "flex" } })];
+    expect(withPlayedSubRoles(pool, new Map())).toBe(pool);
+    expect(withPlayedSubRoles(pool, new Map([[7, { support: "main_heal" }]]))).toBe(pool);
+    const [stranger, filled] = withPlayedSubRoles(
+      [pool[0], mkPlayer({ id: 3, user_id: 8 })],
+      new Map([[8, { support: "main_heal" }]])
+    );
+    expect(stranger).toBe(pool[0]);
+    expect(filled.role_sub_roles).toEqual({ support: "main_heal" });
   });
 });
 

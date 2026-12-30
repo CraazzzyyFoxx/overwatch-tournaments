@@ -28,11 +28,12 @@ import {
   type DraftPoolTab
 } from "@/lib/draft/workspace-model";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { roleTint, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { DraftPickOptionsResponse, DraftPlayer, DraftRole } from "@/types/draft.types";
 import type { DivisionGrid } from "@/types/workspace.types";
-import { formatSubRoleLabel, getHeroIconUrl } from "@/lib/player";
+import { getHeroIconUrl } from "@/lib/player";
 
 /** As many role columns as a panel seats beside a name; a game with more keeps its roles as chips. */
 const MAX_ROLE_COLUMNS = 3;
@@ -125,6 +126,7 @@ export function PoolRow({
 }: Readonly<PoolRowProps>) {
   const t = useTranslations("draftRedesign");
   const slotLabel = useSlotLabel(ontology);
+  const subRoleLabel = useSubRoleLabel();
   const name = player.display.name;
   const roles = playerRoles(player);
   const seats = roles.filter((role) => columns.includes(role));
@@ -141,7 +143,7 @@ export function PoolRow({
   const queued = queueIndex >= 0;
 
   const taken = !available && tab !== "available";
-  const subRole = roles.length > 0 ? formatSubRoleLabel(player.role_sub_roles?.[roles[0]]) : null;
+  const subRole = roles.length > 0 ? subRoleLabel(player.role_sub_roles?.[roles[0]]) : null;
   // One line under the name: why they cannot be taken, where they went, or how they play.
   const refusal = blocked
     ? actor.full
@@ -475,6 +477,7 @@ function RoleCell({
 }>) {
   const t = useTranslations("draftRedesign");
   const slotLabel = useSlotLabel(ontology);
+  const subRoleLabel = useSubRoleLabel();
   const primary = index === 0;
   const roleLabel = slotLabel(role);
   // One role: the cell is the player's rank and pick -- no priority, no glyph, no role in its name.
@@ -483,7 +486,7 @@ function RoleCell({
   const rank = player.role_ranks[role] ?? null;
   const division = resolveDivisionFromRank(divisionGrid, rank);
   const divisionLabel = division == null ? null : getDivisionLabel(divisionGrid, division);
-  const subRole = formatSubRoleLabel(player.role_sub_roles?.[role]);
+  const subRole = subRoleLabel(player.role_sub_roles?.[role]);
   const hue = roleTint(ontology, role);
   const summary = [
     named ? roleLabel : null,

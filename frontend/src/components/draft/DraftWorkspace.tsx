@@ -15,6 +15,8 @@ import {
 import { DRAFT_WIDE_QUERY } from "@/hooks/useDraftLayerPad";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { usePlayerSubRoles } from "@/hooks/usePlayerSubRoles";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { canConfirmPick, type DraftGating } from "@/lib/draft/logic";
 import {
@@ -35,6 +37,7 @@ import {
 import {
   draftPoolView,
   DRAFT_MOBILE_VIEWS,
+  withPlayedSubRoles,
   type DraftMobileView,
   type DraftViewParams
 } from "@/lib/draft/workspace-model";
@@ -91,7 +94,7 @@ const NO_FOLLOWED: number[] = [];
  */
 export function DraftWorkspace({
   owner,
-  board,
+  board: source,
   gating,
   presence,
   options,
@@ -106,6 +109,12 @@ export function DraftWorkspace({
   onlineCaptainIds
 }: Readonly<DraftWorkspaceProps>) {
   const t = useTranslations("draftRedesign");
+  // The sub-roles players play are laid over the server's board here, once for every panel; the query cache and its
+  // realtime patches keep the board as the server sent it.
+  const userIds = useMemo(() => source.players.flatMap((player) => player.user_id ?? []), [source.players]);
+  const played = usePlayerSubRoles(userIds, source.session.discipline);
+  const players = useMemo(() => withPlayedSubRoles(source.players, played), [source.players, played]);
+  const board = useMemo(() => (players === source.players ? source : { ...source, players }), [source, players]);
   const sessionId = board.session.id;
   const seat = seatOf(gating);
   useTurnAlert(gating.isMyPick, `● ${t("yourTurn")}`, String(board.current_pick?.id ?? ""));
@@ -180,6 +189,7 @@ export function DraftWorkspace({
     return viewParams;
   }, [gating.isCaptain, viewParams]);
   const slotLabel = useSlotLabel(ontology);
+  const subRoleLabel = useSubRoleLabel();
   // The roles a seat can be asked for: every role the shape slots, plus the ones flex slots seat.
   const roleColumns = useMemo(
     () => poolRoleColumns(board.session.roster_shape, board.players, slotCodeOrder(ontology)),
@@ -192,17 +202,19 @@ export function DraftWorkspace({
         poolParams,
         queueIds,
         actingTeam ? needRoles(actingTeam, roleColumns) : null,
-        slotLabel
+        slotLabel,
+        subRoleLabel
       ),
-    [board.players, poolParams, queueIds, actingTeam, roleColumns, slotLabel]
+    [board.players, poolParams, queueIds, actingTeam, roleColumns, slotLabel, subRoleLabel]
   );
 
   // A captain may line a pick up BEFORE their turn; the board can take that
   // player away in the meantime. The stored pair is only LIVE while its player
   // is still available — derived here rather than cleared in an effect, which
-  // would render one frame with the stale pick enabled.
+  // would render one frame with the stale pick enabled. Read from the server's own board: its player stays the same
+  // object from pick to pick, and the toast below must not repeat.
   const storedPlayer =
-    pendingSelection == null ? null : (board.players.find((player) => player.id === pendingSelection.playerId) ?? null);
+    pendingSelection == null ? null : (source.players.find((player) => player.id === pendingSelection.playerId) ?? null);
   const takenPlayer = storedPlayer != null && storedPlayer.status !== "available" ? storedPlayer : null;
   const selection = takenPlayer == null ? pendingSelection : null;
   const subjectId = profileId ?? selection?.playerId ?? null;
