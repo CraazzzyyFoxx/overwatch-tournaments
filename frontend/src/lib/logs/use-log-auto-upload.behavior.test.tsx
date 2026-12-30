@@ -449,6 +449,18 @@ describe("while the match is on air", () => {
       expect(upload).not.toHaveBeenCalled();
     });
 
+    it("uploads in the next room a map begun while the last one still waits for its log", async () => {
+      await played();
+      await act(async () => root.render(<Probe live={{ ...LIVE, encounterId: 8 }} />));
+      await tick(3_000);
+      write(START, "next.log");
+      await tick(40_000);
+      write(END, "next.log");
+      await tick(30_000);
+      const whole = (name: string) => new Blob([files.get(name)!.body]).size;
+      expect(uploaded()).toEqual([[7, whole("live.log")], [8, whole("next.log")]]);
+    });
+
     it("leaves a map that is not over alone", async () => {
       await open();
       write(START);

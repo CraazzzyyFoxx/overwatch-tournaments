@@ -372,8 +372,9 @@ export function useLogAutoUpload({
       /**
        * The caster may end the match right after its last map, and the game goes on
        * writing the final statistics. Runs under the lock: the next watcher must not
-       * take those rows for a log of its own match. It lasts as long as the page: a
-       * tab closed before the file is quiet uploads nothing.
+       * take those rows for a log of its own match. A log that is already over when
+       * the next watcher starts is not sent; a map takes minutes, this wait under two.
+       * It lasts as long as the page: a tab closed before the file is quiet uploads nothing.
        */
       async function finish() {
         if (tracked.size === 0) return;
