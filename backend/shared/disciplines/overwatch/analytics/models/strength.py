@@ -35,7 +35,9 @@ def player_strength(maps: pd.DataFrame, roles: Mapping[int, str]) -> pd.DataFram
 
     ``maps`` is the frame of ``extract_match_features``; ``roles`` the played role of each slot, which replaces the
     roster role where known. ``confidence`` is the precision, ``log_coverage`` the scored share of the slot's logged
-    maps, ``contributions`` the same strength split over the stats of the impact, the largest first.
+    maps. ``contributions`` holds every ``contrib_*`` stat of the impact after the same three steps, the largest first:
+    reasons for the strength, not a split of it. They need not add up to ``raw_value``, because the impact also
+    subtracts its role's usual total, which no stat carries.
     """
     if maps.empty:
         return pd.DataFrame(columns=_COLUMNS)

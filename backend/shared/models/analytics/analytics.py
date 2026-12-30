@@ -150,7 +150,8 @@ class AnalyticsPerformance(db.TimeStampIntegerMixin):
 
     ``impact_score`` is the 0-100 percentile within (tournament, role) cohort.
     ``raw_value`` is the impact per map above everyone with the same map result, shrunk by the maps played.
-    ``contributions`` splits it over the stats of the impact; ``top_features`` is the UI top-5 slice.
+    ``contributions`` holds the stats of the impact, treated the same way: reasons, which need not add up to it.
+    ``top_features`` is the UI top-5 slice.
     """
 
     __tablename__ = "performance"

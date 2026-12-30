@@ -243,6 +243,17 @@ class AnalyticsGpuGateTests(TestCase):
             with self.subTest(subject=subject, payload=data.get("payload")):
                 self._assert_refused_before_admission(self._call(subject, data), "declares no analytics models")
 
+    def test_a_retired_training_kind_is_422_before_admission(self) -> None:
+        for algorithms in (["performance"], ["performance", "shift"]):
+            with self.subTest(algorithms=algorithms):
+                self._assert_refused_before_admission(
+                    self._create_job(2, kind="train_ml", algorithms=algorithms, identity_kwargs={"superuser": True}),
+                    "performance cannot be trained",
+                )
+
+        envelope = self._create_job(2, kind="train_ml", algorithms=["shift"], identity_kwargs={"superuser": True})
+        self.assertTrue(envelope["ok"], envelope)
+
     def test_automatic_compute_for_a_discipline_without_analytics_is_admitted_and_left_to_the_worker(self) -> None:
         self.tournaments.owner = (2, "lol")
         envelope = self._create_job(2)
