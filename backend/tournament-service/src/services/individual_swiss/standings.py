@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
+from shared.domain.stage_ranking import _scoring
 from shared.repository.player_standing import PlayerStandingRepository
 from shared.services.team_format import tournament_slot_shape
 from src.domain.individual_swiss import (
@@ -126,9 +127,6 @@ async def recalculate_individual_stage(
     A stage that was never started (no pool rows) has nothing to compute. ``rank`` is derived like every total:
     ``start_rank`` moved by the stage's per-result deltas, never below 1 (a rank of 0 or less means "unranked").
     """
-    # Imported here: ``standings.service`` imports this module for its stage-type branch.
-    from src.services.standings.service import _scoring
-
     rows = await stage_players(session, stage.id)
     if not rows:
         return False

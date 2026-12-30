@@ -1,5 +1,3 @@
-import typing
-
 from pydantic import RedisDsn
 
 from shared.core.config import BaseServiceSettings
@@ -21,18 +19,6 @@ class AppConfig(BaseServiceSettings):
     analytics_feature_cache_dir: str = "/cache/analytics/features"
     analytics_feature_cache_namespace: str = "v1"
     analytics_feature_cache_ttl_seconds: int = 60 * 60 * 24 * 7
-
-    # ML training accelerator. ``auto`` tries GPU backends first and falls back
-    # to CPU; ``cuda`` targets NVIDIA CUDA, ``gpu`` is an alias of it; ``cpu``
-    # is the portable baseline.
-    ml_train_device: typing.Literal["auto", "cpu", "cuda", "gpu"] = "auto"
-    ml_gpu_fallback: bool = True
-
-    # Standings v2 Monte-Carlo win-probability sharpening exponent. ``1.0``
-    # disables it; ``>1`` pushes calibrated P(home wins) away from 0.5 before the
-    # simulation so predicted places spread across the field instead of
-    # collapsing toward the median rank. Applied at inference (no retrain).
-    standings_prob_sharpening: float = 1.5
 
     # Division forecast gate: a player is shown climbing/dropping k divisions only
     # when the probability that they belong at least k divisions higher/lower

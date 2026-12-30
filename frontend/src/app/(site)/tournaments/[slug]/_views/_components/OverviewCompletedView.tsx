@@ -50,6 +50,7 @@ import {
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { OddsCard } from "./OddsCard";
 import { OverviewMomentsCard } from "./OverviewMomentsCard";
 import { PredictionCard } from "./PredictionCard";
 import { ResultCard, type PodiumTeam } from "./ResultCard";
@@ -339,6 +340,7 @@ export function OverviewCompletedView({
                 }
               />
             ) : null}
+            <OddsCard tournament={tournament} />
             <RoleLeadersCard
               roster={roster}
               insights={insights}

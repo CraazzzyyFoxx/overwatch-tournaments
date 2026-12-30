@@ -12,7 +12,7 @@ Granularities:
 - :func:`extract_tournament_features` — one row per ``(player_id, tournament_id)``
   with the roster context and the log coverage.
 - :func:`extract_encounter_features` — pairwise team matchup vector per
-  ``Encounter`` (input to the Stage-A win-probability classifier).
+  ``Encounter`` (what Match Quality scores).
 
 Round-level and per-hero granularities are intentionally separate from the
 match/tournament feature frames. The round-level extractor below exists for
@@ -227,10 +227,6 @@ async def extract_encounter_features(
     - Result (only filled for completed encounters): ``home_score``, ``away_score``,
       ``home_won`` (1/0/0.5 for draw).
 
-    Note: opponent **OpenSkill mu** features are populated by
-    :mod:`analytics-service.src.services.ml.features.opponent_strength` (it needs the
-    historical replay machinery). This extractor only
-    materialises the rank-based features that come straight from the DB.
     """
     tournament_ids = list(tournament_ids)
     if not tournament_ids:
@@ -319,7 +315,7 @@ async def extract_encounter_features(
         return df
 
     # PostgreSQL ``AVG(...)`` / ``STDDEV_SAMP(...)`` return ``Decimal``; pandas
-    # stores them as ``object`` dtype which XGBoost rejects downstream.
+    # stores them as ``object`` dtype.
     for col in ("home_avg_rank", "away_avg_rank", "home_std_rank", "away_std_rank"):
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)

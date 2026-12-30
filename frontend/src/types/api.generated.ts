@@ -99,7 +99,7 @@ export interface paths {
         };
         /**
          * Tournament analytics
-         * @description Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.
+         * @description Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else; until a series of the tournament is finished `predicted_place` and `placement_delta` are null for everyone else too.
          *
          *     RPC subject: `rpc.analytics.get_analytics`
          */
@@ -375,7 +375,7 @@ export interface paths {
         };
         /**
          * Standings distribution
-         * @description Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id.
+         * @description Permission: global `analytics.read`. Returns standings-distribution rows for a tournament, optionally filtered by algorithm_id. Empty until a series of the tournament is finished, unless the caller also holds `analytics.update` in the tournament's workspace.
          *
          *     RPC subject: `rpc.analytics.standings`
          */
@@ -4034,6 +4034,28 @@ export interface paths {
          *     RPC subject: `rpc.stats.statistics.tournament_moments`
          */
         get: operations["get__api_v1_tournaments__id__moments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{id}/odds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the tournament's title odds
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every team's chance to win the tournament, recomputed after each confirmed series by playing the rest of the bracket out. `state` says what `teams` hold: `live` — `title` (0 to 1), `title_start` (the same before the first series), the likely places `place_low` to `place_high` (10th to 90th percentile) and `place` once it is certain; `finished` — the final `place` and `title_start`, best place first; `hidden` — nothing, for anybody, while a podium prediction is open; `waiting` — nothing until the playoff teams are known; `none` — the tournament has no odds. Never cached.
+         *
+         *     RPC subject: `rpc.tournament.odds_get`
+         */
+        get: operations["get__api_v1_tournaments__id__odds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25804,6 +25826,21 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** TeamOdds */
+        "tournament.TeamOdds": {
+            /** Place */
+            place: number | null;
+            /** Place High */
+            place_high: number | null;
+            /** Place Low */
+            place_low: number | null;
+            /** Team Id */
+            team_id: number;
+            /** Title */
+            title: number | null;
+            /** Title Start */
+            title_start: number | null;
+        };
         /** TeamRead */
         "tournament.TeamRead": {
             /** Avg Sr */
@@ -25955,6 +25992,18 @@ export interface components {
             tournament_id: number;
             /** Url */
             url: string;
+        };
+        /** TournamentOdds */
+        "tournament.TournamentOdds": {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: TournamentTournamentOddsState;
+            /** Teams */
+            teams: components["schemas"]["tournament.TeamOdds"][];
+            /** Updated At */
+            updated_at: string | null;
         };
         /** TournamentPickBanOutcomes */
         "tournament.TournamentPickBanOutcomes": {
@@ -52307,6 +52356,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stats.TournamentMoments"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_tournaments__id__odds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentOdds"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -93945,6 +94054,13 @@ export enum TournamentTournamentLinkReadKind {
     bracket = "bracket",
     rules = "rules",
     other = "other"
+}
+export enum TournamentTournamentOddsState {
+    none = "none",
+    hidden = "hidden",
+    waiting = "waiting",
+    live = "live",
+    finished = "finished"
 }
 export enum TournamentTournamentPredictionsState {
     unavailable = "unavailable",

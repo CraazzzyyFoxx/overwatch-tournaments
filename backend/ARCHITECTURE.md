@@ -482,7 +482,8 @@ import each other), and `stats-service` a `read-services-layers` contract for it
 read surface (`services.achievement_reads` → `services.user` → `services.{hero,map,statistics}`),
 which grandfathers three pre-existing `map.service` imports by name so they cannot grow silently.
 `tournament-service` roots `shared` as well, so its `rpc-no-sql` also forbids `shared.repository`
-(a handler reaches a row, lock included, through a service method), and it adds `schemas-are-wire`:
+(a handler reaches a row, lock included, through a service method), its `domain-is-pure` also holds the
+engines it owns in `shared.domain` (`best_of`, `bracket`, `flow`, `stage`), and it adds `schemas-are-wire`:
 `src.schemas` imports no `sqlalchemy`, `shared.repository` or `src.services` (builders that load
 data, such as `services/registration/read_model.py`, live in services). A
 flat service needs nothing beyond the three above. `backend/.importlinter` covers the `shared` kernel

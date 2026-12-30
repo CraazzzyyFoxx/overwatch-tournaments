@@ -1,6 +1,6 @@
 """Tests for custom bracket templates: model, conversions and validator.
 
-Does not touch the database: ``src.domain.bracket`` is pure.
+Does not touch the database: ``shared.domain.bracket`` is pure.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ sys.path.insert(0, str(backend_root / "tournament-service"))
 from pydantic import ValidationError  # noqa: E402
 
 from shared.core.enums import StageType  # noqa: E402
-from src.domain.bracket.engine import placeholder_bracket  # noqa: E402
-from src.domain.bracket.template import (  # noqa: E402
+from shared.domain.bracket.engine import placeholder_bracket  # noqa: E402
+from shared.domain.bracket.template import (  # noqa: E402
     BracketTemplate,
     skeleton_to_template,
     template_to_skeleton,

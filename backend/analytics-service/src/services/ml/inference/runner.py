@@ -7,8 +7,10 @@ and needs no artifact.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import typing
+from datetime import date
 
 import pandas as pd
 import sqlalchemy as sa
@@ -17,17 +19,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.division_grid import DEFAULT_GRID, canonical_division_number
 from shared.domain.analytics import ShiftModel, StandingsModel
+from shared.repository import EncounterResultAuditRepository, TournamentRecalculationStateRepository
 from shared.services.workspace_scope import get_division_grid, get_tournament_workspace_id
 from src.core.analytics_exports import tournament_module
-from src.core.config import settings
 
 from ..features.shift_features import build_shift_feature_frame
-from ..features.standings_features import build_standings_forecast_frame
+from ..features.standings_features import build_forecast_frame, build_team_priors
 from ..models.base import load_artifact_or_none
 from ..training.registry import registry_service
+from ..training.splits import first_day
 from .player_anomaly_runner import run_player_anomalies_for_tournament
 
 logger = logging.getLogger(__name__)
+
+_audits = EncounterResultAuditRepository()
+_recalculations = TournamentRecalculationStateRepository()
 
 __all__ = (
     "run_performance_for_tournament",
@@ -154,6 +160,7 @@ async def run_shift_for_tournament(
         discipline=discipline,
         algorithm_id=algorithm_id,
         model_kind=declaration.model_kind,
+        model_version=declaration.model_version,
         role_id=None,
     )
     if artifact is None:
@@ -220,15 +227,25 @@ def _build_matchups(feature_frame: pd.DataFrame, p_home) -> pd.DataFrame:
     )
 
 
+async def _predates(session: AsyncSession, artifact: models.MLModelArtifact, tournament_id: int) -> bool:
+    """Whether everything the model was fitted on was over before the tournament started."""
+    trained_through = (artifact.metrics or {}).get("trained_through")
+    return trained_through is not None and date.fromisoformat(trained_through) < await first_day(session, tournament_id)
+
+
 async def run_standings_for_tournament(
     session: AsyncSession,
     tournament_id: int,
     *,
     workspace_id: int | None = None,
     n_iter: int = 5000,
-    prob_sharpening: float | None = None,
+    refreeze: bool = False,
 ) -> int:
-    """Compute Monte Carlo standings distribution and upsert results.
+    """Forecast the places before the tournament, with the strengths the live odds start from.
+
+    The first confirmed result freezes the forecast for good, taken back or not: over- and underperformance is measured
+    against it, so a retrained model or an edited rank must not move it. From then on nothing is written and 0 returned,
+    not even where no forecast exists, unless ``refreeze`` (the CLI and the backtest) asks for it.
 
     Writes only ``analytics.standings_distribution``; the read API derives the
     scalar ``predicted_place`` from ``round(mean_position)`` on demand.
@@ -236,16 +253,10 @@ async def run_standings_for_tournament(
 
     The simulated schedule is a **virtual double round robin** over the
     registered teams, never the tournament's own encounters — see
-    :func:`build_standings_forecast_frame` for why feeding the realised bracket
+    :func:`build_forecast_frame` for why feeding the realised bracket
     back in makes ``predicted_place`` a restatement of the result rather than a
     forecast of it.
-
-    ``prob_sharpening`` controls how decisively calibrated win-probabilities are
-    pushed away from 0.5 before the simulation (see :func:`simulate_standings`);
-    when ``None`` it falls back to ``settings.standings_prob_sharpening``.
     """
-    if prob_sharpening is None:
-        prob_sharpening = settings.standings_prob_sharpening
     owned = await tournament_module(session, tournament_id)
     if owned is None:
         logger.info("Tournament %d has no analytics module; no Standings v2 to compute", tournament_id)
@@ -256,24 +267,34 @@ async def run_standings_for_tournament(
     if algorithm_id is None:
         logger.warning("No %s algorithm row; run training first", declaration.algorithm_name)
         return 0
+    if not refreeze and await _audits.ever_confirmed(session, tournament_id):
+        return 0
     artifact = await registry_service.load_active_artifact(
         session,
         discipline=discipline,
         algorithm_id=algorithm_id,
         model_kind=declaration.model_kind,
+        model_version=declaration.model_version,
         role_id=None,
     )
     if artifact is None:
         logger.warning("No active Standings v2 artifact; run training first")
+        return 0
+    if not await _predates(session, artifact, tournament_id):
+        logger.warning(
+            "The active Standings v2 artifact knows results from after tournament %d started; train with it as the cutoff",
+            tournament_id,
+        )
         return 0
     model: StandingsModel | None = load_artifact_or_none(artifact.storage_uri)
     if model is None:
         logger.warning("Missing standings v2 artifact at %s", artifact.storage_uri)
         return 0
 
-    forecast_frame = await build_standings_forecast_frame(
-        session, tournament_id, discipline=discipline, workspace_id=workspace_id
-    )
+    generation = await _recalculations.requested(session, tournament_id)
+    priors = await build_team_priors(session, tournament_id, discipline=discipline, workspace_id=workspace_id)
+    strengths = dict(zip(priors["team_id"], model.prior(priors), strict=True))
+    forecast_frame = build_forecast_frame(priors, discipline=discipline)
     if forecast_frame.empty:
         logger.info("Fewer than two rateable rosters for tournament_id=%d; nothing to simulate", tournament_id)
         return 0
@@ -281,12 +302,20 @@ async def run_standings_for_tournament(
     if matchups.empty:
         return 0
     teams = sorted({int(t) for t in matchups["home_team_id"].tolist() + matchups["away_team_id"].tolist()})
-    # CPU, quadratic in teams (about 26 s for 64 at n_iter=5000): no read transaction idles across it (pgBouncer, 60 s).
+    # CPU, quadratic in teams: no read transaction idles across it (pgBouncer, 60 s).
     await session.commit()
-    distribution = exports.simulate_standings(matchups, teams, n_iter=n_iter, prob_sharpening=prob_sharpening)
+    # In a thread: the live odds run this beside everything else on the worker's loop.
+    distribution = await asyncio.to_thread(exports.simulate_standings, matchups, teams, n_iter=n_iter)
     if distribution.empty:
         return 0
 
+    # Again, with every writer waiting: a result may have been confirmed during the simulation, or a rank edited that a
+    # newer run has already stored the strengths of.
+    moved = await _recalculations.requested(session, tournament_id, lock=True) != generation
+    if moved or (not refreeze and await _audits.ever_confirmed(session, tournament_id)):
+        logger.warning("Tournament %d changed during its forecast; nothing is stored", tournament_id)
+        await session.commit()
+        return 0
     # Idempotent upsert: distribution table.
     await session.execute(
         sa.delete(models.AnalyticsStandingsDistribution).where(
@@ -307,6 +336,8 @@ async def run_standings_for_tournament(
             "prob_top3": float(r["prob_top3"]),
             "prob_top8": float(r["prob_top8"]),
             "position_histogram": r["position_histogram"],
+            "strength": float(strengths[int(r["team_id"])]),
+            "strength_sd": model.spread,
         }
         for _, r in distribution.iterrows()
     ]
@@ -322,8 +353,11 @@ async def run_for_tournament(
     *,
     workspace_id: int | None = None,
     model_kinds: typing.Sequence[str] | None = None,
+    refreeze: bool = False,
 ) -> dict[str, int]:
     """Dispatch every available v2 model of the tournament's discipline.
+
+    ``refreeze`` rewrites the stored forecast of a tournament that has begun (:func:`run_standings_for_tournament`).
 
     Returns ``{kind: rows_written}``. A tournament whose discipline declares no analytics module (or that does not
     exist) gets an empty summary and nothing is read, written or cleared.
@@ -352,7 +386,9 @@ async def run_for_tournament(
     if "shift" in kinds:
         summary["shift"] = await run_shift_for_tournament(session, tournament_id, workspace_id=workspace_id)
     if "standings" in kinds:
-        summary["standings"] = await run_standings_for_tournament(session, tournament_id, workspace_id=workspace_id)
+        summary["standings"] = await run_standings_for_tournament(
+            session, tournament_id, workspace_id=workspace_id, refreeze=refreeze
+        )
     if "match_quality" in kinds:
         # Lazy import to avoid pulling ruptures unless used.
         from .match_quality_runner import run_match_quality_for_tournament

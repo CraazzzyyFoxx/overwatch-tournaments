@@ -1,4 +1,4 @@
-"""Tests for the Monte Carlo standings tie-break (Phase 3.1).
+"""Tests for the Monte Carlo standings tie-break (Phase 3.1) and what Match Quality takes from the win model.
 
 The round-robin ranker used to break win-count ties with a pure random shuffle.
 It now breaks them by a sampled **map differential** (a 2-map sweep is more
@@ -11,7 +11,9 @@ from __future__ import annotations
 import importlib
 import sys
 from pathlib import Path
-from unittest import TestCase
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import AsyncMock, patch
 
 import numpy as np
 import pandas as pd
@@ -21,10 +23,12 @@ sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "analytics-service"))
 
 
+from tests.ow_analytics import exports as ow_exports  # noqa: E402
 from tests.ow_analytics import module as ow_module  # noqa: E402
 
-standings_v2 = ow_module("models.standings_v2")
+standings_forecast = ow_module("models.standings_forecast")
 runner = importlib.import_module("src.services.ml.inference.runner")
+match_quality_runner = importlib.import_module("src.services.ml.inference.match_quality_runner")
 
 
 class BuildMatchupsTests(TestCase):
@@ -70,162 +74,75 @@ class BuildMatchupsTests(TestCase):
         self.assertTrue(matchups.empty)
 
 
-class _ScriptedRng:
-    """Deterministic stand-in: ``random()`` yields scripted values in order."""
-
-    def __init__(self, values: list[float]) -> None:
-        self._values = values
-        self._i = 0
-
-    def random(self) -> float:
-        value = self._values[self._i]
-        self._i += 1
-        return value
-
-    def shuffle(self, seq) -> None:  # identity — keep insertion order
-        return None
-
-
 class RoundRobinTieBreakTests(TestCase):
+    """A certain win (p = 1) is always a sweep of two maps, a coin toss (p = 0.5) always one map."""
+
+    def _simulate(self, *matches: tuple[int, int, float]) -> pd.DataFrame:
+        matchups = pd.DataFrame(matches, columns=["home_team_id", "away_team_id", "p_home_wins"])
+        teams = sorted({*matchups["home_team_id"], *matchups["away_team_id"]})
+        rows = standings_forecast.simulate_standings(matchups, teams, n_iter=2000, rng=np.random.default_rng(0))
+        return rows.set_index("team_id")
+
     def test_map_diff_breaks_equal_win_ties(self) -> None:
-        # Two winners with one win each; team 1 wins by 2 maps, team 3 by 1.
-        # Per match the ranker draws the winner first, then the margin (scaled
-        # by the winner's win probability: 2*0.9-1 = 0.8).
-        matches = [(1, 2, 0.9), (3, 4, 0.9)]
-        # match1: win 0.0(<0.9 ⇒ home 1), margin 0.0(<0.8 ⇒ 2)
-        # match2: win 0.0(<0.9 ⇒ home 3), margin 0.99(≥0.8 ⇒ 1)
-        rng = _ScriptedRng([0.0, 0.0, 0.0, 0.99])
+        rows = self._simulate((1, 2, 1.0), (3, 4, 0.5))
 
-        standing = standings_v2._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual(1, standing[1])  # 1 win, +2 map diff
-        self.assertEqual(2, standing[3])  # 1 win, +1 map diff
-        self.assertEqual(3, standing[4])  # 0 wins, -1 map diff
-        self.assertEqual(4, standing[2])  # 0 wins, -2 map diff
+        self.assertEqual(1.0, rows["mean_position"][1])  # 1 win, +2
+        self.assertEqual({"2", "3"}, set(rows["position_histogram"][3]))  # the win by one map, or the loss by one
+        self.assertEqual(4.0, rows["mean_position"][2])  # 0 wins, -2
 
     def test_upset_win_is_narrow_so_expected_winner_outranks_it(self) -> None:
-        # Both team 2 and team 3 finish with one win:
-        #   - team 2 wins an UPSET (was a 0.1 underdog) ⇒ narrow 1-map margin
-        #   - team 3 wins as EXPECTED (0.9 favourite)    ⇒ 2-map margin
-        # The convincing winner must edge ahead on map differential.
-        matches = [(1, 2, 0.9), (3, 4, 0.9)]
-        # match1: win 0.95(≥0.9 ⇒ away 2 upsets), margin draw 0.0 (2*0.1-1<0 ⇒ 1)
-        # match2: win 0.0(<0.9 ⇒ home 3 expected), margin 0.0(<0.8 ⇒ 2)
-        rng = _ScriptedRng([0.95, 0.0, 0.0, 0.0])
+        rows = self._simulate((1, 2, 0.7), (3, 4, 1.0))
 
-        standing = standings_v2._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual(1, standing[3])  # expected winner, +2 map diff
-        self.assertEqual(2, standing[2])  # upset winner, +1 map diff
+        self.assertEqual(0.0, rows["prob_top1"][2])
+        self.assertAlmostEqual(0.3, rows["position_histogram"][2]["2"] / 2000, delta=0.05)
 
     def test_win_count_dominates_map_diff(self) -> None:
-        # Team 1 wins twice, team 2 once: more wins must outrank any map diff.
-        matches = [(1, 2, 0.9), (1, 3, 0.9), (2, 3, 0.9)]
-        rng = _ScriptedRng([0.0, 0.0] * 3)  # every margin 2, every home wins
+        # Team 1 wins twice and is swept three times (-2 maps); teams 4 to 7 win once and never lose (+2).
+        rows = self._simulate((1, 2, 1.0), (1, 3, 1.0), (4, 1, 1.0), (5, 1, 1.0), (6, 1, 1.0), (7, 8, 1.0))
 
-        standing = standings_v2._round_robin_standings([1, 2, 3], matches, rng)
+        self.assertEqual(1.0, rows["mean_position"][1])
+        self.assertAlmostEqual(3.5, rows["mean_position"][4], delta=0.15)
 
-        self.assertEqual(1, standing[1])
-        self.assertEqual(2, standing[2])
-        self.assertEqual(3, standing[3])
+    def test_every_run_places_every_team_once_whatever_the_batch(self) -> None:
+        with patch.object(standings_forecast, "_BATCH", 7):  # one or two runs at a time
+            rows = self._simulate((1, 2, 0.7), (2, 3, 0.4), (1, 3, 0.55), (3, 4, 0.6), (1, 4, 0.8))
 
-    def test_produces_valid_permutation_with_real_rng(self) -> None:
-        rng = np.random.default_rng(0)
-        matches = [(1, 2, 0.7), (2, 3, 0.4), (1, 3, 0.55), (3, 4, 0.6), (1, 4, 0.8)]
-
-        standing = standings_v2._round_robin_standings([1, 2, 3, 4], matches, rng)
-
-        self.assertEqual({1, 2, 3, 4}, set(standing.keys()))
-        self.assertEqual([1, 2, 3, 4], sorted(standing.values()))
+        places = pd.DataFrame(rows["position_histogram"].tolist()).sum()
+        self.assertEqual({"1": 2000, "2": 2000, "3": 2000, "4": 2000}, places.to_dict())
 
 
-class SharpenProbabilitiesTests(TestCase):
-    """``_sharpen_probabilities`` pushes win-probabilities away from 0.5."""
+class MatchQualityExpectationTests(IsolatedAsyncioTestCase):
+    """``predictability`` and ``skill_balance`` need the win model: neutral only without a usable artifact."""
 
-    def test_k_one_is_noop(self) -> None:
-        p = np.array([0.2, 0.5, 0.8])
-        out = standings_v2._sharpen_probabilities(p, 1.0)
-        np.testing.assert_allclose(out, p)
+    ENCOUNTERS = pd.DataFrame({"encounter_id": [1, 2], "home_team_id": [10, 20], "away_team_id": [20, None]})
 
-    def test_half_is_a_fixed_point(self) -> None:
-        self.assertAlmostEqual(0.5, standings_v2._sharpen_probabilities(0.5, 3.0))
+    async def _expected(self, *, algorithm_id: int | None = 18, artifact=None, model=None) -> pd.DataFrame:
+        teams = pd.DataFrame({"team_id": [10, 20], "rank": [3500.0, 2500.0], "elo": [0.0, 0.0]})
+        with (
+            patch.object(
+                match_quality_runner.registry_service, "load_active_artifact", AsyncMock(return_value=artifact)
+            ),
+            patch.object(match_quality_runner, "load_artifact_or_none", return_value=model),
+            patch.object(match_quality_runner, "build_team_priors", AsyncMock(return_value=teams)),
+        ):
+            return await match_quality_runner._with_expectations(
+                SimpleNamespace(scalar=AsyncMock(return_value=algorithm_id)),
+                self.ENCOUNTERS,
+                7,
+                discipline="overwatch",
+                workspace_id=3,
+                exports=ow_exports,
+            )
 
-    def test_k_above_one_pushes_away_from_half(self) -> None:
-        # Favourites get more confident, underdogs less — spread grows.
-        self.assertGreater(standings_v2._sharpen_probabilities(0.6, 2.0), 0.6)
-        self.assertLess(standings_v2._sharpen_probabilities(0.4, 2.0), 0.4)
+    async def test_no_usable_model_stays_neutral(self) -> None:
+        artifact = SimpleNamespace(storage_uri="s3://gone")
+        for case in ({"algorithm_id": None}, {}, {"artifact": artifact}):
+            self.assertNotIn("p_home_wins", (await self._expected(**case)).columns, case)
 
-    def test_symmetric_around_half(self) -> None:
-        # sharpen(1 - p) == 1 - sharpen(p): no home/away bias.
-        self.assertAlmostEqual(
-            standings_v2._sharpen_probabilities(0.3, 2.5),
-            1.0 - standings_v2._sharpen_probabilities(0.7, 2.5),
-        )
-
-    def test_monotonic_increasing(self) -> None:
-        out = standings_v2._sharpen_probabilities(np.array([0.1, 0.3, 0.5, 0.7, 0.9]), 2.0)
-        self.assertTrue(np.all(np.diff(out) > 0))
-
-    def test_clamps_extremes_to_finite_open_interval(self) -> None:
-        lo = standings_v2._sharpen_probabilities(0.0, 2.0)
-        hi = standings_v2._sharpen_probabilities(1.0, 2.0)
-        for v in (lo, hi):
-            self.assertTrue(np.isfinite(v))
-        self.assertGreater(lo, 0.0)
-        self.assertLess(hi, 1.0)
-
-    def test_scalar_returns_float_array_returns_ndarray(self) -> None:
-        self.assertIsInstance(standings_v2._sharpen_probabilities(0.6, 2.0), float)
-        self.assertIsInstance(standings_v2._sharpen_probabilities(np.array([0.6, 0.4]), 2.0), np.ndarray)
-
-
-class SimulateStandingsSharpeningTests(TestCase):
-    """Sharpening widens the spread of predicted places across teams."""
-
-    @staticmethod
-    def _round_robin_matchups(strengths: dict[int, float]) -> pd.DataFrame:
-        # Mild logistic edges (slope 0.2) keep p_home near 0.5 — the
-        # under-dispersed regime that collapses mean_position to the centre.
-        teams = list(strengths)
-        rows = []
-        for i in range(len(teams)):
-            for j in range(i + 1, len(teams)):
-                home, away = teams[i], teams[j]
-                diff = strengths[home] - strengths[away]
-                p = 1.0 / (1.0 + np.exp(-0.2 * diff))
-                rows.append((home, away, p))
-        return pd.DataFrame(rows, columns=["home_team_id", "away_team_id", "p_home_wins"])
-
-    def test_sharpening_widens_position_spread(self) -> None:
-        strengths = {1: 5.0, 2: 4.0, 3: 3.0, 4: 2.0, 5: 1.0, 6: 0.0}
-        teams = list(strengths)
-        matchups = self._round_robin_matchups(strengths)
-
-        base = standings_v2.simulate_standings(
-            matchups, teams, n_iter=3000, rng=np.random.default_rng(0), prob_sharpening=1.0
-        )
-        sharp = standings_v2.simulate_standings(
-            matchups, teams, n_iter=3000, rng=np.random.default_rng(0), prob_sharpening=2.0
-        )
-
-        base_spread = float(base["mean_position"].std())
-        sharp_spread = float(sharp["mean_position"].std())
-        self.assertGreater(sharp_spread, base_spread)
-        # Every team still lands in a valid [1, n_teams] mean position.
-        for frame in (base, sharp):
-            self.assertTrue(((frame["mean_position"] >= 1.0) & (frame["mean_position"] <= 6.0)).all())
-
-    def test_default_is_noop_identical_to_explicit_one(self) -> None:
-        strengths = {1: 3.0, 2: 1.0, 3: 0.0}
-        teams = list(strengths)
-        matchups = self._round_robin_matchups(strengths)
-
-        default = standings_v2.simulate_standings(matchups, teams, n_iter=1500, rng=np.random.default_rng(7))
-        explicit = standings_v2.simulate_standings(
-            matchups, teams, n_iter=1500, rng=np.random.default_rng(7), prob_sharpening=1.0
-        )
-
-        np.testing.assert_allclose(
-            default.set_index("team_id")["mean_position"].to_numpy(),
-            explicit.set_index("team_id")["mean_position"].to_numpy(),
-        )
+    async def test_the_model_gives_chances_and_strengths_per_encounter(self) -> None:
+        model = ow_exports.WinModel(rank_weight=0.2, elo_weight=0.7, spread=1.0)
+        expected = await self._expected(artifact=SimpleNamespace(storage_uri="s3://x"), model=model)
+        self.assertGreater(expected["p_home_wins"][0], 0.7)
+        self.assertEqual([1.0, -1.0], expected["home_strength"].round(9).tolist())
+        self.assertEqual(-1.0, round(expected["away_strength"][0], 9))
+        self.assertTrue(np.isnan(expected["away_strength"][1]))

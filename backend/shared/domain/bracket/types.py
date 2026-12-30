@@ -71,6 +71,11 @@ class BracketSkeleton:
         return {p.local_id for p in self.pairings if p.round_number > 0 and p.local_id in losing}
 
 
+def require_unique_teams(team_ids: list[int]) -> None:
+    if len(set(team_ids)) != len(team_ids):
+        raise ValueError("team_ids must be unique within a stage item")
+
+
 def third_place_sources(final_id: int, winner_targets: dict[int, int], *, double_elimination: bool) -> list[int]:
     """Trace winners from the relevant bracket (upper for SE, lower for DE) back from the title."""
     sources = [source for source, target in winner_targets.items() if target == final_id]

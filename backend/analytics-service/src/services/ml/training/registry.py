@@ -162,10 +162,12 @@ class ModelRegistryService:
         discipline: str,
         algorithm_id: int,
         model_kind: str,
+        model_version: str,
         role_id: int | None,
     ) -> models.MLModelArtifact | None:
         """Return the active artifact row matching the key, if any.
 
+        An active row of another ``model_version`` counts as none: the code that could open its file is gone.
         ``None`` when ``algorithm_id`` is not the discipline's declared algorithm for the kind or the role is not a
         rated role of the discipline: a foreign row sharing the kind is never returned.
         """
@@ -173,12 +175,13 @@ class ModelRegistryService:
             return None
         if role_id is not None and await self._rated_role(session, discipline=discipline, role_id=role_id) is None:
             return None
-        return await self.artifacts.get_active(
+        artifact = await self.artifacts.get_active(
             session,
             algorithm_id=algorithm_id,
             model_kind=model_kind,
             role_id=role_id,
         )
+        return artifact if artifact is not None and artifact.version == model_version else None
 
     async def load_active_artifacts(
         self,

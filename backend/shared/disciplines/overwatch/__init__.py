@@ -128,7 +128,7 @@ async def _achievement_eligible_keys(
 
 
 def _analytics() -> AnalyticsExports:
-    # Imported on call: the package loads pandas, scikit-learn and XGBoost, which a service that never runs
+    # Imported on call: the package loads pandas and scikit-learn, which a service that never runs
     # analytics must not pay for. The module itself is the exports object.
     from shared.disciplines.overwatch import analytics
 

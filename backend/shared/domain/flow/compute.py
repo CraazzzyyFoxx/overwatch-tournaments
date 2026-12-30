@@ -1,14 +1,14 @@
 """Pure flow node functions (spec §5.4): filter in every mode, merge, split, leaderboard."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Any
 
 from shared.domain.flow.config import FilterNodeConfig, LeaderboardNodeConfig, SplitNodeConfig
-from src.domain.stage.pins import apply_pins
-from src.domain.stage.seeds import group_for_index
+from shared.domain.stage.pins import apply_pins
+from shared.domain.stage.seeds import group_for_index
 
 __all__ = (
     "PureOutput",
@@ -169,3 +169,25 @@ def _pinned(rows: Sequence[ResultRow], pins: Mapping[int, int]) -> list[ResultRo
         head = len(ranking) + 1 if key is not None and len(members) > 1 else None
         ranking.extend(replace(r, tie_group=head) for r in members)
     return ranking
+
+
+def _tie_key(row: ResultRow) -> tuple[int | None, int] | None:
+    """What makes two rows of a stage table tie: one group's tie group, or equal positions of an elimination table."""
+    if row.stage_item_id is not None:
+        return (row.stage_item_id, row.tie_group) if row.tie_group else None
+    return (None, row.item_rank) if row.item_rank is not None else None
+
+
+def _share_places(rows: list[ResultRow]) -> list[ResultRow]:
+    """Stage-wide tie groups: every tied row carries the rank of its run's first row (the head place).
+
+    A group stage stores ties per group (the group's own place); an elimination table has no tie group, only equal
+    positions (two semi-final losers are both 3rd). Neither numbering is a stage rank, and two groups reuse numbers.
+    """
+    keys = [_tie_key(r) for r in rows]
+    sizes = Counter(keys)
+    heads: dict[tuple[int | None, int], int] = {}
+    return [
+        replace(r, tie_group=None if key is None or sizes[key] < 2 else heads.setdefault(key, rank))
+        for rank, (r, key) in enumerate(zip(rows, keys, strict=True), 1)
+    ]

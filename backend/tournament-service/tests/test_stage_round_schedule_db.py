@@ -11,12 +11,12 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
+from shared.domain.bracket import BracketSkeleton, Pairing
 from shared.models.encounter import Encounter
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.stage import Stage
 from shared.repository import TournamentRepository
 from src import schemas
-from src.domain.bracket import BracketSkeleton, Pairing
 from src.services.admin.stage import stage_service
 from src.services.bracket.persist import SeatTeam, persist_skeleton
 from tests._encounter_layer import EncounterLayerCase

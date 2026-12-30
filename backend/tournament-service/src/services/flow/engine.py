@@ -16,6 +16,15 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.enums import FlowNodeKind, FlowNodeStatus, FlowResultState, FlowUnit, StageType
+from shared.domain.flow.compute import (
+    PureOutput,
+    ResultRow,
+    _share_places,
+    compute_filter,
+    compute_leaderboard,
+    compute_merge,
+    compute_split,
+)
 from shared.domain.flow.config import (
     AggregateNodeConfig,
     FilterNodeConfig,
@@ -26,6 +35,7 @@ from shared.domain.flow.config import (
 )
 from shared.domain.flow.ports import concrete_outputs
 from shared.domain.flow.validate import topological_order
+from shared.domain.stage_ranking import FFA_STAGE_TYPES
 from shared.models.balancer.balance import BalancerBalance, BalancerTeam
 from shared.models.draft.draft import DraftSession, DraftTeam
 from shared.models.encounter.encounter import Encounter
@@ -39,16 +49,7 @@ from shared.models.tournament.tournament import Tournament
 from shared.services.flow_queries import formation_teams, registration_output_rows
 from shared.services.participant_result import write_participant_results
 from src.domain.flow.aggregate import AggregateInput, Seat, compute_aggregate
-from src.domain.flow.compute import (
-    PureOutput,
-    ResultRow,
-    compute_filter,
-    compute_leaderboard,
-    compute_merge,
-    compute_split,
-)
 from src.services.notifications.lifecycle import lifecycle_notifier
-from src.services.standings.service import FFA_STAGE_TYPES
 
 __all__ = ("FlowEngine", "FlowRecomputeReport", "flow_engine")
 
@@ -451,28 +452,6 @@ class FlowEngine:
         if inserts:
             await session.execute(sa.insert(FlowNodeResult), [_decimal_score(i) for i in inserts])
         return bool(gone or updates or inserts)
-
-
-def _tie_key(row: ResultRow) -> tuple[int | None, int] | None:
-    """What makes two rows of a stage table tie: one group's tie group, or equal positions of an elimination table."""
-    if row.stage_item_id is not None:
-        return (row.stage_item_id, row.tie_group) if row.tie_group else None
-    return (None, row.item_rank) if row.item_rank is not None else None
-
-
-def _share_places(rows: list[ResultRow]) -> list[ResultRow]:
-    """Stage-wide tie groups: every tied row carries the rank of its run's first row (the head place).
-
-    A group stage stores ties per group (the group's own place); an elimination table has no tie group, only equal
-    positions (two semi-final losers are both 3rd). Neither numbering is a stage rank, and two groups reuse numbers.
-    """
-    keys = [_tie_key(r) for r in rows]
-    sizes = Counter(keys)
-    heads: dict[tuple[int | None, int], int] = {}
-    return [
-        replace(r, tie_group=None if key is None or sizes[key] < 2 else heads.setdefault(key, rank))
-        for rank, (r, key) in enumerate(zip(rows, keys, strict=True), 1)
-    ]
 
 
 def _decimal_score(values: Mapping[str, object]) -> dict[str, object]:

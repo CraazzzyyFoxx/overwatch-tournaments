@@ -3965,6 +3965,22 @@
         "description": "The table appears once the first round is played."
       }
     },
+    "odds": {
+      "title": "Team chances",
+      "finishedTitle": "Chances before the start",
+      "team": "Team",
+      "start": "Before the start",
+      "finishedStart": "Title chance",
+      "now": "Now",
+      "place": "Place",
+      "champion": "1st place",
+      "out": "Out, {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "showAll": "Show all {count, plural, one {# team} other {# teams}}",
+      "showLess": "Show less",
+      "hidden": "Chances are hidden while predictions are open.",
+      "waiting": "Chances appear once the playoff teams are known.",
+      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket."
+    },
     "predictions": {
       "sectionTitle": "Predictions",
       "pickTitle": "Who will win?",

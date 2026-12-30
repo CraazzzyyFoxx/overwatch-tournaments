@@ -26,6 +26,7 @@ from shared.testing.stats_parity import _DATES, STAMP, _insert, seed_native_sent
 from src.core import config
 from src.services.analytics.read_queries import analytics_read_service
 from src.services.analytics.reads import flows_service
+from src.services.ml.features.standings_features import build_team_priors
 from tests.ow_analytics import exports
 
 OW = "overwatch"
@@ -249,7 +250,7 @@ async def _read_histories(session: AsyncSession, ids: dict[str, int]) -> dict[st
     )
     out["performance"] = await exports.load_performance_features(session, [*career, tid, ids["tournament"] - 1])
     out["profile"] = await exports.load_player_signal_profile(session, tid, workspace_id=ws)
-    out["synergy"] = await exports.team_synergy_features(session, tid, workspace_id=ws)
+    out["priors"] = await build_team_priors(session, tid, discipline=OW, workspace_id=ws)
     return out
 
 
@@ -276,10 +277,11 @@ def test_overwatch_history_readers_ignore_foreign_game_rows_and_foreign_algorith
                     seeded = _sync(url, lambda conn: _seed_lol_history(conn, ids, sentinel=False))
                     after = await _read_histories(session, ids)
                     # The preconditions that make the comparison meaningful.
-                    assert seeded["member_count"] >= 2, "synergy needs two Overwatch teammates"
+                    assert seeded["member_count"] > 0
                     assert not before["rank"].empty and not before["performance"].empty
-                    assert not before["profile"].empty and not before["synergy"].empty
-                    for name in ("rank", "performance", "profile", "synergy"):
+                    assert not before["profile"].empty
+                    assert not before["priors"].empty
+                    for name in before:
                         assert _canonical(after[name]) == _canonical(before[name]), name
                     # ... and the foreign rows really exist: an unscoped read sees them.
                     unscoped = await session.scalar(

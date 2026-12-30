@@ -9,10 +9,10 @@ every other compute job). Wired from ``serve_rpc.py``.
 
 Auth: create_job / recalculate / points gate per
 ``_require_actor`` (compute → workspace-scoped ``analytics.update``; train_ml →
-superuser). On top of the permission gate, every workspace-scoped GPU job
+superuser). On top of the permission gate, every workspace-scoped job
 (``kind=compute``) also requires the workspace to be verified or
 trusted — see ``shared.domain.workspace_tier``: self-service workspaces start
-``unverified`` and must not burn GPU time (403 ``workspace_not_verified``).
+``unverified`` and must not burn compute time (403 ``workspace_not_verified``).
 """
 
 from __future__ import annotations

@@ -30,7 +30,7 @@ import { bracketEncountersQueryOptions } from "../bracket/bracketData";
 /**
  * Reads on the server what the overview of the tournament's phase is drawn from: `useTournamentOverviewData` and
  * `useTournamentInsights` find it under the same options. The viewer's own registration and prediction are not here:
- * this render is not the viewer's.
+ * this render is not the viewer's. Nor are the title odds: `tournamentOddsQueryOptions` says why.
  */
 export async function prefetchOverview(
   queryClient: QueryClient,

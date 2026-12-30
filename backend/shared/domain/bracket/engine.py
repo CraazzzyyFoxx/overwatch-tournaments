@@ -1,7 +1,7 @@
 from shared.core.enums import StageType
 
 from . import double_elimination, round_robin, single_elimination, swiss
-from .types import BracketSkeleton
+from .types import BracketSkeleton, require_unique_teams
 
 
 def generate_bracket(
@@ -30,9 +30,7 @@ def generate_bracket(
     """
     if not team_ids:
         raise ValueError("team_ids must be non-empty")
-    combined_ids = team_ids + list(lower_bracket_team_ids or [])
-    if len(set(combined_ids)) != len(combined_ids):
-        raise ValueError("team_ids must be unique within a stage item")
+    require_unique_teams(team_ids + list(lower_bracket_team_ids or []))
 
     if stage_type == StageType.ROUND_ROBIN:
         return round_robin.generate(team_ids)

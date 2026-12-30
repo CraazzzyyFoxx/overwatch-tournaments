@@ -1,6 +1,6 @@
 """High-level training entry point.
 
-Builds the feature frames once (native observation queries and OpenSkill
+Builds the feature frames once (native observation queries, OpenSkill and Elo
 replays), then dispatches per-model trainers.
 Each artifact is serialised under ``ANALYTICS_MODELS_DIR`` and registered in
 ``analytics.ml_model_artifact`` with ``is_active=True``.
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from shared.core.chrono import chrono_days
 from shared.disciplines.analytics import AnalyticsExports
 from shared.domain.analytics import (
     TRAINED_KINDS,
@@ -26,12 +27,11 @@ from src.core.analytics_exports import analytics_exports, tournament_discipline
 from src.core.config import settings
 
 from .. import FEATURE_VERSION
-from ..device import xgboost_devices
 from ..features.shift_features import build_shift_feature_frame
-from ..features.standings_features import build_standings_training_frame
+from ..features.standings_features import build_series_frame
 from ..models.base import artifact_path, save_artifact
 from .registry import registry_service
-from .splits import TimeSeriesSplit, tournaments_up_to
+from .splits import TimeSeriesSplit, first_day, tournaments_up_to
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,9 @@ __all__ = (
 
 # Shift v2 supervises its blend weights on the realised division move.
 SHIFT_LABEL_COLUMNS = ("current_div", "next_tournament_div")
+
+# The win model is fitted on this many latest tournaments: what older ones say about ranks no longer holds.
+WIN_MODEL_TOURNAMENTS = 30
 
 
 async def _scope(session: AsyncSession, cutoff_tournament_id: int) -> tuple[str, AnalyticsExports]:
@@ -69,7 +72,7 @@ class ShiftTrainingOutcome:
 class StandingsTrainingOutcome:
     algorithm_id: int
     artifact_id: int
-    metrics: dict[str, float]
+    metrics: dict[str, typing.Any]
 
 
 def _count_labelled_shift_rows(df: pd.DataFrame) -> int:
@@ -150,7 +153,11 @@ async def train_standings_v2_for_cutoff(
     workspace_id: int | None = None,
     workspace_ids: typing.Sequence[int] | None = None,
 ) -> StandingsTrainingOutcome | None:
-    """Train Standings v2 win-probability classifier."""
+    """Fit the win model behind Standings v2 on the latest tournaments that were over before the cutoff started.
+
+    ``trained_through`` in the metrics is the last day of the ones it was fitted on: a tournament that started on that
+    day or earlier is not forecast with it (:func:`run_standings_for_tournament`).
+    """
     discipline, exports = await _scope(session, cutoff_tournament_id)
     declaration = exports.MODELS["standings"]
     algorithm = await registry_service.ensure_algorithm(session, declaration.algorithm_name)
@@ -164,46 +171,31 @@ async def train_standings_v2_for_cutoff(
     if not tournaments:
         return None
 
-    all_ids = [t.id for t in tournaments]
-    split = TimeSeriesSplit.from_ids(tournaments, test_id=cutoff_tournament_id)
-    train_ids = split.train_ids or tuple(all_ids[:-1])
+    days = {t.id: chrono_days(t) for t in tournaments}
+    started = await first_day(session, cutoff_tournament_id)
+    over = [t for t in tournaments if t.is_finished and (last := days[t.id][1]) is not None and last < started]
+    split = TimeSeriesSplit.from_ids(over, test_id=cutoff_tournament_id)
+    train_ids = (split.train_ids or tuple(t.id for t in over))[-WIN_MODEL_TOURNAMENTS:]
     val_ids = (split.val_id,) if split.val_id is not None else ()
 
-    train_df = await build_standings_training_frame(
-        session,
-        train_ids,
-        discipline=discipline,
-        workspace_id=workspace_id,
-        workspace_ids=workspace_ids,
-    )
-    val_df = (
-        await build_standings_training_frame(
-            session,
-            val_ids,
-            discipline=discipline,
-            workspace_id=workspace_id,
-            workspace_ids=workspace_ids,
-        )
-        if val_ids
-        else pd.DataFrame()
-    )
-    if train_df.empty:
+    series = await build_series_frame(session, [*train_ids, *val_ids], discipline=discipline)
+    if series.empty:
         logger.warning("Empty standings training frame")
         return None
+    train_df = series[series["tournament_id"].isin(train_ids)]
+    val_df = series[series["tournament_id"].isin(val_ids)]
 
     # A fit can run for minutes: end the frame reads' transaction first, or pgBouncer's idle-in-transaction timeout kills
     # the connection under it.
     await session.commit()
     try:
-        result: StandingsTrainingResult = exports.train_standings_v2(
-            train_df,
-            val_df=val_df if not val_df.empty else None,
-            devices=xgboost_devices(),
-        )
+        result: StandingsTrainingResult = exports.train_win_model(train_df, val_df=val_df)
     except ValueError as exc:
         logger.warning("Standings v2 training skipped: %s", exc)
         return None
 
+    trained_through = max(last for tournament_id in train_ids if (last := days[tournament_id][1]) is not None)
+    metrics = {**result.metrics, "trained_through": trained_through.isoformat()}
     path = artifact_path(algorithm.id, declaration.model_version, "standings.joblib")
     storage_uri = save_artifact(result.model, path)
     artifact = await registry_service.register_artifact(
@@ -216,11 +208,11 @@ async def train_standings_v2_for_cutoff(
         storage_uri=storage_uri,
         feature_version=FEATURE_VERSION,
         training_cutoff_tournament_id=cutoff_tournament_id,
-        metrics=result.metrics,
+        metrics=metrics,
         feature_importance=result.feature_importance,
         activate=True,
     )
-    return StandingsTrainingOutcome(algorithm_id=algorithm.id, artifact_id=artifact.id, metrics=result.metrics)
+    return StandingsTrainingOutcome(algorithm_id=algorithm.id, artifact_id=artifact.id, metrics=metrics)
 
 
 async def train_shift_v2_for_cutoff(

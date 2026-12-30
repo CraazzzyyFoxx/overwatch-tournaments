@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 
 from shared.core.enums import FlowUnit
 from shared.domain.ffa_formula import compile_formula
+from shared.domain.flow.compute import PureOutput, ResultRow, participant_id
 from shared.domain.flow.config import AGGREGATE_VARIABLES, AggregateNodeConfig
-from src.domain.flow.compute import PureOutput, ResultRow, participant_id
 
 __all__ = ("AggregateInput", "Seat", "compute_aggregate")
 

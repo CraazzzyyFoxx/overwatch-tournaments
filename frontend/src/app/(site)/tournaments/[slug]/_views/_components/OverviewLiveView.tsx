@@ -51,6 +51,7 @@ import {
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { OddsCard } from "./OddsCard";
 import { PredictionCard } from "./PredictionCard";
 
 /**
@@ -312,6 +313,7 @@ export function OverviewLiveView({
         main={
           <>
             {wideNow ? null : nowSection}
+            <OddsCard tournament={tournament} />
             {isBracket ? miniBracket : null}
             {stage && groupRows.length > 0 ? (
               <GroupTablesCard stage={stage} rows={groupRows} overviewHref={overviewHref} />
