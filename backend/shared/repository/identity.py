@@ -107,15 +107,20 @@ class UserRepository(BaseRepository[models.User]):
         player.auth_user_id = auth_user_id
         await session.flush()
 
-    async def lock_pair(self, session: AsyncSession, player_id: int, other_player_id: int) -> None:
-        """Until the transaction ends, only one caller at a time decides about these two players, in either order.
+    async def lock_pair(self, session: AsyncSession, player_id: int, other_player_id: int) -> dict[int, models.User]:
+        """These two players by id, re-read and locked until the transaction ends; a missing one is absent.
 
-        An advisory lock on the ids: they may come from a client and name nobody.
+        Linking and unlinking an account update the row, so whose they are cannot change meanwhile.
         """
-        first, second = sorted((player_id, other_player_id))
-        await session.execute(
-            sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtext(f"players:pair:{first}:{second}")))
+        player = models.User
+        rows = await session.scalars(
+            self.select()
+            .where(player.id.in_((player_id, other_player_id)))
+            .order_by(player.id)
+            .with_for_update(of=player)
+            .execution_options(populate_existing=True)
         )
+        return {row.id: row for row in rows.unique()}
 
     async def set_avatar(self, session: AsyncSession, *, auth_user_id: int, avatar_url: str | None) -> None:
         """Point the avatar of the player linked to ``auth_user_id`` at ``avatar_url``; a no-op without one."""

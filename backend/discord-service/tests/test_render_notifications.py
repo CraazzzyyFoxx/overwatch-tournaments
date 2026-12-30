@@ -145,6 +145,8 @@ class RenderDiscordTests(TestCase):
             "battle_tag": "Nova#2145",
             "tournaments": 24,
             "confirmed_by_both": True,
+            "auth_user_id": 21,
+            "other_auth_user_id": 22,
         }
 
         for locale in ("ru", "en"):
@@ -347,7 +349,7 @@ class RenderDiscordTests(TestCase):
             "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
             "workspace.created": "/admin/workspaces/7",
-            "profile.merge_requested": "/admin/people/11?merge=12",
+            "profile.merge_requested": "/admin/people/11?merge=12&account=21&merge_account=22",
         }
         payload = {
             "tournament_id": 3,
@@ -355,10 +357,18 @@ class RenderDiscordTests(TestCase):
             "workspace_id": 7,
             "player_id": 11,
             "other_player_id": 12,
+            "auth_user_id": 21,
+            "other_auth_user_id": 22,
         }
 
         for kind, expected in cases.items():
             self.assertEqual(deep_link_path(kind, payload), expected, kind)
+        # Nobody signed in to the other profile, and the link says so rather than leaving it out.
+        del payload["other_auth_user_id"]
+        self.assertEqual(
+            deep_link_path("profile.merge_requested", payload),
+            "/admin/people/11?merge=12&account=21&merge_account=none",
+        )
 
     def test_an_invite_names_the_community_and_offers_the_sign_up_and_the_way_out(self) -> None:
         """The names come from the payload, so the card reads the same once the community is deleted."""
@@ -428,7 +438,7 @@ class RenderDiscordTests(TestCase):
         self.assertEqual([], confirm.answers)
         self.assertEqual([f"{SITE}/?settings=profile", "notifications.menu:all"], _targets(confirm))
 
-        request = {**asker, "other_player_id": 12, "other_player_name": "Old"}
+        request = {**asker, "other_player_id": 12, "other_player_name": "Old", "auth_user_id": 21}
         for locale, both, one in (
             ("ru", "Подтверждено с обоих входов", "У второго профиля нет своего входа"),
             ("en", "Confirmed from both sign-ins", "The other profile has no sign-in of its own"),

@@ -335,9 +335,9 @@ describe("a duplicate profile in the bell", () => {
   });
 
   it.each([
-    [true, "Подтверждено с обоих входов"],
-    [false, "У второго профиля нет своего входа"]
-  ])("takes a superuser from the request to the merge, confirmed_by_both=%s", async (confirmed_by_both, who) => {
+    [true, 22, "Подтверждено с обоих входов"],
+    [false, null, "У второго профиля нет своего входа"]
+  ])("takes a superuser from the request to the merge, confirmed_by_both=%s", async (confirmed_by_both, other, who) => {
     const link = (
       await row("ru", "profile.merge_requested", {
         player_id: 5,
@@ -345,11 +345,13 @@ describe("a duplicate profile in the bell", () => {
         other_player_id: 9,
         other_player_name: "Nova#2145",
         battle_tag: "Nova#2145",
-        confirmed_by_both
+        confirmed_by_both,
+        auth_user_id: 21,
+        other_auth_user_id: other
       })
     )?.querySelector("a");
 
-    expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9");
+    expect(link?.getAttribute("href")).toBe(`/admin/people/5?merge=9&account=21&merge_account=${other ?? "none"}`);
     expect(link?.textContent).toBe(
       `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}. Перед объединением убедитесь, что это один человек.`
     );

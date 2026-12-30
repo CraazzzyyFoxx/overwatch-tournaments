@@ -684,7 +684,9 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         # The bell, where the answer is given, has no address of its own; this one also asks a guest to sign in.
         return "/?settings=profile"
     if kind == "profile.merge_requested":
-        return f"/admin/people/{payload['player_id']}?merge={payload['other_player_id']}"
+        # The accounts that agreed, for the merge dialog to compare with the present ones.
+        accounts = f"account={payload['auth_user_id']}&merge_account={payload.get('other_auth_user_id') or 'none'}"
+        return f"/admin/people/{payload['player_id']}?merge={payload['other_player_id']}&{accounts}"
     tournament_id = payload.get("tournament_id")
     if not isinstance(tournament_id, int):
         return None

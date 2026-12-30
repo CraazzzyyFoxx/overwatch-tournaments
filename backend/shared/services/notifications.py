@@ -277,7 +277,8 @@ class ProfileMergeConfirmPayload(_Payload):
 
 class ProfileMergeRequestedPayload(_Payload):
     """``profile.merge_requested``: everybody whose sign-in the merge touches said yes; a superuser decides and merges.
-    ``player_id`` is the asker's own profile, ``other_player_id`` the one that keeps its history."""
+    ``player_id`` is the asker's own profile, ``other_player_id`` the one that keeps its history. The account ids are of
+    those who said yes, not of whoever holds the profiles later: the approval is worth nothing once they differ."""
 
     player_id: int
     player_name: str
@@ -286,6 +287,9 @@ class ProfileMergeRequestedPayload(_Payload):
     battle_tag: str
     #: False: the other profile had no sign-in account to ask, so the merge gives nobody's sign-in away.
     confirmed_by_both: bool
+    auth_user_id: int
+    #: Absent exactly when ``confirmed_by_both`` is False.
+    other_auth_user_id: int | None = None
 
 
 class TournamentReservePayload(_Payload):
