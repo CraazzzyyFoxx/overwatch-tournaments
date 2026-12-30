@@ -1,0 +1,356 @@
+"""The rest of a tournament, played out: places, titles and what has no honest odds. No database."""
+
+from __future__ import annotations
+
+import itertools
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+import pytest
+
+from shared.core.enums import FlowNodeKind, StageItemInputType, StageItemType, StageType
+from shared.domain.bracket import generate_bracket
+from shared.domain.flow.validate import FlowEdgeSpec, FlowNodeSpec
+from shared.domain.stage_ranking import Seat, StageEncounter
+from src.domain import odds
+from src.domain.odds import OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
+
+
+def _item(item_id: int, teams: Iterable[int], kind: StageItemType = StageItemType.GROUP, order: int = 0) -> Any:
+    inputs = [
+        SimpleNamespace(slot=i, team_id=t, input_type=StageItemInputType.FINAL, seat_source="flow")
+        for i, t in enumerate(teams, 1)
+    ]
+    return SimpleNamespace(id=item_id, type=kind, order=order, inputs=inputs)
+
+
+def _stage(stage_type: StageType, *items: Any, stage_id: int = 1, **settings: Any) -> Any:
+    defaults: dict[str, Any] = {
+        "order": stage_id,
+        "max_rounds": 5,
+        "seed_ranking": "slot",
+        "de_grand_final_type": "no_reset",
+        "third_place_match": False,
+        "best_of_default": 3,
+        "round_best_of": [],
+    }
+    unset = (
+        "ranking_preset", "tiebreak_order", "win_points", "draw_points", "loss_points", "swiss_bye_points",
+        "swiss_qualify_wins", "swiss_eliminate_losses", "bracket_template", "best_of_final", "best_of_swiss_qualify",
+        "best_of_swiss_eliminate",
+    )  # fmt: skip
+    return SimpleNamespace(
+        id=stage_id, stage_type=stage_type, items=list(items), **(dict.fromkeys(unset) | defaults | settings)
+    )
+
+
+def _encounter(
+    encounter_id: int,
+    round_number: int,
+    teams: Sequence[int | None],
+    score: tuple[int, int] | None = None,
+    *,
+    item: int | None = None,
+    third_place: bool = False,
+) -> StageEncounter:
+    home, away = score or (0, 0)
+    places = (None, None) if score is None else (1 if home >= away else 2, 1 if away >= home else 2)
+    seats = tuple(
+        Seat(team, slot, float(won), place)
+        for slot, (team, won, place) in enumerate(zip(teams, (home, away), places, strict=True), 1)
+        if team is not None
+    )
+    return StageEncounter(encounter_id, round_number, 1, item, score is not None, seats, third_place)
+
+
+def _drawn(stage: Any, teams: Sequence[int], *, first_id: int = 1, best_of: int = 3, **options: Any) -> OddsStage:
+    """The stage with the matches its format gives, as production stores them, nothing played."""
+    skeleton = generate_bracket(stage.stage_type, list(teams), third_place_match=stage.third_place_match)
+    third = skeleton.third_place_ids
+    item = stage.items[0].id if stage.stage_type == StageType.ROUND_ROBIN else None
+    return OddsStage(
+        stage,
+        encounters=[
+            _encounter(first_id + p.local_id, p.round_number, p.team_ids, item=item, third_place=p.local_id in third)
+            for p in skeleton.pairings
+        ],
+        best_of={first_id + p.local_id: best_of for p in skeleton.pairings},
+        links=[
+            OddsLink(first_id + e.source_local_id, e.source_position, first_id + e.target_local_id, e.target_slot)
+            for e in skeleton.advancement_edges
+        ],
+        **options,
+    )
+
+
+def _plan(teams: Iterable[int], *stages: OddsStage, nodes=(), edges=(), formations: Mapping | None = None) -> OddsPlan:
+    rows = [SimpleNamespace(id=team, avg_sr=0.0, total_sr=0) for team in teams]
+    return OddsPlan(rows, stages, nodes, edges, formations or {})
+
+
+def _node(node_id: int, kind: FlowNodeKind, stage: Any = None, **config: Any) -> FlowNodeSpec:
+    return FlowNodeSpec(node_id, kind, config, stage and stage.id, stage and stage.stage_type)
+
+
+def _wire(*edges: tuple[int, str, int, str]) -> list[FlowEdgeSpec]:
+    return [FlowEdgeSpec(i, *edge) for i, edge in enumerate(edges, 1)]
+
+
+def _places(plan: OddsPlan, *, sims: int = 400, seed: int = 1, strengths: Sequence[float] | None = None) -> np.ndarray:
+    n = len(plan.teams)
+    mean = np.zeros(n) if strengths is None else np.array(strengths, dtype=float)
+    return simulate(plan, mean, np.eye(n) * 1e-12, sims=sims, seed=seed)
+
+
+def _finished() -> OddsPlan:
+    """Six teams, a round robin and a playoff of its top four with a third-place match, all played."""
+    group = _stage(StageType.ROUND_ROBIN, _item(10, range(1, 7)), stage_id=1)
+    pairs = list(itertools.combinations(range(1, 7), 2))  # the lower number always wins
+    rounds = {
+        frozenset(p.team_ids): p.round_number for p in generate_bracket(group.stage_type, [*range(1, 7)]).pairings
+    }
+    played = [
+        _encounter(i, rounds[frozenset(pair)], pair, (2, i % 2), item=10) for i, pair in enumerate(pairs, start=100)
+    ]
+    playoff = _stage(
+        StageType.SINGLE_ELIMINATION, _item(20, (1, 2, 3, 4), StageItemType.SINGLE_BRACKET), stage_id=2,
+        third_place_match=True,
+    )  # fmt: skip
+    results = [
+        _encounter(1, 1, (1, 4), (0, 2)),
+        _encounter(2, 1, (2, 3), (2, 0)),
+        _encounter(3, 2, (4, 2), (2, 1)),
+        _encounter(4, 2, (1, 3), (1, 2), third_place=True),
+    ]
+    return _plan(range(1, 7), OddsStage(group, encounters=played), OddsStage(playoff, encounters=results))
+
+
+def test_a_finished_tournament_has_one_outcome() -> None:
+    places = _places(_finished(), sims=20)
+    # The playoff first, then the group: tournament-service's test holds the same order against its own standings.
+    assert (places == [4, 2, 3, 1, 5, 6]).all()
+    assert refusal(_finished()) is None
+
+
+def test_equal_teams_have_equal_title_chances() -> None:
+    teams = range(1, 9)
+    stage = _stage(StageType.DOUBLE_ELIMINATION, _item(1, teams, StageItemType.BRACKET_UPPER))
+    places = _places(_plan(teams, _drawn(stage, teams)), sims=2000)
+    error = (1 / 8 * 7 / 8 / 2000) ** 0.5
+    assert np.abs((places == 1).mean(axis=0) - 1 / 8).max() < 4 * error
+    # Every simulation gives the places a double elimination of eight has.
+    assert {tuple(sorted(row)) for row in places.tolist()} == {(1, 2, 3, 4, 5, 5, 7, 7)}
+
+
+def test_the_stronger_team_wins_more_often_and_a_series_is_its_maps() -> None:
+    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, (1, 2), StageItemType.SINGLE_BRACKET))
+    p = 1 / (1 + np.exp(-1.0))
+    for best_of, chance in ((1, p), (2, p * p / (p * p + (1 - p) ** 2)), (3, p * p * (3 - 2 * p))):
+        plan = _plan((1, 2), _drawn(stage, (1, 2), best_of=best_of))
+        won = (_places(plan, sims=4000, strengths=(1.0, 0.0)) == 1).mean(axis=0)[0]
+        assert won == pytest.approx(chance, abs=4 * 0.5 / 4000**0.5), best_of
+
+
+def test_a_drawn_best_of_two_and_a_bye_pay_what_the_stage_says(monkeypatch) -> None:
+    teams = range(1, 6)
+    stage = _stage(
+        StageType.SWISS, _item(1, teams), max_rounds=3, best_of_default=2, win_points=3.0, draw_points=1.0,
+        loss_points=0.0, swiss_bye_points=2.0,
+    )  # fmt: skip
+    tables = []
+    rank_group = odds.rank_group
+
+    def spy(*args: Any, for_pairing: bool = False, **options: Any) -> Any:
+        table = rank_group(*args, for_pairing=for_pairing, **options)
+        if not for_pairing:
+            tables.append(table)
+        return table
+
+    monkeypatch.setattr(odds, "rank_group", spy)
+    _places(_plan(teams, OddsStage(stage)), sims=200)
+    rows = [row for table in tables for row in table]
+    assert all(row.points == 3 * row.wins + row.draws + 2 * row.byes for row in rows)
+    assert all(row.matches + row.byes == 3 and row.byes <= 1 for row in rows)
+    assert all(sum(row.byes for row in table) == 3 for table in tables)
+    assert sum(row.draws for row in rows) / sum(row.matches for row in rows) == pytest.approx(0.5, abs=0.05)
+
+
+def _groups_into_playoff(**filter_config: Any) -> tuple[OddsPlan, list[int], list[int]]:
+    """2 x 13 Swiss teams of which each group sends four, the top two of them into the upper bracket."""
+    a, b = list(range(1, 14)), list(range(14, 27))
+    swiss = _stage(StageType.SWISS, _item(1, a), _item(2, b, order=1), stage_id=1, best_of_default=2)
+    playoff = _stage(StageType.DOUBLE_ELIMINATION, stage_id=2, seed_ranking="cross")
+    nodes = [
+        _node(1, FlowNodeKind.STAGE, swiss),
+        _node(2, FlowNodeKind.FILTER, mode="per_item_top", n=4, upper=2, **filter_config),
+        _node(3, FlowNodeKind.STAGE, playoff),
+    ]
+    edges = _wire((1, "ranking", 2, "ranking"), (2, "passed", 3, "participants"))
+    stages = OddsStage(swiss, status="live"), OddsStage(playoff, status="draft")
+    return _plan([*a, *b], *stages, nodes=nodes, edges=edges), a, b
+
+
+def test_a_filter_seats_exactly_its_teams_in_their_brackets(monkeypatch) -> None:
+    plan, a, b = _groups_into_playoff()
+    seen: list[tuple[dict, dict]] = []
+    seats = odds._Game._seats
+    stage_rows = odds._Game._stage_rows
+    tables: list[dict[int, tuple[int, int]]] = []
+
+    def spy_rows(self: Any, one: OddsStage, table: Any) -> Any:
+        if one.stage.id == 1:
+            tables.append({team.team_id: (scope, place) for scope, place, team in table.rows})
+        return stage_rows(self, one, table)
+
+    def spy_seats(self: Any, one: OddsStage, outputs: Any) -> Any:
+        halves = seats(self, one, outputs)
+        seen.append((tables[-1], halves))
+        return halves
+
+    monkeypatch.setattr(odds._Game, "_seats", spy_seats)
+    monkeypatch.setattr(odds._Game, "_stage_rows", spy_rows)
+    assert refusal(plan) is None
+    places = _places(plan, sims=50)
+    assert len(seen) == 51
+    for table, halves in seen:
+        assert {table[team] for team in halves[-1]} == {(1, 1), (1, 2), (2, 1), (2, 2)}
+        assert {table[team] for team in halves[-2]} == {(1, 3), (1, 4), (2, 3), (2, 4)}
+        assert len({*halves[-1], *halves[-2]}) == 8
+    # Four upper and four lower starters: 1, 2, 3, 4, two 5th, two 7th; everybody else in the group's order.
+    assert {tuple(sorted(row)) for row in places.tolist()} == {(1, 2, 3, 4, 5, 5, 7, 7, *range(9, 27))}
+    assert (np.sort(places[:, : len(a)] <= 8, axis=1).sum(axis=1) == 4).all()
+
+
+def _before_the_grand_final(reset: str) -> OddsPlan:
+    """Four teams with everything played but the Grand Final, slot 1 of which the upper bracket's winner has."""
+    stage = _stage(
+        StageType.DOUBLE_ELIMINATION, _item(1, (1, 2, 3, 4), StageItemType.BRACKET_UPPER), de_grand_final_type=reset
+    )
+    drawn = _drawn(stage, (1, 2, 3, 4))
+    seats = {e.id: {seat.slot: seat.team_id for seat in e.seats} for e in drawn.encounters}
+    encounters = []
+    for e in drawn.encounters:
+        teams = seats[e.id][1], seats[e.id][2]
+        is_final = e.round == 3
+        encounters.append(_encounter(e.id, e.round, teams, None if is_final else (2, 0)))
+        for link in drawn.links:
+            if link.source_id == e.id:
+                seats[link.target_id][link.target_slot] = teams[link.source_position - 1]
+    return _plan((1, 2, 3, 4), replace(drawn, encounters=encounters))
+
+
+def test_the_upper_finalist_who_loses_the_grand_final_plays_a_second_one() -> None:
+    final = _before_the_grand_final("no_reset").stages[0].encounters[-1]
+    upper, lower = (seat.team_id - 1 for seat in final.seats)
+    margin = 4 * 0.5 / 4000**0.5
+    single, double = (
+        (_places(_before_the_grand_final(reset), sims=4000) == 1).mean(axis=0) for reset in ("no_reset", "with_reset")
+    )
+    assert single[[upper, lower]] == pytest.approx([1 / 2, 1 / 2], abs=margin)
+    assert double[[upper, lower]] == pytest.approx([3 / 4, 1 / 4], abs=margin)  # the upper finalist has to lose twice
+    assert (np.sort(_places(_before_the_grand_final("with_reset")), axis=1) == [1, 2, 3, 4]).all()
+
+
+@pytest.mark.parametrize("ids", [(1, 2, 3, 4), (4, 3, 2, 1)])
+def test_a_tie_at_the_cut_is_a_coin_toss_whatever_the_ids(ids: tuple[int, ...]) -> None:
+    """Nobody can be told apart in a finished group of draws, and only two go through."""
+    group = _stage(StageType.ROUND_ROBIN, _item(1, ids), stage_id=1)
+    skeleton = generate_bracket(StageType.ROUND_ROBIN, list(ids))
+    played = [_encounter(i, p.round_number, p.team_ids, (1, 1), item=1) for i, p in enumerate(skeleton.pairings, 1)]
+    final = _stage(StageType.SINGLE_ELIMINATION, stage_id=2)
+    plan = _plan(
+        ids,
+        OddsStage(group, status="completed", encounters=played),
+        OddsStage(final, status="draft"),
+        nodes=[
+            _node(1, FlowNodeKind.STAGE, group),
+            _node(2, FlowNodeKind.FILTER, mode="top", n=2),
+            _node(3, FlowNodeKind.STAGE, final),
+        ],
+        edges=_wire((1, "ranking", 2, "ranking"), (2, "passed", 3, "participants")),
+    )
+    through = (_places(plan, sims=2000) <= 2).mean(axis=0)
+    assert through == pytest.approx([1 / 2] * 4, abs=4 * 0.5 / 2000**0.5)
+
+
+def test_what_has_no_honest_odds() -> None:
+    groups, _, _ = _groups_into_playoff()
+    swiss, playoff = groups.stages
+    assert refusal(groups) is None
+
+    ffa = OddsStage(_stage(StageType.FFA_LEAGUE, _item(1, (1, 2, 3))))
+    assert refusal(_plan((1, 2, 3), ffa)) == "unsupported"
+    assert refusal(replace(groups, stages=[replace(swiss, duels=False), playoff])) == "unsupported"
+    aggregate = _node(9, FlowNodeKind.AGGREGATE, unit="teams", score={"preset": "stage_points"}, mode="sum_all")
+    assert refusal(replace(groups, nodes=[*groups.nodes, aggregate])) == "unsupported"
+    people = OddsStage(_stage(StageType.INDIVIDUAL_SWISS, stage_id=3), status="live")
+    assert refusal(replace(groups, stages=[people, *groups.stages])) == "unsupported"
+
+    # The second stage is neither wired nor seated: its teams are named later.
+    unwired = replace(groups, edges=())
+    assert refusal(unwired) == "waiting"
+    seated = replace(playoff, stage=_stage(
+        StageType.DOUBLE_ELIMINATION, _item(3, (1, 2, 14, 15), StageItemType.BRACKET_UPPER), stage_id=2
+    ), status="ready")  # fmt: skip
+    assert refusal(replace(unwired, stages=[swiss, seated])) is None
+    # An organizer chooses who goes through, and has not.
+    by_hand = [_node(2, FlowNodeKind.FILTER, mode="manual") if n.id == 2 else n for n in groups.nodes]
+    assert refusal(replace(groups, nodes=by_hand)) == "waiting"
+    chosen = [
+        _node(2, FlowNodeKind.FILTER, mode="manual", manual=[1, 2, 14, 15]) if n.id == 2 else n for n in groups.nodes
+    ]
+    assert refusal(replace(groups, nodes=chosen)) is None
+
+    # A bracket whose later matches say nowhere where their teams come from.
+    teams = range(1, 5)
+    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, teams, StageItemType.SINGLE_BRACKET))
+    assert refusal(_plan(teams, replace(_drawn(stage, teams), links=[]))) == "unsupported"
+
+
+def test_a_place_is_certain_exactly_when_every_simulation_agrees() -> None:
+    teams = (1, 2, 3, 4)
+    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, teams, StageItemType.SINGLE_BRACKET))
+    drawn = _drawn(stage, teams)
+    played = [_encounter(e.id, e.round, [seat.team_id for seat in e.seats], (2, 0)) if e.id == 1 else e
+              for e in drawn.encounters]  # fmt: skip
+    loser = played[0].seats[1].team_id
+    places = _places(_plan(teams, replace(drawn, encounters=played)))
+    rows = summarize(places, teams)
+    assert [row["place"] for row in rows] == [3 if row["team_id"] == loser else None for row in rows]
+    assert [row["title"] > 0 for row in rows] == [row["team_id"] != loser for row in rows]
+    assert sum(row["title"] for row in rows) == pytest.approx(1)
+    finalist = played[0].seats[0].team_id
+    assert {row["team_id"]: (row["place_low"], row["place_high"]) for row in rows} == {
+        team: (3, 3) if team == loser else (1, 2) if team == finalist else (1, 3) for team in teams
+    }
+
+
+def test_an_unfinished_series_is_never_read_and_a_seed_gives_one_answer() -> None:
+    plan, _, _ = _groups_into_playoff()
+    swiss = plan.stages[0]
+    first = [_encounter(i, 1, (i, i + 6), item=1) for i in range(1, 7)]
+    first += [_encounter(20 + i, 1, (13 + i, 19 + i), item=2) for i in range(1, 7)]
+    byes = {1: [(13, 1)], 2: [(26, 1)]}
+
+    def with_scores(home: float) -> OddsPlan:
+        encounters = [replace(e, seats=(replace(e.seats[0], score=home, placement=1), e.seats[1])) for e in first]
+        stage = replace(swiss, encounters=encounters, best_of={e.id: 2 for e in first}, byes=byes)
+        return replace(plan, stages=[stage, plan.stages[1]])
+
+    clean = _places(with_scores(0.0), sims=60, seed=5)
+    assert (clean == _places(with_scores(1.0), sims=60, seed=5)).all()
+    assert (clean != _places(with_scores(0.0), sims=60, seed=6)).any()
+    # A run that is stopped gives the first simulations of the whole one.
+    assert (clean[:40] == _places(with_scores(0.0), sims=40, seed=5)).all()
+
+
+def test_a_run_out_of_time_still_gives_its_minimum() -> None:
+    stage = _stage(StageType.SINGLE_ELIMINATION, _item(1, (1, 2), StageItemType.SINGLE_BRACKET))
+    plan = _plan((1, 2), _drawn(stage, (1, 2)))
+    places = simulate(plan, np.zeros(2), np.eye(2), sims=1000, seed=1, seconds=0)
+    assert len(places) == odds.MIN_SIMS
+    assert Counter(places[:, 0].tolist()).keys() == {1, 2}
