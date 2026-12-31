@@ -1263,19 +1263,20 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
         )
 
     async def test_a_players_newest_seat_and_the_rounds_the_ranker_moved(self) -> None:
-        ranked = await self._record(self._draft(points=None, deltas=(31, -28)))
+        # Amounts no id or timestamp in the payload can spell by accident.
+        ranked = await self._record(self._draft(points=None, deltas=(40417, -40427)))
         async with self.Session() as s:
             newest = await self.rounds.newest_seat(
                 s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, workspace_member_id=self.ids["m2"]
             )
             self.assertEqual(
-                ("tank", -28, 2600, None),
+                ("tank", -40427, 2600, None),
                 (newest.role, newest.rank_delta_applied, newest.rank_before, newest.points_per_win_applied),
             )
             # Anybody may read the history: it says the ranker moved ranks, never whose or by how much.
             [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
             self.assertEqual("ranker", played["rank_change"])
-            self.assertFalse({"31", "-28", "3200", "2600"} & set(re.findall(r"-?\d+", repr(played))))
+            self.assertFalse({"40417", "-40427"} & set(re.findall(r"-?\d+", repr(played))))
 
         pointed = await self._record(self._draft(points=25))
         async with self.Session() as s:
