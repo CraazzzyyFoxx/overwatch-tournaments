@@ -81,29 +81,20 @@ export default function PersonHubPage() {
     enabled: canRead && Number.isFinite(personId)
   });
 
-  // The link of a merge request: `?merge=<id>` is the target the dialog opens on, `account` and `merge_account` are the
-  // accounts that agreed (`none`: nobody signed in to the target). Ignored unless it names somebody else and both
-  // accounts: without them the dialog could not tell that a profile has changed hands since.
+  // The link of a merge request: `?merge=<id>` is the target the dialog opens on, `request` the notification that says
+  // who agreed, which the server checks. Ignored unless it names somebody else and a request: a link with a target alone
+  // would pass for one.
   const mergeId = idParam(searchParams.get("merge"));
-  const sourceAuthUserId = idParam(searchParams.get("account"));
-  const mergeAccount = searchParams.get("merge_account");
-  const targetAuthUserId = idParam(mergeAccount);
-  const mergeRequested =
-    canMerge &&
-    mergeId !== null &&
-    mergeId !== personId &&
-    sourceAuthUserId !== null &&
-    (targetAuthUserId !== null || mergeAccount === "none");
+  const requestId = idParam(searchParams.get("request"));
+  const mergeRequested = canMerge && mergeId !== null && mergeId !== personId && requestId !== null;
   const mergeTargetQuery = useQuery({ ...personOptions(mergeId ?? 0), enabled: mergeRequested });
-  const approval =
-    mergeRequested && mergeTargetQuery.data
-      ? { target: mergeTargetQuery.data, sourceAuthUserId, targetAuthUserId }
-      : undefined;
+  const requestedMerge =
+    mergeRequested && mergeTargetQuery.data ? { id: requestId, target: mergeTargetQuery.data } : undefined;
   const closeMerge = () => {
     setMergeOpen(false);
     if (!searchParams.has("merge")) return;
     const rest = new URLSearchParams(searchParams);
-    for (const name of ["merge", "account", "merge_account"]) rest.delete(name);
+    for (const name of ["merge", "request"]) rest.delete(name);
     // Not the router: its round trip would keep the dialog open for as long as it takes.
     window.history.replaceState(null, "", `/admin/people/${personId}${rest.size > 0 ? `?${rest}` : ""}`);
   };
@@ -196,11 +187,11 @@ export default function PersonHubPage() {
           <PersonAccountTab personId={personId} canReadAuth={canReadAuth} />
         ) : null}
 
-        {(mergeOpen || approval) && person ? (
+        {(mergeOpen || requestedMerge) && person ? (
           <UserMergeDialog
-            key={[person.id, approval?.target.id, sourceAuthUserId, mergeAccount].join()}
+            key={[person.id, requestedMerge?.target.id, requestedMerge?.id].join()}
             sourceUser={person}
-            approval={approval}
+            requested={requestedMerge}
             open
             onOpenChange={(open) => {
               if (!open) closeMerge();

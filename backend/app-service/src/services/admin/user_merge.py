@@ -34,6 +34,7 @@ from shared.messaging.outbox import enqueue_outbox_event
 from shared.models.mix import CustomGameRoundMember
 from shared.repository import SocialAccountRepository, UserMergeAuditRepository, get_or_create_workspace_member
 from shared.repository.draft import ACTIVE_DRAFT_STATUSES
+from shared.repository.notification import NotificationRepository
 from shared.repository.stats import StatsMatchRepository
 from shared.schemas.events import WorkspaceMemberChangedEvent
 from shared.schemas.user_merge_auth import AuthMergeResult
@@ -197,9 +198,11 @@ class UserMergeService:
         *,
         audits: UserMergeAuditRepository = UserMergeAuditRepository(),
         socials: SocialAccountRepository = SocialAccountRepository(),
+        notifications: NotificationRepository = NotificationRepository(),
     ) -> None:
         self.audits = audits
         self.socials = socials
+        self.notifications = notifications
 
     # ─── Preview / execute ───────────────────────────────────────────────────
 
@@ -213,6 +216,10 @@ class UserMergeService:
         _validate_merge_pair(request.source_user_id, request.target_user_id)
         context = await self._load_merge_context(session, request.source_user_id, request.target_user_id)
         preview = _build_preview_from_context(context=context, request=request)
+        if request.request_id is not None:
+            preview.request = await self._check_request(
+                session, request.request_id, context.source, context.target, operator_auth_user_id
+            )
         preview.auth_merge = await preview_auth_merge(
             session,
             context.source,
@@ -228,6 +235,40 @@ class UserMergeService:
         )
         preview.preview_fingerprint = _build_preview_fingerprint(preview)
         return preview
+
+    async def _check_request(
+        self,
+        session: AsyncSession,
+        request_id: int,
+        source: models.User,
+        target: models.User,
+        operator_auth_user_id: int | None,
+    ) -> schemas.UserMergeRequestSummary:
+        """The operator's own merge request, still in their inbox, about these two players in this order and the very
+        accounts that hold them now. Execute gets here under its row locks, and the answer is in the fingerprint."""
+        notification = self.notifications.model
+        payload = await session.scalar(
+            select(notification.payload_json).where(
+                notification.id == request_id,
+                notification.kind == "profile.merge_requested",
+                notification.recipient_auth_user_id == operator_auth_user_id,
+                self.notifications.audience_clause(auth_user_id=operator_auth_user_id),
+            )
+        )
+        if payload is None or (
+            payload["player_id"],
+            payload["other_player_id"],
+            payload["auth_user_id"],
+            payload.get("other_auth_user_id"),
+        ) != (source.id, target.id, source.auth_user_id, target.auth_user_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=Refusal(
+                    "merge_request_void",
+                    "This merge request is gone, or one of the profiles has changed its sign-in account since.",
+                ),
+            )
+        return schemas.UserMergeRequestSummary(id=request_id, confirmed_by_both=payload["confirmed_by_both"])
 
     async def execute_merge(
         self,
@@ -268,6 +309,7 @@ class UserMergeService:
                     source_user_id=request.source_user_id,
                     target_user_id=request.target_user_id,
                     auth_policy=request.auth_policy,
+                    request_id=request.request_id,
                 ),
                 operator_auth_user_id=operator_auth_user_id,
             )

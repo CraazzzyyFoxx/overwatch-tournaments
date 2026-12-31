@@ -9545,7 +9545,7 @@ export interface paths {
         put?: never;
         /**
          * Execute user merge
-         * @description Permission: superuser only. Atomically merges player references, selected social identities, auth ownership, preserved resources and audit after rechecking the locked preview fingerprint. Requires independent confirmations for auth changes, auth deletion and permission/access changes. Both accounts' refresh tokens/API keys are revoked; identity-service session blacklisting and RBAC invalidation must succeed before commit. Password, email, active and superuser flags are never combined.
+         * @description Permission: superuser only. Atomically merges player references, selected social identities, auth ownership, preserved resources and audit after rechecking the locked preview fingerprint and, with request_id, the players' request behind it. Requires independent confirmations for auth changes, auth deletion and permission/access changes. Both accounts' refresh tokens/API keys are revoked; identity-service session blacklisting and RBAC invalidation must succeed before commit. Password, email, active and superuser flags are never combined.
          *
          *     RPC subject: `rpc.app.users.merge_execute`
          */
@@ -9567,7 +9567,7 @@ export interface paths {
         put?: never;
         /**
          * Preview user merge
-         * @description Permission: superuser only. Previews merging player profiles, including two auth-linked profiles. auth_policy chooses the surviving auth account, keeping/deleting the other, each OAuth connection destination, and explicit resource-conflict choices. Returns account roles/denies, preservation counts, blockers and a state fingerprint without exposing credentials.
+         * @description Permission: superuser only. Previews merging player profiles, including two auth-linked profiles. auth_policy chooses the surviving auth account, keeping/deleting the other, each OAuth connection destination, and explicit resource-conflict choices. Returns account roles/denies, preservation counts, blockers and a state fingerprint without exposing credentials. With request_id the merge carries out a players' request: 409 `merge_request_void` unless it is the operator's own `profile.merge_requested` notification about this source and target and both still have the accounts that agreed.
          *
          *     RPC subject: `rpc.app.users.merge_preview`
          */
@@ -27471,6 +27471,11 @@ export interface components {
             identity_selection: components["schemas"]["app.UserMergeIdentitySelection"];
             /** Preview Fingerprint */
             preview_fingerprint: string;
+            /**
+             * Request Id
+             * @default null
+             */
+            request_id: number | null;
             /** Source User Id */
             source_user_id: number;
             /** Target User Id */
@@ -27548,6 +27553,11 @@ export interface components {
         "app.UserMergePreviewRequest": {
             /** @default null */
             auth_policy: components["schemas"]["app.AuthMergePolicy"] | null;
+            /**
+             * Request Id
+             * @default null
+             */
+            request_id: number | null;
             /** Source User Id */
             source_user_id: number;
             /** Target User Id */
@@ -27565,8 +27575,20 @@ export interface components {
             field_options: components["schemas"]["app.UserMergeFieldOptions"];
             /** Preview Fingerprint */
             preview_fingerprint: string;
+            /** @default null */
+            request: components["schemas"]["app.UserMergeRequestSummary"] | null;
             source: components["schemas"]["app.UserMergeUserSummary"];
             target: components["schemas"]["app.UserMergeUserSummary"];
+        };
+        /**
+         * UserMergeRequestSummary
+         * @description The players' request behind the merge, checked against whose the two profiles are now.
+         */
+        "app.UserMergeRequestSummary": {
+            /** Confirmed By Both */
+            confirmed_by_both: boolean;
+            /** Id */
+            id: number;
         };
         /** UserMergeUserSummary */
         "app.UserMergeUserSummary": {

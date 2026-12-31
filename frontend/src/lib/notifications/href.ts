@@ -47,17 +47,12 @@ export function notificationHref(item: NotificationItem): string | null {
       return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
     case "workspace.created":
       return isId(payload.workspace_id) ? `/admin/workspaces/${payload.workspace_id}` : null;
-    // The person page opens the merge dialog on the other profile, which compares the accounts that agreed with the
-    // present ones. A profile nobody signed in to is said to be one, not left out.
-    case "profile.merge_requested": {
-      const otherAccount = payload.confirmed_by_both === true ? payload.other_auth_user_id : "none";
-      return isId(payload.player_id) &&
-        isId(payload.other_player_id) &&
-        isId(payload.auth_user_id) &&
-        (otherAccount === "none" || isId(otherAccount))
-        ? `/admin/people/${payload.player_id}?merge=${payload.other_player_id}&account=${payload.auth_user_id}&merge_account=${otherAccount}`
+    // The person page opens the merge dialog on the other profile. The address names this row and nothing it says: the
+    // server reads who agreed to what from the row itself.
+    case "profile.merge_requested":
+      return isId(payload.player_id) && isId(payload.other_player_id)
+        ? `/admin/people/${payload.player_id}?merge=${payload.other_player_id}&request=${item.id}`
         : null;
-    }
     case "predictions.settled":
       return isId(payload.tournament_id)
         ? tournamentHref(payload.tournament_id, "/predictions")

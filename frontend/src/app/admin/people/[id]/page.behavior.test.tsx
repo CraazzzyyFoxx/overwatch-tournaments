@@ -377,7 +377,7 @@ describe("person hub", () => {
     const target = { ...PERSON, id: 9, name: "Nova#2145" };
     getUsers.mockResolvedValue({ results: [PERSON, target], total: 2, page: 1, per_page: -1 });
     superuser = true;
-    window.history.replaceState(null, "", "/admin/people/42?tab=ranks&merge=9&account=21&merge_account=none");
+    window.history.replaceState(null, "", "/admin/people/42?tab=ranks&merge=9&request=77");
     await mount();
 
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "the merge dialog");
@@ -393,14 +393,13 @@ describe("person hub", () => {
   });
 
   it.each([
-    ["an unknown person", "merge=404&account=21&merge_account=22", true],
-    ["the person themselves", "merge=42&account=21&merge_account=22", true],
-    ["no id at all", "merge=nova&account=21&merge_account=22", true],
-    ["no accounts", "merge=9", true],
-    ["only one account", "merge=9&account=21", true],
-    ["a malformed account", "merge=9&account=21&merge_account=22x", true],
-    ["nobody as the asker", "merge=9&account=none&merge_account=22", true],
-    ["anybody, for who may not merge", "merge=9&account=21&merge_account=22", false]
+    ["an unknown person", "merge=404&request=77", true],
+    ["the person themselves", "merge=42&request=77", true],
+    ["no id at all", "merge=nova&request=77", true],
+    ["no request", "merge=9", true],
+    ["a malformed request", "merge=9&request=77x", true],
+    ["accounts instead of a request", "merge=9&account=21&merge_account=22", true],
+    ["anybody, for who may not merge", "merge=9&request=77", false]
   ])("ignores a merge link that names %s", async (_who, query, mayMerge) => {
     getUsers.mockResolvedValue({ results: [PERSON, { ...PERSON, id: 9 }], total: 2, page: 1, per_page: -1 });
     superuser = mayMerge;
