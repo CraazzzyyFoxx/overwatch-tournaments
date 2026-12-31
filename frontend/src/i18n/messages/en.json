@@ -8829,6 +8829,7 @@
     "merge_groups_only": "Only round-robin and Swiss stages made of groups can be merged.",
     "merge_no_groups": "The stages you picked have no groups, so there is nothing to merge.",
     "merge_preview_stale": "The profiles changed after the preview. Run Preview merge again.",
+    "merge_question_void": "This question no longer applies: one of the profiles has changed since.",
     "merge_request_void": "The sign-in of one of the profiles has changed since this request, or the request is gone. It cannot be used for a merge.",
     "merge_same_player": "The source and the target are the same profile. Select a different target.",
     "merge_sessions_not_closed": "The sign-in service did not end the old sessions, so nothing was merged. Try again in a minute.",

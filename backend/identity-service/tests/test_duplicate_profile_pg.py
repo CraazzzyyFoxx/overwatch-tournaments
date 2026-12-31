@@ -324,7 +324,11 @@ def _yes(world: _World, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Awaita
     return say
 
 
-REFUSED = {"code": "not_found", "message": "Player not found"}
+REFUSED = {
+    "code": "not_found",
+    "message": "This question no longer applies.",
+    "details": {"fields": [{"field": None, "msg": "This question no longer applies.", "code": "merge_question_void"}]},
+}
 
 
 def _refused(reply: dict) -> bool:

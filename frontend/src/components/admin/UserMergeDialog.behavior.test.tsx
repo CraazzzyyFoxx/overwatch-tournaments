@@ -337,10 +337,14 @@ describe("profile/auth merge review boundaries", () => {
   });
 
   it("shows why a request may not be used, and merges nothing", async () => {
+    previewMerge.mockResolvedValueOnce({ ...preview(), request: { id: 77, confirmed_by_both: true } });
     previewMerge.mockRejectedValue(new Error("This merge request is gone"));
     await render(true, source, requested);
     await click(button("Preview merge"));
+    expect(document.body.textContent).toContain("Confirmed from both sign-ins");
+    await click(button("Preview merge"));
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("This merge request is gone");
+    expect(document.body.textContent).not.toContain("Confirmed from both sign-ins");
     await click(button("Merge and delete source"));
     expect(executeMerge).not.toHaveBeenCalled();
   });

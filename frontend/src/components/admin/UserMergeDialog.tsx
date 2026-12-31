@@ -342,7 +342,7 @@ function UserMergeDialogSession({
 
           {preview ? (
             <div className="space-y-5">
-              {preview.request ? (
+              {reviewed && preview.request ? (
                 <p className="text-sm">
                   {t("requested", { confirmed_by_both: String(preview.request.confirmed_by_both) })}
                 </p>
