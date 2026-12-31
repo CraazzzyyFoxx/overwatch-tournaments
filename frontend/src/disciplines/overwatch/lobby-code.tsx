@@ -19,10 +19,10 @@ const LANGUAGES: Readonly<Record<GameLanguage, string>> = { "ru-RU": "Русск
 /** The Workshop code of the map the room is about to play, for whoever makes the lobby. */
 export default function LobbyCode({ encounterId, mapName }: Readonly<LobbyCodeProps>) {
   const t = useTranslations("pickBan.room.lobbyCode");
-  const [language, setLanguage] = useLocalStorageState<GameLanguage>(
-    "owt-game-language",
-    useLocale() === "ru" ? "ru-RU" : "en-US"
-  );
+  const ours: GameLanguage = useLocale() === "ru" ? "ru-RU" : "en-US";
+  const [stored, setLanguage] = useLocalStorageState<GameLanguage>("owt-game-language", ours);
+  // The storage may hold anything, and a language without a text would take the whole room down.
+  const language = Object.hasOwn(LANGUAGES, stored) ? stored : ours;
   const { text, mapSet } = lobbyCode(language, encounterId, mapName);
   const labelId = useId();
   const copy = async () => {

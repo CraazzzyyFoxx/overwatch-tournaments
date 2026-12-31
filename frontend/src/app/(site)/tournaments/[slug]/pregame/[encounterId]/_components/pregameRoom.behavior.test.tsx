@@ -4145,6 +4145,18 @@ describe("the lobby code", () => {
     expect(writeText.mock.lastCall![0]).toMatch(/^\t+Илиос$/m);
   });
 
+  it.each(["null", '"de-DE"'])("falls back to the site's language when the stored one is %s", async (stored) => {
+    localStorage.setItem("owt-game-language", stored);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    picked({ viewer_team_id: HOME });
+    await render();
+    await vi.waitFor(() => expect(buttonOf(ROOM.lobbyCode.copy)).toBeTruthy());
+    await settle();
+    await act(async () => buttonOf(ROOM.lobbyCode.copy)!.click());
+    expect(writeText.mock.lastCall![0]).toContain("Competitive Rules: On");
+  });
+
   it("asks to pick a map the code does not know in the lobby", async () => {
     picked({ viewer_team_id: HOME });
     await render();
