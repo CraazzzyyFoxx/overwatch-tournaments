@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Copy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
@@ -23,11 +24,15 @@ export default function LobbyCode({ encounterId, mapName }: Readonly<LobbyCodePr
     useLocale() === "ru" ? "ru-RU" : "en-US"
   );
   const { text, mapSet } = lobbyCode(language, encounterId, mapName);
-  const copy = () =>
-    navigator.clipboard
-      .writeText(text)
-      .then(() => notify.success(t("copied")))
-      .catch(() => notify.error(t("copyFailed")));
+  const labelId = useId();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify.success(t("copied"));
+    } catch {
+      notify.error(t("copyFailed"));
+    }
+  };
   return (
     <Card>
       <CardContent className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pt-6">
@@ -36,12 +41,15 @@ export default function LobbyCode({ encounterId, mapName }: Readonly<LobbyCodePr
           <p className="text-body text-[color:var(--aqt-fg-muted)]">{t(mapSet ? "hint" : "hintNoMap")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <span id={labelId} className="text-caption text-[color:var(--aqt-fg-muted)]">
+            {t("language")}
+          </span>
           <ToggleGroup
             value={language}
             onValueChange={(value) => {
               if (Object.hasOwn(LANGUAGES, value)) setLanguage(value as GameLanguage);
             }}
-            aria-label={t("language")}
+            aria-labelledby={labelId}
             variant="pill"
             size="sm"
           >

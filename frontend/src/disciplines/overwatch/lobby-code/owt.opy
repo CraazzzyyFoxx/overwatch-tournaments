@@ -268,6 +268,7 @@ globalvar row
 globalvar held = []      # state rows waiting to be written, and when each may be
 globalvar due = []
 globalvar pairs = ""
+globalvar turn = 0       # whose pairs go into the row next
 globalvar seat
 globalvar p
 playervar dealt = [0, 0, 0, 0, 0, 0]
@@ -296,23 +297,45 @@ def takeState():
     held.append(row)
     due.append(shot + HOLD)
 
-def tellLoad():
-    calm = 0
+def clearPairs():
     pairs = ""
+    turn = 0
     getPlayers(Team.ALL).dealt = [0, 0, 0, 0, 0, 0]
     getPlayers(Team.ALL).healed = [0, 0, 0, 0, 0, 0]
+
+# One player into the row, the last one writes it. Whoever a change of players skips keeps his sums for the next row.
+def takePair():
+    if turn < len(getPlayers(Team.ALL)):
+        p = getPlayers(Team.ALL)[turn]
+        pairs = "{},{},{}".format(pairs, p, "{},{},{}".format(p.getSlot(), "{},{},{}".format(p.dealt[0], p.dealt[1], "{},{},{}".format(p.dealt[2], p.dealt[3], "{},{}".format(p.dealt[4], p.dealt[5]))), "{},{},{}".format(p.healed[0], p.healed[1], "{},{},{}".format(p.healed[2], p.healed[3], "{},{}".format(p.healed[4], p.healed[5])))))
+        p.dealt = [0, 0, 0, 0, 0, 0]
+        p.healed = [0, 0, 0, 0, 0, 0]
+        turn += 1
+    if turn >= len(getPlayers(Team.ALL)):
+        logToInspector(",owt_pairs,{},{}{}".format(Match_CurrentMatchTime, getMatchRound(), pairs))
+        pairs = ""
+        turn = 0
+
+def tellLoad():
+    calm = 0
+    clearPairs()
     logToInspector(",owt_load,{},{},{}".format(Match_CurrentMatchTime, getMatchRound(), "{},{},{}".format(level, getAverageServerLoad(), peak)))
 
 rule "OWT: every second of play":
     @Event global
     @Condition isGameInProgress() == true
+    # Healing between rounds belongs to none.
+    clearPairs()
     while ruleCondition:
         wait(1)
         second += 1
         peak = max(peak, getPeakServerLoad())
         calm = calm + 1 if getAverageServerLoad() < CALM_LOAD else 0
-        if getAverageServerLoad() >= FULL_LOAD and level < 2 or getAverageServerLoad() >= BUSY_LOAD and level < 1:
-            level += 1
+        if getAverageServerLoad() >= FULL_LOAD and level < 2:
+            level = 2
+            tellLoad()
+        elif getAverageServerLoad() >= BUSY_LOAD and level < 1:
+            level = 1
             tellLoad()
         elif calm >= 30 and level > 0:
             level -= 1
@@ -328,17 +351,18 @@ rule "OWT: every second of play":
             del due[0]
         # One player a second: 5v5 makes a row in ten.
         if PAIRS and level == 0:
-            p = getPlayers(Team.ALL)[second % len(getPlayers(Team.ALL))]
-            pairs = "{},{},{}".format(pairs, p, "{},{},{}".format(p.getSlot(), "{},{},{}".format(p.dealt[0], p.dealt[1], "{},{},{}".format(p.dealt[2], p.dealt[3], "{},{}".format(p.dealt[4], p.dealt[5]))), "{},{},{}".format(p.healed[0], p.healed[1], "{},{},{}".format(p.healed[2], p.healed[3], "{},{}".format(p.healed[4], p.healed[5])))))
-            p.dealt = [0, 0, 0, 0, 0, 0]
-            p.healed = [0, 0, 0, 0, 0, 0]
-            if second % len(getPlayers(Team.ALL)) == 0:
-                logToInspector(",owt_pairs,{},{}{}".format(Match_CurrentMatchTime, getMatchRound(), pairs))
-                pairs = ""
+            takePair()
+    # The round is over: finish the row and write one more, or its last seconds would count for the next round.
+    if PAIRS and level == 0:
+        for seat in range(0, 2):
+            takePair()
+            while turn > 0:
+                takePair()
 
 rule "OWT: a kill":
     @Event playerDied
     @Condition STATE
+    @Condition isGameInProgress() == true
     @Condition level < 2
     @Condition getTotalTimeElapsed() - shot >= 1
     takeState()
@@ -366,3 +390,4 @@ rule "OWT: the map is over":
         logToInspector(held[0])
         del held[0]
         wait(0.1)
+    due = []
