@@ -171,7 +171,7 @@ const FIXTURES: Record<string, unknown> = {
     last_synced_at: null
   },
   [PREFERENCES]: preferences([{ workspace_id: 3, name: "Community", enabled: true }]),
-  "/api/v1/balancer/me/mix-preferences": {}
+  "/api/v1/balancer/me/mix-preferences": { points_by_discipline: {}, hero_ban_presets: {}, formation_defaults: {} }
 };
 
 let container: HTMLDivElement;
