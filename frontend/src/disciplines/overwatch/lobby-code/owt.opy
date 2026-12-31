@@ -311,7 +311,7 @@ def takePair():
         p.dealt = [0, 0, 0, 0, 0, 0]
         p.healed = [0, 0, 0, 0, 0, 0]
         turn += 1
-    if turn >= len(getPlayers(Team.ALL)):
+    if turn > 0 and turn >= len(getPlayers(Team.ALL)):
         logToInspector(",owt_pairs,{},{}{}".format(Match_CurrentMatchTime, getMatchRound(), pairs))
         pairs = ""
         turn = 0
@@ -326,8 +326,11 @@ rule "OWT: every second of play":
     @Condition isGameInProgress() == true
     # Healing between rounds belongs to none.
     clearPairs()
-    while ruleCondition:
-        wait(1)
+    while isGameInProgress():
+        # A second, or less when the round ends in it.
+        waitUntil(not isGameInProgress(), 1)
+        if not isGameInProgress():
+            break
         second += 1
         peak = max(peak, getPeakServerLoad())
         calm = calm + 1 if getAverageServerLoad() < CALM_LOAD else 0
@@ -354,10 +357,11 @@ rule "OWT: every second of play":
             takePair()
     # The round is over: finish the row and write one more, or its last seconds would count for the next round.
     if PAIRS and level == 0:
-        for seat in range(0, 2):
+        while turn > 0:
             takePair()
-            while turn > 0:
-                takePair()
+        takePair()
+        while turn > 0:
+            takePair()
 
 rule "OWT: a kill":
     @Event playerDied
