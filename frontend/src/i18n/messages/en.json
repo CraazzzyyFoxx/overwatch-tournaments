@@ -5502,6 +5502,15 @@
         "copyFailed": "Couldn't copy. Select the BattleTag and copy it by hand.",
         "community": "{name} broadcast"
       },
+      "lobbyCode": {
+        "title": "Are you making the lobby?",
+        "hint": "Copy the code and paste it into your custom game's settings. It sets this map, replaces the other lobby settings and writes the match number into the log. Copy a new one for the next map.",
+        "hintNoMap": "Copy the code and paste it into your custom game's settings. It replaces the lobby settings and writes the match number into the log. Pick the map in the lobby yourself.",
+        "language": "Language of the game",
+        "copy": "Copy the code",
+        "copied": "Code copied",
+        "copyFailed": "Could not copy. Allow the site to use the clipboard and press again."
+      },
       "captain": {
         "yourTurn": "Your turn",
         "selectHint": "Select an item from the pool",

@@ -14,7 +14,8 @@
     "format": "prettier --write './**/*.{js,jsx,ts,tsx,css,md,json}' --config ./.prettierrc",
     "lint:design": "node scripts/check-design-compliance.mjs",
     "lint:zones": "node scripts/check-zone-boundaries.mjs",
-    "gen:api": "node scripts/gen-api.mjs"
+    "gen:api": "node scripts/gen-api.mjs",
+    "gen:lobby-code": "bun -i scripts/gen-lobby-code.mjs"
   },
   "dependencies": {
     "@craazzzyyfoxx/admin-kit": "^0.14.0",

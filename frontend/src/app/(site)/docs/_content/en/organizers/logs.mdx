@@ -13,7 +13,22 @@ Until a series has parsed logs, its encounter page says the player statistics ar
 
 ## What to switch on in the lobby
 
-The log is written by the Workshop code the lobby was made with. Use the ScrimTime code: `DKEEH`. The person who made the lobby picks in its settings what goes into the log.
+The log is written by the Workshop code the lobby was made with. There are two, and either will do.
+
+### The code from the match room
+
+Once the map is chosen, the captains and everyone who may upload logs see the card **<Ui k="pickBan.room.lobbyCode.title" />** in the match room. Choose the language your game runs in, press **<Ui k="pickBan.room.lobbyCode.copy" />** and paste the code into your custom game's settings. The game does not take it in another language.
+
+- The map is set for you. When the site does not know its name in the language of the game, it asks you to pick the map in the lobby.
+- Everything the log needs is on, there is nothing to configure.
+- The match number goes into the log, so copy a new code for the next map.
+- The code replaces all the settings of the lobby. If you play by your own rules, change them after you paste.
+
+It is made from [LogTime](https://workshop.codes/logtime) by Caldoran.
+
+### The ScrimTime code
+
+The code is `DKEEH`. The person who made the lobby picks in its settings what goes into the log.
 
 | Setting | What to do with it |
 | --- | --- |
@@ -55,6 +70,8 @@ The list filters by these statuses, and search covers the file name, the error t
 ### Which encounter a log lands in
 
 If no encounter is named, the players of the log's two teams decide it. When the teams meet more than once — groups and then playoffs, a lower-bracket rematch — the map decides: the log goes to the encounter whose round map pool contains it. If both fit, time helps: the platform compares the end of the map in the log with the moment the captains confirmed the result. For that, the same person must already have an attached log of another map played within 30 days before or after this one: it shows which time zone their computer is in.
+
+The code from the match room writes the encounter's number into the log. It helps only when several encounters fit by players and time: the log then goes to the one it names. When the players or the time do not fit, the number changes nothing.
 
 Time is checked even when only one game fits: a log played after its result, or days before it, is not attached by itself.
 

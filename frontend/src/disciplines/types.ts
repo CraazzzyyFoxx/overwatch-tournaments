@@ -277,6 +277,12 @@ export interface CastMapPlayers {
 
 type WithoutLog<T> = T extends unknown ? Omit<T, "log"> : never;
 
+export interface LobbyCodeProps {
+  encounterId: number;
+  /** The catalog's name of the map in play. */
+  mapName: string | null;
+}
+
 export interface LiveLogEvent {
   /** Match time, in seconds. */
   time: number;

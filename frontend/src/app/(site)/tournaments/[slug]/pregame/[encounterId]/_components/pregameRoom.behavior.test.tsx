@@ -4096,3 +4096,82 @@ describe("the broadcast's notice", () => {
     expect(roomText()).not.toContain(ROOM.air.nextOnAir);
   });
 });
+
+describe("the lobby code", () => {
+  const picked = (over: Partial<PickBanState> = {}) =>
+    mockStates(
+      readyState({
+        session: session({ kind: "map" }),
+        is_complete: true,
+        pool: [entry({ id: 1, item_id: 21, round: 1, status: "picked", action_index: 2 })],
+        ...over
+      }),
+      readyState({
+        session: session({ kind: "hero" }),
+        sequence: [step({ index: 0 })],
+        pool: [entry({ id: 3, item_id: 101, round: 1 })],
+        ...over
+      })
+    );
+  const buttonOf = (text: string) =>
+    Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent?.trim() === text);
+
+  beforeEach(() => {
+    localStorage.clear();
+    getEncounter.mockResolvedValue({ ...encounter(), tournament_id: 3, workspace_id: 1 } as unknown as Encounter);
+    getMetadata.mockImplementation(async (_axis: unknown, code: string) => ({
+      discipline: { code, character_classes: ["tank", "damage", "support"], capabilities: { log_upload: true } },
+      dimensions: [],
+      roles: []
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives a captain this match's code for the map in play, in the language of the game", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    getAllMaps.mockResolvedValue({ results: [{ id: 21, name: "Ilios", image_path: "" }] });
+    picked({ viewer_team_id: HOME });
+    await render();
+    await vi.waitFor(() => expect(buttonOf(ROOM.lobbyCode.copy)).toBeTruthy());
+
+    expect(document.body.textContent).toContain(ROOM.lobbyCode.hint);
+    await act(async () => buttonOf(ROOM.lobbyCode.copy)!.click());
+    expect(writeText.mock.lastCall![0]).toMatch(/,owt_match,[^\n]*,1,4242"/);
+    expect(writeText.mock.lastCall![0]).toMatch(/^\t+Ilios$/m);
+
+    await act(async () => buttonOf("Русский")!.click());
+    await act(async () => buttonOf(ROOM.lobbyCode.copy)!.click());
+    expect(writeText.mock.lastCall![0]).toMatch(/^\t+Илиос$/m);
+  });
+
+  it("asks to pick a map the code does not know in the lobby", async () => {
+    picked({ viewer_team_id: HOME });
+    await render();
+    await vi.waitFor(() => expect(document.body.textContent).toContain(ROOM.lobbyCode.hintNoMap));
+  });
+
+  it("shows no code to a spectator", async () => {
+    picked({ viewer_team_id: null });
+    await render();
+    await settle();
+    expect(document.body.textContent).toContain(ROOM.hero.title);
+    expect(document.body.textContent).not.toContain(ROOM.lobbyCode.title);
+  });
+
+  it("shows no code before a map is chosen", async () => {
+    mockStates(
+      readyState({
+        session: session({ kind: "map" }),
+        viewer_team_id: HOME,
+        sequence: [step({ index: 0 })],
+        pool: [entry({ id: 1, item_id: 21 })]
+      }),
+      readyState({ session: session({ kind: "hero" }), viewer_team_id: HOME })
+    );
+    await render();
+    await settle();
+    expect(buttonOf(en.accountSettings.logDirectory.uploadAction)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(ROOM.lobbyCode.title);
+  });
+});
