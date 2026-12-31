@@ -349,7 +349,7 @@ class RenderDiscordTests(TestCase):
             "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
             "workspace.created": "/admin/workspaces/7",
-            "profile.merge_requested": "/admin/people/11?merge=12&account=21&merge_account=22",
+            "profile.merge_requested": "/admin/people/11",
         }
         payload = {
             "tournament_id": 3,
@@ -357,17 +357,14 @@ class RenderDiscordTests(TestCase):
             "workspace_id": 7,
             "player_id": 11,
             "other_player_id": 12,
-            "auth_user_id": 21,
-            "other_auth_user_id": 22,
         }
 
         for kind, expected in cases.items():
             self.assertEqual(deep_link_path(kind, payload), expected, kind)
-        # Nobody signed in to the other profile, and the link says so rather than leaving it out.
-        del payload["other_auth_user_id"]
+        # The merge dialog needs the request itself, which only its inbox row's id names.
         self.assertEqual(
-            deep_link_path("profile.merge_requested", payload),
-            "/admin/people/11?merge=12&account=21&merge_account=none",
+            deep_link_path("profile.merge_requested", payload, notification_id=77),
+            "/admin/people/11?merge=12&request=77",
         )
 
     def test_an_invite_names_the_community_and_offers_the_sign_up_and_the_way_out(self) -> None:
@@ -764,6 +761,7 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
             kind=kind,
             status="pending",
             workspace_id=WORKSPACE,
+            notification_id=77 if channel == "discord_dm" else None,
             payload_json={"tournament_id": 3, "tournament_name": "Cup"} if payload is None else payload,
         )
         return await render(_AsyncSessionShim(self.session), row, broker=None)
@@ -831,6 +829,18 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
                 self.session.execute(sa.update(table).values(is_hidden=True))
                 self.assertEqual(["Открыть турнир", "Уведомления"], await labels())
                 self.session.execute(sa.update(table).values(is_hidden=False))
+
+    async def test_a_merge_request_links_its_own_inbox_row(self) -> None:
+        payload = {
+            "player_id": 11,
+            "player_name": "Nova",
+            "other_player_id": 12,
+            "other_player_name": "Old",
+            "battle_tag": "Nova#2145",
+            "confirmed_by_both": True,
+        }
+        link = (await self.render(kind="profile.merge_requested", payload=payload)).card.rows[-1][0]
+        self.assertTrue(link.url.endswith("/admin/people/11?merge=12&request=77"), link.url)
 
     async def test_a_payload_that_fills_no_card_is_nothing_to_show(self) -> None:
         """A publisher bug fails the same way on every retry: not a requeue loop."""

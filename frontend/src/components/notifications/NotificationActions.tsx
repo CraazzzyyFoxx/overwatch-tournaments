@@ -89,7 +89,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
           className
         )}
       >
-        <Check className="size-3.5" aria-hidden />
+        <Check className="size-3.5 shrink-0" aria-hidden />
         {t(done)}
       </p>
     );

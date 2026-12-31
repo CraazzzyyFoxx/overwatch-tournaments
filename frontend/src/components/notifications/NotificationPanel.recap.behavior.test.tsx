@@ -351,7 +351,7 @@ describe("a duplicate profile in the bell", () => {
       })
     )?.querySelector("a");
 
-    expect(link?.getAttribute("href")).toBe(`/admin/people/5?merge=9&account=21&merge_account=${other ?? "none"}`);
+    expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9&request=7");
     expect(link?.textContent).toBe(
       `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}. Перед объединением убедитесь, что это один человек.`
     );

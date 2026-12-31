@@ -663,7 +663,7 @@ _MATCH_KINDS = frozenset({"encounter.scheduled", "encounter.soon"})
 _MIX_ROOM_KINDS = frozenset({"mix.ban_room_opened", "mix.draft_started"})
 
 
-def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
+def deep_link_path(kind: str, payload: Mapping[str, Any], *, notification_id: int | None = None) -> str | None:
     """Where the message points, or ``None`` when the kind has no destination.
 
     ``ponytail:`` these paths are duplicated by hand from
@@ -684,9 +684,11 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         # The bell, where the answer is given, has no address of its own; this one also asks a guest to sign in.
         return "/?settings=profile"
     if kind == "profile.merge_requested":
-        # The accounts that agreed, for the merge dialog to compare with the present ones.
-        accounts = f"account={payload['auth_user_id']}&merge_account={payload.get('other_auth_user_id') or 'none'}"
-        return f"/admin/people/{payload['player_id']}?merge={payload['other_player_id']}&{accounts}"
+        person = f"/admin/people/{payload['player_id']}"
+        # The merge checks the request itself, so without its id there is only the person to show.
+        if notification_id is None:
+            return person
+        return f"{person}?merge={payload['other_player_id']}&request={notification_id}"
     tournament_id = payload.get("tournament_id")
     if not isinstance(tournament_id, int):
         return None
@@ -938,6 +940,7 @@ def render_discord(
     image_url: str | None = None,
     personal: bool = False,
     public: bool = True,
+    notification_id: int | None = None,
 ) -> DiscordCard:
     """The card for one notification, in ``locale``.
 
@@ -948,7 +951,8 @@ def render_discord(
     DM: it adds the small button that opens its reader's way to switch Discord
     DMs off -- a channel post has no single reader. Without ``public`` (the
     tournament or its community is hidden) there is no calendar button: a
-    calendar app has no login, so that feed answers it 404.
+    calendar app has no login, so that feed answers it 404. ``notification_id``
+    is the inbox row behind a DM, for a link that has to name it.
 
     An unknown locale falls back to ``ru`` (the platform default) rather than
     failing a delivery over a settings value; an unknown *kind* raises, because
@@ -996,7 +1000,7 @@ def render_discord(
         onward = _scheduled_links(payload, base, labels, personal=personal)
     else:
         onward = []
-        path = deep_link_path(kind, payload)
+        path = deep_link_path(kind, payload, notification_id=notification_id)
         if path is not None:
             onward.append(DiscordLinkButton(label=labels[_destination(kind)], url=f"{base}{path}", emoji="link"))
         if kind == "tournament.tomorrow" and public:

@@ -299,6 +299,10 @@ class PlayerLinkService:
         superusers hear of it after the second "yes". Every refusal is the same 404, which tells nothing about that
         player.
         """
+        void = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=Refusal("merge_question_void", "This question no longer applies."),
+        )
         own_id = await self.players.get_id_by_auth_user_id(session, current_user.id)
         # A number no bigint holds names nobody, and the database would refuse it with an error of its own.
         if own_id is not None and abs(other_player_id) < 2**63:
@@ -307,7 +311,7 @@ class PlayerLinkService:
             locked = await self.players.lock_pair(session, own_id, other_player_id)
             player, asker = locked.get(own_id), locked.get(other_player_id)
             if player is None or player.auth_user_id != current_user.id:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
+                raise void
             if (
                 asker is not None
                 and asker.auth_user_id is not None
@@ -351,7 +355,7 @@ class PlayerLinkService:
                 )
                 await session.commit()
                 return schemas.PlayerMergeRequestResult(needs_confirmation=True)
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
+        raise void
 
     async def _notify_superusers(
         self,

@@ -38,17 +38,16 @@ import { FieldChoiceButtons, type FieldKey } from "./user-merge/FieldChoiceButto
 import { IdentitySelectionSection } from "./user-merge/IdentitySelectionSection";
 import { authPolicyDiverged } from "./user-merge/model";
 
-/** A merge that people asked for: with whom, and the accounts that agreed (`null`: nobody signed in to the target). */
-export interface MergeApproval {
+/** The players' request a merge carries out: its notification, which the server checks, and the profile it is about. */
+export interface RequestedMerge {
+  id: number;
   target: MinimizedUser;
-  sourceAuthUserId: number;
-  targetAuthUserId: number | null;
 }
 
 interface UserMergeDialogProps {
   sourceUser: User;
-  /** The dialog opens on its target, and refuses to merge the two once either has another account than agreed. */
-  approval?: MergeApproval;
+  /** The dialog opens on its target. With another one it is an ordinary merge by hand. */
+  requested?: RequestedMerge;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMerged?: (targetUserId: number) => void;
@@ -60,7 +59,7 @@ export function UserMergeDialog(props: Readonly<UserMergeDialogProps>) {
 
 function UserMergeDialogSession({
   sourceUser,
-  approval,
+  requested,
   open,
   onOpenChange,
   onMerged
@@ -68,7 +67,7 @@ function UserMergeDialogSession({
   const t = useTranslations("adminPeople.merge");
   const describeError = useDescribeError();
   const queryClient = useQueryClient();
-  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>(approval?.target);
+  const [targetUser, setTargetUser] = useState<MinimizedUser | undefined>(requested?.target);
   const [fieldPolicy, setFieldPolicy] = useState<UserMergeFieldPolicy>({
     name: "target",
     avatar_url: "target"
@@ -110,6 +109,7 @@ function UserMergeDialogSession({
   const request: UserMergePreviewRequest = {
     source_user_id: sourceUser.id,
     target_user_id: targetUser?.id ?? 0,
+    ...(requested && targetUser?.id === requested.target.id ? { request_id: requested.id } : {}),
     ...(authPolicy ? { auth_policy: authPolicy } : {})
   };
   const requestKey = JSON.stringify(request);
@@ -132,17 +132,8 @@ function UserMergeDialogSession({
         setPreviewError(t("previewMismatchSelected"));
         return;
       }
-      if (
-        approval &&
-        result.target.id === approval.target.id &&
-        (result.source.auth_user_id !== approval.sourceAuthUserId ||
-          result.target.auth_user_id !== approval.targetAuthUserId)
-      ) {
-        setPreviewError(t("approvalVoid"));
-        return;
-      }
       const normalizedPolicy = result.auth_merge?.policy;
-      const submittedPolicy = submittedRequest.auth_policy;
+      const { auth_policy: submittedPolicy, ...submittedPair } = submittedRequest;
       if (submittedPolicy && authPolicyDiverged(submittedPolicy, normalizedPolicy)) {
         setPreviewError(t("previewMismatchSubmitted"));
         return;
@@ -150,8 +141,7 @@ function UserMergeDialogSession({
       setPreview(result);
       setAuthPolicy(normalizedPolicy);
       setReviewedRequest(JSON.stringify({
-        source_user_id: submittedRequest.source_user_id,
-        target_user_id: submittedRequest.target_user_id,
+        ...submittedPair,
         ...(normalizedPolicy ? { auth_policy: normalizedPolicy } : {})
       }));
       if (firstPreview) {
@@ -275,9 +265,7 @@ function UserMergeDialogSession({
     setSubmitError(null);
     executePending.current = true;
     executeMutation.mutate({
-      source_user_id: sourceUser.id,
-      target_user_id: targetUser.id,
-      ...(authPolicy ? { auth_policy: authPolicy } : {}),
+      ...request,
       preview_fingerprint: preview.preview_fingerprint,
       field_policy: fieldPolicy,
       identity_selection: identitySelection,
@@ -354,6 +342,11 @@ function UserMergeDialogSession({
 
           {preview ? (
             <div className="space-y-5">
+              {reviewed && preview.request ? (
+                <p className="text-sm">
+                  {t("requested", { confirmed_by_both: String(preview.request.confirmed_by_both) })}
+                </p>
+              ) : null}
               {mergeBlocked ? (
                 <Alert tone="danger">
                   <AlertTriangle className="h-4 w-4" aria-hidden />
