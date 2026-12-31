@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ import { tabError, tabFallback, useHubStagesQuery, useHubTournamentQuery } from 
 import { buildChecklist, hasChallongeSource, pickNextAction } from "@/components/admin/tournament-checklist";
 import { LifecycleChecklist } from "./LifecycleChecklist";
 import { PhaseStepper } from "./PhaseStepper";
+import { PublishTournament } from "./PublishTournament";
 import { TournamentVoiceSummary } from "../components/voice/TournamentVoiceSummary";
 import { useTabAccess } from "../sub-tabs";
 
@@ -36,6 +38,8 @@ export default function OverviewTabPage() {
     refetchOnWindowFocus: true
   });
 
+  const [publishing, setPublishing] = useState(false);
+
   const tournament = tournamentQuery.data;
 
   if (tournamentQuery.isLoading || stagesQuery.isLoading) {
@@ -50,7 +54,8 @@ export default function OverviewTabPage() {
     ? buildChecklist(readiness, {
         basePath: `/admin/tournaments/${tournamentId}`,
         status: tournament.status,
-        hasChallongeSource: hasChallongeSource(tournament, stagesQuery.data ?? [])
+        hasChallongeSource: hasChallongeSource(tournament, stagesQuery.data ?? []),
+        isHidden: tournament.is_hidden
       }, checklistT)
     : [];
   const draftStatus = readiness?.draft_session_status;
@@ -64,6 +69,14 @@ export default function OverviewTabPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <PublishTournament
+        tournament={tournament}
+        canUpdate={canUpdateTournament}
+        items={checklistItems}
+        readiness={readinessQuery.isFetching ? "checking" : readinessQuery.isSuccess ? "checked" : "failed"}
+        open={publishing}
+        onOpenChange={setPublishing}
+      />
       {nextAction?.href ? (
         <NextActionHero
           eyebrow={t("nextAction")}
@@ -92,7 +105,11 @@ export default function OverviewTabPage() {
       {readinessQuery.isError ? (
         tabError(readinessQuery.refetch, readinessQuery.error)
       ) : (
-        <LifecycleChecklist items={checklistItems} isLoading={readinessQuery.isLoading} />
+        <LifecycleChecklist
+          items={checklistItems}
+          isLoading={readinessQuery.isLoading}
+          onPublish={canUpdateTournament ? () => setPublishing(true) : undefined}
+        />
       )}
     </div>
   );

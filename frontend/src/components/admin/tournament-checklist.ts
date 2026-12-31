@@ -55,14 +55,19 @@ export interface ChecklistContext {
   status: TournamentStatus;
   /** Bracket is Challonge-sourced — own registration form does not apply (§3). */
   hasChallongeSource: boolean;
+  /** Hidden from the public: publishing is still ahead. */
+  isHidden: boolean;
+}
+
+/** What still needs work. Publishing is not among it: it has its own button, and this is what stands before it. */
+export function openChecklistItems(items: readonly ChecklistItem[]): ChecklistItem[] {
+  return items.filter((item) => (item.state === "todo" || item.state === "warn") && item.key !== "publish");
 }
 
 /** The one thing worth doing next (F3 ·3): the first warning, else the first to-do. */
 export function pickNextAction(items: readonly ChecklistItem[]): ChecklistItem | undefined {
-  return (
-    items.find((item) => item.state === "warn" && item.href) ??
-    items.find((item) => item.state === "todo" && item.href)
-  );
+  const open = openChecklistItems(items).filter((item) => item.href);
+  return open.find((item) => item.state === "warn") ?? open[0];
 }
 
 export function buildChecklist(
@@ -83,7 +88,6 @@ export function buildChecklist(
     phaseRank(from) <= rank && rank <= phaseRank(until);
   const completed = ctx.status === "completed";
 
-  const settingsHref = `${ctx.basePath}/settings/general`;
   const registrationHref = `${ctx.basePath}/registration/entries`;
   const teamsHref = `${ctx.basePath}/teams/roster`;
   const stagesHref = `${ctx.basePath}/bracket`;
@@ -97,7 +101,7 @@ export function buildChecklist(
       phase: "setup",
       label: t("phaseSchedule"),
       state: !setupAccess ? "no-access" : readiness.schedule_configured ? "done" : "todo",
-      href: settingsHref
+      href: `${ctx.basePath}/settings/schedule`
     });
   }
   if (during("announcement", "live")) {
@@ -106,7 +110,7 @@ export function buildChecklist(
       phase: "setup",
       label: t("divisionGrid"),
       state: !setupAccess ? "no-access" : readiness.grid_selected ? "done" : "todo",
-      href: settingsHref
+      href: `${ctx.basePath}/settings/general`
     });
   }
   if (!ctx.hasChallongeSource && during("announcement", "live")) {
@@ -120,6 +124,15 @@ export function buildChecklist(
           ? "done"
           : "todo",
       href: `${ctx.basePath}/settings/registration`
+    });
+  }
+  if (ctx.isHidden && during("announcement", "live")) {
+    items.push({
+      key: "publish",
+      phase: "setup",
+      label: t("publish"),
+      state: setupAccess ? "todo" : "no-access",
+      href: `${ctx.basePath}/overview`
     });
   }
 
