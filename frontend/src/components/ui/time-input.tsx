@@ -45,17 +45,45 @@ interface TimeInputProps extends Omit<
 > {
   value?: string | null;
   onValueChange: (value: string) => void;
+  /**
+   * Told whether the text, once left or entered, is a time. With it a bad text stays in the field for its form to
+   * refuse; without it the field goes back, once left, to the time it had. Enter never submits a bad text.
+   */
+  onInvalidChange?: (invalid: boolean) => void;
 }
 
 const TimeInput = React.forwardRef<HTMLInputElement, TimeInputProps>(
-  ({ className, onBlur, onValueChange, value, ...props }, ref) => {
+  ({ className, onBlur, onKeyDown, onValueChange, onInvalidChange, value, ...props }, ref) => {
     const controlledValue = value ?? "";
     const [draft, setDraft] = React.useState(controlledValue);
+    const [refused, setRefused] = React.useState(false);
 
-    React.useEffect(() => setDraft(controlledValue), [controlledValue]);
+    React.useEffect(() => {
+      setDraft(controlledValue);
+      setRefused(false);
+      onInvalidChange?.(false);
+    }, [controlledValue, onInvalidChange]);
 
     const normalizedDraft = normalizeTime(draft);
     const isInvalid = COMPLETE_TIME.test(draft) && normalizedDraft === null;
+
+    const refuse = (invalid: boolean) => {
+      setRefused(invalid);
+      onInvalidChange?.(invalid);
+    };
+    /** Takes what is typed; false when it is no time and stays in the field to be corrected. */
+    const commit = (keepBad: boolean) => {
+      // An emptied field over a time that still stands would send that time.
+      const bad = normalizedDraft === null || (onInvalidChange && !normalizedDraft && controlledValue);
+      if (bad && keepBad) {
+        refuse(true);
+        return false;
+      }
+      refuse(false);
+      setDraft(normalizedDraft ?? controlledValue);
+      if (normalizedDraft !== null && normalizedDraft !== controlledValue) onValueChange(normalizedDraft);
+      return true;
+    };
 
     return (
       <Input
@@ -69,7 +97,7 @@ const TimeInput = React.forwardRef<HTMLInputElement, TimeInputProps>(
         pattern="[0-2]?[0-9]:[0-5][0-9]"
         placeholder={props.placeholder ?? "HH:MM"}
         value={draft}
-        aria-invalid={isInvalid || props["aria-invalid"] || undefined}
+        aria-invalid={isInvalid || refused || props["aria-invalid"] || undefined}
         className={cn("aqt-tnum", className)}
         onChange={(event) => {
           const nextDraft = event.target.value.replace(/[^\d:]/g, "").slice(0, 5);
@@ -77,20 +105,23 @@ const TimeInput = React.forwardRef<HTMLInputElement, TimeInputProps>(
 
           if (COMPLETE_TIME.test(nextDraft)) {
             const normalized = normalizeTime(nextDraft);
-            if (normalized !== null) onValueChange(normalized);
-          } else if (!nextDraft) {
+            if (normalized !== null) {
+              refuse(false);
+              onValueChange(normalized);
+            }
+          } else if (!nextDraft && !onInvalidChange) {
+            refuse(false);
             onValueChange("");
           }
         }}
         onBlur={(event) => {
-          const normalized = normalizeTime(draft);
-          if (normalized === null) {
-            setDraft(controlledValue);
-          } else {
-            setDraft(normalized);
-            if (normalized !== controlledValue) onValueChange(normalized);
-          }
+          commit(onInvalidChange !== undefined);
           onBlur?.(event);
+        }}
+        onKeyDown={(event) => {
+          // Enter submits the form around the field without a blur: with the typed time, never with the one before it.
+          if (event.key === "Enter" && !commit(true)) event.preventDefault();
+          onKeyDown?.(event);
         }}
       />
     );
