@@ -27,6 +27,8 @@ interface DateTimePickerProps {
   id?: string;
   minDate?: Date;
   onChange: (value: string) => void;
+  /** `TimeInput`'s: set it to refuse a bad time at submit instead of going back to the last one. */
+  onInvalidTimeChange?: (invalid: boolean) => void;
   placeholder?: string;
   timeLabel?: string;
   timeId?: string;
@@ -118,6 +120,7 @@ export function DateTimePicker({
   id,
   minDate,
   onChange,
+  onInvalidTimeChange,
   placeholder,
   timeLabel,
   timeId,
@@ -184,6 +187,7 @@ export function DateTimePicker({
             value={timeValue}
             disabled={disabled}
             size={size}
+            onInvalidChange={onInvalidTimeChange}
             onValueChange={(nextTime) => {
               const baseDate = selected ?? new Date();
               onChange(toLocalDateTime(withTime(baseDate, nextTime || "12:00")));

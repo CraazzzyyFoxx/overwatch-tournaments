@@ -227,7 +227,7 @@ describe("mix directory browsing game", () => {
     });
     await settle();
 
-    expect(mocks.create).toHaveBeenCalledWith(1, "lol", expect.any(String), null);
+    expect(mocks.create).toHaveBeenCalledWith(1, "lol", expect.any(String), null, null);
   });
 
   it("keeps the create dialog until the server answers, so a refusal is read", async () => {

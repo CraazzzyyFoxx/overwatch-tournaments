@@ -8,7 +8,8 @@
 //  5. one modal at a time: settings from the header or a lobby's voice menu, the access dialog in their place;
 //  6. a lobby's write is busy on its own card only; the history card waits for a match;
 //  7. whose sheet offers the captain's crown;
-//  8. a host's Draft goes to the lobby's room, and a seated player is taken there; no chat is docked here.
+//  8. a host's Draft goes to the lobby's room, and a seated player is taken there; no chat is docked here;
+//  9. a finished mix opens with its results: whose own total they carry, who may repeat it and who posts it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act, type ComponentType, type ReactNode } from "react";
@@ -20,6 +21,7 @@ import type * as CustomGameModule from "@/services/custom-game.service";
 import { customGameKeys } from "@/services/custom-game.service";
 import type { CustomGame, CustomGameLobby, CustomGamePlayer, MixSelfState } from "@/services/custom-game.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { PickupMixScreen } from "./PickupMixScreen";
 import type * as PickupMixModule from "./usePickupMix";
@@ -47,7 +49,10 @@ const shown = vi.hoisted(() => ({
   held: null as CustomGame | null,
   /** Runs the real `usePickupMix`, for what only its own state can show. */
   realHook: false,
+  /** The viewer holds `custom_game.create` here. */
+  creates: false,
 }));
+const create = vi.hoisted(() => vi.fn());
 /** The last props of every stubbed panel, by its name; a per-lobby one carries its lobby's index. */
 const captured = vi.hoisted(() => new Map<string, Props>());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -91,6 +96,7 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => {
     customGameService: {
       ...actual.customGameService,
       getById: async () => shown.game,
+      create,
       stats: async () => ({ members: [] }),
       list: async () => ({ items: [], next_before_id: null }),
       listMatches: async () => [],
@@ -151,6 +157,19 @@ vi.mock("@/app/balancer/mix/PickupLobbyPanel", () => ({
     return null;
   },
 }));
+vi.mock("@/app/balancer/mix/_components/EveningSummary", () => ({
+  EveningSummary: (props: Props) => {
+    captured.set("evening", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupCreateMixDialog", () => ({
+  PickupCreateMixDialog: (props: Props) => {
+    captured.set("repeat", props);
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGameDescriptors", () => ({ useGameDescriptors: () => new Map() }));
 vi.mock("@/app/balancer/mix/PickupMixHeader", () => ({
   PickupMixHeader: (props: Props) => {
     captured.set("header", props);
@@ -183,7 +202,7 @@ vi.mock("@/hooks/useDisciplineMetadata", () => ({ useDisciplineMetadata: () => (
 vi.mock("@/hooks/useCurrentWorkspace", () => ({ useDivisionGrid: () => ({ tiers: [] }) }));
 vi.mock("@/hooks/useEntityWorkspace", () => ({ useEntityWorkspace: () => {} }));
 vi.mock("@/hooks/usePermissions", () => ({
-  usePermissions: () => ({ canAccessPermission: () => false, isSuperuser: false, isWorkspaceAdmin: () => false }),
+  usePermissions: () => ({ canAccessPermission: () => shown.creates, isSuperuser: false, isWorkspaceAdmin: () => false }),
 }));
 vi.mock("@/services/roomChat.service", () => ({
   default: { getEnvelope: (...args: unknown[]) => getEnvelope(...args), postMessage: vi.fn() },
@@ -343,6 +362,9 @@ beforeEach(() => {
   shown.matches = [];
   shown.held = null;
   shown.realHook = false;
+  shown.creates = false;
+  create.mockReset();
+  useWorkspaceStore.setState({ workspaces: [] });
   captured.clear();
   signedInAs(HOST_ID);
   container = document.createElement("div");
@@ -496,6 +518,85 @@ describe("joining from the header", () => {
     shown.seat = { ...seated(0), policy: { ...seated(0).policy, can_join: true } };
     await render(game([lobby()], { self_signup: "pool" }));
     expect(join()).toBeNull();
+  });
+});
+
+describe("a finished mix", () => {
+  type Evening = {
+    viewer: unknown;
+    onRepeat: (() => void) | null;
+    discord: { post: { id: number } | null; onPost: () => void } | null;
+  };
+  const results = { matches: 2, rank_by: "ranker", stat_codes: [], stat_matches: 0, players: [] } as const;
+  const finished = (overrides: Partial<CustomGame> = {}) =>
+    game([lobby()], {
+      status: "completed",
+      evening: { ...results, stat_codes: [], players: [] },
+      co_hosts: [{ user_id: 4, display_name: null }],
+      settings: { points_per_win: 0, rating_mode: "ranker", team_names: {}, workspace_discord_channel_id: "555" },
+      ...overrides,
+    });
+
+  it("opens with its results, unless it recorded nothing", async () => {
+    await render(finished());
+    expect(captured.has("evening")).toBe(true);
+
+    await render(finished({ id: 4, evening: null }));
+    expect(captured.has("evening")).toBe(false);
+  });
+
+  it("hands the reader their own total, and a signed-out one nothing", async () => {
+    signedInAs(5);
+    const state = seated(0);
+    shown.seat = { ...state, seat: { ...state.seat!, evening_rank_change: 37 } };
+    await render(finished());
+    expect(props<Evening>("evening").viewer).toEqual({ memberId: 5, rankChange: 37 });
+
+    act(() => useAuthProfileStore.setState({ status: "anonymous", user: undefined }));
+    expect(props<Evening>("evening").viewer).toBeNull();
+  });
+
+  it("lets a co-host post the results, not a player and not without a channel", async () => {
+    signedInAs(4);
+    await render(
+      finished({
+        discord_posts: [
+          { id: 8, slot: "summary", kind: "mix.summary", status: "posted", url: null, error: null, created_at: "" },
+          { id: 9, slot: "signup", kind: "mix.signup", status: "posted", url: null, error: null, created_at: "" },
+        ],
+      }),
+    );
+    const { discord } = props<Evening>("evening");
+    expect(discord?.post?.id).toBe(8);
+    act(() => discord?.onPost());
+    expect(write("postSummary").mutate).toHaveBeenCalledTimes(1);
+
+    signedInAs(5);
+    await render(finished());
+    expect(props<Evening>("evening").discord).toBeNull();
+
+    signedInAs(4);
+    const { settings } = finished();
+    await render(finished({ id: 5, settings: { ...settings, workspace_discord_channel_id: null } }));
+    expect(props<Evening>("evening").discord).toBeNull();
+  });
+
+  it("is repeated by whoever may create a mix: copied without a time, and the new one opens", async () => {
+    useWorkspaceStore.setState({ workspaces: [{ id: 7, name: "Alpha", disciplines_enabled: ["overwatch"] }] as never });
+    await render(finished());
+    expect(props<Evening>("evening").onRepeat).toBeNull();
+
+    shown.creates = true;
+    create.mockResolvedValue({ id: 31 });
+    await render(finished());
+    await act(async () => props<Evening>("evening").onRepeat?.());
+    type Repeat = { repeat: CustomGame; onCreate: (...values: unknown[]) => Promise<unknown> };
+    const dialog = props<Repeat>("repeat");
+    expect(dialog.repeat.id).toBe(3);
+    await act(async () => void (await dialog.onCreate("Saturday", 3, 7, "overwatch", null)));
+
+    expect(create).toHaveBeenCalledWith(7, "overwatch", "Saturday", 3, null);
+    expect(router.push).toHaveBeenCalledWith("/balancer/mix/31");
   });
 });
 

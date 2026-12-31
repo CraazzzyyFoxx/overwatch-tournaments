@@ -168,6 +168,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.balancer.custom.balance": Op(request=custom_game.CustomGameBalanceRequest),
     "rpc.balancer.custom.set_lobby_count": Op(request=custom_game.CustomGameLobbyCountPatch),
     "rpc.balancer.custom.rename": Op(request=custom_game.CustomGameRename),
+    "rpc.balancer.custom.set_start": Op(request=custom_game.CustomGameStartPatch),
     "rpc.balancer.custom.set_team_names": Op(request=custom_game.CustomGameTeamNamesPatch),
     "rpc.balancer.custom.set_points_per_win": Op(request=custom_game.CustomGamePointsPatch),
     "rpc.balancer.custom.set_next_map": Op(request=custom_game.CustomGameNextMapPatch),
@@ -193,6 +194,16 @@ OPERATIONS: dict[str, Op] = {
                 description="One enabled discipline; omitted or `all` = every game (by_role is then null).",
             ),
             QueryParam("since", description="ISO 8601 instant; only matches recorded on or after it."),
+        )
+    ),
+    "rpc.balancer.custom.player_record": Op(
+        query_params=(
+            QueryParam(
+                "workspace_id",
+                "integer",
+                description="One community; omitted or `all` = every verified community that is not hidden.",
+            ),
+            QueryParam("discipline", required=True, description="The installed game whose mixes count."),
         )
     ),
     "rpc.balancer.custom.rotation": Op(

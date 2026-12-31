@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
 
+import { MixStartField } from "@/app/balancer/mix/_components/MixStartField";
+import { startPassed, toInstant } from "@/app/balancer/mix/mix-activity";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
@@ -35,12 +37,16 @@ type PickupCreateMixDialogProps = {
    */
   fixedDiscipline: string | null;
   scopedWorkspaceId: number | null;
+  /** The mix to do again: its lineup and settings are the only start, only the name and the time are asked. */
+  repeat?: CustomGame;
   creating: boolean;
   onCreate: (
     name: string,
     cloneFromGameId: number | null,
     workspaceId: number,
-    discipline: string
+    discipline: string,
+    /** The start as an instant; `null` without one. */
+    startsAt: string | null
   ) => Promise<unknown>;
   onClose: () => void;
 };
@@ -52,6 +58,7 @@ export function PickupCreateMixDialog({
   disciplines,
   fixedDiscipline,
   scopedWorkspaceId,
+  repeat,
   creating,
   onCreate,
   onClose
@@ -61,11 +68,16 @@ export function PickupCreateMixDialog({
   const [name, setName] = useState(() =>
     format.dateTime(new Date(), { day: "numeric", month: "long", year: "numeric" })
   );
-  const [copyLineup, setCopyLineup] = useState(false);
-  const [sourceId, setSourceId] = useState<number | null>(null);
+  const [copyLineup, setCopyLineup] = useState(repeat !== undefined);
+  const [sourceId, setSourceId] = useState<number | null>(repeat?.id ?? null);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
+  // The picker's own local wall clock.
+  const [start, setStart] = useState("");
+  // Refused at submit as already past; a text that is no time is `timeInvalid` alone.
+  const [startRefused, setStartRefused] = useState(false);
+  const [timeInvalid, setTimeInvalid] = useState(false);
   const [sourceInvalid, setSourceInvalid] = useState(false);
   const [pickedWorkspaceId, setPickedWorkspaceId] = useState<number | null>(null);
   const [workspaceInvalid, setWorkspaceInvalid] = useState(false);
@@ -107,8 +119,8 @@ export function PickupCreateMixDialog({
   return (
     <DialogContent className="max-w-md">
       <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("description")}</DialogDescription>
+        <DialogTitle>{t(repeat ? "repeatTitle" : "title")}</DialogTitle>
+        <DialogDescription>{t(repeat ? "repeatDescription" : "description")}</DialogDescription>
       </DialogHeader>
       <form
         noValidate
@@ -120,21 +132,27 @@ export function PickupCreateMixDialog({
           const invalidSource = copyLineup && !source;
           const invalidWorkspace = !workspace;
           const invalidDiscipline = discipline === null;
+          const pastStart = !timeInvalid && startPassed(start);
+          const invalidStart = timeInvalid || pastStart;
           setWorkspaceInvalid(invalidWorkspace);
           setNameInvalid(invalidName);
+          setStartRefused(pastStart);
           setSourceInvalid(invalidSource);
           setDisciplineInvalid(invalidDiscipline && !invalidWorkspace);
-          if (invalidName || invalidWorkspace || invalidDiscipline || invalidSource) {
+          if (invalidName || invalidWorkspace || invalidDiscipline || invalidStart || invalidSource) {
             if (invalidWorkspace) document.getElementById("pickup-workspace")?.focus();
             else if (invalidDiscipline) document.getElementById("pickup-discipline")?.focus();
             else if (invalidName) nameRef.current?.focus();
+            else if (invalidStart) {
+              document.getElementById(timeInvalid ? "pickup-start-time" : "pickup-start")?.focus();
+            }
             else document.getElementById("pickup-clone-from")?.focus();
             return;
           }
           submitting.current = true;
           setError(null);
           try {
-            await onCreate(name.trim(), copyLineup ? sourceId : null, workspace!.id, discipline!);
+            await onCreate(name.trim(), copyLineup ? sourceId : null, workspace!.id, discipline!, toInstant(start));
             onClose();
           } catch (cause) {
             setError(getApiErrorMessage(cause, t("error")));
@@ -268,34 +286,46 @@ export function PickupCreateMixDialog({
               </p>
             ) : null}
           </div>
-          <div className="min-w-0 space-y-2">
-            <p id="pickup-lineup-label" className="text-body font-medium">{t("lineup")}</p>
-            <RadioGroup
-              aria-labelledby="pickup-lineup-label"
-              value={copyLineup ? "previous" : "empty"}
-              onValueChange={(value) => {
-                setCopyLineup(value === "previous");
-                if (value === "empty") setSourceInvalid(false);
-              }}
-              className="gap-2"
-            >
-              <FieldLabel htmlFor="pickup-lineup-empty">
-                <Field orientation="horizontal">
-                  <RadioGroupItem id="pickup-lineup-empty" value="empty" />
-                  <FieldTitle>{t("empty")}</FieldTitle>
-                </Field>
-              </FieldLabel>
-              {sourceGames.length > 0 ? (
-                <FieldLabel htmlFor="pickup-lineup-previous">
+          <MixStartField
+            value={start}
+            disabled={creating}
+            error={timeInvalid ? "time" : startRefused ? "past" : null}
+            onChange={(value) => {
+              setStart(value);
+              setStartRefused(false);
+            }}
+            onInvalidTimeChange={setTimeInvalid}
+          />
+          {repeat ? null : (
+            <div className="min-w-0 space-y-2">
+              <p id="pickup-lineup-label" className="text-body font-medium">{t("lineup")}</p>
+              <RadioGroup
+                aria-labelledby="pickup-lineup-label"
+                value={copyLineup ? "previous" : "empty"}
+                onValueChange={(value) => {
+                  setCopyLineup(value === "previous");
+                  if (value === "empty") setSourceInvalid(false);
+                }}
+                className="gap-2"
+              >
+                <FieldLabel htmlFor="pickup-lineup-empty">
                   <Field orientation="horizontal">
-                    <RadioGroupItem id="pickup-lineup-previous" value="previous" />
-                    <FieldTitle>{t("previous")}</FieldTitle>
+                    <RadioGroupItem id="pickup-lineup-empty" value="empty" />
+                    <FieldTitle>{t("empty")}</FieldTitle>
                   </Field>
                 </FieldLabel>
-              ) : null}
-            </RadioGroup>
-          </div>
-          {copyLineup ? (
+                {sourceGames.length > 0 ? (
+                  <FieldLabel htmlFor="pickup-lineup-previous">
+                    <Field orientation="horizontal">
+                      <RadioGroupItem id="pickup-lineup-previous" value="previous" />
+                      <FieldTitle>{t("previous")}</FieldTitle>
+                    </Field>
+                  </FieldLabel>
+                ) : null}
+              </RadioGroup>
+            </div>
+          )}
+          {copyLineup && !repeat ? (
             <div className="min-w-0 space-y-2">
               <Label htmlFor="pickup-clone-from">{t("source")}</Label>
               <Combobox
@@ -340,9 +370,11 @@ export function PickupCreateMixDialog({
               ) : null}
             </div>
           ) : null}
-          <p id="pickup-lineup-hint" className="text-caption text-muted-foreground">
-            {t(copyLineup ? "copyHint" : "emptyHint")}
-          </p>
+          {repeat ? null : (
+            <p id="pickup-lineup-hint" className="text-caption text-muted-foreground">
+              {t(copyLineup ? "copyHint" : "emptyHint")}
+            </p>
+          )}
         </fieldset>
         {error !== null ? (
           <div

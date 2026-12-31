@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
+import { pressEnter } from "@/test/press-enter";
 import type { NotificationItem } from "@/types/notification.types";
 
 import AdminAnnouncementsPage from "./page";
@@ -271,6 +272,26 @@ describe("/admin/announcements", () => {
     // A published announcement closes its composer: the next one starts blank
     // rather than in the last one's leftovers.
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("publishes nothing on Enter while the scheduled time is not a time", async () => {
+    const dialog = await openComposer(await mount());
+    await fillTitle(dialog, "en", "Maintenance");
+    const time = dialog.querySelector<HTMLInputElement>("#announcement-published-at-time")!;
+
+    // Sent without it, the announcement would go out at once.
+    await type(time, "2575");
+    await pressEnter(time);
+    await settle(2);
+    expect(createAnnouncement).not.toHaveBeenCalled();
+    expect(time.value).toBe("2575");
+
+    await type(time, "1930");
+    await pressEnter(time);
+    await settle(2);
+    const at = new Date();
+    at.setHours(19, 30, 0, 0);
+    expect(createAnnouncement.mock.calls.map(([body]) => body.published_at)).toEqual([at.toISOString()]);
   });
 
   it("offers a fallback locale only once two languages have a title", async () => {

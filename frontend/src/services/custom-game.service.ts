@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/fetch";
+import { scopeQuery, type StatsScope } from "@/lib/site/stats-scope";
 import type { RosterShape } from "@/lib/roster/shape";
 import type { RoleRef } from "@/lib/roster/team-format";
 import type { DiscordVoicePermission } from "@/types/discord.types";
@@ -196,20 +197,42 @@ export type CustomGameLobby = {
 /**
  * One Discord message the platform posted on a mix's behalf -- a
  * `discord_message` row of subject `mix:<id>`. `slot` says which post it is:
- * `signup`, or `lineup:<lobby_index>:<game number>` for a lineup card.
+ * `signup`, `lineup:<lobby_index>:<game number>` for a lineup card, or `summary` once the mix is over.
  * `lost` is server-derived: still `pending` past the bot queue's TTL, so the
  * command expired before the bot ever saw it.
  */
 export type CustomGameDiscordPost = {
   id: number;
   slot: string;
-  kind: "mix.signup" | "mix.lineup";
+  kind: "mix.signup" | "mix.lineup" | "mix.summary";
   status: "pending" | "posted" | "failed" | "deleting" | "lost";
   /** Jump link once posted; `null` before that or while the workspace has no guild id. */
   url: string | null;
   /** Discord's refusal text when the post failed (usually missing channel permissions). */
   error: string | null;
   created_at: string;
+};
+
+/** What a finished mix came to, its players in the server's order: by wins, then by their share. */
+export type MixEvening = {
+  matches: number;
+  /**
+   * What moved the ranks. `points`: every `rank_change` is public. `ranker`: none is, and a player reads their own
+   * total in `MixSelfSeat.evening_rank_change`. `null`: nothing moved.
+   */
+  rank_by: MixRatingMode | null;
+  /** The game's stats worth a column; empty while no match has statistics. */
+  stat_codes: string[];
+  /** How many of the matches have statistics. */
+  stat_matches: number;
+  players: {
+    workspace_member_id: number;
+    display: PersonDisplay;
+    games: number;
+    wins: number;
+    rank_change: number | null;
+    stats: Record<string, number> | null;
+  }[];
 };
 
 /** How a mix's lobbies form their teams by default (spec §4.3). */
@@ -237,6 +260,8 @@ export type CustomGame = {
   status: CustomGameStatus;
   settings: CustomGameSettings;
   created_at: string | null;
+  /** When the host plans to begin; `null` = not scheduled. Optional only so older fixtures can omit it. */
+  starts_at?: string | null;
   /** How many lobbies this mix runs at once; 6 is the ceiling (CHECK server-side). */
   lobby_count: number;
   /** The viewer's remembered bot-lobby region for this discipline; `null` when none or anonymous. */
@@ -287,6 +312,8 @@ export type CustomGame = {
    * sends the list.
    */
   discord_posts?: CustomGameDiscordPost[];
+  /** A finished mix's results; `null` while it runs, once cancelled and without a recorded match. Detail reads only. */
+  evening?: MixEvening | null;
   players?: CustomGamePlayer[];
 };
 
@@ -481,6 +508,8 @@ export type MixSelfSeat = {
    * own: the host may have edited the rank since, so `ranks` says nothing about them.
    */
   last_rank_change: { role: string; before: number; after: number } | null;
+  /** How far the whole finished mix moved their rank; `null` when it did not, or while it runs. Theirs alone to read. */
+  evening_rank_change?: number | null;
 };
 
 /** What the caller may do, and the first reason they may not. */
@@ -602,6 +631,19 @@ export type MixOutcome = "win" | "loss" | "draw";
  */
 export type MixFormEntry = { outcome: MixOutcome; match_id: number; played_at: string; recorded_at: string };
 
+/** One player's record in one game's mixes; "all communities" leaves hidden and unverified ones out for everybody. */
+export type MixPlayerRecord = {
+  games: number;
+  wins: number;
+  /** Their place in the rating; `null` below `min_games`. */
+  place: number | null;
+  /** How many players are in the rating. */
+  ranked: number;
+  min_games: number;
+  /** The newest results, newest first, at most 5. */
+  last: { outcome: MixOutcome; custom_game_id: number; mix_name: string; played_at: string }[];
+};
+
 /**
  * `since` echoes back the window the server parsed, so a reader can tell it from all time. `mixes` and `matches`
  * count the mixes and rounds with a recorded result inside that window.
@@ -653,9 +695,11 @@ export const customGameKeys = {
    * The caller's own seat in one mix. Deliberately under `all`: the realtime
    * `workspace.pickup_mix` resource drops `customGameKeys.all(workspaceId)`
    * (`lib/realtime/resources.ts`), so another player's join refreshes this
-   * read with no subscription of its own.
+   * read with no subscription of its own. Under the account too: the answer is private, and another one may sign in
+   * while this one's is still cached.
    */
-  me: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId, "me"] as const,
+  me: (workspaceId: number, gameId: number, accountId: number | null) =>
+    ["custom-games", workspaceId, gameId, "me", accountId] as const,
   /**
    * The voices one mix may pick. Under `all` like `me`: a workspace that
    * re-picks its voice category drops every mix key anyway.
@@ -694,13 +738,14 @@ export const customGameService = {
    * Starts empty: the lineup is built explicitly from the workspace roster.
    * `cloneFromGameId` instead copies a previous mix's lineup and settings --
    * everyone lands in the pool, and no match history comes with it. `discipline` is required
-   * (no game is implied); a clone keeps its source's game, so pass the source's own.
+   * (no game is implied); a clone keeps its source's game, so pass the source's own, and never its start time.
    */
   create(
     workspaceId: number,
     discipline: string,
     name: string,
-    cloneFromGameId: number | null = null
+    cloneFromGameId: number | null = null,
+    startsAt: string | null = null
   ): Promise<CustomGame> {
     return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games`, {
       skipWorkspace: true,
@@ -710,6 +755,7 @@ export const customGameService = {
         discipline,
         member_ids: [],
         ...(cloneFromGameId != null ? { clone_from_game_id: cloneFromGameId } : {}),
+        ...(startsAt != null ? { starts_at: startsAt } : {}),
       },
     }).then((r) => r.json());
   },
@@ -874,6 +920,14 @@ export const customGameService = {
       // `apiFetch` drops a null query value, so all time sends no `since` at all.
       query: { since, discipline },
       signal: opts?.signal,
+    }).then((r) => r.json());
+  },
+
+  /** One player's mixes, for their profile (`playerId` is `players.user.id`). */
+  playerRecord(playerId: number, discipline: string, scope?: StatsScope): Promise<MixPlayerRecord> {
+    return apiFetch(`/api/v1/balancer/players/${playerId}/mixes`, {
+      query: { discipline, ...scopeQuery(scope) },
+      next: { revalidate: 300, tags: [`user:${playerId}`] },
     }).then((r) => r.json());
   },
 
@@ -1096,6 +1150,15 @@ export const customGameService = {
     }).then((r) => r.json());
   },
 
+  /** When the mix begins (ISO with a zone), or `null` for no set time. 422 for a time already past. */
+  setStart(workspaceId: number, gameId: number, startsAt: string | null): Promise<CustomGame> {
+    return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/start`, {
+      skipWorkspace: true,
+      method: "PUT",
+      body: { starts_at: startsAt },
+    }).then((r) => r.json());
+  },
+
   /** The caller's own standing in this mix: seat, blockers, what they may do. */
   getMySeat(workspaceId: number, gameId: number): Promise<MixSelfState> {
     return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/me`, { skipWorkspace: true }).then((r) =>
@@ -1252,6 +1315,14 @@ export const customGameService = {
       `/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/discord/signup`,
       { skipWorkspace: true, method: "POST", body: { self_signup: selfSignup } },
     ).then((r) => r.json());
+  },
+
+  /** Queues the finished mix's results for the mix channel. A post already standing there is replaced. */
+  postSummary(workspaceId: number, gameId: number): Promise<{ status: "queued"; channel_id: string }> {
+    return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/discord/summary`, {
+      skipWorkspace: true,
+      method: "POST",
+    }).then((r) => r.json());
   },
 
   /**

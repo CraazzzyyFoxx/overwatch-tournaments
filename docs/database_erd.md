@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`mixpts01`** (228 revisions in `backend/migrations/versions/`).
+Alembic head: **`mixstart01`** (229 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -2763,6 +2763,8 @@ erDiagram
         int hero_pick_seconds "nullable"
         boolean hero_free_order
         boolean hero_captains_only
+        timestamptz starts_at "nullable"
+        timestamptz remind_at "nullable"
     }
     MIX_LOBBY {
         bigint custom_game_id PK,FK

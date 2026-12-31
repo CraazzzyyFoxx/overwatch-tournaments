@@ -1,6 +1,6 @@
 """The reminders tick: what time alone brings about, once a minute (``serve.py``, job ``reminders``).
 
-Three reminders to the players themselves, the disputes the captains did not settle (``dispute_review.py``), and the
+Four reminders to the players themselves, the disputes the captains did not settle (``dispute_review.py``), and the
 favourites pipeline (``favorites.py``). Every step reads who is due right now and writes through ``notify_users``, so
 nothing here remembers what it has sent: the dedupe key does (``uq_notification_dedupe``), and a step may run on several
 replicas, twice in a row, or late.
@@ -21,7 +21,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared import models
-from shared.core.enums import EncounterStatus, FlowNodeKind, FlowNodeStatus
+from shared.core.enums import EncounterStatus, FlowNodeKind, FlowNodeStatus, MixStatus
 from shared.core.tournament_state import FINISHED_STATUSES, as_utc
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, notify_users
@@ -33,7 +33,13 @@ from src.services.notifications.match_clock import SOON, is_ahead, is_public_pai
 from src.services.notifications.missing_logs import remind_missing_logs
 from src.services.tournament.events import registration_node_label
 
-__all__ = ("remind_check_in_closing", "remind_encounter_soon", "remind_tournament_tomorrow", "run_reminders")
+__all__ = (
+    "remind_check_in_closing",
+    "remind_encounter_soon",
+    "remind_mix_soon",
+    "remind_tournament_tomorrow",
+    "run_reminders",
+)
 
 #: When the evening before a tournament begins, on the community's clock.
 _EVE = time(19)
@@ -47,13 +53,13 @@ _recipients = NotificationRecipientRepository()
 
 
 async def run_reminders(session_factory: async_sessionmaker[AsyncSession], *, now: datetime | None = None) -> None:
-    now = now or datetime.now(UTC)
     steps: dict[str, Callable[[AsyncSession, datetime], Awaitable[None]]] = {
         # First: a match may be standing still until somebody decides.
         "encounter.dispute_review": page_organizers,
         "tournament.tomorrow": remind_tournament_tomorrow,
         "check_in.closing": remind_check_in_closing,
         "encounter.soon": remind_encounter_soon,
+        "mix.soon": remind_mix_soon,
         "encounter.logs_missing": remind_missing_logs,
     }
     for kind in favorites.KINDS:
@@ -62,7 +68,8 @@ async def run_reminders(session_factory: async_sessionmaker[AsyncSession], *, no
     for name, step in steps.items():
         try:
             async with session_factory() as session:
-                await step(session, now)
+                # Read per step: the ones before it may have taken a while.
+                await step(session, now or datetime.now(UTC))
                 await session.commit()
         except Exception:  # noqa: BLE001 -- one broken step must not silence the others
             logger.exception("Reminder step failed", step=name)
@@ -176,6 +183,33 @@ async def remind_encounter_soon(session: AsyncSession, now: datetime) -> None:
             if (account, match.dedupe_key) not in told and (match.payload["tournament_id"], account) not in out
         ]
     await notify_users(session, kind="encounter.soon", notifications=notifications)
+
+
+async def remind_mix_soon(session: AsyncSession, now: datetime) -> None:
+    """At ``remind_at`` (the balancer sets it with the start) or as late as the start itself, to everybody on the roster
+    by then: whoever signs up later has just seen the time.
+
+    The due mixes stay locked until the step commits, so a close or a new time either came first or waits for the rows
+    to be written. One a host is changing right now is left to the next tick. ``key_share``: a sign-up is no conflict.
+    """
+    game = models.CustomGame
+    rows = await session.execute(
+        sa.select(game.id, game.name, game.workspace_id, game.starts_at, game.remind_at)
+        .where(game.remind_at <= now, game.starts_at > now, game.status.in_((MixStatus.DRAFT, MixStatus.BALANCED)))
+        .with_for_update(skip_locked=True, key_share=True)
+    )
+    for mix_id, name, workspace_id, starts_at, remind_at in rows.all():
+        payload = {"custom_game_id": mix_id, "mix_name": name, "scheduled_at": starts_at}
+        await notify_users(
+            session,
+            kind="mix.soon",
+            notifications=[
+                PersonalNotification(
+                    account, payload, f"custom_game:{mix_id}:{as_utc(starts_at).isoformat()}", workspace_id
+                )
+                for account in await _recipients.mix_roster_auth_user_ids(session, mix_id, signed_up_by=remind_at)
+            ],
+        )
 
 
 async def _teams_in_play(session: AsyncSession, matches: list[PlayableMatch], now: datetime) -> set[tuple[int, int]]:

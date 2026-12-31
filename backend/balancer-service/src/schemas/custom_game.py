@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from shared.core.enums import MixParticipation, MixSelfSignup
 from shared.domain.mix_lobby import MAX_LOBBIES
@@ -48,6 +57,7 @@ __all__ = (
     "CustomGamePointsPatch",
     "CustomGameSelfServicePatch",
     "CustomGameSelfUpdate",
+    "CustomGameStartPatch",
     "CustomGameTeamNamesPatch",
     "CustomGameVariantIndexPatch",
     "CustomGameVoicePatch",
@@ -93,10 +103,18 @@ class CustomGameCreate(_Request):
     member_ids: list[int] = Field(default_factory=list, max_length=MAX_ROSTER)
     #: Clone the pool, role setup, frozen team format, team names and co-hosts, not played state.
     clone_from_game_id: int | None = None
+    #: When the mix begins; it must name its zone. A clone never takes its source's.
+    starts_at: AwareDatetime | None = None
 
 
 class CustomGameRename(_Request):
     name: _MixName
+
+
+class CustomGameStartPatch(_Request):
+    """When the mix begins; ``null`` clears it."""
+
+    starts_at: AwareDatetime | None
 
 
 class CustomGameRosterUpdate(_Request):

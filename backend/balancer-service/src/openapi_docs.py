@@ -289,7 +289,9 @@ DOCS: dict[str, dict] = {
             "clone_from_game_id the new mix starts from a "
             "previous mix of the same workspace -- its pool (everyone back in the pool), per-seat "
             "role setup, role shape, points per win, team names, solver overrides and co-hosts -- "
-            "but never its balance result, rolled map, match history or status."
+            "but never its balance result, start time, rolled map, match history or status. An optional starts_at "
+            "(ISO 8601 with a zone, 422 for a time already past) says when it begins: the roster is reminded once, 30 "
+            "minutes before."
         ),
     },
     "rpc.balancer.custom.list": {
@@ -350,6 +352,7 @@ DOCS: dict[str, dict] = {
             "order, the ranks the balancer would use and which layer each came from. "
             "Resolves ownership from the mix id; an optional workspace_id restricts the read "
             "and returns 404 if the mix belongs to another workspace."
+            " It carries starts_at, when the host plans to begin (null = no set time)."
             " It carries the mix's hero_ban_preset (null = no bans)."
             " It carries hero_fearless (spec §11.4), hero_ban_seconds / hero_pick_seconds (the hero room's clock"
             " per ban / per pick step in seconds; null = the preset's own), hero_free_order (a turn-by-turn pick is"
@@ -366,6 +369,11 @@ DOCS: dict[str, dict] = {
             " A lobby's `state` reads `draft_setup` / `draft_live` while its draft runs, with `draft_session_id`;"
             " a drafted lineup's document carries `source: \"draft\"`. A player in a drafting lobby's pool reads"
             " that lobby as `current_lobby`; an unpicked player who stepped away leaves the pool."
+            " A completed mix that recorded a match carries `evening` (else null): {matches, rank_by, stat_codes,"
+            " stat_matches, players: [{workspace_member_id, display, games, wins, rank_change, stats}]}, players by"
+            " wins, then by their share. rank_by says what moved ranks: `points` (rank_change is then each player's sum),"
+            " `ranker` (rank_change is null for everybody: the amounts are each player's own, see `/me`) or null. stats"
+            " sums stat_codes over the stat_matches matches that have statistics, null for a player with none."
         ),
     },
     "rpc.balancer.custom.update_roster": {
@@ -396,7 +404,9 @@ DOCS: dict[str, dict] = {
             "Permission: any authenticated account; workspace membership is NOT required. "
             "Returns the caller's own seat in the mix (participation, role order, the ranks the "
             "host's book resolves for them) plus what they may do next: join, leave, edit roles, "
-            "and the blocker code for each. `seat` is null when the caller is not on the roster."
+            "and the blocker code for each. `seat` is null when the caller is not on the roster. "
+            "`seat.last_rank_change` is what their newest match did to their rank and `seat.evening_rank_change` the "
+            "sum over a completed mix (null when nothing moved, or while the mix runs); nobody else reads either."
         ),
     },
     "rpc.balancer.custom.self_current": {
@@ -614,6 +624,17 @@ DOCS: dict[str, dict] = {
             "the workspace has no mix channel for this game."
         ),
     },
+    "rpc.balancer.custom.post_summary": {
+        "summary": "Post custom game summary to Discord",
+        "description": (
+            "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
+            "Queues a completed mix's summary -- who played, their wins and, when points moved ranks, their change -- "
+            "to the mix channel of the mix's game. A mix has one summary there: posting again deletes the previous "
+            "message first, and while one is still on its way nothing is queued. A ranker's amounts are never posted. "
+            "409 for a mix that is not completed, `no_matches` when it recorded nothing, and when the workspace has no "
+            "mix channel for this game."
+        ),
+    },
     "rpc.balancer.custom.delete_discord_post": {
         "summary": "Delete one custom game Discord post",
         "description": (
@@ -774,6 +795,17 @@ DOCS: dict[str, dict] = {
             "distinct mixes and recorded matches inside the same window. Read-only."
         ),
     },
+    "rpc.balancer.custom.player_record": {
+        "summary": "Get a player's mix record",
+        "description": (
+            "Permission: public. One player's record in the mixes of one game: {games, wins, place, ranked, min_games, "
+            "last}. place is their place among the ranked players, null below min_games matches; ranked says how many "
+            "there are. last is their five newest results, newest first: {outcome (win | loss | draw), custom_game_id, "
+            "mix_name, played_at}. Without workspace_id (or with `all`) it covers the verified communities that run "
+            "the game, never a hidden one, whoever asks; a hidden community asked for by id is a 404 to outsiders. "
+            "Zeros and an empty list for somebody who never played. 422 for a missing or unknown `discipline`."
+        ),
+    },
     "rpc.balancer.custom.close": {
         "summary": "Close custom game",
         "description": (
@@ -800,6 +832,15 @@ DOCS: dict[str, dict] = {
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
             "Replaces the mix's name (trimmed, 1-255 characters) and re-renders its live Discord "
             "signup card. Refused once the mix is closed."
+        ),
+    },
+    "rpc.balancer.custom.set_start": {
+        "summary": "Set custom game start time",
+        "description": (
+            "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
+            "Sets or clears (`null`) when the mix starts, and re-renders its live Discord signup card. The roster is "
+            "reminded once, 30 minutes before; a new time is reminded about anew. 422 for a time already past; "
+            "refused once the mix is closed."
         ),
     },
     "rpc.balancer.custom.hard_delete": {

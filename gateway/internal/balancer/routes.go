@@ -95,9 +95,13 @@ var RosterRoutes = []edge.RouteSpec{
 	// already gives this literal segment the win over {game_id} whatever the
 	// order; it is listed above that row so the table reads the same way.
 	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/stats", Queue: "rpc.balancer.custom.stats", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	// The profile's mix block. AuthOptional: a hidden community asked for by id answers its members only, and a missing
+	// workspace_id means every community, not the credential's own.
+	{Method: "GET", Pattern: "/api/v1/balancer/players/{player_id}/mixes", Queue: "rpc.balancer.custom.player_record", Path: []string{"player_id"}, Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional, NoWorkspaceFill: true, Timeout: fastReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/balancer/custom-games/{custom_game_id}", Queue: "rpc.balancer.custom.get", IDParam: "custom_game_id", Query: []string{"workspace_id"}, Auth: edge.AuthOptional, NoWorkspaceFill: true, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/roster", Queue: "rpc.balancer.custom.update_roster", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/name", Queue: "rpc.balancer.custom.rename", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/start", Queue: "rpc.balancer.custom.set_start", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/players/{workspace_member_id}", Queue: "rpc.balancer.custom.update_player", IDParam: "game_id", Path: []string{"workspace_id", "workspace_member_id"}, Body: true, Auth: edge.AuthRequired},
 	// Whole-lineup participation write: the rotation hint moves several rows at
 	// once, and one request keeps them in one transaction (and one realtime signal).
@@ -146,6 +150,8 @@ var RosterRoutes = []edge.RouteSpec{
 	// One click: open signup AND post the card that announces it. A separate
 	// "open" write would let a host post a card whose buttons refuse everybody.
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/discord/signup", Queue: "rpc.balancer.custom.post_signup", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
+	// A finished mix's summary: one message, replaced when it is posted again.
+	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/discord/summary", Queue: "rpc.balancer.custom.post_summary", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	// The host's undo: one of the mix's own Discord messages, by the id the
 	// board got in `discord_posts`. The worker checks the row really is this
 	// mix's before the bot is asked to delete anything.

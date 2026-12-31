@@ -301,6 +301,7 @@
       "pickGameAction": "Pick a game in the filter",
       "showAll": "Show all games",
       "notPlayed": "{player} hasn't played {game}",
+      "noTournaments": "{player} hasn't played in {game} tournaments yet",
       "field": "Game",
       "fieldPlaceholder": "Select a game",
       "fieldSearch": "Search game…",
@@ -1333,7 +1334,7 @@
         },
         "matches": {
           "label": "Matches",
-          "desc": "Your match being scheduled or moved, your match going on air, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
+          "desc": "Your match being scheduled or moved, your match going on air, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain. A reminder of a mix you signed up for."
         },
         "team": {
           "label": "Teams",
@@ -6808,6 +6809,11 @@
         "score": "Killed this rival {kills, plural, one {# time} other {# times}}, died to them {deaths, plural, one {# time} other {# times}}",
         "hint": "Kills : deaths, only maps with an uploaded log"
       },
+      "mixes": {
+        "title": "Mixes",
+        "rating": "Mix leaderboard",
+        "unranked": "{games} of the {minGames} matches needed for the leaderboard."
+      },
       "leaderboard": {
         "open": "Open lobby leaderboard · {stat}",
         "vsLeader": "Bar = vs leader",
@@ -9867,7 +9873,8 @@
       },
       "mix": {
         "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
-        "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn"
+        "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn",
+        "soon": "<b>{mix_name}</b> starts soon: {scheduled_at}"
       },
       "announcement": {
         "published": "New announcement"
@@ -9997,7 +10004,8 @@
         },
         "mix": {
           "ban_room_opened": "Mix pick-ban room opened",
-          "draft_started": "Mix draft started"
+          "draft_started": "Mix draft started",
+          "soon": "Mix starts soon"
         },
         "team": {
           "kicked": "Removed from team",
@@ -10165,6 +10173,8 @@
     "create": {
       "title": "Create mix",
       "description": "Start with an empty lineup or copy a previous mix.",
+      "repeatTitle": "Repeat the mix",
+      "repeatDescription": "The lineup and settings are copied. Set a new start time.",
       "name": "Name",
       "namePlaceholder": "Evening mix",
       "nameRequired": "Enter a name for the mix.",
@@ -10192,6 +10202,34 @@
       "noGames": "No games match your search.",
       "gameRequired": "Choose the game this mix is for.",
       "gameUnavailable": "This community has not enabled this game."
+    },
+    "start": {
+      "label": "Start",
+      "date": "Start day",
+      "time": "Time",
+      "hint": "Optional, in your time zone ({zone}). Everyone signed up gets a reminder 30 minutes before.",
+      "soon": "Less than 30 minutes to go, so there is no reminder.",
+      "past": "This time has passed. Pick another one.",
+      "invalidTime": "Enter a time as HH:MM, for example 19:00.",
+      "zone": "In your time zone ({zone}).",
+      "save": "Save time",
+      "clear": "Remove time",
+      "at": "scheduled for {date}",
+      "none": "No start time"
+    },
+    "evening": {
+      "title": "How the evening went",
+      "matches": "{count, plural, one {# match} other {# matches}}",
+      "players": "{count, plural, one {# player} other {# players}}",
+      "player": "Player",
+      "wins": "Wins",
+      "rank": "Rank change",
+      "ownOnly": "The ranker moved the ranks. You see only your own change.",
+      "statsOf": "{count} of {total} matches have statistics.",
+      "repeat": "Repeat the mix",
+      "post": "Send to Discord",
+      "repost": "Send again",
+      "openPost": "Open in Discord"
     },
     "leaderboard": {
       "title": "Leaderboard",
@@ -10371,7 +10409,7 @@
     "settings": {
       "title": "Mix settings",
       "open": "Settings",
-      "hint": "Every change is saved at once.",
+      "hint": "Every change is saved at once, the start time with its button.",
       "hosts": "Hosts",
       "change": "Change"
     },
@@ -10937,6 +10975,7 @@
       "teamName": "Could not rename the team",
       "points": "Could not change the points per match",
       "rename": "Could not rename the mix",
+      "start": "Could not save the start time",
       "postToDiscord": "Could not send to Discord",
       "transferHost": "Could not transfer the mix to the new host",
       "addCoHost": "Could not add the co-host",
@@ -13449,7 +13488,7 @@
       "communityInvites": "Registration in communities they played in during the last year",
       "communityReview": "Someone created a community and it needs a review",
       "checkInOpening": "Check-in opening, registration decisions",
-      "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
+      "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain, a mix about to start",
       "teamInvites": "Invites, answers, removals",
       "disputes": "Disputes awaiting a decision; ignores the tournament DM mute",
       "checkInOpened": "Check-in opened",
@@ -13468,6 +13507,7 @@
       "teamRejected": "Team rejected",
       "mixBanRoom": "Mix pick-ban room opened",
       "mixDraft": "Mix draft started",
+      "mixSoon": "Mix starts soon",
       "dmSettingError": "Could not change the DM setting",
       "loadError": "Could not load notification settings.",
       "noDiscord": "No Discord linked. DMs are not sent; the inbox still receives everything.",

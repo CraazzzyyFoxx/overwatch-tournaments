@@ -754,7 +754,9 @@ a list. In order:
    is named with the way to fix it, whoever is in is told so. Other open mixes
    stand under it as cards. With nothing open, which is most of the week: the
    last mix played and when the next is likely, by the day of the week mixes
-   fall on. No day stands out, no day is named (`playDays`).
+   fall on. No day stands out, no day is named (`playDays`). A mix with a start
+   time says it instead of when it was created, in the reader's own zone, and
+   stays on the stage until two days after it.
 2. **Who wins and where the reader is** (`MixLeaders`, `MyMixes`): the podium
    and the next four; beside it the reader's place, record, form and the
    players around them. Whoever has not played reads how to get in instead.
@@ -773,9 +775,11 @@ guest watches here too.
 
 1. **The head**: one object's page head (§6) with the community's mark, one
    step smaller (`text-headline`), because the page under it is a tool. A
-   host's signup, Discord and rules are outline chips into Settings, which
-   holds everything set once an evening: those three, the lobbies, the
-   voices, the hosts, closing the mix.
+   host's start time, signup, Discord and rules are outline chips into
+   Settings, which holds everything set once an evening: those four, the
+   lobbies, the voices, the hosts, closing the mix. A finished mix has its
+   results right under the head (`EveningSummary`), with "Repeat the mix" and
+   the post to Discord.
 2. **Your seat** (`PickupMySeatPanel`): one line for whoever is in the mix.
 3. **The people** (`PickupLobbyPanel`): only those no lobby seats, so nobody
    stands on the page twice. 44px rows, over them a chip per role with how
