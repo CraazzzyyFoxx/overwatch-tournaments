@@ -119,6 +119,14 @@ const AccountSettingsDialog = () => {
       <DialogContent
         variant="panel"
         aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          // Left to itself the dialog focuses the rail's first tab, and focus picks a tab here: a link to "Mixes"
+          // landed on "Profile". A phone's rail is hidden behind the open section.
+          const tab = railRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+          if (isPhone || tab == null) return;
+          event.preventDefault();
+          tab.focus();
+        }}
         className="h-[100dvh] max-h-[100dvh] w-full max-w-none rounded-none border-0 md:h-[min(85dvh,760px)] md:max-h-[calc(100dvh-2rem)] md:w-[calc(100%-2rem)] md:max-w-5xl md:rounded-xl md:border"
       >
         <Tabs
