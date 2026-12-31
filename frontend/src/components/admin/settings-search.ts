@@ -113,7 +113,7 @@ export const ACCOUNT_SETTINGS: readonly AccountSettingEntry[] = [
   { tab: "mixes", group: "mixes-balancing", row: "mix-result-variants", label: "accountSettings.mixBalancer.variants.label", words: "варианты баланса mix balance options variants" },
   { tab: "mixes", group: "mixes-balancing", row: "mix-rating-mode", label: "accountSettings.mixBalancer.mode.label", words: "ранкер ранги микса ranker rating mode mix" },
   { tab: "mixes", group: "mixes-balancing", row: "mix-points-per-win", label: "accountSettings.mixBalancer.points.label", words: "очки за победу очки за матч начислять points per win points per match mix" },
-  { tab: "mixes", group: "mixes-balancing", row: "mix-lane-enabled", label: "accountSettings.mixBalancer.laneRule.label", words: "линии дедлок deadlock lanes" },
+  { tab: "mixes", group: "mixes-balancing", row: "mix-lane-enabled", label: "accountSettings.mixBalancer.laneRule.label", words: "линии дедлок lanes" },
   { tab: "mixes", group: "mixes-defaults", row: "mix-ban-default", label: "accountSettings.mixBalancer.bans.label", words: "баны героев микса mix hero bans default" },
   { tab: "mixes", group: "mixes-defaults", label: "accountSettings.mixBalancer.formation.label", words: "драфт или баланс капитаны mix teams draft captains" },
   { tab: "logs", group: "logs-folder", label: "accountSettings.logDirectory.title", words: "папка логов файлы log folder files" },
