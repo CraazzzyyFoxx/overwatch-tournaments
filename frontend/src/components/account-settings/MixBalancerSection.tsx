@@ -29,7 +29,6 @@ import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { BanPresetSelect } from "@/components/pick-ban/BanPresetSelect";
 import { MixFormationControl } from "@/components/mix/MixFormationControl";
 import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
-import { customGameKeys } from "@/services/custom-game.service";
 import {
   mixPreferencesKeys,
   mixPreferencesService,
@@ -115,9 +114,8 @@ export default function MixBalancerSection() {
   const save = useMutation({
     mutationFn: (body: MixBalancerPreferences) => mixPreferencesService.update(body),
     onSuccess: (saved) => {
+      // The host's open mixes, which print these points, hear of it from the server (`workspace.pickup_mix`).
       queryClient.setQueryData(mixPreferencesKeys.all, saved);
-      // The panel opens over a mix too, and that mix says what its host's results are worth.
-      void queryClient.invalidateQueries({ queryKey: customGameKeys.every });
     },
     meta: { errorTitle: t("mixBalancer.saveFailed") },
   });

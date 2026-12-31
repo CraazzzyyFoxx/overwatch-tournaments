@@ -614,8 +614,6 @@ export type MixStatsResponse = {
 };
 
 export const customGameKeys = {
-  /** Every mix query of every workspace: what a host's account settings change. */
-  every: ["custom-games"] as const,
   /** Every mix query for a workspace — the prefix the rest hang off, so this covers them all. */
   all: (workspaceId: number) => ["custom-games", workspaceId] as const,
   /** Every directory list of a workspace, whatever game it was filtered to; not a prefix of any one mix's reads. */
