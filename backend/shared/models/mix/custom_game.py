@@ -378,3 +378,6 @@ class CustomGameRoundMember(db.Base):
     )
     busy: Mapped[bool] = mapped_column(Boolean(), nullable=False)
     rank_delta_applied: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    #: The seat's rank in the host's book right before this round moved it, by points or by the ranker. NULL when
+    #: nothing moved, and on rounds older than the column.
+    rank_before: Mapped[int | None] = mapped_column(Integer(), nullable=True)

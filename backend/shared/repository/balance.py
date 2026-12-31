@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared import models
-from shared.core.enums import MixRatingMode
 from shared.repository.base import BaseRepository
 
 
@@ -65,31 +65,45 @@ class UserBalancerConfigRepository(BaseRepository[models.UserBalancerConfig]):
     ) -> models.UserBalancerConfig | None:
         return await self.get_by(session, user_id=user_id)
 
-    async def points_per_win_by_user(
+    async def by_users(
         self,
         session: AsyncSession,
         user_ids: Sequence[int | None],
-    ) -> dict[int, int]:
-        """The stored points-per-win of several hosts in ONE query.
+    ) -> dict[int, models.UserBalancerConfig]:
+        """The saved settings of several hosts in ONE query; a host who never saved any is absent.
 
-        The mix list dumps this number for every row it returns, and a workspace
-        can easily run a dozen mixes off the same handful of hosts -- reading the
-        host's row per row would be a query per mix for a value most of them
-        share. Hosts without a row, with the knob off, or on the ranker (which
-        ignores the knob) are simply absent: callers default to 0 ("recording a
-        match touches no ranks" by points).
+        The mix list says for every row how a match moves ranks, and a workspace
+        can easily run a dozen mixes off the same handful of hosts.
         """
         ids = [user_id for user_id in dict.fromkeys(user_ids) if user_id is not None]
         if not ids:
             return {}
-        rows = await session.execute(
-            sa.select(self.model.user_id, self.model.points_per_win).where(
-                self.model.user_id.in_(ids),
-                self.model.points_per_win.is_not(None),
-                self.model.rating_mode == MixRatingMode.POINTS,
-            )
+        rows = await session.scalars(sa.select(self.model).where(self.model.user_id.in_(ids)))
+        return {row.user_id: row for row in rows}
+
+    async def set_points(
+        self, session: AsyncSession, user_id: int, points: Mapping[str, int]
+    ) -> models.UserBalancerConfig:
+        """Set the points per win of the named games (``0`` turns one off), leaving the other games alone.
+
+        The account's row comes back locked, and made if it never saved any: the account settings and the mix page both
+        write it, so neither may trip over the other's first save or put back a map it read earlier.
+        """
+        await session.execute(
+            pg_insert(self.model).values(user_id=user_id).on_conflict_do_nothing(index_elements=[self.model.user_id])
         )
-        return dict(rows.all())
+        row = (
+            await session.execute(
+                sa.select(self.model)
+                .where(self.model.user_id == user_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        merged = {**row.points_by_discipline, **points}
+        return await self.update_fields(
+            session, row, {"points_by_discipline": {code: value for code, value in merged.items() if value}}
+        )
 
 
 class BalancerBalanceRepository(BaseRepository[models.BalancerBalance]):

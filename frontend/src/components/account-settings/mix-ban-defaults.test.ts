@@ -8,7 +8,7 @@ describe("per-game ban defaults", () => {
     role_settings: null,
     max_result_variants: null,
     open_slot_settings: null,
-    points_per_win: null,
+    points_by_discipline: {},
     rating_mode: "points" as const,
     hero_ban_presets: { deadlock: "deadlock_hero_bans" },
     formation_defaults: {},

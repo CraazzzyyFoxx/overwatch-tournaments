@@ -43,6 +43,7 @@ def test_a_decided_round_names_its_winning_slot() -> None:
         [{"slot": 1, "item_id": 40}],
         [],
         (None, "processing", "searching", "no_match_yet", AT),
+        False,
     ) == {
         "id": 501,
         "lobby_index": 1,
@@ -54,6 +55,7 @@ def test_a_decided_round_names_its_winning_slot() -> None:
         "map_name": "Busan",
         "map_image_path": "/busan.png",
         "points_per_win_applied": 25,
+        "rank_change": "points",
         "recorded_by": 70,
         "recorded_at": AT.isoformat(),
         "stats_match_id": None,
@@ -64,14 +66,27 @@ def test_a_decided_round_names_its_winning_slot() -> None:
     }
 
 
+def test_a_round_says_what_moved_ranks_and_never_by_how_much_under_the_ranker() -> None:
+    log = (None, None, None, None, None)
+    by_ranker = _round((1.0, 0.0))
+    by_ranker.points_per_win_applied = None
+    row = custom._dump_round(by_ranker, {}, [], [], log, True)
+    assert (row["rank_change"], row["points_per_win_applied"]) == ("ranker", None)
+    assert custom._dump_round(by_ranker, {}, [], [], log, False)["rank_change"] is None
+
+
 def test_a_draw_has_no_winning_slot() -> None:
-    assert custom._dump_round(_round((0.0, 0.0)), {}, [], [], (None, None, None, None, None))["winner_slot"] is None
+    assert (
+        custom._dump_round(_round((0.0, 0.0)), {}, [], [], (None, None, None, None, None), False)["winner_slot"] is None
+    )
 
 
 def test_a_round_carries_its_match_log() -> None:
-    row = custom._dump_round(_round((1.0, 0.0)), {}, [], [], (9, None, None, None, None))
+    row = custom._dump_round(_round((1.0, 0.0)), {}, [], [], (9, None, None, None, None), True)
     assert (row["stats_match_id"], row["log_state"]) == (9, None)
-    row = custom._dump_round(_round((1.0, 0.0)), {}, [], [], (None, "failed", "not_found", "no_linked_accounts", None))
+    row = custom._dump_round(
+        _round((1.0, 0.0)), {}, [], [], (None, "failed", "not_found", "no_linked_accounts", None), True
+    )
     assert (
         row["stats_match_id"],
         row["log_state"],

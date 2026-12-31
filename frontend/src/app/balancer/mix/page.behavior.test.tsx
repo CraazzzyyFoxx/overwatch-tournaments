@@ -67,7 +67,7 @@ function mix(id: number, discipline: string, name: string): CustomGameListItem {
     host_display_name: "Host",
     name,
     status: "draft",
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null },
     created_at: new Date(Date.now() - 3_600_000).toISOString(),
     lobby_count: 1,
     lobbies: [

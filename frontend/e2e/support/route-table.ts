@@ -450,6 +450,7 @@ export const ROUTES: Route[] = [
   {"method":"POST","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/outcome","auth":"required","success":200,"table":"balancer.RosterRoutes"},
   {"method":"PUT","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/players","auth":"required","success":200,"table":"balancer.RosterRoutes"},
   {"method":"PUT","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/players/{workspace_member_id}","auth":"required","success":200,"table":"balancer.RosterRoutes"},
+  {"method":"PUT","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/points-per-win","auth":"required","success":200,"table":"balancer.RosterRoutes"},
   {"method":"POST","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/roster","auth":"required","success":200,"table":"balancer.RosterRoutes"},
   {"method":"GET","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/rotation","auth":"none","success":200,"table":"balancer.RosterRoutes"},
   {"method":"PUT","pattern":"/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/self-service","auth":"required","success":200,"table":"balancer.RosterRoutes"},

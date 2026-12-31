@@ -26,12 +26,16 @@ export type MixBalancerPreferences = {
   max_result_variants: number | null;
   /** Weights for open slots, separate from role weights. */
   open_slot_settings: { mix_weight: number } | null;
-  /** Rank points a recorded win moves, in the host's own book; `null`/`0` = off. */
-  points_per_win: number | null;
   /**
-   * How a recorded result moves the host's rank book. `"points"` is the flat
-   * `points_per_win` above; `"ranker"` ignores it and moves ranks by the
-   * ranker formula, balancing on the effective rating instead of the open one.
+   * Per game (discipline code): the rank points a recorded win moves in the host's own book, 1..1000; absent = off.
+   * A write carries only the games it changes, `0` turning one off, and the server merges them in: the number is also
+   * written from the mix, and a page left open must not bring an old one back.
+   */
+  points_by_discipline: Record<string, number>;
+  /**
+   * How a recorded result moves the host's rank book. `"points"` is the game's
+   * flat number above; `"ranker"` ignores it and moves ranks by the ranker
+   * formula, balancing on the effective rating instead of the open one.
    */
   rating_mode: MixRatingMode;
   /** Per game (discipline code): the hero ban preset a new mix of that game starts with; an absent game, none. */
@@ -60,7 +64,7 @@ export const mixPreferencesService = {
     return apiFetch("/api/v1/balancer/me/mix-preferences").then((r) => r.json());
   },
 
-  /** Replaces the whole row: every knob travels, `null` clearing it back to the default. */
+  /** Replaces the row, `points_by_discipline` aside: every knob travels, `null` clearing it back to the default. */
   update(preferences: MixBalancerPreferences): Promise<MixBalancerPreferencesRead> {
     return apiFetch("/api/v1/balancer/me/mix-preferences", {
       method: "PUT",

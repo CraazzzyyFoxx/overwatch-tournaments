@@ -232,7 +232,7 @@ def _prefs(**overrides) -> SimpleNamespace:
     """The host's solver and rating knobs, never the mix's team format."""
     fields = {
         "config_json": {},
-        "points_per_win": None,
+        "points_by_discipline": {},
         "rating_mode": "points",
         "hero_ban_presets": {},
         "formation_defaults": {},
@@ -358,6 +358,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.mix_rounds.newest_id_for_lobby = AsyncMock(return_value=None)
         self.mix_rounds.activity_for_lobbies = AsyncMock(return_value={})
         self.mix_rounds.seats = AsyncMock(return_value=[])
+        self.mix_rounds.newest_seat = AsyncMock(return_value=None)
         self.mix_rounds.delete_round = AsyncMock()
         # Start answers with the open encounter it wrote; Record writes the result onto it.
         self.open_match = AsyncMock(return_value=_row(id=900))
@@ -394,6 +395,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         # shape and records matches without touching any rank.
         self.host_prefs = MagicMock()
         self.host_prefs.get_by_user = AsyncMock(return_value=None)
+        self.host_prefs.set_points = AsyncMock()
         # The map catalogue: every id resolves unless a test says otherwise.
         self.maps = MagicMock()
         self.maps.exists = AsyncMock(return_value=True)
@@ -1451,6 +1453,43 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(state["self_signup"], "pool")
         self.assertIs(state["self_role_edit"], True)
 
+    async def test_self_state_says_what_the_players_newest_match_did_to_their_rank(self) -> None:
+        self.games.get.return_value = _game(self_signup="pool")
+        self.roster.list_for_game.return_value = [_roster_row(1, 7, 0)]
+        self.workspace_members.get_by_player.return_value = _row(id=7, player_id=70)
+        self.ranks.resolve.return_value = {(7, "tank"): ResolvedRank(3250, "author")}
+
+        def seat(
+            own: int, other: int, *, points: int | None = None, moved: int | None = None, before: int | None = 3200
+        ):
+            return _row(
+                slot=2,
+                role="tank",
+                rank_before=before,
+                own_score=own,
+                other_score=other,
+                points_per_win_applied=points,
+                rank_delta_applied=moved,
+            )
+
+        for name, newest, expected in (
+            # The book says 3250 for every case: the numbers are the match's own, whatever the host edited since.
+            ("won", seat(1, 0, points=50), {"role": "tank", "before": 3200, "after": 3250}),
+            ("lost", seat(0, 1, points=50), {"role": "tank", "before": 3200, "after": 3150}),
+            ("ranker", seat(0, 1, moved=-28), {"role": "tank", "before": 3200, "after": 3172}),
+            ("the ranker moves a draw too", seat(0, 0, moved=6), {"role": "tank", "before": 3200, "after": 3206}),
+            ("ranker did not move them", seat(0, 0, moved=0), None),
+            ("draw or points off", seat(0, 0, before=None), None),
+            ("recorded before the rank was kept", seat(1, 0, points=50, before=None), None),
+            ("nothing recorded", None, None),
+        ):
+            with self.subTest(name):
+                self.mix_rounds.newest_seat.return_value = newest
+                state = await self.service.self_state(
+                    self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1
+                )
+                self.assertEqual(expected, state["seat"]["last_rank_change"])
+
     async def test_self_state_badges_each_ranked_role_with_its_overwatch_rank(self) -> None:
         """The badge is the Overwatch rank the value lands in, not the platform
         grid's numbered tier: "Diamond 4" means something in Discord, "Division 1" does not."""
@@ -1570,6 +1609,34 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(game.self_signup, "benched")
         self.assertTrue(game.self_role_edit)
+
+    async def test_the_host_sets_the_points_of_this_mixs_game(self) -> None:
+        self.games.get.return_value = _game(discipline="deadlock")
+        # Every open mix of the host shows the number, in any community.
+        self.games.open_of_host = AsyncMock(return_value=[(11, 1), (12, 3)])
+
+        await self.service.set_points_per_win(
+            self.session, workspace_id=1, custom_game_id=11, points=100, actor_user_id=9
+        )
+
+        self.host_prefs.set_points.assert_awaited_once_with(self.session, 9, {"deadlock": 100})
+        self.assertEqual(
+            [(1, 11), (3, 12)],
+            [(call.args[1], call.kwargs["custom_game_id"]) for call in self.emit.await_args_list],
+        )
+
+    async def test_nobody_but_the_host_sets_the_points_403(self) -> None:
+        """It is the host's account setting: a co-host records results, but does not decide what they are worth."""
+        self.games.get.return_value = _game()
+        self.co_hosts.user_ids_for_game.return_value = [8]
+
+        for actor in (8, 77):
+            with self.subTest(actor=actor), self.assertRaises(HTTPException) as ctx:
+                await self.service.set_points_per_win(
+                    self.session, workspace_id=1, custom_game_id=11, points=100, actor_user_id=actor
+                )
+            self.assertEqual(ctx.exception.status_code, 403)
+        self.host_prefs.set_points.assert_not_awaited()
 
     async def test_set_self_service_requires_the_host_403(self) -> None:
         self.games.get.return_value = _game()
@@ -2360,7 +2427,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.lobby_rows[0] = _lobby(0, balance_result_json=lobby_document(result["variants"]), live_encounter_id=900)
         # The HOST's knob, off the host's own account row -- not the mix's and
         # not the recording co-host's.
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         # Member 9 has no author-layer entry yet -- the write must fall back to
         # their balance-time rating (2600) instead of dropping the adjustment.
         self.ranks.list_layer = AsyncMock(return_value={(7, "tank"): 2500, (8, "damage"): 2800})
@@ -2399,7 +2466,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         }
         self.games.get.return_value = _game(status="balanced")
         self.lobby_rows[0] = _lobby(0, balance_result_json=lobby_document(result["variants"]), live_encounter_id=900)
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
 
         await self.service.record_outcome(
             self.session,
@@ -2424,7 +2491,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         }
         self.games.get.return_value = _game(status="balanced")
         self.lobby_rows[0] = _lobby(0, balance_result_json=lobby_document(result["variants"]), live_encounter_id=900)
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         self.ranks.list_layer = AsyncMock(return_value={})
 
         await self.service.record_outcome(
@@ -2437,6 +2504,8 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
 
         self.host_prefs.get_by_user.assert_awaited_with(self.session, 9)
         self.assertEqual(self._draft().points_per_win_applied, 25)
+        # Nobody has a book entry yet: they moved from their balance-time ranks.
+        self.assertEqual({7: 3200, 9: 2600}, self._draft().ranks_before)
 
     async def test_record_outcome_freezes_nothing_on_a_draw(self) -> None:
         result = {
@@ -2451,7 +2520,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         }
         self.games.get.return_value = _game(status="balanced")
         self.lobby_rows[0] = _lobby(0, balance_result_json=lobby_document(result["variants"]), live_encounter_id=900)
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
 
         await self.service.record_outcome(
             self.session,
@@ -2481,7 +2550,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             0, balance_result_json=lobby_document(self._one_v_one()["variants"]), live_encounter_id=900
         )
         # The points knob is still stored; the ranker ignores it.
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25, rating_mode="ranker")
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25}, rating_mode="ranker")
         self.ranks.list_layer = AsyncMock(return_value={(7, "tank"): 2400, (9, "tank"): 2400})
 
         await self.service.record_outcome(self.session, workspace_id=1, custom_game_id=11, winner=1, actor_user_id=9)
@@ -2493,6 +2562,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.assertGreater(moved[7], 2400)
         self.assertLess(moved[9], 2400)
         self.assertEqual({7: moved[7] - 2400, 9: moved[9] - 2400}, self._draft().rank_deltas)
+        self.assertEqual({7: 2400, 9: 2400}, self._draft().ranks_before)
         self.assertIsNone(self._draft().points_per_win_applied)
 
     async def test_record_outcome_in_points_mode_still_advances_the_hidden_ratings(self) -> None:
@@ -2500,7 +2570,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.lobby_rows[0] = _lobby(
             0, balance_result_json=lobby_document(self._one_v_one()["variants"]), live_encounter_id=900
         )
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         self.ranks.list_layer = AsyncMock(return_value={})
 
         await self.service.record_outcome(self.session, workspace_id=1, custom_game_id=11, winner=1, actor_user_id=9)
@@ -2514,7 +2584,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.mix_rounds.seats.return_value = _seats([(7, "tank", 2400, 31)], [(9, "tank", 2400, -28)])
         self.games.get.return_value = _game()
         # Switched back to points since: undo still gives back what was frozen.
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         self.mix_rounds.get_for_game.return_value = match
         self.mix_rounds.newest_id_for_lobby.return_value = 501
         self.ranks.list_layer = AsyncMock(return_value={(7, "tank"): 2431, (9, "tank"): 2372})
@@ -2568,7 +2638,9 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         }
 
     async def test_a_deadlock_round_moves_the_hosts_agent_rank_by_points(self) -> None:
-        moved = await self._record_a_balanced_deadlock_round(_prefs(points_per_win=25))
+        moved = await self._record_a_balanced_deadlock_round(
+            _prefs(points_by_discipline={"deadlock": 25, "overwatch": 90})
+        )
 
         self.assertEqual(moved, {7: 2425, 9: 2375})
 
@@ -2662,7 +2734,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         # The host's knob has since been turned up; the rollback must ignore it
         # and give back the 25 that was actually applied.
         self.games.get.return_value = _game()
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=999)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 999})
         self.mix_rounds.get_for_game.return_value = match
         self.mix_rounds.newest_id_for_lobby.return_value = 501
         self.ranks.list_layer = AsyncMock(return_value={(7, "tank"): 2525, (8, "damage"): 2825, (9, "tank"): 2575})
@@ -2689,7 +2761,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
     async def test_undo_a_draw_deletes_without_touching_ranks(self) -> None:
         round_ = _round(501, created_at=1, first=[7], second=[9], scores=(0.0, 0.0))
         self.games.get.return_value = _game()
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         self.mix_rounds.get_for_game.return_value = round_
         self.mix_rounds.newest_id_for_lobby.return_value = 501
         self.mix_rounds.seats.return_value = _seats([(7, "tank", 3200)], [(9, "tank", 2600)], scores=(0.0, 0.0))
@@ -3022,7 +3094,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.lobby_rows[0] = _lobby(
             0, next_map_id=42, lobby_code="ABC123", selected_variant_index=1, balance_result_json=document
         )
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
         self.team_names.mapping_for_game.return_value = {0: "Blue"}
         self.mix_rounds.activity_for_lobbies = AsyncMock(return_value={0: (3, datetime(2026, 1, 1, 20, 0))})
         self.maps.get_map_with_mode.return_value = _row(
@@ -4371,7 +4443,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.lobby_rows[0] = _lobby(
             0, balance_result_json=self._captained_result(), live_encounter_id=900, next_map_id=42
         )
-        self.host_prefs.get_by_user.return_value = _prefs(points_per_win=25)
+        self.host_prefs.get_by_user.return_value = _prefs(points_by_discipline={"overwatch": 25})
 
         await self.service.cancel_match(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
 

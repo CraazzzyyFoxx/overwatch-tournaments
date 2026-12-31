@@ -5,6 +5,7 @@ import type { DiscordVoicePermission } from "@/types/discord.types";
 import type { PlayerIdentity } from "@/types/identity.types";
 import type { PersonDisplay } from "@/types/user.types";
 import type { MatchImport, MatchImportInput } from "@/types/encounter.types";
+import type { MixRatingMode } from "@/services/mix-preferences.service";
 
 /** Where an effective rank came from, strongest first. */
 export type RankSource = "author" | "workspace" | "native";
@@ -85,18 +86,20 @@ type CustomGameCoHost = {
  * type -- there is no config blob to parse, and no key that can silently mean
  * two things.
  *
- * Solver knobs and the rank points a win is worth live on the host's account
- * (`/api/v1/balancer/me/mix-preferences`); the team format is frozen on the mix
- * and the Discord target belongs to its workspace.
+ * Solver knobs and the rank points a win is worth, one number per game, live on
+ * the host's account (`/api/v1/balancer/me/mix-preferences`); the team format is
+ * frozen on the mix and the Discord target belongs to its workspace.
  */
 export type CustomGameSettings = {
   /**
-   * The host's rank-adjustment-per-win, resolved server-side and read-only
-   * here: the win buttons print it, the host changes it in account settings.
-   * Always a number -- `0` is the knob switched off, and recording a result
-   * then leaves every rank alone.
+   * The rank points a win is worth: the host's own number for this mix's game,
+   * resolved server-side and written by `setPointsPerWin`. Always a number --
+   * `0` is off (and what the ranker reads as), and recording a result then
+   * moves no rank by points.
    */
   points_per_win: number;
+  /** How a recorded result moves the ranks: by the number above, or by the ranker's own formula. */
+  rating_mode: MixRatingMode;
   /** Host overrides keyed by 0-based team index. Absent index = computed default. */
   team_names: Record<string, string>;
   /**
@@ -395,6 +398,8 @@ export type CustomGameMatch = {
   lobby_index: number;
   /** The rank points this round moved each player by; null for a draw or no adjustment. Undo rolls back by this. */
   points_per_win_applied: number | null;
+  /** What moved the ranks: the flat points above, or the ranker (each player by their own amount). Null: nothing did. */
+  rank_change: MixRatingMode | null;
   /** The hero bans, in the order they were made (spec §8.4). */
   bans: { slot: number; item_id: number }[];
   /** Each player's hero, in pick order (spec §11.6). */
@@ -471,6 +476,11 @@ export type MixSelfSeat = {
   ranks: Record<string, number | null>;
   /** The lobby whose shown lineup seats them, or whose draft pool holds them while it drafts; `null` while waiting. */
   current_lobby: number | null;
+  /**
+   * How their newest recorded match here moved their rank; `null` when it did not. The two numbers are that match's
+   * own: the host may have edited the rank since, so `ranks` says nothing about them.
+   */
+  last_rank_change: { role: string; before: number; after: number } | null;
 };
 
 /** What the caller may do, and the first reason they may not. */
@@ -604,6 +614,8 @@ export type MixStatsResponse = {
 };
 
 export const customGameKeys = {
+  /** Every mix query of every workspace: what a host's account settings change. */
+  every: ["custom-games"] as const,
   /** Every mix query for a workspace — the prefix the rest hang off, so this covers them all. */
   all: (workspaceId: number) => ["custom-games", workspaceId] as const,
   /** Every directory list of a workspace, whatever game it was filtered to; not a prefix of any one mix's reads. */
@@ -894,6 +906,18 @@ export const customGameService = {
       skipWorkspace: true,
       method: "PUT",
       body: { team_names: teamNames },
+    }).then((r) => r.json());
+  },
+
+  /**
+   * What a win is worth from the next recorded result on: the host's number for this mix's game, 0..1000, `0` off.
+   * The host alone -- 403 for a co-host.
+   */
+  setPointsPerWin(workspaceId: number, gameId: number, points: number): Promise<CustomGame> {
+    return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/points-per-win`, {
+      skipWorkspace: true,
+      method: "PUT",
+      body: { points_per_win: points },
     }).then((r) => r.json());
   },
 

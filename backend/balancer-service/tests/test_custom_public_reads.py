@@ -87,7 +87,7 @@ def _list_service(rows: list[Any], *, next_before_id: int | None = None) -> Magi
         (service.roster, "counts_for_games"),
         (service.team_names, "mapping_for_games"),
         (service.lobbies, "list_for_games"),
-        (service.host_prefs, "points_per_win_by_user"),
+        (service.host_prefs, "by_users"),
     ):
         setattr(owner, read, AsyncMock(return_value={}))
     return service
@@ -168,7 +168,11 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.team_names.mapping_for_games = AsyncMock(return_value={3: {1: "Ravens"}})
         service.lobbies.list_for_games = AsyncMock(return_value={3: [lobby]})
-        service.host_prefs.points_per_win_by_user = AsyncMock(return_value={5: 25})
+        service.host_prefs.by_users = AsyncMock(
+            return_value={
+                5: SimpleNamespace(rating_mode="points", points_by_discipline={"lol": 25, "overwatch": 50}),
+            }
+        )
 
         with patch.object(custom, "custom_game_service", service):
             listed = await self._call("rpc.balancer.custom.list", {"workspace_id": 7})
@@ -180,7 +184,9 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         self.assertNotIn("balance_result", item)
         self.assertNotIn("selected_variant_index", item)
         self.assertEqual({"1": "Ravens"}, item["settings"]["team_names"])
+        # The number of this mix's game, not of the host's other ones.
         self.assertEqual(25, item["settings"]["points_per_win"])
+        self.assertEqual("points", item["settings"]["rating_mode"])
         # From plan A, unchanged by the lobby cutover.
         self.assertEqual("pool", item["self_signup"])
         self.assertIs(True, item["self_role_edit"])
@@ -360,7 +366,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, "42"))
-        service.host_points_per_win = AsyncMock(return_value=0)
+        service.host_config = AsyncMock(return_value=None)
         service.roster_shape = AsyncMock(
             return_value=SimpleNamespace(model_dump=lambda: {"slots": {"tank": 1}, "source": "default"})
         )
@@ -492,7 +498,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, None))
-        service.host_points_per_win = AsyncMock(return_value=0)
+        service.host_config = AsyncMock(return_value=None)
         service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
@@ -583,7 +589,7 @@ class DiscordPostsPayloadTests(IsolatedAsyncioTestCase):
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, guild_id))
-        service.host_points_per_win = AsyncMock(return_value=0)
+        service.host_config = AsyncMock(return_value=None)
         service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})

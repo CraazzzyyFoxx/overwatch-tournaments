@@ -4,7 +4,9 @@ makes of it (D74-D76)."""
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import logging
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -30,7 +32,12 @@ from shared.disciplines import DISCIPLINES  # noqa: E402
 from shared.domain.custom_game_round import winner_slot  # noqa: E402
 from shared.models.platform.notification import Notification  # noqa: E402
 from shared.models.stats.ingest import IngestJobStatus  # noqa: E402
-from shared.repository import CatalogRoleRepository, CustomGamePlayerRepository, CustomGameRoundRepository  # noqa: E402
+from shared.repository import (  # noqa: E402
+    CatalogRoleRepository,
+    CustomGamePlayerRepository,
+    CustomGameRoundRepository,
+    UserBalancerConfigRepository,
+)
 from shared.services.discord_messages import mix_subject  # noqa: E402
 from shared.tests.encounter_writer_case import EncounterWriterCase  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
@@ -44,6 +51,13 @@ from src.services.mix_rounds import (  # noqa: E402
     record_mix_result,
     start_mix_match,
 )
+
+_spec = importlib.util.spec_from_file_location(
+    "mixpts01_revision", REPO_BACKEND_ROOT / "migrations" / "versions" / "mixpts01_points_by_discipline.py"
+)
+assert _spec is not None and _spec.loader is not None
+mixpts01 = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mixpts01)
 
 
 class _Broker:
@@ -117,6 +131,7 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             "winner": winner,
             "points_per_win_applied": points,
             "rank_deltas": {member: delta for member, delta in ((m0, deltas[0]), (m2, deltas[1])) if delta is not None},
+            "ranks_before": {m0: 3200, m2: 2600},
             "busy": busy,
             "recorder_player_id": self.users[0],
         }
@@ -1246,6 +1261,114 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             ],
             played["picks"],
         )
+
+    async def test_a_players_newest_seat_and_the_rounds_the_ranker_moved(self) -> None:
+        ranked = await self._record(self._draft(points=None, deltas=(31, -28)))
+        async with self.Session() as s:
+            newest = await self.rounds.newest_seat(
+                s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, workspace_member_id=self.ids["m2"]
+            )
+            self.assertEqual(
+                ("tank", -28, 2600, None),
+                (newest.role, newest.rank_delta_applied, newest.rank_before, newest.points_per_win_applied),
+            )
+            # Anybody may read the history: it says the ranker moved ranks, never whose or by how much.
+            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            self.assertEqual("ranker", played["rank_change"])
+            self.assertFalse({"31", "-28", "3200", "2600"} & set(re.findall(r"-?\d+", repr(played))))
+
+        pointed = await self._record(self._draft(points=25))
+        async with self.Session() as s:
+            newest = await self.rounds.newest_seat(
+                s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, workspace_member_id=self.ids["m2"]
+            )
+            self.assertEqual((pointed, 25), (newest.encounter_id, newest.points_per_win_applied))
+            self.assertIsNone(
+                await self.rounds.newest_seat(
+                    s, workspace_id=self.ids["ws"], custom_game_id=0, workspace_member_id=self.ids["m2"]
+                )
+            )
+            self.assertEqual({ranked}, await self.rounds.ranker_moved(s, [ranked, pointed]))
+            self.assertEqual(set(), await self.rounds.ranker_moved(s, []))
+
+    async def test_points_are_kept_per_game_and_touch_no_other_setting(self) -> None:
+        user = (await self._captain_accounts())["m0"]
+        prefs = UserBalancerConfigRepository()
+        async with self.Session() as s:
+            await prefs.set_points(s, user, {"overwatch": 50})
+            await s.commit()
+        async with self.Session() as s:
+            row = await prefs.get_by_user(s, user)
+            self.assertEqual(
+                ({"overwatch": 50}, "points", {}), (row.points_by_discipline, row.rating_mode, row.config_json)
+            )
+            await prefs.update_fields(s, row, {"rating_mode": "ranker", "config_json": {"mix_comfort_tilt": 0.5}})
+            await s.commit()
+        async with self.Session() as tab, self.Session() as mix:
+            # Both read 50 for Overwatch; the mix page moves on, then the tab saves a Deadlock number.
+            await prefs.get_by_user(tab, user)
+            await tab.commit()
+            await prefs.set_points(mix, user, {"overwatch": 0})
+            await mix.commit()
+            saved = await prefs.set_points(tab, user, {"deadlock": 100})
+            self.assertEqual({"deadlock": 100}, saved.points_by_discipline)
+            await tab.commit()
+        async with self.Session() as s:
+            self.assertNotIn("points_per_win ", str(sa.select(models.UserBalancerConfig)))
+        async with self.Session() as s:
+            row = (await prefs.by_users(s, [user, None, user]))[user]
+            self.assertEqual(
+                ({"deadlock": 100}, "ranker", {"mix_comfort_tilt": 0.5}),
+                (row.points_by_discipline, row.rating_mode, row.config_json),
+            )
+
+    async def test_the_backfill_gives_each_game_the_number_its_host_last_meant_for_it(self) -> None:
+        accounts = await self._captain_accounts()
+        host, untouched = accounts["m0"], accounts["m1"]
+        async with self.Session() as s:
+            off = models.AuthUser(username=f"off-{self.cg.id}", email=f"off-{self.cg.id}@example.test")
+            s.add(off)
+            await s.flush()
+            self.accounts.append(off.id)
+            (await s.get_one(models.CustomGame, self.cg.id)).host_user_id = host
+            s.add_all(
+                models.UserBalancerConfig(user_id=user, points_per_win=points)
+                for user, points in ((host, 100), (untouched, 25), (off.id, None))
+            )
+            deadlock = models.CustomGame(
+                workspace_id=self.ids["ws"],
+                name="Deadlock",
+                discipline="deadlock",
+                scoring_rule_id=self.cg.scoring_rule_id,
+                host_user_id=host,
+            )
+            s.add(deadlock)
+            await s.commit()
+        await self._record(self._draft(points=30))
+        await self._record(self._draft(points=50))
+        newest = await self._record(self._draft(points=None, winner=None))
+
+        async with self.Session() as s:
+            # The host's newest match was a Deadlock draw: the number they have now is the one they meant for Deadlock.
+            await s.execute(
+                sa.text("UPDATE encounter.encounter SET custom_game_id = :mix, discipline = 'deadlock' WHERE id = :id"),
+                {"mix": deadlock.id, "id": newest},
+            )
+            await s.execute(sa.text(mixpts01.BACKFILL), {"games": list(mixpts01.GAMES)})
+            rows = dict(
+                (
+                    await s.execute(
+                        sa.select(
+                            models.UserBalancerConfig.user_id, models.UserBalancerConfig.points_by_discipline
+                        ).where(models.UserBalancerConfig.user_id.in_([host, untouched, off.id]))
+                    )
+                ).all()
+            )
+            await s.rollback()
+
+        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 100) | {"overwatch": 50}, rows[host])
+        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 25), rows[untouched])
+        self.assertEqual({}, rows[off.id])
 
     async def test_a_side_picked_game_keeps_its_sides_and_takes_its_score(self) -> None:
         match, result = self._draft()

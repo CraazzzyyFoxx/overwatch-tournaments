@@ -1399,7 +1399,7 @@
       "points": {
         "label": "Points per win",
         "placeholder": "Off",
-        "hint": "Recording who won bumps every winning player's rank by this many points in your own book, and every losing player's down by the same. Leave empty to record results without touching ranks."
+        "hint": "Each game has its own number. Recording who won bumps every winning player's rank by this many points in your own book, and every losing player's down by the same. Leave empty to record results without touching ranks."
       },
       "laneRule": {
         "label": "Deadlock lanes: match lane opponents by strength",
@@ -10311,7 +10311,9 @@
       "openSignup": "Open signup",
       "teamInLobby": "<b>Lobby {letter} · {team}</b>",
       "captain": "captain {name}",
-      "captainYou": "you are the captain"
+      "captainYou": "you are the captain",
+      "lastMatch": "Last match: your rank went from {from} to {to}",
+      "lastMatchRole": "Last match, {role}: your rank went from {from} to {to}"
     },
     "lobbies": {
       "tab": "Lobby {letter}",
@@ -10823,8 +10825,21 @@
       "imageCopied": "Image copied",
       "imageCopyFailed": "Could not copy the image"
     },
+    "points": {
+      "label": "Points per match",
+      "on": "Per match: winners <win>+{points}</win>, losers <loss>−{points}</loss>",
+      "off": "Matches give no points",
+      "ranker": "The ranker moves the ranks, each player by their own amount",
+      "rankerSettings": "Account settings, Mixes",
+      "change": "Change",
+      "enable": "Turn on",
+      "setBy": "The points are set by the host, {name}",
+      "setByHost": "The points are set by the host",
+      "hint": "From 0 to {max}, 0 turns them off. Applies from the next result in all your mixes of this game."
+    },
     "matchHistory": {
       "title": "Match history",
+      "points": "Winners +{points}, losers −{points}",
       "statistics": "Statistics",
       "logProcessing": "Log processing",
       "logFailed": "Log failed to bind",
@@ -10836,6 +10851,7 @@
       "undoHint": "Removes it from the history",
       "undoTitle": "Undo this match?",
       "undoPoints": "Removes it from the history and moves every player's rank back by {points} points. Players pinned as must-play before it were already released to the pool and stay there.",
+      "undoRanker": "Removes it from the history. The ranker's rank changes are taken back.",
       "undoNoPoints": "Removes it from the history. No rank points were applied.",
       "undoConfirm": "Undo match",
       "whoPlayed": "Who played whom"
@@ -10919,6 +10935,7 @@
       "tickAll": "Could not put everyone in play",
       "hints": "Could not apply the hints",
       "teamName": "Could not rename the team",
+      "points": "Could not change the points per match",
       "rename": "Could not rename the mix",
       "postToDiscord": "Could not send to Discord",
       "transferHost": "Could not transfer the mix to the new host",

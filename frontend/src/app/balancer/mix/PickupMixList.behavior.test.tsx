@@ -37,7 +37,7 @@ function game(id: number, overrides: Partial<CustomGameListItem> = {}): CustomGa
     host_display_name: "HostTag#1234",
     name: `Mix ${id}`,
     status: "completed",
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null },
     created_at: "2026-01-02T18:00:00Z",
     lobby_count: 1,
     lobbies: [lobby(0)],
