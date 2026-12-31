@@ -280,7 +280,9 @@ it.each([
     useAccountSettingsModalStore.getState().open(tab);
     await show(<AccountSettingsDialog />);
     const found = await follow({ group, row });
-    if (found !== expected({ group, row })) wrong.push(`${label}: ${expected({ group, row })}, got ${found}`);
+    const wanted = expected({ group, row });
+    // A row drawn once per game ends in the game.
+    if (found !== wanted && !(row && found?.startsWith(`${wanted}-`))) wrong.push(`${label}: ${wanted}, got ${found}`);
   }
   expect(wrong).toEqual([]);
 }, 60_000);
