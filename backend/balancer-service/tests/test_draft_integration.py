@@ -326,6 +326,56 @@ class DraftIntegrationTests(IsolatedAsyncioTestCase):
         await s.commit()
         return draft
 
+    async def test_a_hidden_tournaments_draft_is_read_by_whoever_sees_it_and_its_staff(self) -> None:
+        """Everybody else gets the 404 of a missing tournament or draft, a captain of the draft included."""
+        async with self.Session() as s:
+            draft = await self._new_session(s)
+            preview_id = self.captain_auth_user_ids[1]
+            s.add(models.TournamentPreviewAccess(tournament_id=self.tournament_id, auth_user_id=preview_id))
+            await s.commit()
+        broker = _CapturingBroker()
+        draft_rpc.register(broker, _LoudLogger())
+        node = {"query": {"formation_node_id": [str(self.formation_node_id)]}}
+        reads = {
+            "rpc.balancer.draft.tournament_board": ({"id": self.tournament_id, **node}, {"id": 2_000_000_000, **node}),
+            "rpc.balancer.draft.session_get": ({"id": draft.id}, {"id": 2_000_000_000}),
+            "rpc.balancer.draft.session_board": ({"id": draft.id}, {"id": 2_000_000_000}),
+        }
+        captain = _identity(self.captain_auth_user_ids[0], self.workspace_id, [])
+        insiders = {
+            "admin": {**captain, "is_superuser": True},
+            "staff": _identity(self.captain_auth_user_ids[2], self.workspace_id, ["read"]),
+            "preview": _identity(preview_id, self.workspace_id, []),
+        }
+
+        async def ask(subject: str, data: dict, identity: dict | None) -> dict:
+            return await broker.handlers[subject]({**data, "identity": identity}, None)
+
+        for subject, (data, _) in reads.items():
+            self.assertTrue((await ask(subject, data, None))["ok"], f"{subject} is public while the tournament is")
+        async with self.Session() as s:
+            (await s.get_one(Tournament, self.tournament_id)).is_hidden = True
+            await s.commit()
+        for subject, (data, missing) in reads.items():
+            for who, identity in {"anonymous": None, "captain": captain}.items():
+                with self.subTest(subject=subject, viewer=who):
+                    refused = await ask(subject, data, identity)
+                    self.assertEqual("not_found", refused["error"]["code"], refused)
+                    self.assertEqual((await ask(subject, missing, identity))["error"], refused["error"])
+            for who, identity in insiders.items():
+                with self.subTest(subject=subject, viewer=who):
+                    self.assertTrue((reply := await ask(subject, data, identity))["ok"], reply)
+
+        # Hidden only because its community is: any member sees it, as they see the tournament.
+        async with self.Session() as s:
+            (await s.get_one(Tournament, self.tournament_id)).is_hidden = False
+            (await s.get_one(Workspace, self.workspace_id)).is_hidden = True
+            await s.commit()
+        for subject, (data, _) in reads.items():
+            with self.subTest(subject=subject, hidden="community"):
+                self.assertEqual("not_found", (await ask(subject, data, None))["error"]["code"])
+                self.assertTrue((reply := await ask(subject, data, captain))["ok"], reply)
+
     async def _provision_export_identities(self, session) -> None:
         rows = (
             await session.execute(

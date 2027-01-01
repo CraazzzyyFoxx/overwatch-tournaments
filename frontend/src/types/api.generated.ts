@@ -1247,7 +1247,7 @@ export interface paths {
         };
         /**
          * Get draft session
-         * @description Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns a single draft session by id for spectating.
+         * @description Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns a single draft session by id for spectating.
          *
          *     RPC subject: `rpc.balancer.draft.session_get`
          */
@@ -1269,7 +1269,7 @@ export interface paths {
         };
         /**
          * Get draft session board
-         * @description Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.
+         * @description Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.
          *
          *     RPC subject: `rpc.balancer.draft.session_board`
          */
@@ -1639,7 +1639,7 @@ export interface paths {
         };
         /**
          * Get tournament draft board
-         * @description Permission: public; no authentication required. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.
+         * @description Permission: public; no authentication required; a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.
          *
          *     RPC subject: `rpc.balancer.draft.tournament_board`
          */

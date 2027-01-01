@@ -198,10 +198,10 @@ var JobRoutes = []edge.RouteSpec{
 }
 
 // DraftReadRoutes are the public draft spectating reads, from
-// src/routes/admin/draft.py. A session may be a mix lobby's, and a hidden
-// community's is its members' only: AuthOptional on the two session reads.
+// src/routes/admin/draft.py. AuthOptional: a hidden tournament's draft, or a
+// mix's of a hidden community, is read by whoever may see its owner.
 var DraftReadRoutes = []edge.RouteSpec{
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/draft", Queue: "rpc.balancer.draft.tournament_board", IDParam: "tournament_id", Query: []string{"formation_node_id"}, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/draft", Queue: "rpc.balancer.draft.tournament_board", IDParam: "tournament_id", Query: []string{"formation_node_id"}, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}", Queue: "rpc.balancer.draft.session_get", IDParam: "session_id", Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/board", Queue: "rpc.balancer.draft.session_board", IDParam: "session_id", Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 }

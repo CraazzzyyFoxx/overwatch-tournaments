@@ -137,13 +137,17 @@ async def assert_tournament_viewable(session: AsyncSession, user: AuthUser | Non
     return tournament
 
 
-async def ensure_tournament_viewable(session: AsyncSession, user: AuthUser | None, tournament_id: int) -> None:
+async def ensure_tournament_viewable(
+    session: AsyncSession, user: AuthUser | None, tournament_id: int, *, detail: str = "Tournament not found"
+) -> None:
     """``assert_tournament_viewable`` for callers that only need the verdict.
 
     Same gate, same 404s, but ONE column-only SELECT instead of the full ORM
     load: ``Tournament`` and ``Workspace`` carry ``selectin`` relationships
     (phase schedule, division grids and their tiers), so loading the entity costs
     five extra round-trips that a gate-only read throws away.
+
+    ``detail``: as in ``ensure_workspace_viewable``.
     """
     row = (
         await session.execute(
@@ -158,8 +162,8 @@ async def ensure_tournament_viewable(session: AsyncSession, user: AuthUser | Non
         )
     ).one_or_none()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
-    await _gate(session, user, row, workspace_is_hidden=row.workspace_is_hidden)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    await _gate(session, user, row, workspace_is_hidden=row.workspace_is_hidden, detail=detail)
 
 
 async def workspace_viewable(session: AsyncSession, user: AuthUser | None, workspace_id: int) -> bool:
@@ -186,12 +190,13 @@ async def _gate(
     tournament: Tournament | sa.Row,
     *,
     workspace_is_hidden: bool,
+    detail: str = "Tournament not found",
 ) -> None:
     """Raise 404 unless ``user`` may see ``tournament``. Reads only ``id``,
     ``workspace_id`` and ``is_hidden``, so a column row serves as well as the
     entity."""
     if not can_view_workspace_tournaments(user, tournament.workspace_id, workspace_is_hidden):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     if not tournament.is_hidden:
         return
 
@@ -205,7 +210,7 @@ async def _gate(
     if user is not None and not user.is_workspace_admin(tournament.workspace_id):
         preview_user_ids = await load_preview_user_ids(session, tournament.id)
     if not can_view_tournament(user, tournament, preview_user_ids):  # type: ignore[arg-type]
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
 def admin_visible_workspace_ids(user: AuthUser) -> list[int]:
