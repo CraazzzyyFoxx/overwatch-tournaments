@@ -134,6 +134,7 @@ async def _notification(session: AsyncSession, row: models.DiscordMessage) -> Re
             image_url=context.image_url,
             personal=row.channel == "discord_dm",
             public=context.public,
+            notification_id=row.notification_id,
         )
     except (KeyError, ValueError) as exc:
         # The publisher stored a payload this kind's template cannot be filled

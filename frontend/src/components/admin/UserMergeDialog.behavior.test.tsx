@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import type { AuthMergePolicy, UserMergePreviewRequest, UserMergePreviewResponse } from "@/types/admin.types";
 import type { MinimizedUser, User } from "@/types/user.types";
-import { UserMergeDialog } from "./UserMergeDialog";
+import { UserMergeDialog, type RequestedMerge } from "./UserMergeDialog";
 
 for (const [name, value] of Object.entries({
   hasPointerCapture: () => false,
@@ -103,7 +103,8 @@ function preview(targetId = 2, authPolicy: AuthMergePolicy | null = policy()): U
       permission_changes: authPolicy.other_account_action === "delete",
       issues: [],
       state_fingerprint: "auth-state"
-    } : null
+    } : null,
+    request: null
   };
 }
 
@@ -131,11 +132,11 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-async function render(open = true, sourceUser = source) {
+async function render(open = true, sourceUser = source, requested?: RequestedMerge) {
   await act(async () => root.render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={en}>
-      <UserMergeDialog sourceUser={sourceUser} open={open} onOpenChange={() => {}} />
+      <UserMergeDialog sourceUser={sourceUser} requested={requested} open={open} onOpenChange={() => {}} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   ));
@@ -298,6 +299,63 @@ describe("profile/auth merge review boundaries", () => {
     previewMerge.mockRejectedValueOnce(new Error("no second preview"));
     await click(button("Preview merge"));
     expect(alerts()).toEqual(["no second preview"]);
+  });
+
+  const requested: RequestedMerge = { id: 77, target: { id: 2, name: "Target 2" } };
+  const words = (confirmed: string) => `At the player's request. ${confirmed}`;
+
+  it.each([
+    [true, "Confirmed from both sign-ins"],
+    [false, "The other profile has no sign-in of its own"]
+  ])("merges by a request and says who agreed as the server tells it (confirmed_by_both=%s)", async (confirmed, who) => {
+    previewMerge.mockImplementation((request: UserMergePreviewRequest) =>
+      Promise.resolve({
+        ...preview(request.target_user_id, request.auth_policy ?? policy()),
+        request: request.request_id ? { id: request.request_id, confirmed_by_both: confirmed } : null
+      })
+    );
+    await render(true, source, requested);
+    expect(document.body.textContent).not.toContain("At the player's request");
+    await click(button("Preview merge"));
+    expect(previewMerge).toHaveBeenLastCalledWith({ source_user_id: 1, target_user_id: 2, request_id: 77 });
+    expect(document.body.textContent).toContain(words(who));
+
+    // With another target it is a merge by hand, and with the asked one the request again.
+    await choose("Target", "3");
+    await click(button("Preview merge"));
+    expect(previewMerge).toHaveBeenLastCalledWith({ source_user_id: 1, target_user_id: 3 });
+    expect(document.body.textContent).not.toContain("At the player's request");
+    await choose("Target", "2");
+    await click(button("Preview merge"));
+
+    await acknowledge("I reviewed the OAuth destinations");
+    await acknowledge("I understand that Source");
+    await click(button("Merge and delete source"));
+    expect(executeMerge).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ source_user_id: 1, target_user_id: 2, request_id: 77 })
+    );
+  });
+
+  it("shows why a request may not be used, and merges nothing", async () => {
+    previewMerge.mockResolvedValueOnce({ ...preview(), request: { id: 77, confirmed_by_both: true } });
+    previewMerge.mockRejectedValue(new Error("This merge request is gone"));
+    await render(true, source, requested);
+    await click(button("Preview merge"));
+    expect(document.body.textContent).toContain("Confirmed from both sign-ins");
+    await click(button("Preview merge"));
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("This merge request is gone");
+    expect(document.body.textContent).not.toContain("Confirmed from both sign-ins");
+    await click(button("Merge and delete source"));
+    expect(executeMerge).not.toHaveBeenCalled();
+  });
+
+  it("sends no request for a merge by hand", async () => {
+    await prepare();
+    await acknowledge("I reviewed the OAuth destinations");
+    await acknowledge("I understand that Source");
+    await click(button("Merge and delete source"));
+    expect(previewMerge.mock.calls[0][0]).not.toHaveProperty("request_id");
+    expect(executeMerge.mock.calls[0][0]).not.toHaveProperty("request_id");
   });
 
   it("requires reviewed conflict choices instead of treating a draft resolution as approved", async () => {

@@ -15,6 +15,7 @@ __all__ = (
     "UserMergeUserSummary",
     "UserMergeConflictSummary",
     "UserMergeFieldOptions",
+    "UserMergeRequestSummary",
     "UserMergePreviewResponse",
     "UserMergeIdentityResult",
     "UserMergeExecuteResponse",
@@ -27,6 +28,8 @@ class UserMergePreviewRequest(BaseModel):
     source_user_id: int = Field(ge=1)
     target_user_id: int = Field(ge=1)
     auth_policy: AuthMergePolicy | None = None
+    #: The operator's own ``profile.merge_requested`` notification this merge carries out; None is a merge by hand.
+    request_id: int | None = Field(default=None, ge=1)
 
 
 class UserMergeFieldPolicy(BaseModel):
@@ -76,6 +79,14 @@ class UserMergeFieldOptions(BaseModel):
     avatar_url: dict[MergeFieldChoice, str | None]
 
 
+class UserMergeRequestSummary(BaseModel):
+    """The players' request behind the merge, checked against whose the two profiles are now."""
+
+    id: int
+    #: False: the target had, and has, no sign-in account to ask.
+    confirmed_by_both: bool
+
+
 class UserMergePreviewResponse(BaseModel):
     source: UserMergeUserSummary
     target: UserMergeUserSummary
@@ -84,6 +95,7 @@ class UserMergePreviewResponse(BaseModel):
     field_options: UserMergeFieldOptions
     preview_fingerprint: str
     auth_merge: AuthMergePreview | None = None
+    request: UserMergeRequestSummary | None = None
 
 
 class UserMergeIdentityResult(BaseModel):

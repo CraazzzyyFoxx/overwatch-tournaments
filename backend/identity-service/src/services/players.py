@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+import sqlalchemy as sa
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +18,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.core.social import SocialProvider, normalize_social_handle
+from shared.core.social import SocialProvider, normalize_social_handle, oauth_handle
 from shared.models.identity.oauth import OAuthConnection
 from shared.rbac import assign_default_member_role_if_roleless, workspace_names_blocking_player_unlink
 from shared.repository import (
@@ -26,6 +27,8 @@ from shared.repository import (
     UserRepository,
     WorkspaceMemberRepository,
 )
+from shared.repository.notification_recipients import NotificationRecipientRepository
+from shared.services.notifications import PersonalNotification, notify, notify_users
 from src import schemas
 from src.services.session_cache import SessionCache, session_cache
 
@@ -37,6 +40,11 @@ _GAME_SIGN_ONS = (SocialProvider.RIOT, SocialProvider.STEAM)
 
 def _normalized(values: Iterable[str | None]) -> set[str]:
     return {value.strip().casefold() for value in values if value and value.strip()}
+
+
+def _confirm_key(asker_id: int, other_id: int, asker_account: int) -> str:
+    """``profile.merge_confirm``'s dedupe key: one question per pair from each account that ever asks it."""
+    return f"players:{asker_id}@{asker_account}:{other_id}"
 
 
 def describe_link(player: models.User) -> dict[str, Any]:
@@ -59,12 +67,14 @@ class PlayerLinkService:
         connections: OAuthConnectionRepository = OAuthConnectionRepository(),
         socials: SocialAccountRepository = SocialAccountRepository(),
         members: WorkspaceMemberRepository = WorkspaceMemberRepository(),
+        recipients: NotificationRecipientRepository = NotificationRecipientRepository(),
         cache: SessionCache = session_cache,
     ) -> None:
         self.players = players
         self.connections = connections
         self.socials = socials
         self.members = members
+        self.recipients = recipients
         self.cache = cache
 
     # -- lookups -----------------------------------------------------------
@@ -262,6 +272,126 @@ class PlayerLinkService:
         ``players.user.auth_user_id`` (a list, for API-shape compatibility)."""
         player = await self.players.get_by_auth_user_id(session, current_user.id)
         return [player] if player is not None else []
+
+    async def _proven_twin(
+        self, session: AsyncSession, player: models.User, other_player_id: int
+    ) -> tuple[sa.Row, str] | None:
+        """``other_player_id`` as ``unproven_twins`` finds it for ``player``, and the BattleTag, proven by a Battle.net
+        connection of the player's account, that it was found by."""
+        if player.auth_user_id is None:
+            return None
+        for conn in await self.connections.list_by_user_providers(
+            session, auth_user_id=player.auth_user_id, providers=[SocialProvider.BATTLENET]
+        ):
+            battle_tag = oauth_handle(conn.provider, conn.username, conn.provider_data)
+            for twin in await self.socials.unproven_twins(session, player_id=player.id, battle_tag=battle_tag):
+                if twin.id == other_player_id:
+                    return twin, battle_tag
+        return None
+
+    async def request_merge(
+        self, session: AsyncSession, current_user: models.AuthUser, other_player_id: int
+    ) -> schemas.PlayerMergeRequestResult:
+        """The caller's "yes, that profile is mine too", to ``profile.duplicate`` or to ``profile.merge_confirm``.
+
+        Nothing is merged here: the superusers are asked to. A merge joins the sign-ins of both players, and a "yes"
+        speaks only for the account that said it, so another player with an account of its own is asked first and the
+        superusers hear of it after the second "yes". Every refusal is the same 404, which tells nothing about that
+        player.
+        """
+        void = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=Refusal("merge_question_void", "This question no longer applies."),
+        )
+        own_id = await self.players.get_id_by_auth_user_id(session, current_user.id)
+        # A number no bigint holds names nobody, and the database would refuse it with an error of its own.
+        if own_id is not None and abs(other_player_id) < 2**63:
+            # Before anything is decided: whose the two are must not change until the answer is written, and two who
+            # ask each other at once would both find nobody asked yet.
+            locked = await self.players.lock_pair(session, own_id, other_player_id)
+            player, asker = locked.get(own_id), locked.get(other_player_id)
+            if player is None or player.auth_user_id != current_user.id:
+                raise void
+            if (
+                asker is not None
+                and asker.auth_user_id is not None
+                # The key names the account that asked: a "yes" to it is none to whoever holds that player now.
+                and current_user.id
+                in await self.recipients.told(
+                    session,
+                    kind="profile.merge_confirm",
+                    dedupe_key=_confirm_key(asker.id, player.id, asker.auth_user_id),
+                )
+                and (found := await self._proven_twin(session, asker, player.id)) is not None
+            ):
+                await self._notify_superusers(
+                    session,
+                    current_user,
+                    asker,
+                    *found,
+                    asker_account=asker.auth_user_id,
+                    other_account=current_user.id,
+                )
+                return schemas.PlayerMergeRequestResult(needs_confirmation=False)
+
+            if (found := await self._proven_twin(session, player, other_player_id)) is not None:
+                other, battle_tag = found
+                if other.auth_user_id is None:
+                    await self._notify_superusers(
+                        session, current_user, player, *found, asker_account=current_user.id, other_account=None
+                    )
+                    return schemas.PlayerMergeRequestResult(needs_confirmation=False)
+                await notify(
+                    session,
+                    kind="profile.merge_confirm",
+                    payload={
+                        "player_id": player.id,
+                        "player_name": player.name,
+                        "battle_tag": battle_tag,
+                    },
+                    recipient_auth_user_id=other.auth_user_id,
+                    actor_auth_user_id=current_user.id,
+                    dedupe_key=_confirm_key(player.id, other.id, current_user.id),
+                )
+                await session.commit()
+                return schemas.PlayerMergeRequestResult(needs_confirmation=True)
+        raise void
+
+    async def _notify_superusers(
+        self,
+        session: AsyncSession,
+        actor: models.AuthUser,
+        asker: models.User,
+        other: sa.Row,
+        battle_tag: str,
+        *,
+        asker_account: int,
+        other_account: int | None,
+    ) -> None:
+        """Once per pair and the accounts that agreed, whichever of the two asked first: a profile that changed hands
+        since makes the approval void, and its new owner's own one is news."""
+        sides = sorted(((asker.id, asker_account), (other.id, other_account or 0)))
+        request = {
+            "player_id": asker.id,
+            "player_name": asker.name,
+            "other_player_id": other.id,
+            "other_player_name": other.name,
+            "battle_tag": battle_tag,
+            "confirmed_by_both": other_account is not None,
+            "auth_user_id": asker_account,
+            "other_auth_user_id": other_account,
+        }
+        dedupe_key = "players:" + ":".join(f"{player_id}@{account}" for player_id, account in sides)
+        await notify_users(
+            session,
+            kind="profile.merge_requested",
+            notifications=[
+                PersonalNotification(superuser_id, request, dedupe_key)
+                for superuser_id in await self.recipients.superuser_auth_user_ids(session)
+            ],
+            actor_auth_user_id=actor.id,
+        )
+        await session.commit()
 
     # -- admin -------------------------------------------------------------
 

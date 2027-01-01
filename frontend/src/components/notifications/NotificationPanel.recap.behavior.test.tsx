@@ -315,3 +315,60 @@ describe("an entry's decision in the bell", () => {
     expect(await text({})).not.toContain("Reason");
   });
 });
+
+describe("a duplicate profile in the bell", () => {
+  const row = async (locale: "en" | "ru", kind: string, payload: Record<string, unknown>) =>
+    (await render(locale, { ...recap(payload, true), kind })).querySelector("li");
+
+  it("asks with the tournaments counted and dated, the date being a UTC day", async () => {
+    const text = async (locale: "en" | "ru", tournaments: number, last_played: string | null) => {
+      const payload = { player_id: 9, player_name: "Nova", battle_tag: "Nova#2145", tournaments, last_played };
+      return (await row(locale, "profile.duplicate", payload))?.querySelector("p")?.innerHTML;
+    };
+    const warning = "Отвечайте «да», только если профиль ваш: вход станет общим.";
+    const title = '<b class="block">Nova#2145 уже есть в другом профиле</b>';
+
+    expect(await text("ru", 24, "2025-03-01")).toBe(
+      `${title}Профиль Nova: 24 турнира, последний 1 марта 2025. Это тоже вы? ${warning}`
+    );
+    expect(await text("ru", 1, "2025-03-01")).toBe(`${title}Профиль Nova: 1 турнир, 1 марта 2025. Это тоже вы? ${warning}`);
+    // The backend sends `null`, not an absent key, for tournaments without dates.
+    expect(await text("ru", 5, null)).toBe(`${title}Профиль Nova: 5 турниров. Это тоже вы? ${warning}`);
+    expect(await text("en", 24, "2025-03-01")).toContain(
+      "Profile Nova: 24 tournaments, the last one on March 1, 2025. Is this you too? Say yes only if that profile is yours"
+    );
+    expect(await text("en", 1, null)).toContain("Profile Nova: 1 tournament. Is this you too?");
+  });
+
+  it("asks the other sign-in to agree, and says what a yes gives", async () => {
+    const asked = await row("ru", "profile.merge_confirm", { player_id: 5, player_name: "Nova", battle_tag: "Nova#2145" });
+
+    expect(asked?.querySelector("p")?.innerHTML).toBe(
+      '<b class="block">Nova просит объединить ваши профили</b>Там вошли через Battle.net как Nova#2145, ' +
+        "этот ник указан и у вас. Отвечайте «да», только если оба профиля ваши: вход станет общим."
+    );
+  });
+
+  it.each([
+    [true, 22, "Подтверждено с обоих входов"],
+    [false, null, "У второго профиля нет своего входа"]
+  ])("takes a superuser from the request to the merge, confirmed_by_both=%s", async (confirmed_by_both, other, who) => {
+    const link = (
+      await row("ru", "profile.merge_requested", {
+        player_id: 5,
+        player_name: "Nova",
+        other_player_id: 9,
+        other_player_name: "Nova#2145",
+        battle_tag: "Nova#2145",
+        confirmed_by_both,
+        auth_user_id: 21,
+        other_auth_user_id: other
+      })
+    )?.querySelector("a");
+
+    expect(link?.getAttribute("href")).toBe("/admin/people/5?merge=9&request=7");
+    expect(link?.textContent).toBe(
+      `Nova просит объединить свой профиль с профилем Nova#2145. В обоих указан Nova#2145. ${who}. Перед объединением убедитесь, что это один человек.`
+    );
+  });
+});
