@@ -1,5 +1,5 @@
-"""C4: a stats match of a pickup mix is served publicly (D6) with the frontend's default entities; a tournament's match
-keeps its visibility gate and a missing id stays a 404. Encounter reads of a mix stay guarded
+"""C4: a stats match of a pickup mix is served publicly (D6) with the frontend's default entities, a hidden community's
+to its members only; a tournament's match keeps its visibility gate and a missing id stays a 404. Encounter reads of a mix stay guarded
 (``test_mix_encounter_guard``)."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from shared.tests.encounter_writer_case import EncounterWriterCase
 from src.rpc import _helpers as rpc_helpers
 from src.rpc import reads
 from src.services.visibility_resolvers import visibility_resolvers_service as visibility
-from tests._rpc_fakes import CapturingBroker
+from tests._rpc_fakes import CapturingBroker, make_identity
 
 ENTITIES = [
     "map",
@@ -89,9 +89,11 @@ class MixMatchPublicReadTests(EncounterWriterCase):
         await s.flush()
         return match.id
 
-    async def _ask(self, handler, match_id: int, entities: list[str] = ENTITIES) -> dict:
+    async def _ask(
+        self, handler, match_id: int, entities: list[str] = ENTITIES, *, identity: dict | None = None
+    ) -> dict:
         with patch.object(rpc_helpers.db, "async_session_maker", self.Session):
-            return await handler({"id": str(match_id), "query": {"entities": entities}}, None)
+            return await handler({"id": str(match_id), "query": {"entities": entities}, "identity": identity}, None)
 
     async def test_an_anonymous_viewer_reads_a_mix_match_with_the_default_entities(self) -> None:
         reply = await self._ask(self.get_match, self.mix_match)
@@ -123,6 +125,22 @@ class MixMatchPublicReadTests(EncounterWriterCase):
             reply = await self._ask(handler, self.tournament_match)
             self.assertEqual(("not_found", False), (reply["error"]["code"], reply["ok"]))
 
+    async def test_a_hidden_communitys_mix_match_is_its_members_only(self) -> None:
+        member = make_identity(workspaces=[{"workspace_id": self.ids["ws"]}])
+        for handler in (self.get_match, self.kill_feed):
+            # Read once while visible: a shared cached copy must not outlive the gate.
+            self.assertTrue((await self._ask(handler, self.mix_match))["ok"])
+        async with self.Session() as s:
+            await s.execute(sa.update(Workspace).where(Workspace.id == self.ids["ws"]).values(is_hidden=True))
+            await s.commit()
+        for handler in (self.get_match, self.kill_feed):
+            missing = await self._ask(handler, MISSING)
+            for outsider in (None, make_identity()):
+                self.assertEqual(
+                    missing["error"], (await self._ask(handler, self.mix_match, identity=outsider))["error"]
+                )
+            self.assertTrue((await self._ask(handler, self.mix_match, identity=member))["ok"])
+
     async def test_a_missing_match_is_a_404(self) -> None:
         for handler in (self.get_match, self.kill_feed):
             reply = await self._ask(handler, MISSING)
@@ -133,8 +151,7 @@ class MixMatchPublicReadTests(EncounterWriterCase):
             with self.assertRaises(BaseAPIException) as caught:
                 await visibility.tournament_id_for_match(s, self.mix_match)
             self.assertEqual(404, caught.exception.status_code)
-            self.assertIsNone(await visibility.owner_tournament_id_for_match(s, self.mix_match))
-            self.assertEqual(self.ids["t"], await visibility.owner_tournament_id_for_match(s, self.tournament_match))
+            self.assertEqual(self.ids["t"], await visibility.tournament_id_for_match(s, self.tournament_match))
 
 
 def select_seats(encounter_id: int) -> sa.Select:

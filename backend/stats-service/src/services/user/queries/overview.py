@@ -14,6 +14,7 @@ from shared.core import enums, pagination
 from shared.core.chrono import tournament_chrono_key
 from shared.disciplines import DISCIPLINES, discipline, rated_role_codes
 from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
+from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
@@ -23,6 +24,7 @@ from shared.services.division_grid.access import (
     tournament_effective_version_id_expr,
     tournament_grid_versions,
 )
+from shared.services.tournament.visibility import community_scope, visible_facts_scope
 from shared.services.user_cache import TOURNAMENT_DATA
 from src.core import config
 from src.services.discipline_queries import DisciplineQueries
@@ -85,10 +87,9 @@ class UserOverviewQueries(DisciplineQueries):
                 workspace_id=workspace_id,
             ),
             models.Tournament.is_finished.is_(True),
+            community_scope(models.Tournament.workspace_id, workspace_id, tournament_id),
             *extra,
         ]
-        if workspace_id is not None:
-            where_conditions.append(models.Tournament.workspace_id == workspace_id)
         if tournament_id is not None:
             where_conditions.append(models.Tournament.id == tournament_id)
         return where_conditions
@@ -190,6 +191,10 @@ class UserOverviewQueries(DisciplineQueries):
         query = sa.select(sa.func.count(sa.distinct(effective_rows.c.achievement_rule_id))).where(
             effective_rows.c.user_id == user_id_column
         )
+        if workspace_id is None:
+            query = query.join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id).where(
+                community_scope(AchievementRule.workspace_id, None, tournament_id)
+            )
 
         if role is None and div_min is None and div_max is None and tournament_id is None:
             return query.scalar_subquery()
@@ -297,7 +302,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 *self.discipline_filter(models.Tournament.discipline),
                 models.Tournament.is_finished.is_(True),
-                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
         )
 
@@ -325,7 +330,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 *self.discipline_filter(models.Tournament.discipline),
                 models.Tournament.is_finished.is_(True),
-                *([models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
             .cte("overview_winrate_seat_maps")
             .prefix_with("MATERIALIZED")
@@ -409,7 +414,7 @@ class UserOverviewQueries(DisciplineQueries):
     @versioned(
         generations=TOURNAMENT_DATA,
         ttl=config.settings.users_cache_ttl,
-        key="backend:user_overview_order:{self._discipline}:{workspace_id}:{sort_key}:{descending}:{min_encounters}",
+        key="backend:user_overview_order:v2:{self._discipline}:{workspace_id}:{sort_key}:{descending}:{min_encounters}",
     )
     async def _overview_ordered_ids(
         self,
@@ -490,8 +495,8 @@ class UserOverviewQueries(DisciplineQueries):
         total_query = apply_player_search(total_query, params.query, workspace_id)
 
         if params.has_logs:
-            query = apply_has_logs_filter(query, discipline=self._discipline)
-            total_query = apply_has_logs_filter(total_query, discipline=self._discipline)
+            query = apply_has_logs_filter(query, discipline=self._discipline, workspace_id=workspace_id)
+            total_query = apply_has_logs_filter(total_query, discipline=self._discipline, workspace_id=workspace_id)
 
         if params.has_role_filter or params.role is not None or params.divisions:
             query = _apply_overview_role_filters(
@@ -580,10 +585,9 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Player.role.isnot(None),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
         )
-        if workspace_id is not None:
-            latest_roles_select = latest_roles_select.where(models.Tournament.workspace_id == workspace_id)
         latest_roles_subquery = latest_roles_select.subquery()
 
         columns = (
@@ -645,12 +649,10 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
             .group_by(models.WorkspaceMember.player_id)
         )
-
-        if workspace_id is not None:
-            query = query.where(models.Tournament.workspace_id == workspace_id)
 
         result = await session.execute(query)
         return dict(result.all())
@@ -674,6 +676,10 @@ class UserOverviewQueries(DisciplineQueries):
             effective_rows.c.user_id,
             sa.func.count(sa.distinct(effective_rows.c.achievement_rule_id)).label("achievements_count"),
         ).group_by(effective_rows.c.user_id)
+        if workspace_id is None:
+            query = query.join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id).where(
+                community_scope(AchievementRule.workspace_id, None)
+            )
 
         result = await session.execute(query)
         return dict(result.all())
@@ -687,7 +693,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        ws_filter = [models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []
+        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
 
         placement_query = (
             sa.select(
@@ -702,7 +708,7 @@ class UserOverviewQueries(DisciplineQueries):
                 *self.discipline_filter(models.Tournament.discipline),
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Tournament.is_finished.is_(True),
-                *ws_filter,
+                in_scope,
             )
             .group_by(models.WorkspaceMember.player_id)
         )
@@ -743,7 +749,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
-                *ws_filter,
+                in_scope,
             )
             .group_by(models.WorkspaceMember.player_id)
         )
@@ -767,7 +773,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
                 models.Encounter.closeness.isnot(None),
-                *ws_filter,
+                in_scope,
             )
         ).subquery("overview_closeness_sides")
         closeness_query = sa.select(
@@ -835,11 +841,10 @@ class UserOverviewQueries(DisciplineQueries):
                 playtime > 0,
                 # Mix stats live only inside the mix (mix encounters have no tournament).
                 lines.c.tournament_id.is_not(None),
+                community_scope(lines.c.workspace_id, workspace_id),
             )
             .group_by(lines.c.player_id, lines.c.entity_id)
         )
-        if workspace_id is not None:
-            playtime_select = playtime_select.where(lines.c.workspace_id == workspace_id)
         playtime_subquery = playtime_select.cte("overview_user_hero_playtime")
 
         query = (
@@ -882,7 +887,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        ws_filter = [models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []
+        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
 
         seat = Seat(name="record_seat")
         sides = (
@@ -904,7 +909,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
-                *ws_filter,
+                in_scope,
             )
             .union(
                 self._overview_teamless_map_sides(workspace_id=workspace_id).where(
@@ -939,7 +944,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        ws_filter = [models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []
+        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
         query = (
             sa.select(
                 models.WorkspaceMember.player_id,
@@ -953,7 +958,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
-                *ws_filter,
+                in_scope,
             )
             .group_by(models.WorkspaceMember.player_id)
         )
@@ -979,11 +984,10 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
+                community_scope(models.Tournament.workspace_id, workspace_id),
             )
             .distinct()
         )
-        if workspace_id is not None:
-            query = query.where(models.Tournament.workspace_id == workspace_id)
         installed = {code: index for index, code in enumerate(DISCIPLINES)}
         played: dict[int, list[str]] = defaultdict(list)
         for user_id, code in (await session.execute(query)).all():
@@ -1024,7 +1028,7 @@ class UserOverviewQueries(DisciplineQueries):
         base_query = apply_player_search(base_query, query, workspace_id)
 
         if has_logs:
-            base_query = apply_has_logs_filter(base_query, discipline=self._discipline)
+            base_query = apply_has_logs_filter(base_query, discipline=self._discipline, workspace_id=workspace_id)
 
         if has_role_filter or role is not None:
             base_query = _apply_overview_role_filters(
@@ -1078,14 +1082,14 @@ class UserOverviewQueries(DisciplineQueries):
 
         # Scope the KPI sub-aggregates to the workspace so they stay consistent with
         # the workspace-scoped candidate set (total_players).
-        ws_filter = [models.Tournament.workspace_id == workspace_id] if workspace_id is not None else []
+        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
 
-        # has-logs counts a candidate's logs from any workspace; the statistic
+        # Has-logs counts a candidate's logs from every visible workspace; the statistic
         # aggregates apply their own workspace filters.
         with_logs_query = (
             sa.select(sa.func.count())
             .select_from(candidates)
-            .where(user_has_logs(candidates.c.id, discipline=self._discipline))
+            .where(user_has_logs(candidates.c.id, discipline=self._discipline, workspace_id=workspace_id))
         )
         with_logs_count = (await session.execute(with_logs_query)).scalar_one() or 0
 
@@ -1103,7 +1107,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(candidate_ids),
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
-                *ws_filter,
+                in_scope,
             )
             .group_by(models.WorkspaceMember.player_id)
         )
@@ -1135,7 +1139,7 @@ class UserOverviewQueries(DisciplineQueries):
                     sa.and_(models.Tournament.end_date.isnot(None), models.Tournament.end_date >= cutoff),
                     sa.and_(models.Tournament.start_date.isnot(None), models.Tournament.start_date >= cutoff),
                 ),
-                *ws_filter,
+                in_scope,
             )
         )
         active_last_30d = (await session.execute(active_query)).scalar_one() or 0
@@ -1154,7 +1158,7 @@ class UserOverviewQueries(DisciplineQueries):
                     models.WorkspaceMember.player_id.in_(candidate_ids),
                     models.Player.is_substitution.is_(False),
                     models.Tournament.discipline == self.discipline,
-                    *ws_filter,
+                    in_scope,
                 )
                 .distinct()
             )
@@ -1199,6 +1203,8 @@ class UserOverviewQueries(DisciplineQueries):
                         models.WorkspaceMember.player_id.in_(sa.select(division_candidates.c.id)),
                         models.Player.is_substitution.is_(False),
                         *([player_role_filter(models.Player, role)] if has_role_filter or role is not None else []),
+                        # The scope the division filter reads: a chip counts who picking it finds.
+                        visible_facts_scope(models.WorkspaceMember.workspace_id, workspace_id),
                     )
                     .group_by(division_expr)
                     .order_by(division_expr)
@@ -1265,7 +1271,7 @@ class UserOverviewQueries(DisciplineQueries):
         base_query = apply_player_search(base_query, query, workspace_id)
 
         if has_logs:
-            base_query = apply_has_logs_filter(base_query, discipline=self._discipline)
+            base_query = apply_has_logs_filter(base_query, discipline=self._discipline, workspace_id=workspace_id)
 
         if has_role_filter or role is not None or divisions:
             base_query = _apply_overview_role_filters(

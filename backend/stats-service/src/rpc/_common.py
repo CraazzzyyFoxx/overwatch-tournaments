@@ -2,8 +2,8 @@
 
 Re-exports ``shared.rpc.common`` — the gateway envelope/param-decoding
 plumbing is identical across every typed-RPC service and lives there as the
-single source of truth. ``require_discipline``/``optional_discipline``, ``gate_tournament``/``gate_workspace``
-(which wrap ``shared.services.tournament.visibility``) and ``analytics_context`` serve the public statistics reads.
+single source of truth. ``require_discipline``/``optional_discipline``, ``gate_tournament``/``gate_workspace``/
+``workspace_visible`` (which wrap ``shared.services.tournament.visibility``) and ``analytics_context`` serve the public statistics reads.
 """
 
 from __future__ import annotations
@@ -38,7 +38,11 @@ from shared.rpc.common import (
 from shared.rpc.common import (
     envelope as _envelope,
 )
-from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
+from shared.services.tournament.visibility import (
+    ensure_tournament_viewable,
+    ensure_workspace_viewable,
+    workspace_viewable,
+)
 from shared.services.workspace_scope import (
     WorkspaceContext,
     WorkspaceScope,
@@ -59,6 +63,7 @@ __all__ = (
     "optional_actor",
     "gate_tournament",
     "gate_workspace",
+    "workspace_visible",
     "require_active",
     "require_superuser",
     "require_id",
@@ -144,6 +149,12 @@ async def gate_workspace(session: Any, data: dict[str, Any]) -> None:
     workspace_id = q_workspace_id(data)
     if workspace_id is not None:
         await ensure_workspace_viewable(session, optional_actor(data), workspace_id)
+
+
+async def workspace_visible(session: Any, data: dict[str, Any]) -> bool:
+    """:func:`gate_workspace` for a list: ``False`` where the list answers empty, like the site's other sections."""
+    workspace_id = q_workspace_id(data)
+    return workspace_id is None or await workspace_viewable(session, optional_actor(data), workspace_id)
 
 
 async def analytics_context(session: Any, scope: WorkspaceScope | None, discipline: str | None) -> WorkspaceContext:

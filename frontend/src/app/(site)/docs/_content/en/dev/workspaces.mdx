@@ -24,7 +24,7 @@ A `null` answer means "the host is missing, invalid, or belongs to no workspace"
 API routes are not host-scoped. A community site on a subdomain or on its own domain answers the same `/api/...` paths as `https://owt.craazzzyyfoxx.me`.
 </Callout>
 
-A workspace also has two independent flags that are easy to confuse. `is_active` switches the workspace off, while `is_hidden` removes it from the public directory and from other workspaces' pickers and closes its tournaments to everyone outside it — direct access to the workspace itself by slug, subdomain or verified domain still works. A separate axis is the trust tier `verification_status` (`unverified`, `verified`, `trusted`), which only a superuser changes: it governs access to heavy compute and listing in the public directory.
+A workspace also has two independent flags that are easy to confuse. `is_active` switches the workspace off, while `is_hidden` removes it from the public directory and from other workspaces' pickers and closes its tournaments and mixes to everyone outside it — direct access to the workspace itself by slug, subdomain or verified domain still works. A separate axis is the trust tier `verification_status` (`unverified`, `verified`, `trusted`), which only a superuser changes: it governs access to heavy compute and listing in the public directory.
 
 ## The workspace in a request
 
@@ -46,6 +46,7 @@ Three different mechanisms hold the boundary, and they look different from the o
 - **Lists and collections** are filtered by `workspace_id`. Foreign rows are not "forbidden" — they are simply not in the response.
 - **Operations on an object** (edits, admin actions) first resolve the object's own workspace and then require the matching permission there. No permission gives a 403 reading like `Permission denied for workspace 7: tournament.update required`. A non-existent object gives a 404.
 - **Hidden tournaments** answer 404 "not found" to everyone except insiders: a superuser, a member of the organizing workspace, and accounts on the preview allowlist. The same rule governs WebSocket subscriptions, see [Realtime](/docs/dev/realtime).
+- **A hidden workspace's mixes** are read by its members and a superuser only. Everyone else gets an empty list and scoreboard, and a 404 for a mix, its matches, its room and its draft. An outsider cannot sign up on the site either; the bot's button in Discord works as before.
 
 Public platform reads (a player profile, catalogues, a tournament page by id) stay public: tenancy scopes domain queries and every write, it does not turn open data into closed data.
 
