@@ -25,7 +25,15 @@ from shared.schemas.rpc import RpcReply  # noqa: E402
 from shared.services import discord_messages  # noqa: E402
 from src.discipline_look import DisciplineLook  # noqa: E402
 from src.render import KEEP, render  # noqa: E402
-from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card  # noqa: E402
+from src.render.mix import (  # noqa: E402
+    SignupLobby,
+    SignupPlayer,
+    SummaryPlayer,
+    lineup_card,
+    lineup_picture,
+    signup_card,
+    summary_card,
+)
 from src.render.mix_lineup_image import LineupRole, render_jpeg  # noqa: E402
 from src.ui import SHORTCODE  # noqa: E402
 
@@ -112,6 +120,19 @@ def test_a_benched_signup_says_the_bench_and_marks_every_lobby() -> None:
     assert ":owt_bench: сначала на скамейку" in card.text
     assert ":owt_lobby_a::owt_lobby_b: 2 лобби" in card.text
     assert ":owt_lobby_a::owt_lobby_b::owt_lobby_c: 3 лобби" in _signup(lobby_count=3).text
+
+
+def test_a_scheduled_mix_shows_its_start_in_the_readers_own_time() -> None:
+    unix = int(NOW.timestamp())
+
+    assert f":owt_clock: Начало: <t:{unix}:F> (<t:{unix}:R>)" in _signup(starts_at=NOW).text.splitlines()
+    # Closed by the host is still ahead.
+    assert "Начало" in _signup(starts_at=NOW, self_signup="closed").text
+
+
+def test_a_card_without_a_start_or_of_a_finished_mix_names_none() -> None:
+    assert "Начало" not in _signup().text
+    assert "Начало" not in _signup(starts_at=NOW, status="completed").text
 
 
 def test_the_card_counts_the_roster_by_role_with_full_flex_under_its_icon() -> None:
@@ -553,6 +574,58 @@ def test_only_a_card_given_a_voice_target_offers_to_move_the_lobby() -> None:
     assert _lineup().answers == []
 
 
+# ── the evening's summary ──────────────────────────────────────────────────
+
+
+def _summary(*players: SummaryPlayer, **overrides):
+    return summary_card(
+        **{
+            "mix_name": "Friday Scrim",
+            "matches": 7,
+            "players": players,
+            "board_url": BOARD_URL,
+            "look": DisciplineLook.of("overwatch"),
+            **overrides,
+        }
+    )
+
+
+def test_the_summary_names_the_mix_its_totals_and_every_player_in_order() -> None:
+    card = _summary(
+        SummaryPlayer("Nova", games=7, wins=6, rank_change=250),
+        SummaryPlayer("_Kestrel_", games=7, wins=5, rank_change=0),
+        SummaryPlayer("Cid", games=7, wins=1, rank_change=-250),
+    )
+
+    assert card.text.splitlines() == [
+        "## :owt_trophy: Итог микса «Friday Scrim»",
+        ":owt_game_overwatch: Overwatch · Матчей: **7** · Игроков: **3**",
+    ]
+    assert (card.details or "").splitlines() == [
+        "1. **Nova** · 6 из 7 · +250",
+        r"2. **\_Kestrel\_** · 5 из 7 · 0",
+        "3. **Cid** · 1 из 7 · −250",
+    ]
+    assert card.answers == []
+    [[link]] = card.rows
+    assert (link.label, link.url) == ("Доска микса", BOARD_URL)
+
+
+def test_a_summary_without_a_public_change_prints_none() -> None:
+    """The ranker's evening: the amounts are each player's own."""
+    card = _summary(SummaryPlayer("Nova", games=7, wins=6))
+
+    assert card.details == "1. **Nova** · 6 из 7"
+
+
+def test_a_summary_of_a_hundred_long_names_is_cut_and_counted() -> None:
+    card = _summary(*[SummaryPlayer("*" * 32, games=7, wins=6, rank_change=250)] * 100, mix_name="*" * 255)
+
+    assert len(_rendered(card)) < 4000
+    *shown, rest = (card.details or "").splitlines()
+    assert rest == f"-# и ещё {100 - len(shown)}"
+
+
 # ── render(): the mix rows, from balancer's view ───────────────────────────
 
 
@@ -597,7 +670,7 @@ def _view(**lineup: Any) -> dict:
 
 
 def _message(row_id: int, slot: str, **fields: Any) -> models.DiscordMessage:
-    kind = "mix.signup" if slot == "signup" else "mix.lineup"
+    kind = {"signup": "mix.signup", "summary": "mix.summary"}.get(slot, "mix.lineup")
     return models.DiscordMessage(
         id=row_id,
         channel="discord_channel",
@@ -651,6 +724,33 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(f":owt_lobby_a: Лобби A — Идёт матч · начат <t:{int(NOW.timestamp())}:R>", lines[1])
         self.assertIn("Мид :owt_div_lol_diamond: Ana · 2450 · отошёл", lines)
+
+    async def test_a_signup_row_reads_the_start_from_the_view(self) -> None:
+        """A balancer that has not been updated yet sends no start at all."""
+        plain, _, _ = await self._render(_message(1, "signup"), RpcReply(ok=True, data=_view()))
+        view = _view()
+        view["signup"]["starts_at"] = NOW.isoformat()
+        scheduled, _, _ = await self._render(_message(1, "signup"), RpcReply(ok=True, data=view))
+
+        self.assertNotIn("Начало", plain.card.text)
+        self.assertIn(f"Начало: <t:{int(NOW.timestamp())}:F>", scheduled.card.text)
+
+    async def test_a_summary_row_is_the_evening_as_balancer_counts_it(self) -> None:
+        """A view without one -- the mix recorded nothing, or the balancer is older -- leaves nothing to post."""
+        view = {
+            **_view(),
+            "summary": {"matches": 2, "players": [{"name": "Ana", "games": 2, "wins": 1, "rank_change": None}]},
+        }
+
+        result, request, _ = await self._render(_message(9, "summary"), RpcReply(ok=True, data=view))
+        empty, _, _ = await self._render(_message(9, "summary"), RpcReply(ok=True, data={**view, "summary": None}))
+        older, _, _ = await self._render(_message(9, "summary"), RpcReply(ok=True, data=_view()))
+
+        self.assertEqual(request.await_args.args[1], {"custom_game_id": 42, "lineups": []})
+        self.assertIn("Итог микса «Friday Scrim»", result.card.text)
+        self.assertEqual("1. **Ana** · 1 из 2", result.card.details)
+        self.assertEqual(result.allowed_mentions.to_dict(), discord.AllowedMentions.none().to_dict())
+        self.assertEqual((None, None), (empty, older))
 
     async def test_a_mix_balancer_no_longer_knows_has_nothing_to_show(self) -> None:
         missing = RpcReply(ok=False, error={"code": "not_found", "message": "gone"})

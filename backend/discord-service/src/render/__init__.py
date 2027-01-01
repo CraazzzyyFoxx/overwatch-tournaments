@@ -33,7 +33,15 @@ from shared.services import discord_messages
 from src.core.config import settings
 from src.discipline_look import DisciplineLook
 from src.render.card import DiscordCard
-from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card
+from src.render.mix import (
+    SignupLobby,
+    SignupPlayer,
+    SummaryPlayer,
+    lineup_card,
+    lineup_picture,
+    signup_card,
+    summary_card,
+)
 from src.render.mix_lineup_image import LineupPicture, render_jpeg
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
 from src.render.recap import KIND as RECAP_KIND
@@ -98,6 +106,8 @@ async def render(session: AsyncSession, row: models.DiscordMessage, *, broker: A
         return await _signup(row, broker)
     if row.kind == "mix.lineup":
         return await _lineup(session, row, broker)
+    if row.kind == "mix.summary":
+        return await _summary(row, broker)
     logger.error(f"❌ discord_message {row.id} is a {row.kind!r}, which nothing here renders")
     return None
 
@@ -246,8 +256,37 @@ async def _signup(row: models.DiscordMessage, broker: Any) -> Rendered | None:
             )
             for lobby in signup.get("lobbies") or ()
         ],
+        starts_at=datetime.fromisoformat(signup["starts_at"]) if signup.get("starts_at") else None,
     )
     return Rendered(card)
+
+
+async def _summary(row: models.DiscordMessage, broker: Any) -> Rendered | None:
+    custom_game_id = discord_messages.mix_id(row.subject)
+    if custom_game_id is None:
+        logger.error(f"❌ discord_message {row.id} is a summary of {row.subject!r}, which is no mix")
+        return None
+    view = await _view(broker, custom_game_id, [])
+    summary = view.get("summary") if view is not None else None
+    if view is None or summary is None:
+        return None
+    return Rendered(
+        summary_card(
+            mix_name=view["signup"]["mix_name"],
+            matches=summary["matches"],
+            players=[
+                SummaryPlayer(
+                    name=player["name"],
+                    games=player["games"],
+                    wins=player["wins"],
+                    rank_change=player["rank_change"],
+                )
+                for player in summary["players"]
+            ],
+            board_url=view["board_url"],
+            look=DisciplineLook.of(view["discipline"]),
+        )
+    )
 
 
 async def _lineup(session: AsyncSession, row: models.DiscordMessage, broker: Any) -> Rendered | Keep | None:

@@ -241,6 +241,7 @@ SPEC = DisciplineSpec(
     #: Published from frontend/public/disciplines/deadlock/icon.png (scripts/publish_discipline_assets.py).
     icon="assets/deadlock/icon.png",
     stat_defs=STAT_DEFS,
+    evening_stats=("kills", "deaths", "assists", "player_damage"),
     event_types=EVENT_TYPES,
     pick_ban_presets=_pick_ban_presets,
 )

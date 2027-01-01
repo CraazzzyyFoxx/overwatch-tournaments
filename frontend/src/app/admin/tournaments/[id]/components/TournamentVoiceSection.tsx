@@ -110,7 +110,7 @@ export function TournamentVoiceSection({
             onRetry={() => void statusQuery.refetch()}
           />
         ) : (
-          <Skeleton className="h-24 w-full" />
+          <Skeleton aria-busy className="h-24 w-full" />
         )
       ) : (
         <>

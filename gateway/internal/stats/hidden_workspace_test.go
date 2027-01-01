@@ -73,3 +73,73 @@ func TestPlayerReadsOfHiddenWorkspaceStayWithItsMembers(t *testing.T) {
 		t.Fatal("no player routes checked")
 	}
 }
+
+// boardsWorker answers like stats-service about the lists: a hidden workspace's
+// are empty, with a 200, without an identity. calls counts what reached it.
+type boardsWorker struct{ calls int }
+
+func (w *boardsWorker) Call(_ context.Context, _ string, body []byte) ([]byte, error) {
+	w.calls++
+	var req struct {
+		Identity json.RawMessage     `json:"identity"`
+		Query    map[string][]string `json:"query"`
+	}
+	_ = json.Unmarshal(body, &req)
+	scope := strings.Join(req.Query["workspace_id"], ",")
+	if scope == "2" && req.Identity != nil {
+		return []byte(`{"ok":true,"data":"members"}`), nil
+	}
+	return []byte(`{"ok":true,"data":"scope:` + scope + `"}`), nil
+}
+
+// A hidden workspace's lists answer outsiders an empty 200, which the cache
+// may keep: it must never reach a member, nor a member's answer anyone else.
+// Signed-in viewers still share the boards of every workspace.
+func TestListsOfHiddenWorkspaceStayWithItsMembers(t *testing.T) {
+	// A viewer of one workspace: no workspace_id still means every workspace.
+	identity := func(r *http.Request) (edge.Identity, bool, error) {
+		if r.Header.Get("Authorization") == "" {
+			return edge.Identity{}, false, nil
+		}
+		return edge.Identity{Payload: json.RawMessage(`{"user_id":7}`), SoleWorkspaceID: 2}, true, nil
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	worker := &boardsWorker{}
+	mux := http.NewServeMux()
+	respcache.RegisterCached(mux, edge.NewRaw(worker, log, identity), PublicReadRoutes, PublicCacheableReads, respcache.New(time.Minute, log))
+	get := func(target string, member bool) string {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		if member {
+			r.Header.Set("Authorization", "Bearer member")
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return strings.TrimSpace(w.Body.String())
+	}
+	boards := []string{"/api/v1/statistics/champion", "/api/v1/statistics/winrate"}
+	lists := append([]string{"/api/v1/achievements", "/api/v1/users/overview", "/api/v1/users/overview/stats", "/api/v1/users/overview/catalog"}, boards...)
+	for _, path := range lists {
+		for i, member := range []bool{false, true, false, true} {
+			want := `"scope:2"`
+			if member {
+				want = `"members"`
+			}
+			if got := get(path+"?workspace_id=2", member); got != want {
+				t.Errorf("%s request %d (member %v) = %s, want %s", path, i, member, got, want)
+			}
+		}
+	}
+	for _, path := range append([]string{"/api/v1/achievements"}, boards...) {
+		if got := get(path, true); got != `"scope:"` {
+			t.Errorf("%s without a workspace, signed in = %s, want every workspace", path, got)
+		}
+	}
+	for _, path := range boards {
+		worker.calls = 0
+		get(path+"?workspace_id=all", false)
+		get(path+"?workspace_id=all", true)
+		if worker.calls != 1 {
+			t.Errorf("%s of every workspace reached the worker %d times, want 1", path, worker.calls)
+		}
+	}
+}

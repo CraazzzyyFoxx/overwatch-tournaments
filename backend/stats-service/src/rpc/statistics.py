@@ -87,6 +87,8 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _champion(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             qp = build_query_model(pagination.PaginationSortQueryParams[_STAT_SORT], data.get("query"))
+            if not await c.workspace_visible(session, data):
+                return pagination.Paginated(page=qp.page, per_page=qp.per_page, total=0, results=[])
             return await statistics_service.get_most_champions(
                 session,
                 pagination.PaginationSortParams.from_query_params(qp),
@@ -100,6 +102,8 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _winrate(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             qp = build_query_model(pagination.PaginationSortQueryParams[_STAT_SORT], data.get("query"))
+            if not await c.workspace_visible(session, data):
+                return pagination.Paginated(page=qp.page, per_page=qp.per_page, total=0, results=[])
             return await statistics_service.get_to_winrate_players(
                 session,
                 pagination.PaginationSortParams.from_query_params(qp),

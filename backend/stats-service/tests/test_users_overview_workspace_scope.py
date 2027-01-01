@@ -5,8 +5,8 @@ Post identity/workspace refactor, workspace membership is anchored on
 ``workspace_member.player_id -> players.user.id``. These are compile-shape
 tests (no live DB, mirroring the shared ``*_workspace_member`` suites): they
 assert ``_apply_workspace_member_filter`` emits the expected correlated EXISTS
-against ``workspace_member`` when a workspace id is present, and is a strict
-no-op when it is ``None`` (back-compat for callers that don't scope).
+against ``workspace_member`` when a workspace id is present. What ``None`` leaves
+out is ``test_hidden_community_profiles_db.py``'s.
 """
 
 import sqlalchemy as sa
@@ -18,11 +18,6 @@ from src.services.user.queries import _scope
 
 def _compiled(stmt) -> str:
     return str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-
-
-def test_filter_is_noop_when_workspace_id_is_none():
-    base = sa.select(models.User.id)
-    assert _compiled(_scope._apply_workspace_member_filter(base, None)) == _compiled(base)
 
 
 def test_filter_scopes_to_workspace_member_when_id_present():

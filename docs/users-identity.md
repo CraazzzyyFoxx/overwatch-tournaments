@@ -797,6 +797,9 @@ explicitly global over its scoped candidate players.
 A hidden workspace's tournaments and achievements count in no all-workspaces read about a player, whoever asks. A
 read scoped to that workspace answers its members and superusers; everybody else gets a 404.
 
+The players directory (`/users/overview*`) with every workspace leaves out who plays in hidden workspaces alone. Scoped
+to a hidden workspace it is empty for everyone but its members and superusers.
+
 Hero qualification remains strictly over 60 seconds per match/member/character. Profile and comparison per-10
 rates use match duration, while hero leaderboards use character playtime and require at least 600 seconds.
 MVP placement is the `ImpactRank` fact (absent for an unscored player, never 0); the API key is `impact_rank`. Global hero records read

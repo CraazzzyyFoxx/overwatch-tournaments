@@ -167,6 +167,7 @@ export function PickupMySeatPanel({
     ) : (
       t(`seat.${seat.participation}`)
     );
+  const change = seat?.last_rank_change;
   const rolesHint =
     owner.flex && draft.isFlex ? tRoles("flexOn") : seat?.roles == null ? t("rolesAllRanked") : tRoles("flexOff");
 
@@ -184,6 +185,24 @@ export function PickupMySeatPanel({
             {status}
           </p>
         )}
+        {change != null ? (
+          <p className="text-body tabular-nums text-[color:var(--aqt-fg-muted)]">
+            <span className="sr-only">
+              {owner.showsRoles
+                ? t("lastMatchRole", { role: slotLabel(change.role), from: change.before, to: change.after })
+                : t("lastMatch", { from: change.before, to: change.after })}
+            </span>
+            <span aria-hidden="true" className="flex items-center gap-1">
+              {owner.showsRoles ? (
+                <PlayerRoleIcon role={change.role} ontology={owner.ontology} size={15} decorative />
+              ) : null}
+              {change.before} →{" "}
+              <b className={cn("font-semibold", change.after > change.before ? "text-success" : "text-danger")}>
+                {change.after}
+              </b>
+            </span>
+          </p>
+        ) : null}
         {shownBlocker ? (
           <p className="text-body text-[color:var(--aqt-fg-muted)] max-sm:w-full">{t(`blocker.${shownBlocker}`)}</p>
         ) : null}

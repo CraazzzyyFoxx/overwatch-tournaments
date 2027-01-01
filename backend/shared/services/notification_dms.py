@@ -60,6 +60,13 @@ async def dm_skips(session: Any, auth_user_id: int, rows: Sequence[models.Notifi
             session, auth_user_id, registration_node_id=payload["registration_node_id"]
         ):
             skipped[row.id] = "skipped_invitation_over"
+        elif row.kind == "mix.soon" and not await _recipients.mix_still_starts(
+            session,
+            auth_user_id,
+            custom_game_id=payload["custom_game_id"],
+            starts_at=datetime.fromisoformat(payload["scheduled_at"]),
+        ):
+            skipped[row.id] = "skipped_mix_changed"
         # The organizer's mute silences what the tournament tells its players,
         # not the organizers' own pager about it.
         elif isinstance(tournament_id, int) and NOTIFICATION_KIND_GROUPS.get(row.kind) != "staff":

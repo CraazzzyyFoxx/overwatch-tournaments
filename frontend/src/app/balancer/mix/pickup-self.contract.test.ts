@@ -14,7 +14,7 @@ import { customGameKeys } from "@/services/custom-game.service";
 describe("the caller's own seat", () => {
   it("is dropped by the mix realtime resource", () => {
     const dropped = RESOURCE_QUERY_KEYS["workspace.pickup_mix"](7, {});
-    const me = customGameKeys.me(7, 12);
+    const me = customGameKeys.me(7, 12, 5);
 
     expect(
       dropped.some((key) => key.length <= me.length && key.every((part, index) => part === me[index])),
@@ -22,6 +22,10 @@ describe("the caller's own seat", () => {
   });
 
   it("separates two mixes in the same workspace", () => {
-    expect(customGameKeys.me(7, 12)).not.toEqual(customGameKeys.me(7, 13));
+    expect(customGameKeys.me(7, 12, 5)).not.toEqual(customGameKeys.me(7, 13, 5));
+  });
+
+  it("separates two accounts in the same tab", () => {
+    expect(customGameKeys.me(7, 12, 5)).not.toEqual(customGameKeys.me(7, 12, 6));
   });
 });

@@ -278,6 +278,7 @@ class TargetTests(IsolatedAsyncioTestCase):
             _posted(4, slot="lineup:1:1", kind="mix.lineup", status="deleted"),
             _posted(5, subject="mix:43"),
             _posted(6, subject="mix:44", workspace_id=8),
+            _posted(7, slot="summary", kind="mix.summary"),  # the evening is over: it is replaced, never edited
         )
 
     async def _scheduled(self, body: dict) -> list[int]:

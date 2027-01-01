@@ -754,7 +754,9 @@ a list. In order:
    is named with the way to fix it, whoever is in is told so. Other open mixes
    stand under it as cards. With nothing open, which is most of the week: the
    last mix played and when the next is likely, by the day of the week mixes
-   fall on. No day stands out, no day is named (`playDays`).
+   fall on. No day stands out, no day is named (`playDays`). A mix with a start
+   time says it instead of when it was created, in the reader's own zone, and
+   stays on the stage until two days after it.
 2. **Who wins and where the reader is** (`MixLeaders`, `MyMixes`): the podium
    and the next four; beside it the reader's place, record, form and the
    players around them. Whoever has not played reads how to get in instead.
@@ -773,9 +775,11 @@ guest watches here too.
 
 1. **The head**: one object's page head (§6) with the community's mark, one
    step smaller (`text-headline`), because the page under it is a tool. A
-   host's signup, Discord and rules are outline chips into Settings, which
-   holds everything set once an evening: those three, the lobbies, the
-   voices, the hosts, closing the mix.
+   host's start time, signup, Discord and rules are outline chips into
+   Settings, which holds everything set once an evening: those four, the
+   lobbies, the voices, the hosts, closing the mix. A finished mix has its
+   results right under the head (`EveningSummary`), with "Repeat the mix" and
+   the post to Discord.
 2. **Your seat** (`PickupMySeatPanel`): one line for whoever is in the mix.
 3. **The people** (`PickupLobbyPanel`): only those no lobby seats, so nobody
    stands on the page twice. 44px rows, over them a chip per role with how
@@ -925,7 +929,7 @@ Rules on every admin screen:
 | `kit/InspectorField.tsx`                     | a labelled fact and a titled group inside an inspector or detail dialog; no local `Field` copies |
 | `kit/ConfirmDialog.tsx`                      | every confirmation                                             |
 | `kit/SectionNav.tsx`                         | T5 navigation (sticky `<nav>` at `lg`+, `Select` below); a rail item is a page, small related sections are its `LinkTabs`, never extra rail items. Under the active item it lists the open page's groups (`kit/SettingsOutline.tsx`, mounted by the T5 shells) once there are three or more: `#id` links, scroll-spy highlight, a fragment URL lands on its group |
-| `kit/SettingRow.tsx`                         | T5 and T3 bodies: `SettingGroup` is one card per group, with a stable locale-free `id` (its anchor and outline entry; `immediate` when its controls act without the save bar), a `summary` count or verdict beside the title, its own `actions` at the end of the title line, and `flush` for a body that runs edge to edge (a table with its own toolbar and rules); a body that renders nothing leaves the header alone. `SettingRow` is label + hint left, control right once the group is `@xl` (36rem) wide. Text a reader types (names, links, domains) and long text are `stacked`; switches, selects and radios stay two-column. `error` renders under the control with an icon (pair it with `invalidProps` on the control); `count` puts a `value / max` counter on the label line, `soft` for advice rather than a cap. A switch points `aria-describedby` at `settingHintId(id)`. `level` lowers the group heading where a dialog title and a section heading sit above it (the account settings dialog uses `4`; its sections are these groups too). Never wrap a group in another `Card` |
+| `kit/SettingRow.tsx`                         | T5 and T3 bodies: `SettingGroup` is one card per group, with a stable locale-free `id` (its anchor and outline entry; `immediate` when its controls act without the save bar), a `summary` count or verdict beside the title, its own `actions` at the end of the title line, and `flush` for a body that runs edge to edge (a table with its own toolbar and rules); a body that renders nothing leaves the header alone. `SettingRow` is label + hint left, control right once the group is `@xl` (36rem) wide. Text a reader types (names, links, domains) and long text are `stacked`; switches, selects and radios stay two-column. `error` renders under the control with an icon (pair it with `invalidProps` on the control); `count` puts a `value / max` counter on the label line, `soft` for advice rather than a cap. A switch points `aria-describedby` at `settingHintId(id)`. `anchor` addresses a row without a stable `htmlFor` for the admin's ⌘K (`components/admin/settings-search.ts` lists the rows, `lib/reveal-setting.ts` outlines the picked one). `level` lowers the group heading where a dialog title and a section heading sit above it (the account settings dialog uses `4`; its sections are these groups too). Never wrap a group in another `Card` |
 | `workspace-settings/WorkspaceSettingsShell.tsx` | the workspace hub's header and tabs; `SettingsHeaderActions` puts a section's page-level controls (audit trail, discipline picker) beside the h1. Forms are capped at `max-w-3xl`, tables and list/detail pages take the column |
 | `kit/SaveBar.tsx` + `kit/useUnsavedGuard.ts` | dirty-form save/discard and the leave guard. A refused or failed save is the bar's `error`, never a toast. Toasts stand above the bar (it publishes `--admin-bar-h`). `useScopedSettingsForm` `validate` gives field errors, shown once the reader leaves the field or tries to save; a 422's per-field reasons land on the same fields |
 | `kit/SettingsContinuation.tsx`               | a T5 page between its neighbours. Below it the next page's ghost: its real render, inert and faded, under a "Next" link; scrolling on past the end fills a bar and opens it at its top. Scrolling up past the top fills a pill naming the previous page and opens it at its end (wheel and keys only: a downward swipe at the top is the browser's pull-to-refresh). Both off while unsaved and under reduced motion; a wheel gesture that opened a page does not carry into the next. Inside the ghost `useInSettingsPreview()` is true: groups stay out of the outline, header actions, page headers and polling stay off. Chains: workspace hub Overview → General → Branding → Visibility → Domain → Discord; tournament settings run through the form sections the caller may open, in rail order, skipping the editors (pre-game, report form, links) and Danger zone |

@@ -242,6 +242,49 @@ func TestMixSelfServiceRoutes(t *testing.T) {
 	}
 }
 
+// TestMixEventRoutes pins what makes a mix an event: its start and its evening's summary are the host's writes.
+func TestMixEventRoutes(t *testing.T) {
+	want := map[string]struct {
+		queue string
+		body  bool
+	}{
+		"PUT /api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/start":            {"rpc.balancer.custom.set_start", true},
+		"POST /api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/discord/summary": {"rpc.balancer.custom.post_summary", false},
+	}
+	for _, route := range RosterRoutes {
+		key := route.Method + " " + route.Pattern
+		w, ok := want[key]
+		if !ok {
+			continue
+		}
+		if route.Queue != w.queue || route.Body != w.body || route.IDParam != "game_id" || route.Auth != edge.AuthRequired {
+			t.Fatalf("unexpected %s: %#v", key, route)
+		}
+		delete(want, key)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing mix event routes: %#v", want)
+	}
+}
+
+// TestPlayerMixRecordRoute pins the profile's mix block: public, but the reader's identity must reach the worker (a
+// hidden community answers its members only), and a missing workspace_id means every community for everybody.
+func TestPlayerMixRecordRoute(t *testing.T) {
+	for _, route := range RosterRoutes {
+		if route.Queue != "rpc.balancer.custom.player_record" {
+			continue
+		}
+		if route.Method != "GET" || route.Pattern != "/api/v1/balancer/players/{player_id}/mixes" ||
+			!slices.Equal(route.Path, []string{"player_id"}) ||
+			!slices.Equal(route.Query, []string{"workspace_id", "discipline"}) ||
+			route.Auth != edge.AuthOptional || !route.NoWorkspaceFill {
+			t.Fatalf("unexpected player record route: %#v", route)
+		}
+		return
+	}
+	t.Fatal("custom.player_record route is not registered")
+}
+
 // TestRoutesRegisterWithoutConflict guards against ServeMux pattern conflicts,
 // which panic at registration time (runtime), not at build time. It registers
 // the entire balancer route surface — the typed route tables plus the two

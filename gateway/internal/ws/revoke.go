@@ -32,13 +32,15 @@ const visibilityChangedEvent = "chat.visibility_changed"
 // because a bus that lost frames contradicts every answer.
 type ACLCache interface {
 	InvalidateRoomAccess(roomKind string, refID int64)
+	InvalidateVisibility()
 	EvictUser(userID int64)
 	Reset()
 }
 
 // TopicRevoker re-authorizes live subscribers when who may read a topic
 // changes: an organizer toggling a chat room's spectator read, or a draft's
-// captain being replaced (chat.visibility_changed on that room's topic), or
+// captain being replaced (chat.visibility_changed on that room's topic),
+// a community being hidden or opened (realtime:workspace:{id}:visibility), or
 // identity-svc announcing that a user's sessions, memberships or roles changed
 // (realtime:user:{id}:rbac).
 //
@@ -82,6 +84,11 @@ func (t *TopicRevoker) Broadcast(topic string, payload []byte) {
 		safego.Go(func() { t.reauthorizeUser(userID) })
 		return
 	}
+	if isWorkspaceVisibility(topic) {
+		t.cache.InvalidateVisibility()
+		safego.Go(t.reauthorizeSpectators)
+		return
+	}
 	if !isVisibilityChanged(payload) {
 		return
 	}
@@ -112,6 +119,30 @@ func (t *TopicRevoker) reauthorize(topic, roomKind string, refID int64) {
 
 	for _, c := range subs {
 		t.revokeUnlessAllowed(ctx, c, topic, "You are no longer allowed to read this chat")
+	}
+}
+
+// reauthorizeSpectators re-checks every live topic people watch a community by:
+// the frame names the community, not its tournaments, rooms and drafts. Hiding
+// one is rare, and a topic still public is settled for all its subscribers by a
+// single lookup; only the rest are judged connection by connection.
+func (t *TopicRevoker) reauthorizeSpectators() {
+	for _, topic := range t.hub.spectatingTopics() {
+		t.reauthorizeSpectatorsOf(topic)
+	}
+}
+
+// reauthorizeSpectatorsOf has a deadline of its own: a lookup that misses it
+// costs a subscription, and a slow topic must not cost another community's.
+func (t *TopicRevoker) reauthorizeSpectatorsOf(topic string) {
+	ctx, cancel := context.WithTimeout(context.Background(), revokeTimeout)
+	defer cancel()
+
+	if public, err := t.authz.Allow(ctx, nil, topic); err == nil && public {
+		return
+	}
+	for _, c := range t.hub.SubscribersOf(topic) {
+		t.revokeUnlessAllowed(ctx, c, topic, "You are no longer allowed to subscribe to this topic")
 	}
 }
 
@@ -174,6 +205,12 @@ func (t *TopicRevoker) revokeUnlessAllowed(ctx context.Context, c *Conn, topic, 
 	c.unsubscribe(topic)
 	revoked := topic // only a revocation pays for the escaping copy
 	_ = c.send(protocol.ErrorFrame("forbidden", message, &revoked))
+}
+
+// isWorkspaceVisibility matches "workspace:{id}:visibility", which app-service
+// publishes once a change of workspace.is_hidden is committed.
+func isWorkspaceVisibility(topic string) bool {
+	return strings.HasPrefix(topic, "workspace:") && strings.HasSuffix(topic, ":visibility")
 }
 
 // isVisibilityChanged reports whether raw is an event frame carrying the

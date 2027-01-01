@@ -217,7 +217,7 @@ function BrandingGroup({
   return (
     <SettingGroup id="images" title={t("branding")} description={t("brandingHint")} immediate>
       {/* Stacked: the 288px banner does not fit half of a narrow group. */}
-      <SettingRow label={t("cover")} hint={t("coverHint")} stacked>
+      <SettingRow anchor="settings-cover" label={t("cover")} hint={t("coverHint")} stacked>
         <EditableAvatar
           src={tournament.cover_image_url}
           name={tournament.name}
@@ -233,7 +233,7 @@ function BrandingGroup({
           disabled={disabled}
         />
       </SettingRow>
-      <SettingRow label={t("logo")} hint={t("logoHint")}>
+      <SettingRow anchor="settings-logo" label={t("logo")} hint={t("logoHint")}>
         <EditableAvatar
           src={tournament.logo_url}
           name={tournament.name}

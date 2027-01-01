@@ -47,6 +47,7 @@ import {
   MAX_POINTS_PER_WIN,
   MAX_RESULT_VARIANTS,
   MAX_ROLE_WEIGHT,
+  changedPoints,
   draftOf,
   preferencesPayload,
   withRoleWeight,
@@ -95,19 +96,27 @@ export default function MixBalancerSection() {
   // fields move far more often than the query refetches.
   const [draft, setDraft] = useState(() => draftOf(stored));
   const [seeded, setSeeded] = useState<MixBalancerPreferencesRead | undefined>(stored);
-  const payload = preferencesPayload(draft);
+  const payload = preferencesPayload(draft, seeded?.points_by_discipline);
   const dirty = seeded != null && !samePayload(payload, preferencesPayload(draftOf(seeded)));
   if (stored !== undefined && stored !== seeded) {
     setSeeded(stored);
     // A save that landed while the user kept typing must not roll their newer
     // edits back: the fresh row only becomes the baseline, and the still-dirty
-    // draft simply schedules the next write.
-    if (!dirty) setDraft(draftOf(stored));
+    // draft simply schedules the next write. Points it already holds stop being
+    // edits, so a number changed elsewhere later is not written over.
+    setDraft((current) =>
+      dirty
+        ? { ...current, pointsEdits: changedPoints(current.pointsEdits, stored.points_by_discipline) }
+        : draftOf(stored),
+    );
   }
 
   const save = useMutation({
     mutationFn: (body: MixBalancerPreferences) => mixPreferencesService.update(body),
-    onSuccess: (saved) => queryClient.setQueryData(mixPreferencesKeys.all, saved),
+    onSuccess: (saved) => {
+      // The host's open mixes, which print these points, hear of it from the server (`workspace.pickup_mix`).
+      queryClient.setQueryData(mixPreferencesKeys.all, saved);
+    },
     meta: { errorTitle: t("mixBalancer.saveFailed") },
   });
 
@@ -131,7 +140,7 @@ export default function MixBalancerSection() {
       { id: "mixes-defaults", title: t("mixBalancer.defaultsTitle"), description: t("mixBalancer.defaultsDesc"), rows: [false, true] },
     ];
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" aria-busy>
         {groups.map((group) => (
           <SettingGroup key={group.id} id={group.id} level={4} title={group.title} description={group.description}>
             {group.rows.map((stacked, index) => (
@@ -303,25 +312,35 @@ export default function MixBalancerSection() {
           </Select>
         </SettingRow>
 
-        <SettingRow
-          htmlFor="mix-points-per-win"
-          label={t("mixBalancer.points.label")}
-          hint={t("mixBalancer.points.hint")}
-        >
-          <NumberInput
-            id="mix-points-per-win"
-            integer
-            min={0}
-            max={MAX_POINTS_PER_WIN}
-            // Kept, not cleared: switching back to points restores the number.
-            disabled={draft.ratingMode === "ranker"}
-            placeholder={t("mixBalancer.points.placeholder")}
-            value={draft.pointsPerWin}
-            onValueChange={(next) => setDraft((current) => ({ ...current, pointsPerWin: next }))}
-            size="sm"
-            className="w-24"
-          />
-        </SettingRow>
+        {code != null ? (
+          <SettingRow
+            // Its own field per game: a number half-typed for one never shows under another.
+            key={code}
+            htmlFor={`mix-points-per-win-${code}`}
+            label={t("mixBalancer.points.label")}
+            hint={t("mixBalancer.points.hint")}
+          >
+            <NumberInput
+              id={`mix-points-per-win-${code}`}
+              integer
+              min={0}
+              max={MAX_POINTS_PER_WIN}
+              // Kept, not cleared: switching back to points restores the number.
+              disabled={draft.ratingMode === "ranker"}
+              placeholder={t("mixBalancer.points.placeholder")}
+              // Zero is off, and off reads as the placeholder.
+              value={(draft.pointsEdits[code] ?? stored?.points_by_discipline[code]) || null}
+              onValueChange={(next) =>
+                setDraft((current) => ({
+                  ...current,
+                  pointsEdits: { ...current.pointsEdits, [code]: next ?? 0 },
+                }))
+              }
+              size="sm"
+              className="w-24"
+            />
+          </SettingRow>
+        ) : null}
 
         <SettingRow
           htmlFor="mix-lane-enabled"

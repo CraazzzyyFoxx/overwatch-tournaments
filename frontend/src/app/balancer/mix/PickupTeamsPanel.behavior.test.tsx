@@ -93,6 +93,7 @@ const handlers = {
   onDraft: vi.fn(),
   onVariantIndexChange: vi.fn(),
   onRecordOutcome: vi.fn(),
+  onSetPoints: vi.fn(async (_: number) => {}),
   onStartMatch: vi.fn(),
   onCancelMatch: vi.fn(),
   onMakeCaptain: vi.fn(),
@@ -137,7 +138,7 @@ function balance(variants: unknown[], feasibility: unknown = null) {
   return { players: PLAYERS, feasibility, variants };
 }
 
-const SETTINGS = { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null };
+const SETTINGS: CustomGame["settings"] = { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null };
 const WITH_CHANNEL = { ...SETTINGS, workspace_discord_channel_id: "123" };
 
 const CONTROL = catalogMode(1, "Control");
@@ -246,6 +247,7 @@ function playedMap(mapId: number): CustomGameMatch {
     recorded_by: 9,
     recorded_at: null,
     points_per_win_applied: null,
+    rank_change: null,
     lobby_index: 0,
     bans: [],
     picks: [],
@@ -947,12 +949,15 @@ describe("a started match", () => {
     ]);
   });
 
-  it("puts the points a win moves on the win buttons, never on Draw", async () => {
-    const scope = await mount(game({ settings: { ...SETTINGS, points_per_win: 25 }, lobbies: [lobbyRow(LIVE)] }));
+  it("says what the result is worth to whoever records it, and to nobody else", async () => {
+    const live = game({ settings: { ...SETTINGS, points_per_win: 25 }, lobbies: [lobbyRow(LIVE)] });
+    const scope = await mount(live);
 
-    expect(byName(scope, "Team 1 win +25")).not.toBeNull();
-    expect(byName(scope, "Team 2 win +25")).not.toBeNull();
-    expect(byName(scope, "Draw")).not.toBeNull();
+    expect(scope.textContent?.replaceAll("\u00a0", " ")).toContain("Per match: winners +25, losers −25");
+    expect(byName(scope, "Change")).not.toBeNull();
+    expect(byName(scope, "Team 1 win")).not.toBeNull();
+
+    expect((await mount(live, { canWrite: false })).textContent).not.toContain("Per match");
   });
 
   it("freezes the lineup from the bans to the result", async () => {
