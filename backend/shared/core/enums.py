@@ -329,7 +329,7 @@ class MixRoleSelectionMode(StrEnum):
 class MixRatingMode(StrEnum):
     """How recording a mix match moves the host's rank book.
 
-    ``points`` is the flat ``points_per_win``; ``ranker`` moves each seat by the
+    ``points`` is the host's flat number for the game; ``ranker`` moves each seat by the
     mix ranker (``balancer-service/src/domain/mix_ranker.py``) and balances on
     the effective rating. The hidden rating is kept up to date in both.
     """

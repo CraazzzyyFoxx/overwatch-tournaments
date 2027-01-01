@@ -23,7 +23,8 @@ import { ApiError } from "@/lib/api/error";
 import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
-import type { CustomGame, CustomGamePlayerPatch } from "@/services/custom-game.service";
+import type { CustomGame, CustomGamePlayerPatch, MixSelfState } from "@/services/custom-game.service";
+import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 
 import { usePickupMix } from "./usePickupMix";
 
@@ -50,9 +51,10 @@ const leaveMix = vi.fn();
 const updateMySeat = vi.fn();
 const setSelfService = vi.fn();
 const postSignup = vi.fn();
+const postSummary = vi.fn();
 const voiceMove = vi.fn();
 
-// Start goes through the real `startMatch` down to `fetch`: the request body is what reaches the server.
+// Start and the points go through the real service down to `fetch`: the request is what reaches the server.
 vi.mock("@/services/custom-game.service", async (importOriginal) => ({
   customGameKeys: {
     all: (workspaceId: number) => ["custom-games", workspaceId],
@@ -79,7 +81,13 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => ({
       "rotation",
       lobbyIndex,
     ],
-    me: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId, "me"],
+    me: (workspaceId: number, gameId: number, accountId: number | null) => [
+      "custom-games",
+      workspaceId,
+      gameId,
+      "me",
+      accountId,
+    ],
     voiceOptions: (workspaceId: number, gameId: number) => [
       "custom-games",
       workspaceId,
@@ -105,10 +113,12 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => ({
     updateMySeat: (...args: unknown[]) => updateMySeat(...args),
     setSelfService: (...args: unknown[]) => setSelfService(...args),
     postSignup: (...args: unknown[]) => postSignup(...args),
+    postSummary: (...args: unknown[]) => postSummary(...args),
     voiceOptions: vi.fn(),
     setVoiceChannels: vi.fn(),
     voiceMove: (...args: unknown[]) => voiceMove(...args),
     startMatch: (await importOriginal<typeof CustomGameModule>()).customGameService.startMatch,
+    setPointsPerWin: (await importOriginal<typeof CustomGameModule>()).customGameService.setPointsPerWin,
     voiceReturn: vi.fn(),
   },
 }));
@@ -149,6 +159,7 @@ const GAME_ID = 11;
 /** The mix's own settings, all at their defaults. */
 const SETTINGS = {
   points_per_win: 0,
+  rating_mode: "points",
   team_names: {},
   workspace_discord_channel_id: null,
 };
@@ -229,6 +240,10 @@ type HarnessApi = {
   setVariantIndex: (index: number) => void;
   voiceMove: (lobbyIndex: number | null) => void;
   startMatch: (lobbyIndex: number, flipOpener: boolean) => void;
+  setPointsPerWin: (points: number) => Promise<unknown>;
+  joinMix: () => void;
+  postSummary: () => void;
+  mySeat: MixSelfState | undefined;
   client: QueryClient;
   activeLobby: number;
   myQueuePosition: number | null;
@@ -255,6 +270,10 @@ function Harness({
     setVariantIndex: paging,
     voiceMove: move,
     startMatch: start,
+    setPointsPerWin,
+    joinMix: join,
+    postSummary: summary,
+    mySeatQuery,
     activeLobby,
     myQueuePosition,
   } = usePickupMix(WORKSPACE_ID, GAME_ID, { initialLobby, seatEnabled });
@@ -268,6 +287,10 @@ function Harness({
     setVariantIndex: (index) => paging.mutate({ lobbyIndex: 0, variantIndex: index }),
     voiceMove: (lobbyIndex) => move.mutate(lobbyIndex),
     startMatch: (lobbyIndex, flipOpener) => start.mutate({ lobbyIndex, flipOpener }),
+    setPointsPerWin: (points) => setPointsPerWin.mutateAsync(points),
+    joinMix: () => join.mutate(),
+    postSummary: () => summary.mutate(),
+    mySeat: mySeatQuery.data,
     client,
     activeLobby,
     myQueuePosition,
@@ -337,6 +360,104 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  useAuthProfileStore.setState({ status: "anonymous", user: undefined });
+});
+
+describe("a seat read is one account's", () => {
+  const signIn = (id: number | null) =>
+    act(async () => {
+      useAuthProfileStore.setState(
+        id === null
+          ? { status: "anonymous", user: undefined }
+          : { status: "authenticated", user: { id } as AuthProfile },
+      );
+      await tick();
+    });
+  const seat = (total: number) => ({ custom_game_id: GAME_ID, seat: { evening_rank_change: total } });
+
+  it("gives the next account in the same tab nothing of the last one's", async () => {
+    await signIn(1);
+    getMySeat.mockResolvedValue(seat(137));
+    const api = await mountLatest(undefined, true);
+    expect(api().mySeat?.seat?.evening_rank_change).toBe(137);
+
+    getMySeat.mockReturnValue(new Promise(() => {}));
+    await signIn(null);
+    expect(api().mySeat).toBeUndefined();
+    await signIn(2);
+    expect(api().mySeat).toBeUndefined();
+  });
+
+  it("keeps an answer that comes late for whoever asked", async () => {
+    await signIn(1);
+    getMySeat.mockReturnValue(new Promise(() => {}));
+    const answer = Promise.withResolvers<unknown>();
+    joinMix.mockReturnValue(answer.promise);
+    const api = await mountLatest(undefined, true);
+    await act(async () => {
+      api().joinMix();
+      await tick();
+    });
+
+    await signIn(2);
+    await act(async () => {
+      answer.resolve(seat(137));
+      await tick();
+    });
+    expect(api().mySeat).toBeUndefined();
+    const seatOf = (account: number) => api().client.getQueryData(["custom-games", WORKSPACE_ID, GAME_ID, "me", account]);
+    expect(seatOf(1)).toEqual(seat(137));
+    expect(seatOf(2)).toBeUndefined();
+  });
+});
+
+describe("the evening's results on their way to Discord", () => {
+  const withPost = (status: string) =>
+    game({ status: "completed", discord_posts: [{ id: 1, slot: "summary", kind: "mix.summary", status }] });
+
+  it("claims nothing itself and reads the mix again until the post has an outcome", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    postSummary.mockResolvedValue({ status: "queued", channel_id: "555" });
+    getGame.mockResolvedValue(withPost("pending"));
+    const api = await mountLatest();
+    await act(async () => {
+      api().postSummary();
+      await tick();
+      await tick();
+    });
+    expect(notify.success).not.toHaveBeenCalled();
+
+    const later = () =>
+      act(async () => {
+        vi.advanceTimersByTime(5_000);
+        await tick();
+        await tick();
+      });
+    const reads = getGame.mock.calls.length;
+    getGame.mockResolvedValue(withPost("lost"));
+    await later();
+    expect(getGame).toHaveBeenCalledTimes(reads + 1);
+
+    await later();
+    expect(getGame).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  it("stops asking once a read fails, though the mix on screen still says pending", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    getGame.mockResolvedValue(withPost("pending"));
+    await mountLatest();
+    const reads = getGame.mock.calls.length;
+    getGame.mockRejectedValue(new Error("down"));
+    for (let turn = 0; turn < 3; turn += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(5_000);
+        await tick();
+        await tick();
+      });
+    }
+    expect(getGame).toHaveBeenCalledTimes(reads + 1);
+  });
 });
 
 describe("usePickupMix", () => {
@@ -371,6 +492,50 @@ describe("usePickupMix", () => {
     expect(client.getQueryData<{ lobbies: { state?: string }[] }>(["custom-games", WORKSPACE_ID, GAME_ID])?.lobbies[0].state).toBe(
       "pregame",
     );
+  });
+
+  it("writes the points through the mix alone, and drops the account settings' older copy", async () => {
+    const sent: { url: string; method?: string; body: unknown }[] = [];
+    const saved = game({ players: [], settings: { ...SETTINGS, points_per_win: 75 } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        sent.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify(saved), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const { setPointsPerWin, client } = await mount();
+    client.setQueryData(["mix-preferences"], { points_by_discipline: { overwatch: 50 } });
+
+    await act(async () => {
+      await setPointsPerWin(75);
+      await tick();
+    });
+
+    expect(sent).toEqual([
+      {
+        url: `/api/v1/balancer/workspaces/${WORKSPACE_ID}/custom-games/${GAME_ID}/points-per-win`,
+        method: "PUT",
+        body: { points_per_win: 75 },
+      },
+    ]);
+    expect(client.getQueryData<CustomGame>(["custom-games", WORKSPACE_ID, GAME_ID])?.settings.points_per_win).toBe(75);
+    expect(client.getQueryData(["mix-preferences"])).toBeUndefined();
+  });
+
+  it("says why the points were refused, and lets the editor know", async () => {
+    const refusal = new Response(JSON.stringify({ detail: "Only the host" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => refusal));
+    const { setPointsPerWin } = await mount();
+
+    await act(async () => {
+      await expect(setPointsPerWin(75)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    expect(vi.mocked(notify.apiError).mock.calls[0]?.[1]).toMatchObject({ title: "voice.points" });
   });
 
   it("keeps the route game pinned when the workspace list contains a different mix", async () => {

@@ -79,9 +79,12 @@ def _is_public() -> sa.ColumnElement[bool]:
     )
 
 
-def matching_players(query: str, *, workspace_id: int | None = None) -> sa.CTE:
+def matching_players(
+    query: str, *, workspace_id: int | None = None, leave_out: sa.Select[tuple[int]] | None = None
+) -> sa.CTE:
     """The players ``query`` finds by nickname, one row each: ``user_id``, ``rank``, the ``handle`` that matched, its
-    ``provider`` (NULL for the profile name) and the ``key`` it matched by. ``workspace_id`` keeps its members only.
+    ``provider`` (NULL for the profile name) and the ``key`` it matched by. ``workspace_id`` keeps its members only,
+    ``leave_out`` selects user ids nobody finds.
 
     Nicknames are compared without the tag and without spaces, dots, dashes and underscores. When nobody matches,
     up to five players whose nicknames look alike come back instead, ranked ``SIMILAR`` and further.
@@ -103,6 +106,8 @@ def matching_players(query: str, *, workspace_id: int | None = None) -> sa.CTE:
     if workspace_id is not None:
         members = sa.select(WorkspaceMember.player_id).where(WorkspaceMember.workspace_id == workspace_id)
         shaped = shaped.where(handles.c.user_id.in_(members))
+    if leave_out is not None:
+        shaped = shaped.where(handles.c.user_id.not_in(leave_out))
     # Read twice below, so Postgres keeps the rows: shaping every handle is most of the work.
     nicks = shaped.cte("nicks")
     key, tag = sa.func.split_part(nicks.c.nick, "#", 1), sa.func.split_part(nicks.c.nick, "#", 2)

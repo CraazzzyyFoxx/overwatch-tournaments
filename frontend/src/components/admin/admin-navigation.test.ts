@@ -306,4 +306,15 @@ describe("command palette", () => {
     expect(adminNavItemSearchValue("Люди", people!)).toContain("battletag");
     expect(adminNavItemSearchValue("Люди", people!)).toContain("Люди");
   });
+
+  it("gives every menu entry a Russian search word", () => {
+    const without = allItems.filter((item) => !item.aliases?.some((alias) => /[а-яё]/i.test(alias)));
+
+    expect(without.map((item) => item.title)).toEqual([]);
+  });
+
+  it("finds a word with ё typed with е", () => {
+    expect(adminNavItemSearchValue("Отчёты", { aliases: [] })).toBe("Отчёты Отчеты");
+    expect(adminNavItemSearchValue("Люди", { aliases: ["people"] })).toBe("Люди people");
+  });
 });

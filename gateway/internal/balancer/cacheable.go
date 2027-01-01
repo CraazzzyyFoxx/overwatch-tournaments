@@ -18,8 +18,10 @@ const draftReadTTL = 5 * time.Second
 // frame on draft:{session_id}:board drops its boards, any frame on
 // draft:{session_id}:chat drops its chat pages — and never to a tournament.
 //
-//   - Both boards are AuthNone, so RegisterCached grants AuthedRead and
-//     captains share the spectators' entry: build_board takes no viewer. The
+//   - Captains share the spectators' entry of both boards: build_board takes no
+//     viewer. Both grant it themselves (AuthedRead): they are AuthOptional, and
+//     an anonymous 200 proves the draft's owner is not hidden -- whoever may
+//     see a hidden one gets past the anonymous 404 with their own identity. The
 //     tournament lookup learns its session from the body (null = no draft,
 //     never stored).
 //   - The chat history is AuthOptional: a bearer gets its own role, can_write
@@ -28,10 +30,10 @@ const draftReadTTL = 5 * time.Second
 //     after_id stay in the key.
 var DraftCacheableReads = map[string]respcache.Rule{
 	"/api/v1/balancer/draft/sessions/{session_id}/board": {
-		Extract: respcache.FromPathValue("session_id"), Scope: respcache.ScopeDraftBoard, TTL: draftReadTTL,
+		Extract: respcache.FromPathValue("session_id"), Scope: respcache.ScopeDraftBoard, TTL: draftReadTTL, AuthedRead: true,
 	},
 	"/api/v1/balancer/draft/tournaments/{tournament_id}/draft": {
-		ExtractFromBody: respcache.ExtractSessionIDFromJSONBody(), Scope: respcache.ScopeDraftBoard, TTL: draftReadTTL,
+		ExtractFromBody: respcache.ExtractSessionIDFromJSONBody(), Scope: respcache.ScopeDraftBoard, TTL: draftReadTTL, AuthedRead: true,
 	},
 	"/api/v1/balancer/draft/sessions/{session_id}/chat": {
 		Extract: respcache.FromPathValue("session_id"), Scope: respcache.ScopeDraftChat, TTL: draftReadTTL,

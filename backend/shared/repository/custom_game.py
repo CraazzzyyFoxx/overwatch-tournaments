@@ -103,6 +103,16 @@ class CustomGameRepository(BaseRepository[models.CustomGame]):
             query = query.where(sa.or_(models.CustomGame.host_user_id == user_id, models.CustomGame.id.in_(co_hosted)))
         return (await session.execute(query)).all()
 
+    async def open_of_host(self, session: AsyncSession, host_user_id: int) -> Sequence[sa.Row[tuple[int, int]]]:
+        """``(id, workspace_id)`` of the open mixes this account hosts, in every community."""
+        return (
+            await session.execute(
+                sa.select(models.CustomGame.id, models.CustomGame.workspace_id)
+                .where(models.CustomGame.host_user_id == host_user_id, models.CustomGame.status.in_(_OPEN))
+                .order_by(models.CustomGame.id)
+            )
+        ).all()
+
     async def open_for_player(self, session: AsyncSession, workspace_id: int, *, auth_user_id: int) -> int | None:
         """The newest open mix whose roster this account is on, else the workspace's newest open one; ``None`` when
         nothing is open."""

@@ -21,6 +21,7 @@ export const KINDS = [
   "encounter.on_air",
   "mix.ban_room_opened",
   "mix.draft_started",
+  "mix.soon",
   "team.kicked",
   "team.rejected",
   "team.disbanded",

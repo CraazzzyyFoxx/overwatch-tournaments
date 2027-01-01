@@ -9,10 +9,12 @@
 //
 // What the settings themselves do lives in `PickupMixSettings.behavior.test.tsx`.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/i18n/messages/en.json";
 import type { CustomGame, CustomGameDiscordPost } from "@/services/custom-game.service";
 
 import { PickupMixHeader } from "./PickupMixHeader";
@@ -82,7 +84,7 @@ function game(overrides: Partial<CustomGame> = {}): CustomGame {
     hero_pick_seconds: null,
     hero_free_order: false,
     hero_captains_only: false,
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: "555" },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: "555" },
     ...overrides
   } as CustomGame;
 }
@@ -112,15 +114,17 @@ async function mount(currentGame: CustomGame, props: Partial<ComponentProps<type
   await act(async () => {
     createRoot(container).render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <PickupMixHeader
-          canWrite
-          game={currentGame}
-          community={null}
-          onRename={onRename}
-          onOpenSettings={onOpenSettings}
-          join={null}
-          {...props}
-        />
+        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+          <PickupMixHeader
+            canWrite
+            game={currentGame}
+            community={null}
+            onRename={onRename}
+            onOpenSettings={onOpenSettings}
+            join={null}
+            {...props}
+          />
+        </NextIntlClientProvider>
       </QueryClientProvider>
     );
   });
@@ -188,6 +192,21 @@ describe("PickupMixHeader", () => {
       expect(onOpenSettings).toHaveBeenCalledTimes(1);
     }
   );
+
+  it("tells a viewer when it starts, and gives a host the way to set it", async () => {
+    const starts_at = "2027-01-02T16:00:00Z";
+    const viewer = await mount(game({ starts_at }), { canWrite: false });
+    // It reads the same once the hour has come and nobody has begun.
+    expect(viewer.textContent).toMatch(/scheduled for Sat, January 2/);
+    expect(viewer.querySelectorAll("button")).toHaveLength(0);
+    expect((await mount(game(), { canWrite: false })).textContent).not.toContain("start time");
+
+    await click(byName(await mount(game()), "No start time"));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+
+    const over = await mount(game({ starts_at, status: "completed" }), { canWrite: false });
+    expect(over.textContent).not.toContain("scheduled");
+  });
 
   it.each([
     ["closed", "Signup closed"],

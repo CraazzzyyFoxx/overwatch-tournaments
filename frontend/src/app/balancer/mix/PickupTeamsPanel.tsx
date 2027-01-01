@@ -100,6 +100,8 @@ type PickupTeamsPanelProps = {
    */
   onVariantIndexChange: (index: number) => void;
   onRecordOutcome: (input: PickupRecordOutcomeInput) => void;
+  /** Writes what a win is worth; `null` for anyone but the host. */
+  onSetPoints: ((points: number) => Promise<unknown>) | null;
   /**
    * Opens the lobby's match on the lineup on screen (the voices follow server-side); `flipOpener` swaps who bans
    * first.
@@ -152,6 +154,7 @@ export function PickupTeamsPanel({
   onDraft,
   onVariantIndexChange,
   onRecordOutcome,
+  onSetPoints,
   onStartMatch,
   onCancelMatch,
   onMakeCaptain,
@@ -300,10 +303,11 @@ export function PickupTeamsPanel({
           <>
             {botLobby != null ? <BotLobbyControl options={botLobby} botLobby={lobby.bot_lobby} /> : null}
             <PickupResultControls
+              game={game}
               teamCount={variant.teams.length}
               teamNames={teamNames}
               saving={busy.recording}
-              pointsPerWin={game.settings.points_per_win}
+              onSetPoints={onSetPoints}
               onRecord={(outcome) => onRecordOutcome({ outcome, lobbyIndex })}
             />
           </>

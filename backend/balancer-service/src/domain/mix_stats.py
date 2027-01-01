@@ -16,7 +16,7 @@ balanced without roles still adds up.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -25,18 +25,23 @@ from shared.domain.custom_game_round import winner_slot
 
 __all__ = (
     "FORM_LENGTH",
+    "RATING_MIN_GAMES",
     "Outcome",
     "SeatOutcome",
     "RoleTally",
     "MemberMixStats",
     "aggregate_mix_stats",
     "outcome_for",
+    "rating_place",
 )
 
 Outcome = Literal["win", "loss", "draw"]
 
 #: How many of a member's newest results the scoreboard's recent-form strip carries.
 FORM_LENGTH = 10
+
+#: How many matches a place in the rating takes. The site ranks by its own ``LEADERBOARD_MIN_GAMES``: keep them equal.
+RATING_MIN_GAMES = 3
 
 
 @dataclass(frozen=True)
@@ -161,3 +166,16 @@ def aggregate_mix_stats(seats: Sequence[SeatOutcome]) -> list[MemberMixStats]:
 
     stats.sort(key=lambda s: (-s.wins, -s.win_rate, -s.games, s.member_id))
     return stats
+
+
+def rating_place(tallies: Iterable[tuple[int, int, int]], player_id: int) -> tuple[int | None, int]:
+    """The player's place among ``(player_id, games, wins)`` rows, and how many are ranked at all.
+
+    ``None`` below :data:`RATING_MIN_GAMES`. The order is the rating page's (``mergeMixStats``), down to its text key
+    for equal records, so the two never name a different place.
+    """
+    ranked = sorted(
+        (row for row in tallies if row[1] >= RATING_MIN_GAMES),
+        key=lambda row: (-row[2], -row[2] / row[1], -row[1], str(row[0])),
+    )
+    return next((place for place, row in enumerate(ranked, start=1) if row[0] == player_id), None), len(ranked)

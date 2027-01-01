@@ -1,11 +1,11 @@
-"""What the Discord messages of a pickup mix say: the signup card and the lineup card.
+"""What the Discord messages of a pickup mix say: the signup card, the lineup card and the evening's summary.
 
 Pure text assembly: no I/O, no ORM, no async. :mod:`src.render` asks
 balancer-service for the mix's view (``rpc.balancer.custom.discord_view``) --
 its name, roster, next map, team names, the Discord ids to ping -- and hands
 the pieces here.
 
-Both cards are Components V2 ``DiscordCard``s and both are Russian: a channel
+They are Components V2 ``DiscordCard``s, all in Russian: a channel
 has no per-reader locale, unlike the ephemeral replies the bot renders per user.
 Emoji are written as ``:owt_<name>:`` shortcodes (:mod:`src.ui`) which the bot
 swaps for its uploaded application emoji.
@@ -35,7 +35,15 @@ from src.render.card import DISCORD_CARD_TEXT_LIMIT, DiscordActionButton, Discor
 from src.render.mix_lineup_image import LineupPicture, LineupRole, LineupSeat, LineupTeam
 from src.ui import BLUE, SHORTCODE, TEAL, emoji
 
-__all__ = ("SignupLobby", "SignupPlayer", "lineup_card", "lineup_picture", "signup_card")
+__all__ = (
+    "SignupLobby",
+    "SignupPlayer",
+    "SummaryPlayer",
+    "lineup_card",
+    "lineup_picture",
+    "signup_card",
+    "summary_card",
+)
 
 #: The language of every mix post: a channel has no reader whose client could be asked.
 _LOCALE = "ru"
@@ -87,6 +95,17 @@ class SignupLobby:
     state: str
     #: When its match started, or its live draft's first pick; ``None`` for a stage with no clock.
     since: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryPlayer:
+    """One line of the evening's summary (``discord_view``'s ``summary.players``)."""
+
+    name: str
+    games: int
+    wins: int
+    #: ``None`` when nothing moved, or the ranker did: its amounts are each player's own.
+    rank_change: int | None = None
 
 
 #: Everything Discord markdown gives a meaning to; a backslash before ASCII
@@ -186,6 +205,7 @@ def signup_card(
     updated_at: datetime,
     look: DisciplineLook,
     lobbies: Sequence[SignupLobby],
+    starts_at: datetime | None = None,
 ) -> DiscordCard:
     """The live channel post that opens a mix for self-signup.
 
@@ -205,7 +225,7 @@ def signup_card(
     and Full flex, away rows left out, and a one-role game (Deadlock) has no
     counters, no role marks and nothing to set up (spec §12.1 R3-1, R3-2).
     ``lobbies`` is each lobby's stage with the clock of a running match or
-    draft (R3-4); a finished mix shows none. The footer asks for Discord and,
+    draft (R3-4) and ``starts_at`` when the host plans to begin; a finished mix shows neither. The footer asks for Discord and,
     only when it supports OAuth, the game's own account.
     """
     name = _escape(mix_name)
@@ -230,6 +250,8 @@ def signup_card(
     elif terminal is None and self_signup == "benched":
         facts.append(f"{emoji('bench')} сначала на скамейку")
     text = "\n".join([headline, " · ".join(facts)])
+    if terminal is None and starts_at is not None:
+        text += f"\n{emoji('clock')} Начало: <t:{int(starts_at.timestamp())}:F> ({_timestamp(starts_at)})"
 
     # One role is no role: nothing to count, mark or set up.
     counted = (
@@ -481,3 +503,28 @@ def lineup_card(
             DiscordActionButton(label="Вернуть в общий войс", action="voice.return", target=voice_target),
         ],
     )
+
+
+def summary_card(
+    *, mix_name: str, matches: int, players: Sequence[SummaryPlayer], board_url: str, look: DisciplineLook
+) -> DiscordCard:
+    """Who won a finished mix, in the balancer's order. Posted once and never re-rendered: posting again replaces it."""
+    text = "\n".join(
+        [
+            f"## {emoji('trophy')} Итог микса «{_escape(mix_name)}»",
+            f"{look.icon} {look.name} · Матчей: **{matches}** · Игроков: **{len(players)}**",
+        ]
+    )
+    # What the title leaves, less a ``-# и ещё N``.
+    budget = DISCORD_CARD_TEXT_LIMIT - _rendered_len(text) - _LISTS_OVERRUN
+    lines: list[str] = []
+    for place, player in enumerate(players, start=1):
+        line = f"{place}. **{_escape(player.name)}** · {player.wins} из {player.games}"
+        if player.rank_change is not None:
+            line += " · " + (f"{player.rank_change:+d}" if player.rank_change else "0").replace("-", "−")
+        budget -= len(line) + 1
+        if budget < 0:
+            lines.append(f"-# и ещё {len(players) - place + 1}")
+            break
+        lines.append(line)
+    return DiscordCard(accent_color=BLUE, text=text, details="\n".join(lines), rows=[[_board_button(board_url)]])

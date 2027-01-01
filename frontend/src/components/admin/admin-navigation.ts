@@ -111,7 +111,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.dashboard",
         href: "/admin",
         icon: LayoutDashboard,
-        aliases: ["issues"],
+        aliases: ["issues", "обзор", "сводка", "проблемы"],
         permissions: overviewPermissions,
         workspaceAdminVisible: true,
       },
@@ -119,7 +119,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.tournaments",
         href: "/admin/tournaments",
         icon: Trophy,
-        aliases: ["stages", "schedule"],
+        aliases: ["stages", "schedule", "турниры", "этапы", "расписание"],
         permissions: ["tournament.read"],
       },
     ],
@@ -133,7 +133,19 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         icon: UserCircle,
         // `player.read`'s cross-tournament table became the Participations tab
         // of a person's card, so the old /admin/players aliases live here now.
-        aliases: ["identities", "discord", "battletag", "twitch", "players", "participations"],
+        aliases: [
+          "identities",
+          "discord",
+          "battletag",
+          "twitch",
+          "players",
+          "participations",
+          "люди",
+          "игроки",
+          "дискорд",
+          "баттлтег",
+          "твич",
+        ],
         permissions: ["user.read"],
         // Workspace-grantable read: `user.read` is in the workspace catalog (a
         // workspace `member` holds it, `admin`/`owner` hold all of `user.*`), and
@@ -147,7 +159,17 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         href: "/admin/ranks",
         icon: Gauge,
         // "rank" belongs to Collectors; aliases are unique across the sidebar.
-        aliases: ["canon", "author ranks", "hidden rating", "effective", "sr", "mmr"],
+        aliases: [
+          "canon",
+          "author ranks",
+          "hidden rating",
+          "effective",
+          "sr",
+          "mmr",
+          "ранги",
+          "рейтинг",
+          "скрытый рейтинг",
+        ],
         // `team.update`, not `rank.read`: the table exposes each organiser's
         // private book and the seeding weight of the roster, which is the
         // roster owner's data. The endpoint gates on the same grant.
@@ -157,14 +179,26 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.teams",
         href: "/admin/teams",
         icon: Users,
-        aliases: ["rosters"],
+        aliases: ["rosters", "команды", "составы"],
         permissions: ["team.read"],
       },
       {
         title: "nav.matches",
         href: "/admin/matches",
         icon: Swords,
-        aliases: ["encounters", "match reports", "parsed maps", "logs", "results"],
+        aliases: [
+          "encounters",
+          "match reports",
+          "parsed maps",
+          "logs",
+          "results",
+          "матчи",
+          "встречи",
+          "отчёты",
+          "логи",
+          "результаты",
+          "таблица",
+        ],
         views: [
           { key: "encounters", label: "nav.encounters", href: "/admin/matches?view=encounters" },
           { key: "standings", label: "nav.standings", href: "/admin/matches?view=standings" },
@@ -178,6 +212,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.achievements",
         href: "/admin/achievements",
         icon: Award,
+        aliases: ["достижения", "ачивки"],
         permissions: ["achievement.read"],
       },
     ],
@@ -206,6 +241,17 @@ export const adminNavigationGroups: AdminNavGroup[] = [
           "obs",
           "scenes",
           "overlay",
+          "настройки сообщества",
+          "дивизионы",
+          "балансировщик",
+          "статусы",
+          "подроли",
+          "брендинг",
+          "оформление",
+          "домен",
+          "подписки",
+          "сцены",
+          "оверлей",
         ],
         views: [
           { key: "overview", label: "nav.overview", href: "/admin/settings" },
@@ -226,6 +272,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.members",
         href: "/admin/members",
         icon: UserCog,
+        aliases: ["участники", "команда сообщества"],
         workspaceAdminVisible: true,
       },
     ],
@@ -249,6 +296,13 @@ export const adminNavigationGroups: AdminNavGroup[] = [
           "log names",
           "translations",
           "alias queue",
+          "игровой контент",
+          "персонажи",
+          "герои",
+          "карты",
+          "режимы",
+          "нераспознанные названия",
+          "переводы",
         ],
         views: [
           { key: "heroes", label: "nav.characters", href: "/admin/content/heroes" },
@@ -268,7 +322,19 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         // all three collectors. `globalOnly` belongs to the streams prefix in
         // `adminRoutePermissions`, not to this menu entry: a workspace-scoped
         // `rank.read` holder still has a collector to look at.
-        aliases: ["rank", "subscriptions", "boosty", "streams", "poller", "live", "overfast"],
+        aliases: [
+          "rank",
+          "subscriptions",
+          "boosty",
+          "streams",
+          "poller",
+          "live",
+          "overfast",
+          "сборщики",
+          "сбор рангов",
+          "стримы",
+          "трансляции",
+        ],
         views: [
           { key: "rank", label: "nav.ranks", href: "/admin/collectors/rank" },
           { key: "subscriptions", label: "nav.subscriptions", href: "/admin/collectors/subscriptions" },
@@ -281,7 +347,21 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         href: "/admin/access",
         activePrefix: "/admin/access",
         icon: Shield,
-        aliases: ["staff", "roles", "permissions", "api keys", "sessions", "oauth", "accounts"],
+        aliases: [
+          "staff",
+          "roles",
+          "permissions",
+          "api keys",
+          "sessions",
+          "oauth",
+          "accounts",
+          "доступ",
+          "роли",
+          "права",
+          "ключи api",
+          "сессии",
+          "аккаунты",
+        ],
         views: accessSectionViews,
         permissions: accessAdminPermissions,
         workspaceAdminVisible: true,
@@ -290,13 +370,14 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.workspaces",
         href: "/admin/workspaces",
         icon: Building2,
+        aliases: ["воркспейсы", "сообщества"],
         workspaceAdminVisible: true,
       },
       {
         title: "nav.announcements",
         href: "/admin/announcements",
         icon: Megaphone,
-        aliases: ["announcement", "banner", "notice", "broadcast"],
+        aliases: ["announcement", "banner", "notice", "broadcast", "объявления", "новость", "баннер", "рассылка"],
         permissions: ["announcement.read"],
         workspaceAdminVisible: true,
       },
@@ -304,7 +385,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.notifications",
         href: "/admin/notifications",
         icon: Bell,
-        aliases: ["notification", "inbox", "retire", "registration approved"],
+        aliases: ["notification", "inbox", "retire", "registration approved", "уведомления", "входящие"],
         permissions: ["notification.read"],
         workspaceAdminVisible: true,
       },
@@ -312,7 +393,15 @@ export const adminNavigationGroups: AdminNavGroup[] = [
         title: "nav.auditLog",
         href: "/admin/audit",
         icon: History,
-        aliases: ["audit", "who changed this", "change log", "trail"],
+        aliases: [
+          "audit",
+          "who changed this",
+          "change log",
+          "trail",
+          "журнал действий",
+          "кто изменил",
+          "история изменений",
+        ],
         permissions: ["audit.read"],
         workspaceAdminVisible: true,
       },
@@ -474,10 +563,14 @@ export function getVisibleAdminNavigationGroups(
 /**
  * Search haystack for the admin command palette (D11): the entry's translated
  * label, so a query in the reader's language finds it, plus its aliases.
+ *
+ * cmdk compares letters, and most people type «ё» as «е»: a text with «ё»
+ * carries both spellings.
  */
 export function adminNavItemSearchValue(
   label: string,
   item: Pick<AdminNavItem, "aliases">,
 ): string {
-  return [label, ...(item.aliases ?? [])].join(" ");
+  const text = [label, ...(item.aliases ?? [])].join(" ");
+  return /ё/i.test(text) ? `${text} ${text.replace(/ё/g, "е").replace(/Ё/g, "Е")}` : text;
 }

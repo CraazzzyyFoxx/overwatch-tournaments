@@ -167,6 +167,17 @@ describe("notification destinations", () => {
     }
   });
 
+  it("opens the mix that starts soon on the platform host", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://platform.test");
+    const { notificationHref: platformHref } = await import("@/lib/notifications/href");
+    const soon = { ...item, kind: "mix.soon", workspace_id: 5 };
+    expect(platformHref({ ...soon, payload: { custom_game_id: 12, mix_name: "Friday" } })).toBe(
+      "https://platform.test/balancer/mix/12"
+    );
+    expect(platformHref({ ...soon, payload: { custom_game_id: "12" } })).toBeNull();
+  });
+
   it("rejects malformed IDs instead of coercing wire values into routes", () => {
     for (const tournament_id of [
       undefined,

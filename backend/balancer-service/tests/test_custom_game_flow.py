@@ -160,7 +160,7 @@ class _HostPrefs:
         self.rows[user_id] = SimpleNamespace(
             user_id=user_id,
             config_json=fields.get("config_json", {}),
-            points_per_win=fields.get("points_per_win"),
+            points_by_discipline=fields.get("points_by_discipline", {}),
             rating_mode=fields.get("rating_mode", "points"),
             hero_ban_presets=fields.get("hero_ban_presets", {}),
             formation_defaults=fields.get("formation_defaults", {}),
@@ -334,7 +334,7 @@ class MixFlowTests(IsolatedAsyncioTestCase):
         )
 
     async def test_a_whole_mix_from_create_to_close(self) -> None:
-        self.host_prefs.save(9, points_per_win=25)
+        self.host_prefs.save(9, points_by_discipline={"overwatch": 25})
 
         game = await self.service.create(
             self.session,

@@ -79,6 +79,7 @@ __all__ = (
     "FAVORITE_PLAYERS_SHOWN",
     "FavoritePlayersPayload",
     "MixRoomOpenedPayload",
+    "MixSoonPayload",
     "NotificationGroup",
     "PersonalNotification",
     "PredictionsOpenedPayload",
@@ -397,6 +398,15 @@ class MixRoomOpenedPayload(_Payload):
     lobby: str = Field(pattern=r"^[A-F]$")
 
 
+class MixSoonPayload(_Payload):
+    """``mix.soon``: half an hour before a mix somebody signed up for. Named ``scheduled_at`` like a match's time, so the
+    bell and the bot print it as one; the link is ``/balancer/mix/{custom_game_id}``."""
+
+    custom_game_id: int
+    mix_name: str
+    scheduled_at: datetime
+
+
 class PredictionsOpenedPayload(_Payload):
     """``predictions.opened``: the channel post that the podium may be predicted. ``teams`` is how many there are;
     ``playoff`` marks the second prediction, made between the group and the playoff."""
@@ -534,6 +544,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "encounter.on_air": EncounterOnAirPayload,
     "mix.ban_room_opened": MixRoomOpenedPayload,
     "mix.draft_started": MixRoomOpenedPayload,
+    "mix.soon": MixSoonPayload,
     "recap.ready": RecapReadyPayload,
     "predictions.opened": PredictionsOpenedPayload,
     "predictions.settled": PredictionsSettledPayload,
@@ -584,6 +595,7 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "encounter.report_disputed": "matches",
     "mix.ban_room_opened": "matches",
     "mix.draft_started": "matches",
+    "mix.soon": "matches",
     "encounter.dispute_review": "staff",
     "team_invite.received": "team",
     "team_invite.answered": "team",

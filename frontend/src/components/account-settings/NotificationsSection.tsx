@@ -137,7 +137,7 @@ export default function NotificationsSection() {
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" aria-busy={preferencesQuery.isLoading}>
       {/* Not an error: the switches keep their meaning, the messages simply
           have nowhere to go until a Discord account is linked — and that is
           one tab away rather than on this one. A dashed note, so it sits

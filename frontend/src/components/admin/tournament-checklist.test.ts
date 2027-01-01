@@ -9,6 +9,7 @@ import en from "@/i18n/messages/en.json";
 
 import {
   buildChecklist,
+  openChecklistItems,
   pickNextAction,
   type ChecklistContext,
   type ChecklistItem,
@@ -89,6 +90,7 @@ function ctx(overrides: Partial<ChecklistContext> = {}): ChecklistContext {
     basePath: "/admin/tournaments/7",
     status: "live",
     hasChallongeSource: false,
+    isHidden: false,
     ...overrides
   };
 }
@@ -134,6 +136,20 @@ describe("buildChecklist", () => {
       "results",
       "logs"
     ]);
+  });
+
+  it("asks to publish a hidden tournament until it is over", () => {
+    const hidden = (status: TournamentStatus) => buildChecklist(readiness(), ctx({ status, isHidden: true }), t);
+
+    expect(byKey(hidden("announcement"), "publish")).toMatchObject({
+      phase: "setup",
+      state: "todo",
+      label: "Publish the tournament",
+      href: "/admin/tournaments/7/overview"
+    });
+    expect(keys(hidden("live"))).toContain("publish");
+    expect(keys(hidden("completed"))).not.toContain("publish");
+    expect(keys(at("live"))).not.toContain("publish");
   });
 
   it("check-in is progress, never open work", () => {
@@ -272,6 +288,8 @@ describe("buildChecklist", () => {
   });
 
   it("hrefs point at final tab addresses (D20)", () => {
+    expect(byKey(at("live"), "schedule").href).toBe("/admin/tournaments/7/settings/schedule");
+    expect(byKey(at("live"), "grid").href).toBe("/admin/tournaments/7/settings/general");
     expect(byKey(at("live"), "registrations_reviewed").href).toBe("/admin/tournaments/7/registration/entries");
     expect(byKey(at("live"), "pool_ready").href).toBe("/admin/tournaments/7/teams/roster");
     expect(byKey(at("live"), "stages").href).toBe("/admin/tournaments/7/bracket");
@@ -289,6 +307,18 @@ describe("pickNextAction", () => {
   it("falls back to the first to-do, and to nothing when all is done", () => {
     expect(pickNextAction(at("live", { grid_selected: false, registrations_pending: 0 }))?.key).toBe("grid");
     expect(pickNextAction(at("completed"))).toBeUndefined();
+  });
+
+  it("leaves publishing to its own button and out of what is missing", () => {
+    const items = buildChecklist(
+      readiness({ grid_selected: false, registrations_pending: 0 }),
+      ctx({ status: "announcement", isHidden: true }),
+      t
+    );
+
+    expect(openChecklistItems(items).map((item) => item.key)).toEqual(["grid"]);
+    expect(pickNextAction(items)?.key).toBe("grid");
+    expect(pickNextAction(items.filter((item) => item.key === "publish"))).toBeUndefined();
   });
 
   it("never points a completed tournament back at registration", () => {

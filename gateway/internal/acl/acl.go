@@ -39,6 +39,7 @@ type VisibilityChecker interface {
 	EncounterOwner(ctx context.Context, encounterID int64) (tournamentID int64, mix bool, found bool, err error)
 	DraftSessionOwner(ctx context.Context, sessionID int64) (tournamentID int64, mix bool, found bool, err error)
 	RoomSpectatorRead(ctx context.Context, roomKind string, refID int64) (bool, error)
+	MixWorkspace(ctx context.Context, roomKind string, refID int64) (workspaceID int64, hidden bool, found bool, err error)
 }
 
 // Pattern is a segment matcher for realtime topics. "*" matches exactly one
@@ -102,7 +103,7 @@ func New(resolver WorkspaceResolver, members MembershipChecker, vis VisibilityCh
 	// below; a separate registration would be dead code the first-match loop
 	// never reaches.
 	r.register("tournament:*:bracket", r.allowSpectateTournament)     // public unless hidden
-	r.register("draft:*:board", r.allowSpectateDraft)                 // a mix's draft is public; a tournament's unless hidden
+	r.register("draft:*:board", r.allowSpectateDraft)                 // public unless its tournament or its mix's community is hidden
 	r.register("encounter:*:map-veto", r.allowSpectateEncounter)      // public unless hidden
 	r.register("encounter:*:pick-ban:hero", r.allowSpectateEncounter) // public unless hidden
 	// The two chat rooms. Participants always; everyone who may already watch
@@ -155,8 +156,8 @@ func (r *Registry) allowSpectateTournament(ctx context.Context, user *auth.User,
 	return r.allowSpectate(ctx, user, tournamentID)
 }
 
-// allowSpectateEncounter gates encounter:<id>:{map-veto,pick-ban:hero}: a mix match's room is public (spec §4.4), a
-// tournament encounter's follows its tournament's hidden-visibility rule.
+// allowSpectateEncounter gates encounter:<id>:{map-veto,pick-ban:hero}: a mix match's room follows allowSpectateMix, a
+// tournament encounter's its tournament's hidden-visibility rule.
 func (r *Registry) allowSpectateEncounter(ctx context.Context, user *auth.User, groups []string) (bool, error) {
 	if len(groups) == 0 {
 		return false, nil
@@ -170,13 +171,13 @@ func (r *Registry) allowSpectateEncounter(ctx context.Context, user *auth.User, 
 		return false, err
 	}
 	if mix {
-		return true, nil
+		return r.allowSpectateMix(ctx, user, "encounter", encounterID)
 	}
 	return r.allowSpectate(ctx, user, tournamentID)
 }
 
 // allowSpectateDraft gates draft:<session_id>:board, the draft board of a tournament or of a mix lobby (spec §9.6): a
-// mix draft is public (spec §4.4), a tournament draft follows its tournament's hidden-visibility rule.
+// mix draft follows allowSpectateMix, a tournament draft its tournament's hidden-visibility rule.
 func (r *Registry) allowSpectateDraft(ctx context.Context, user *auth.User, groups []string) (bool, error) {
 	if len(groups) == 0 {
 		return false, nil
@@ -190,9 +191,25 @@ func (r *Registry) allowSpectateDraft(ctx context.Context, user *auth.User, grou
 		return false, err
 	}
 	if mix {
-		return true, nil
+		return r.allowSpectateMix(ctx, user, "draft", sessionID)
 	}
 	return r.allowSpectate(ctx, user, tournamentID)
+}
+
+// allowSpectateMix gates what a mix shows its spectators: public (spec §4.4), unless its community is hidden -- then
+// its members' and superusers' only, the REST side's ensure_workspace_viewable.
+func (r *Registry) allowSpectateMix(ctx context.Context, user *auth.User, roomKind string, refID int64) (bool, error) {
+	workspaceID, hidden, found, err := r.vis.MixWorkspace(ctx, roomKind, refID)
+	if err != nil || !found {
+		return false, err
+	}
+	if !hidden || isSuperuser(user) {
+		return true, nil
+	}
+	if user == nil || !keyInScope(user, workspaceID, true) {
+		return false, nil
+	}
+	return r.members.IsWorkspaceMember(ctx, user.ID, workspaceID)
 }
 
 // allowEncounterChat gates encounter:<id>:chat. A mix match's chat (spec §4.4) is its seated players' and its
@@ -219,6 +236,10 @@ func (r *Registry) allowEncounterChat(ctx context.Context, user *auth.User, grou
 		// seat in its room.
 		if user == nil || user.APIKeyWorkspaceID != 0 {
 			return false, nil
+		}
+		// A seat outlives a membership: whoever left a hidden community is out.
+		if ok, err := r.allowSpectateMix(ctx, user, "encounter", encounterID); err != nil || !ok {
+			return false, err
 		}
 		return r.members.IsMixRoomMember(ctx, user.ID, encounterID)
 	}
@@ -265,6 +286,10 @@ func (r *Registry) allowDraftChat(ctx context.Context, user *auth.User, groups [
 	// Every participant grant below belongs to the draft's workspace; a key
 	// from elsewhere, or in a mix (which belongs to none), only spectates.
 	if mix {
+		// Before the grants: a seat outlives a membership, and whoever left a hidden community is out.
+		if ok, err := r.allowSpectateMix(ctx, user, "draft", sessionID); err != nil || !ok {
+			return false, err
+		}
 		if user != nil && user.APIKeyWorkspaceID != 0 {
 			user = nil
 		}
@@ -290,8 +315,8 @@ func (r *Registry) allowDraftChat(ctx context.Context, user *auth.User, groups [
 				return true, nil
 			}
 		}
-		// A mix draft's chat is public while its spectator read is on (spec §4.4); it has no workspace staff or
-		// hidden-tournament gate to consult.
+		// A mix draft's chat is its spectators' while its spectator read is on (spec §4.4); it has no workspace
+		// staff to let in.
 		return r.vis.RoomSpectatorRead(ctx, "draft", sessionID)
 	}
 	return r.allowRoomChat(ctx, user, "draft", sessionID, tournamentID)

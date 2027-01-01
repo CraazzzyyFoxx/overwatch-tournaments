@@ -3,7 +3,7 @@
 import { Fragment, useId, type ReactNode } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Map as MapIcon, Swords, Users, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleCheck, Map as MapIcon, Swords, Users, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { LINKABLE_BLOCKERS, lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
@@ -35,7 +35,16 @@ import type { DisciplineDescriptor } from "@/types/discipline.types";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
-import { hostName, lobbyViews, mixDay, mixPicture, weekdayNames, type LobbyView, type PlayDays } from "./mix-activity";
+import {
+  hostName,
+  lobbyViews,
+  mixDay,
+  mixPicture,
+  startText,
+  weekdayNames,
+  type LobbyView,
+  type PlayDays
+} from "./mix-activity";
 
 /**
  * How often an open mix is read again while the page is on screen. Realtime topics are for a community's members, and
@@ -177,6 +186,7 @@ type StageProps = {
 
 function OpenStage({ game, titleId, community, gameMarks }: Readonly<StageProps>) {
   const t = useTranslations("mixes.stage");
+  const tStart = useTranslations("mixes.start");
   const format = useFormatter();
   const now = useMinuteClock();
   const detail = useQuery({
@@ -210,11 +220,17 @@ function OpenStage({ game, titleId, community, gameMarks }: Readonly<StageProps>
             community ? <Community key="community" workspace={community} /> : null,
             gameMarks ? <GameLabel key="game" code={game.discipline} games={gameMarks} /> : null,
             t("hostedBy", { name: hostName(game) }),
-            game.created_at && now !== null ? t("created", { time: formatRelative(format, game.created_at, now) }) : null
+            // When it was put up says nothing beside when it begins.
+            !game.starts_at && game.created_at && now !== null
+              ? t("created", { time: formatRelative(format, game.created_at, now) })
+              : null
           ]}
         />
       </StageName>
       <Facts>
+        {game.starts_at ? (
+          <Fact icon={CalendarClock}>{tStart("at", { date: startText(format, game.starts_at) })}</Fact>
+        ) : null}
         <Fact icon={Users}>{t.rich("signedUp", { count: game.roster_count, b: bold })}</Fact>
         {game.matches_count > 0 ? (
           <Fact icon={Swords}>{t.rich("played", { count: game.matches_count, b: bold })}</Fact>
@@ -234,7 +250,8 @@ function SignUp({ game }: Readonly<{ game: CustomGameListItem }>) {
   const self = useTranslations("mixes.self");
   const failed = useTranslations("mixes.failed");
   const queryClient = useQueryClient();
-  const { status } = useAuthProfile();
+  const { status, user } = useAuthProfile();
+  const accountId = user?.id ?? null;
   const signIn = useSignIn();
   const openAccountSettings = useAccountSettingsModalStore((store) => store.open);
   const signedIn = status === "authenticated";
@@ -242,7 +259,7 @@ function SignUp({ game }: Readonly<{ game: CustomGameListItem }>) {
   const open = game.self_signup !== "closed";
 
   const mine = useQuery({
-    queryKey: customGameKeys.me(game.workspace_id, game.id),
+    queryKey: customGameKeys.me(game.workspace_id, game.id, accountId),
     queryFn: () => customGameService.getMySeat(game.workspace_id, game.id),
     enabled: signedIn,
     refetchInterval: OPEN_REFRESH_MS,
@@ -251,8 +268,10 @@ function SignUp({ game }: Readonly<{ game: CustomGameListItem }>) {
   });
   const join = useMutation({
     mutationFn: () => customGameService.joinMix(game.workspace_id, game.id),
-    onSuccess: (state) => {
-      queryClient.setQueryData(customGameKeys.me(game.workspace_id, game.id), state);
+    // The account that pressed, whoever is signed in by the time the answer comes.
+    onMutate: () => accountId,
+    onSuccess: (state, _input, account) => {
+      queryClient.setQueryData(customGameKeys.me(game.workspace_id, game.id, account), state);
       void queryClient.invalidateQueries({ queryKey: customGameKeys.lists(game.workspace_id) });
       void queryClient.invalidateQueries({ queryKey: customGameKeys.stage(game.workspace_id, game.id) });
     },
@@ -507,6 +526,8 @@ function NextMix({ days, hosts }: Readonly<{ days: PlayDays; hosts: MixHost[] }>
 
 function MoreCard({ game, community }: Readonly<{ game: CustomGameListItem; community?: WorkspaceAvatarSource }>) {
   const t = useTranslations("mixes.stage");
+  const tStart = useTranslations("mixes.start");
+  const format = useFormatter();
   const picture = useMixPicture(game);
   const state = mixState(game);
   return (
@@ -516,7 +537,14 @@ function MoreCard({ game, community }: Readonly<{ game: CustomGameListItem; comm
       state={state ? t(state.text) : undefined}
       hue={state?.hue}
       name={game.name}
-      line={[community?.name, t("hostedBy", { name: hostName(game) })].filter(Boolean).join(" · ")}
+      // The start goes first: a narrow card cuts the end of the line.
+      line={[
+        game.starts_at ? tStart("at", { date: startText(format, game.starts_at) }) : null,
+        community?.name,
+        t("hostedBy", { name: hostName(game) })
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     />
   );
 }

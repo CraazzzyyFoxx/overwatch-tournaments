@@ -37,6 +37,7 @@ __all__ = (
     "INVITATION_KIND",
     "PENDING_TTL",
     "SIGNUP_SLOT",
+    "SUMMARY_SLOT",
     "delete_commands",
     "effective_status",
     "emit_changed",
@@ -82,6 +83,8 @@ _MIX_PREFIX = "mix:"
 
 #: The slot of a mix's live signup card; lineup cards are :func:`lineup_slot`.
 SIGNUP_SLOT = "signup"
+#: The slot of a finished mix's summary: one message, replaced when it is posted again and never edited.
+SUMMARY_SLOT = "summary"
 
 
 def mix_subject(custom_game_id: int) -> str:

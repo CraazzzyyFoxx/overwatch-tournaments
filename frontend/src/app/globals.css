@@ -664,6 +664,15 @@
   }
 }
 
+/* The settings row a search just opened (`revealSetting`). Static on purpose: it shows the same with reduced motion. */
+[data-setting-found] {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 4px;
+}
+[data-setting][data-setting-found] {
+  border-radius: 4px;
+}
+
 @media (max-width: 767px) {
   :root:has([data-bottom-nav]) {
     --aqt-bottom-nav-h: calc(56px + env(safe-area-inset-bottom));

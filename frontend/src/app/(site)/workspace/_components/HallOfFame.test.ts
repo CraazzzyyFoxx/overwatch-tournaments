@@ -53,13 +53,13 @@ beforeEach(() => {
   reads.profiles = [];
 });
 
-async function render(game: PageGame | null, profileGame: string | null) {
+async function render(game: PageGame | null, profileGame: string | null, workspace = WORKSPACE) {
   // The podium is an async server component: prerender waits for it as the RSC render would.
   const { prelude } = await prerender(
     createElement(
       NextIntlClientProvider,
       { locale: "en", messages, timeZone: "UTC", now: new Date("2026-01-01T00:00:00Z") },
-      await HallOfFame({ workspace: WORKSPACE, game, profileGame })
+      await HallOfFame({ workspace, game, profileGame })
     )
   );
   const root = document.createElement("div");
@@ -88,4 +88,10 @@ it("reads no leaders for an invalid game but keeps the community's totals", asyn
   expect(reads.champions).toEqual([]);
   expect(root.querySelector('a[href="/users/Askhay-21578"]')).toBeNull();
   expect(root.textContent).toContain(messages.site.kpi.players);
+});
+
+it("reads a hidden community's top as the viewer", async () => {
+  await render({ kind: "all" }, "overwatch", { ...WORKSPACE, is_hidden: true });
+
+  expect(reads.champions).toEqual([[null, { workspaceId: 5, asViewer: true }]]);
 });

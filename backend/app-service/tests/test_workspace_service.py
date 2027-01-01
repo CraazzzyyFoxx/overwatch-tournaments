@@ -17,6 +17,7 @@ from shared.disciplines import discipline
 from shared.repository.workspace import WorkspaceRepository
 from shared.services.cache_generations import current
 from shared.services.realtime import Resource, resource_generation
+from shared.services.realtime.emit import _STAGED_KEY
 from shared.testing import create_test_async_engine
 from src.schemas.workspace import WorkspaceCreate, WorkspaceListItem, WorkspaceRead, WorkspaceUpdate
 from src.services.workspace import registry
@@ -240,6 +241,33 @@ class WorkspaceVisibilityCacheTests(IsolatedAsyncioTestCase):
         self.assertFalse(await self._update(workspace, is_hidden=True))
         self.assertFalse(await self._update(workspace, name="renamed"))
         self.assertTrue(await self._update(workspace, is_hidden=False))
+
+    async def test_hiding_or_showing_a_workspace_tells_the_gateway_with_the_commit(self) -> None:
+        """``ws.TopicRevoker`` keys off this very topic: without it, whoever watches a tournament or a mix of the
+        workspace keeps receiving it after it is hidden. Staged before the commit, so a rollback announces nothing."""
+        workspace = models.Workspace(id=1, slug="w", name="w", is_hidden=False, disciplines_enabled=["overwatch"])
+
+        async def topics(**fields: object) -> list[str]:
+            info: dict = {}
+            announced: list[str] = []
+
+            async def commit() -> None:
+                staged = info.get(_STAGED_KEY)
+                announced.extend(
+                    scope.domain_topic(event.domain) for scope, event, _ in (staged.domain if staged else ())
+                )
+
+            session = Mock(
+                commit=commit, flush=AsyncMock(), refresh=AsyncMock(), sync_session=SimpleNamespace(info=info)
+            )
+            with patch.object(registry.workspace_service, "get_by_id", AsyncMock(return_value=workspace)):
+                await registry._svc_update(session, 1, WorkspaceUpdate(**fields), {})
+            return announced
+
+        self.assertEqual(["workspace:1:visibility"], await topics(is_hidden=True))
+        self.assertEqual([], await topics(is_hidden=True))
+        self.assertEqual([], await topics(name="renamed"))
+        self.assertEqual(["workspace:1:visibility"], await topics(is_hidden=False))
 
     async def test_a_failed_bump_never_fails_the_committed_write(self) -> None:
         workspace = models.Workspace(id=1, slug="w", name="w", is_hidden=False, disciplines_enabled=["overwatch"])
