@@ -1,4 +1,4 @@
-"""A hidden workspace on player profiles, through the RPC handlers on real PostgreSQL.
+"""A hidden workspace on player profiles and in the lists, through the RPC handlers on real PostgreSQL.
 
 One rolled-back transaction. ``player`` and ``mate`` beat ``rival`` 2-1 in one tournament of a public workspace and in one
 of a hidden workspace, with the same character and map; everything of the hidden one is named ``secret-…``.
@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.models.achievements.achievement import AchievementEvaluationResult, AchievementRule
+from shared.repository import CatalogRoleRepository
 from shared.services.realtime import Resource, resource_generation
 from shared.services.user_cache import invalidate_after_commit
 from shared.testing import create_test_async_engine, ensure_test_postgres
@@ -49,6 +50,17 @@ READS: dict[str, dict[str, Any]] = {
     "users.compare": {},
     "users.compare_characters": {"baseline": "target_user"},
     "achievements.user": {"entities": ["tournaments", "matches"], "include_locked": True},
+}
+
+
+# Every list that takes a workspace.
+LISTS: dict[str, dict[str, Any]] = {
+    "users.overview": {},
+    "users.overview_stats": {},
+    "users.overview_catalog": {},
+    "achievements.list": {"entities": ["count"]},
+    "statistics.champion": {"sort": "value", "order": "desc"},
+    "statistics.winrate": {"sort": "value", "order": "desc"},
 }
 
 
@@ -485,6 +497,280 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         self.assertEqual(
             (teammate["user"]["id"], teammate["tournaments"], teammate["winrate"]), (self.users["second"], 2, 0)
         )
+
+    async def _rule(self, workspace_id: int, slug: str, earners: list[str]) -> int:
+        rule = await self._add(
+            AchievementRule(
+                workspace_id=workspace_id,
+                slug=slug,
+                name=slug,
+                description_ru="ru",
+                description_en="en",
+                discipline=OW,
+                category="overall",
+                scope="global",
+                grain="user",
+                condition_tree={},
+                depends_on=[],
+                enabled=True,
+                rule_version=1,
+            )
+        )
+        for key in earners:
+            member = await self.session.scalar(
+                sa.select(models.WorkspaceMember.id).where(
+                    models.WorkspaceMember.workspace_id == workspace_id,
+                    models.WorkspaceMember.player_id == self.users[key],
+                )
+            )
+            await self._add(
+                AchievementEvaluationResult(
+                    achievement_rule_id=rule.id,
+                    workspace_member_id=member,
+                    qualified_at=datetime.now(UTC),
+                    rule_version=1,
+                )
+            )
+        return rule.id
+
+    async def _seed_loner(self) -> None:
+        """A player of the hidden community alone, who won four tournaments there."""
+        self.users["loner"] = (await self._add(models.User(name=f"zz{self.tag}-loner"))).id
+        member = await self._add(models.WorkspaceMember(workspace_id=self.hidden, player_id=self.users["loner"]))
+        for index in range(4):
+            tournament, teams, _ = await self._duel(self.hidden, f"{self.secret}-{index}", [(member.id, 1)])
+            await self._add(
+                models.ParticipantResult(
+                    tournament_id=tournament.id,
+                    workspace_member_id=member.id,
+                    final_team_id=teams[0].id,
+                    placement=1,
+                    field_size=2,
+                )
+            )
+
+    async def _list(self, name: str, scope: object, identity: dict | None = None, **params: Any) -> dict:
+        query = {"discipline": OW, "workspace_id": scope} | LISTS[name] | params
+        data: dict[str, Any] = {"query": build_query(query)}
+        if identity is not None:
+            data["identity"] = identity
+        response = await self.rpc.call(f"rpc.stats.{name}", data)
+        assert response["ok"], (name, response)
+        return response["data"]
+
+    async def _open_the_hidden_community(self) -> None:
+        await self.session.execute(
+            sa.update(models.Workspace).where(models.Workspace.id == self.hidden).values(is_hidden=False)
+        )
+        await self.session.commit()
+        await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_DETAIL))
+
+    async def test_the_hidden_communitys_lists_are_empty_but_for_its_members(self) -> None:
+        await self._seed_loner()
+        await self.session.commit()
+        outsider = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.public}]}
+        member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
+        superuser = {"user_id": 1, "is_active": True, "is_superuser": True}
+        totals = {
+            "users.overview": 4,
+            "users.overview_stats": 4,
+            "users.overview_catalog": 4,
+            "achievements.list": 2,
+            "statistics.champion": 1,
+            "statistics.winrate": 1,
+        }
+        # The sort whose order is cached: a member reads it first.
+        for name, params in (*((name, {}) for name in LISTS), ("users.overview", {"sort": "tournaments_count"})):
+            for identity in (member, superuser):
+                found = await self._list(name, self.hidden, identity, **params)
+                self.assertEqual(found.get("total", found.get("total_players")), totals[name], name)
+            for identity in (outsider, None):
+                found = await self._list(name, self.hidden, identity, **params)
+                self.assertFalse(any(value for key, value in found.items() if key not in ("page", "per_page")), found)
+                self.assertEqual(found, await self._list(name, 2**40, identity, **params), name)
+                # The public community is its own.
+                self.assertTrue(await self._list(name, self.public, identity, **params))
+        self.assertEqual((await self._list("users.overview", self.public))["total"], 3)
+
+    async def test_the_lists_of_all_communities_leave_the_hidden_one_out_until_it_opens(self) -> None:
+        await self._seed_loner()
+        await self.session.commit()
+        ids = {user_id: key for key, user_id in self.users.items()}
+
+        async def lists(identity: dict | None = None) -> dict[str, Any]:
+            rows = await self._list("users.overview", "all", identity, query=self.tag, sort="name", order="asc")
+            by_count = await self._list("users.overview", "all", identity, sort="tournaments_count", per_page=100)
+            stats = await self._list("users.overview_stats", "all", identity, query=self.tag)
+            logged = await self._list("users.overview", "all", identity, query=self.tag, has_logs=True)
+            catalog = await self._list("users.overview_catalog", "all", identity, query=self.tag)
+            rules = await self._list("achievements.list", "all", identity, per_page=-1)
+            boards = [
+                await self._list(f"statistics.{board}", "all", identity, per_page=-1)
+                for board in ("champion", "winrate")
+            ]
+            self.everything = json.dumps([rows, catalog, rules, *boards])
+            player = next(row for row in rows["results"] if row["id"] == self.users["player"])
+            return {
+                "directory": (rows["total"], [ids[row["id"]] for row in rows["results"]]),
+                "by tournaments": {ids[row["id"]] for row in by_count["results"] if row["id"] in ids},
+                "player": (
+                    player["tournaments_count"],
+                    player["achievements_count"],
+                    player["maps_won"],
+                    player["best_placement"],
+                    [character["playtime_seconds"] for character in player["top_characters"]],
+                ),
+                "stats": (stats["total_players"], stats["with_logs_count"], stats["avg_tournaments_per_player"]),
+                "with logs": logged["total"],
+                "catalog": catalog["total"],
+                "rules": sorted(row["slug"] for row in rules["results"] if self.tag in row["slug"]),
+                "boards": [
+                    {ids[row["id"]]: row["value"] for row in board["results"] if row["id"] in ids} for board in boards
+                ],
+            }
+
+        everybody = {
+            "directory": (3, ["mate", "player", "rival"]),
+            "by tournaments": {"mate", "player", "rival"},
+            "player": (1, 1, 2, 1, [600]),
+            "stats": (3, 3, 1),
+            "with logs": 3,
+            "catalog": 3,
+            "rules": [f"open-{self.tag}-earned", f"open-{self.tag}-locked"],
+            "boards": [{"player": 1}, {}],
+        }
+        member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
+        for identity in (None, member, {"user_id": 1, "is_active": True, "is_superuser": True}):
+            self.assertEqual(await lists(identity), everybody)
+            self.assertNotIn(self.secret, self.everything)
+
+        await self._open_the_hidden_community()
+        self.assertEqual(
+            await lists(),
+            {
+                "directory": (4, ["loner", "mate", "player", "rival"]),
+                "by tournaments": {"loner", "mate", "player", "rival"},
+                "player": (2, 2, 4, 1, [1200]),
+                "stats": (4, 3, 2.5),
+                "with logs": 3,
+                "catalog": 4,
+                "rules": [
+                    f"{name}-{kind}" for name in (f"open-{self.tag}", self.secret) for kind in ("earned", "locked")
+                ],
+                "boards": [{"loner": 4, "player": 1}, {"loner": 0.67}],
+            },
+        )
+
+    async def _seed_facts_of(self, key: str, workspace_id: int) -> None:
+        """A member of the public community whose one ranked tank entry and one logged game are in ``workspace_id``."""
+        self.users[key] = (await self._add(models.User(name=f"zz{self.tag}-via{key}"))).id
+        await self._add(models.WorkspaceMember(workspace_id=self.public, player_id=self.users[key]))
+        member = await self._add(models.WorkspaceMember(workspace_id=workspace_id, player_id=self.users[key]))
+        tournament, _, encounter = await self._duel(workspace_id, f"{self.tag}-{key}", [(member.id, 1)])
+        seat = await self.session.scalar(sa.select(models.Player).where(models.Player.tournament_id == tournament.id))
+        seat.rank = 3000
+        tank = (await CatalogRoleRepository().rated_rows(self.session, discipline=OW, workspace_id=None))["tank"]
+        await self._add(models.PlayerRole(player_id=seat.id, dimension_id=tank.dimension_id, role_id=tank.id))
+        map_id = await self.session.scalar(
+            sa.select(models.CatalogEntity.id).where(models.CatalogEntity.slug == f"map-{self.tag}")
+        )
+        await self.session.run_sync(
+            lambda sync: add_observed_game(
+                sync,
+                encounter_id=encounter.id,
+                map_entity_id=map_id,
+                position=1,
+                duration_s=600,
+                scores=(1, 0),
+                observations=[(member.id, 1, None, Stat.HeroTimePlayed, 600)],
+            )
+        )
+
+    async def test_facts_of_the_hidden_community_qualify_nobody_for_another_list(self) -> None:
+        other = await self._add(models.Workspace(slug=f"other-{self.tag}", name=f"other-{self.tag}"))
+        await self._seed_facts_of("open", other.id)
+        await self._seed_facts_of("hidden", self.hidden)
+        await self.session.commit()
+        ids = {user_id: key for key, user_id in self.users.items()}
+        via = {"query": f"zz{self.tag}-via"}
+        ranked = await self._list("users.overview", other.id, **via)
+        division = ranked["results"][0]["roles"][0]["division"]
+        filters = {
+            "has_logs": {"has_logs": True},
+            "role": {"role": json.dumps({"dimension": "player_role", "role": "tank"})},
+            "divisions": {"divisions": [division]},
+        }
+
+        async def found(scope: object, identity: dict | None = None, **params: Any) -> list[Any]:
+            rows = await self._list("users.overview", scope, identity, **via, **params)
+            ordered = await self._list("users.overview", scope, identity, **via, **params, sort="tournaments_count")
+            catalog = await self._list("users.overview_catalog", scope, identity, **via, **params)
+            stats = await self._list("users.overview_stats", scope, identity, **via, **params)
+            cards = [card for letter in catalog["letters"] for card in letter["users"]]
+            names = [
+                sorted(ids[row["id"]] for row in listed) for listed in (rows["results"], ordered["results"], cards)
+            ]
+            self.assertEqual(names, [names[0]] * 3)
+            self.assertEqual({rows["total"], catalog["total"], stats["total_players"]}, {len(names[0])})
+            return [names[0], stats["with_logs_count"], stats["division_counts"]]
+
+        one = [{"division": division, "count": 1}]
+        member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
+        for scope in (self.public, "all"):
+            with self.subTest(scope=scope, filter=None):
+                self.assertEqual(await found(scope), [["hidden", "open"], 1, one])
+            # A visible community's facts still count in another's list.
+            for name, params in filters.items():
+                with self.subTest(scope=scope, filter=name):
+                    self.assertEqual(await found(scope, **params), [["open"], 1, one])
+        # The hidden community's own list, for its member, reads its own facts.
+        for name, params in filters.items():
+            with self.subTest(scope="hidden", filter=name):
+                self.assertEqual(await found(self.hidden, member, **params), [["hidden"], 1, one])
+
+    async def test_a_name_only_the_hidden_community_has_does_not_hold_back_the_similar_ones(self) -> None:
+        for name, workspace_id in (("nightfall", self.hidden), ("nightfell", self.public)):
+            user = await self._add(models.User(name=f"{name}{self.tag[:4]}"))
+            await self._add(models.WorkspaceMember(workspace_id=workspace_id, player_id=user.id))
+        await self.session.commit()
+
+        async def search() -> list[str]:
+            rows = await self._list("users.overview", "all", query=f"nightfall{self.tag[:4]}")
+            return [row["name"] for row in rows["results"]]
+
+        self.assertEqual(await search(), [f"nightfell{self.tag[:4]}"])
+        await self._open_the_hidden_community()
+        self.assertEqual(await search(), [f"nightfall{self.tag[:4]}"])
+
+    async def test_an_achievement_of_the_hidden_community_is_its_members_alone(self) -> None:
+        # The hidden copy is the older one, and the catalogue shows a rule's oldest copy.
+        slug = f"shared-{self.tag}"
+        hidden = await self._rule(self.hidden, slug, ["rival"])
+        public = await self._rule(self.public, slug, ["player", "mate"])
+        await self.session.commit()
+        member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
+
+        async def one(rule_id: int, identity: dict | None, **query: Any) -> tuple[Any, list[int]]:
+            data = {"id": rule_id, "query": build_query({"entities": ["count"], **query}), "identity": identity}
+            rule = await self.rpc.call("rpc.stats.achievements.get", data)
+            earners = (await self.rpc.call("rpc.stats.achievements.users", data))["data"]
+            self.assertEqual(earners["total"], len(earners["results"]))
+            count = rule["data"]["count"] if rule["ok"] else rule["error"]["code"]
+            return count, sorted(row["user"]["id"] for row in earners["results"])
+
+        player, mate, rival = (self.users[key] for key in ("player", "mate", "rival"))
+        for scope in ({}, {"workspace_id": "all"}, {"workspace_id": self.hidden}, {"workspace_id": self.public}):
+            self.assertEqual(await one(hidden, None, **scope), ("not_found", []))
+            self.assertEqual(await one(hidden, {"user_id": 2, "is_active": True}, **scope), ("not_found", []))
+        self.assertEqual(await one(hidden, None), await one(2**40, None))
+        self.assertEqual(await one(hidden, member), (1, [rival]))
+        self.assertEqual(await one(hidden, member, workspace_id="all"), (3, [player, mate, rival]))
+        for identity in (None, member):
+            self.assertEqual(await one(public, identity), (2, [player, mate]))
+            self.assertEqual(await one(public, identity, workspace_id="all"), (2, [player, mate]))
+
+        listed = await self._list("achievements.list", "all", per_page=-1)
+        self.assertEqual([(row["id"], row["count"]) for row in listed["results"] if row["slug"] == slug], [(public, 2)])
 
     async def test_one_tournament_of_the_hidden_community_is_not_found_by_outsiders(self) -> None:
         for name in ("users.tournament", "users.tournament_encounters", "users.tournament_leaderboard"):

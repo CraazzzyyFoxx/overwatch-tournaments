@@ -69,6 +69,7 @@ type fakeVis struct {
 	draftTID      int64
 	draftFound    bool
 	draftMix      bool
+	mixHidden     bool
 	spectatorRead bool
 	err           error
 }
@@ -91,6 +92,10 @@ func (f fakeVis) DraftSessionOwner(context.Context, int64) (int64, bool, bool, e
 
 func (f fakeVis) RoomSpectatorRead(context.Context, string, int64) (bool, error) {
 	return f.spectatorRead, f.err
+}
+
+func (f fakeVis) MixWorkspace(context.Context, string, int64) (int64, bool, bool, error) {
+	return 3, f.mixHidden, f.encMix || f.draftMix, f.err
 }
 
 // visibleVis: a real, non-hidden tournament (public spectating stays open).
@@ -315,6 +320,51 @@ func TestAllow_MixEncounterRoom(t *testing.T) {
 				t.Fatalf("Allow(chat) = %v (err=%v), want %v", ok, err, tc.want)
 			}
 		})
+	}
+}
+
+// A hidden community's mix shows its rooms to its members only, a key to its own community's alone.
+func TestAllow_HiddenCommunityMixRooms(t *testing.T) {
+	ctx := context.Background()
+	hidden := fakeVis{encFound: true, encMix: true, draftFound: true, draftMix: true, mixHidden: true, spectatorRead: true}
+	cases := []struct {
+		name   string
+		user   *auth.User
+		member bool
+		want   bool
+	}{
+		{"anonymous", nil, false, false},
+		{"outsider", &auth.User{ID: 7}, false, false},
+		{"member", &auth.User{ID: 7}, true, true},
+		{"superuser", &auth.User{ID: 9, IsSuperuser: true}, false, true},
+		{"key of this community", &auth.User{ID: 7, APIKeyWorkspaceID: 3}, true, true},
+		{"key of another community", &auth.User{ID: 7, APIKeyWorkspaceID: 4}, true, false},
+	}
+	for _, topic := range []string{"encounter:5:pick-ban:hero", "encounter:5:map-veto", "draft:5:board", "draft:5:chat"} {
+		for _, tc := range cases {
+			t.Run(topic+" "+tc.name, func(t *testing.T) {
+				members := &fakeMembers{member: tc.member}
+				ok, err := New(fakeResolver{}, members, hidden).Allow(ctx, tc.user, topic)
+				if err != nil || ok != tc.want {
+					t.Fatalf("Allow = %v (err=%v), want %v", ok, err, tc.want)
+				}
+				if tc.want && !isSuperuser(tc.user) && members.calls[0] != (memberCall{7, 3}) {
+					t.Fatalf("expected a membership check of the mix's community, got %v", members.calls)
+				}
+			})
+		}
+	}
+	// A seat outlives a membership: a player, captain or host who left the community reads neither chat.
+	left := &fakeMembers{mixMember: true, draftCaptain: true, draftHost: true}
+	for _, topic := range []string{"encounter:5:chat", "draft:5:chat"} {
+		if ok, err := New(fakeResolver{}, left, hidden).Allow(ctx, &auth.User{ID: 7}, topic); err != nil || ok {
+			t.Fatalf("Allow(%s) for a former member = %v (err=%v), want denied", topic, ok, err)
+		}
+	}
+	// Spectator read off closes the draft chat to members as well.
+	hidden.spectatorRead = false
+	if ok, _ := New(fakeResolver{}, &fakeMembers{member: true}, hidden).Allow(ctx, &auth.User{ID: 7}, "draft:5:chat"); ok {
+		t.Fatal("a closed draft chat must stay closed to a plain member")
 	}
 }
 

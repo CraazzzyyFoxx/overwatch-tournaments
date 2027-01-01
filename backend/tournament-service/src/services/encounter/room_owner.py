@@ -2,8 +2,8 @@
 
 D77 keeps a mix round out of every read model (``EncounterRepository``); the pick-ban, readiness and chat paths are
 the exceptions and load through here. A tournament room answers to its tournament (hidden-tournament rule,
-``match.result``); a mix room is public to watch and run by the mix's hosts. Imports no service: ``pick_ban_session``
-reads the mix config from here.
+``match.result``); a mix room is public to watch, unless its community is hidden, and run by the mix's hosts. Imports
+no service: ``pick_ban_session`` reads the mix config from here.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigItem
 from shared.repository import EncounterRepository
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.mix_hosts import is_mix_host
-from shared.services.tournament.visibility import ensure_tournament_viewable
+from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
 
 __all__ = (
     "ensure_room_organizer",
@@ -51,9 +51,12 @@ async def load_room_encounter(session: AsyncSession, encounter_id: int, *, for_u
 
 
 async def ensure_room_viewable(session: AsyncSession, auth_user: Any, encounter: Encounter) -> None:
-    """A tournament room is visible as its tournament is; a mix room to everyone (spec §4.4)."""
+    """A tournament room is visible as its tournament is; a mix room to everyone (spec §4.4), a hidden community's to
+    its members."""
     if encounter.custom_game_id is None:
         await ensure_tournament_viewable(session, auth_user, encounter.tournament_id)
+    else:
+        await ensure_workspace_viewable(session, auth_user, encounter.workspace_id, detail="Encounter not found")
 
 
 async def ensure_room_organizer(session: AsyncSession, auth_user: Any, encounter_id: int) -> int:

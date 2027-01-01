@@ -10,9 +10,10 @@ draft_seed,draft_split,draft_captain,draft_add_player,open_active,hosted_active}
 
 Writes require ``actor`` to be the host, a co-host or a superuser; the per-mix check lives in
 ``CustomGameService._writable``. The reads (``list``, ``get``, ``stats``,
-``match_history``, ``rotation``) are public: the gateway forwards no identity
-for them (``AuthNone``) and none of them inspects the caller -- a mix board is
-read out to a lobby, whose players need no account here.
+``match_history``, ``rotation``) need no account -- a mix board is read out to a
+lobby -- unless the community is hidden: then only its members read its mixes.
+An outsider gets an empty ``list`` and ``stats``, and the 404 of a missing mix
+from the rest (``_gate_community``).
 ``hard_delete`` additionally requires workspace admin
 (``_require_workspace_admin``). Every request body is validated by a
 Pydantic model in ``src.schemas.custom_game`` before it reaches a use case --
@@ -20,7 +21,9 @@ nothing here hand-parses a dict.
 
 The seven ``self_*`` subjects are the PLAYER's own surface: they are gated by
 ``mix_self_policy`` inside the service rather than by ``_require_mix``, because
-whoever is joining may not be a workspace member yet. ``workspace_id`` is
+whoever is joining may not be a workspace member yet. A hidden community's are
+its members' only on the site, and anybody's through the bot (``_self_workspace``).
+``workspace_id`` is
 optional on them -- the bot knows only a ``custom_game_id`` -- and when present
 must match the mix's own. ``self_current`` is the exception that requires it:
 it finds the mix itself, the workspace's open one the player is on the roster of.
@@ -54,7 +57,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import DISCIPLINES, rated_role_codes
 from shared.domain.custom_game_round import winner_slot
 from shared.rpc.common import optional_actor
-from shared.rpc.identity import ensure_workspace_permission
+from shared.rpc.identity import credential_type, ensure_workspace_permission
 from shared.rpc.query import build_query_model
 from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.role import RoleRef
@@ -64,6 +67,7 @@ from shared.services.discord_messages import mix_subject
 from shared.services.member_rank import MIX_ORDER
 from shared.services.ontology import workspace_discipline
 from shared.services.pickup_mix_realtime import emit_pickup_mix_changed
+from shared.services.tournament.visibility import ensure_workspace_viewable, workspace_viewable
 from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src.core import db
 from src.core.config import config
@@ -156,11 +160,29 @@ def _body(schema: type[_Body], data: dict[str, Any]) -> _Body:
         ) from exc
 
 
+async def _gate_community(session: Any, user: Any, workspace_id: int) -> None:
+    """The 404 of a missing mix for whoever may not read this community's: an outsider of a hidden one."""
+    await ensure_workspace_viewable(session, user, workspace_id, detail="Custom game not found")
+
+
+async def _self_workspace(session: Any, data: dict[str, Any], user: Any) -> int | None:
+    """The workspace a ``self_*`` call names, if any, once the caller may see the mix.
+
+    Joining makes the caller a member: ungated, the site would let any account into a hidden community. The bot is let
+    through -- its card stands in the community's own Discord, where a newcomer signs up before being a member. Told
+    apart by the credential identity-service mints: ``/mix seat`` may name a workspace, as the site does.
+    """
+    if credential_type(user) != "discord":
+        game = await custom_game_service.get(session, workspace_id=None, custom_game_id=_game_id(data))
+        await _gate_community(session, user, game.workspace_id)
+    return _opt_int(data, "workspace_id")
+
+
 def _require_mix(user: Any, workspace_id: int, action: str) -> None:
     """A write stops at workspace membership; only ``create`` needs a role grant.
 
-    Reads never come through here: a mix board is public (see the module
-    docstring), so there is no membership question to ask on the way in.
+    Reads never come through here: they ask for membership only in a hidden
+    community (``_gate_community``).
 
     ``create`` is the only action checked against the workspace-level
     permission: it has no existing game to hold a per-game grant, so the
@@ -802,6 +824,8 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             workspace_id = _int(data, "workspace_id")
             query = build_query_model(schemas.CustomGameListQuery, data.get("query"))
+            if not await workspace_viewable(session, optional_actor(data), workspace_id):
+                return {"items": [], "next_before_id": None}
             rows, next_before_id = await custom_game_service.list(
                 session,
                 workspace_id=workspace_id,
@@ -867,8 +891,10 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             workspace_id = _opt_int(data, "workspace_id")
             game = await custom_game_service.get(session, workspace_id=workspace_id, custom_game_id=_game_id(data))
-            # AuthOptional: the viewer's own remembered bot-lobby region rides the public read when signed in.
+            # AuthOptional: the viewer opens a hidden community's mix to its members, and carries their own remembered
+            # bot-lobby region.
             viewer = optional_actor(data)
+            await _gate_community(session, viewer, game.workspace_id)
             return await _with_roster(session, game, viewer.id if viewer is not None else None)
 
         return await c.envelope(logger, "custom.get", op, session_factory=_SF)
@@ -962,7 +988,7 @@ def register(broker: Any, logger: Any) -> None:
                 session,
                 custom_game_id=_game_id(data),
                 auth_user=user,
-                workspace_id=_opt_int(data, "workspace_id"),
+                workspace_id=await _self_workspace(session, data, user),
             )
 
         return await c.envelope(logger, "custom.self_get", op, session_factory=_SF)
@@ -1027,7 +1053,7 @@ def register(broker: Any, logger: Any) -> None:
                 session,
                 custom_game_id=custom_game_id,
                 auth_user=user,
-                workspace_id=_opt_int(data, "workspace_id"),
+                workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
             return state
@@ -1043,7 +1069,7 @@ def register(broker: Any, logger: Any) -> None:
                 session,
                 custom_game_id=custom_game_id,
                 auth_user=user,
-                workspace_id=_opt_int(data, "workspace_id"),
+                workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
             return state
@@ -1063,7 +1089,7 @@ def register(broker: Any, logger: Any) -> None:
                 # exclude_unset keeps "don't touch my roles" apart from
                 # "roles: null" (= every ranked role).
                 patch=body.model_dump(exclude_unset=True),
-                workspace_id=_opt_int(data, "workspace_id"),
+                workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
             return state
@@ -1082,7 +1108,7 @@ def register(broker: Any, logger: Any) -> None:
                 custom_game_id=_game_id(data),
                 auth_user=user,
                 away=body.away,
-                workspace_id=_opt_int(data, "workspace_id"),
+                workspace_id=await _self_workspace(session, data, user),
                 # An away flag that flips reaches the lobby's running draft (spec §9.5).
                 on_away=mix_draft_service.on_away,
             )
@@ -1453,10 +1479,10 @@ def register(broker: Any, logger: Any) -> None:
         """Per roster row, whether the player's own client uploads their matches; account ids stay server-side."""
 
         async def op(session: Any) -> Any:
-            c.active_actor(data)
-            game = await custom_game_service.get(
-                session, workspace_id=_int(data, "workspace_id"), custom_game_id=_game_id(data)
-            )
+            user = c.active_actor(data)
+            workspace_id = _int(data, "workspace_id")
+            await _gate_community(session, user, workspace_id)
+            game = await custom_game_service.get(session, workspace_id=workspace_id, custom_game_id=_game_id(data))
             return await bot_lobby_service.ingest_status(session, game)
 
         return await c.envelope(logger, "custom.ingest_status", op, session_factory=_SF)
@@ -1928,6 +1954,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _match_history(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             workspace_id = _int(data, "workspace_id")
+            await _gate_community(session, optional_actor(data), workspace_id)
             matches = await custom_game_service.list_matches(
                 session, workspace_id=workspace_id, custom_game_id=_game_id(data)
             )
@@ -1961,6 +1988,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _rotation(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             workspace_id = _int(data, "workspace_id")
+            await _gate_community(session, optional_actor(data), workspace_id)
             recommendations = await custom_game_service.rotation(
                 session,
                 workspace_id=workspace_id,
@@ -1985,8 +2013,12 @@ def register(broker: Any, logger: Any) -> None:
                 if raw in (None, "", "all")
                 else await workspace_discipline(session, workspace_id=workspace_id, requested=raw)
             )
-            scoreboard = await custom_game_service.mix_stats(
-                session, workspace_id=workspace_id, discipline=discipline, since=since
+            scoreboard = (
+                await custom_game_service.mix_stats(
+                    session, workspace_id=workspace_id, discipline=discipline, since=since
+                )
+                if await workspace_viewable(session, optional_actor(data), workspace_id)
+                else {"members": [], "mixes": 0, "matches": 0}
             )
             # The filter is echoed back normalized: the client renders the
             # window it actually got, not the string it happened to send.

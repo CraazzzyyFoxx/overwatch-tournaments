@@ -300,6 +300,31 @@ class MixBanRoomTests(MixBanRoomCase):
         self.assertIsNotNone(read["data"]["session"])
         self.assertIsNone(read["data"]["viewer_team_id"])
 
+    async def test_a_hidden_communitys_room_is_its_members_only(self) -> None:
+        await self.open_room()
+        async with self.Session() as s:
+            (await s.get_one(models.Workspace, self.ids["ws"])).is_hidden = True
+            await s.commit()
+
+        async def watch(identity: dict | None, encounter_id: int = self.encounter_id) -> dict:
+            return await self.rpc(
+                public_rpc.register,
+                "rpc.tournament.captain_pick_ban_state",
+                {"id": encounter_id, "kind": "hero", "identity": identity},
+            )
+
+        missing = await watch(None, 2_000_000_000)
+        for outsider in (None, make_identity(user_id=self.auth["member"])):
+            self.assertEqual(missing["error"], (await watch(outsider))["error"])
+        insider = make_identity(user_id=self.auth["member"], workspaces=[{"workspace_id": self.ids["ws"]}])
+        self.assertTrue((await watch(insider))["ok"])
+        async with self.Session() as s:
+            with self.assertRaises(BaseAPIException) as refused:
+                await encounter_chat_service.envelope(
+                    s, None, ChatRoom.encounter(self.encounter_id), after_id=None, limit=50
+                )
+        self.assertEqual(404, refused.exception.status_code)
+
     async def test_seated_players_and_hosts_chat_and_nobody_else_reads(self) -> None:
         room = ChatRoom.encounter(self.encounter_id)
         sent = []

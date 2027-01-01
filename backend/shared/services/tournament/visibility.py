@@ -22,10 +22,11 @@ Cache note: public read serializers are cashews-cached WITHOUT the viewer.
 tournament fresh (uncached) and must be called BEFORE any cached read, so an
 ineligible viewer is rejected before the shared cache is consulted.
 
-Reads about one PLAYER span tournaments and are cached without the viewer too, so
-they never filter by viewer: ``community_scope`` leaves hidden workspaces out of
-the all-communities scope for everyone, and a read scoped to one workspace is
-gated by ``ensure_workspace_viewable`` first.
+Reads about PLAYERS (one, or a list of them) span tournaments and are cached
+without the viewer too, so they never filter by viewer: ``community_scope`` leaves
+hidden workspaces out of the all-communities scope for everyone, and a read scoped
+to one workspace is gated first: a player's by ``ensure_workspace_viewable`` (404),
+a list by ``workspace_viewable`` (an empty list).
 """
 
 from __future__ import annotations
@@ -53,6 +54,8 @@ __all__ = (
     "assert_tournament_viewable",
     "ensure_tournament_viewable",
     "ensure_workspace_viewable",
+    "workspace_viewable",
+    "visible_facts_scope",
     "admin_visible_workspace_ids",
     "community_scope",
     "community_tournament_ids_subquery",
@@ -134,13 +137,17 @@ async def assert_tournament_viewable(session: AsyncSession, user: AuthUser | Non
     return tournament
 
 
-async def ensure_tournament_viewable(session: AsyncSession, user: AuthUser | None, tournament_id: int) -> None:
+async def ensure_tournament_viewable(
+    session: AsyncSession, user: AuthUser | None, tournament_id: int, *, detail: str = "Tournament not found"
+) -> None:
     """``assert_tournament_viewable`` for callers that only need the verdict.
 
     Same gate, same 404s, but ONE column-only SELECT instead of the full ORM
     load: ``Tournament`` and ``Workspace`` carry ``selectin`` relationships
     (phase schedule, division grids and their tiers), so loading the entity costs
     five extra round-trips that a gate-only read throws away.
+
+    ``detail``: as in ``ensure_workspace_viewable``.
     """
     row = (
         await session.execute(
@@ -155,15 +162,26 @@ async def ensure_tournament_viewable(session: AsyncSession, user: AuthUser | Non
         )
     ).one_or_none()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
-    await _gate(session, user, row, workspace_is_hidden=row.workspace_is_hidden)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    await _gate(session, user, row, workspace_is_hidden=row.workspace_is_hidden, detail=detail)
 
 
-async def ensure_workspace_viewable(session: AsyncSession, user: AuthUser | None, workspace_id: int) -> None:
-    """404 unless ``user`` may read the tournaments of ``workspace_id``; a missing workspace gets the same 404."""
+async def workspace_viewable(session: AsyncSession, user: AuthUser | None, workspace_id: int) -> bool:
+    """May ``user`` read what ``workspace_id`` holds? A missing workspace answers like a hidden one: no."""
     hidden = await session.scalar(sa.select(Workspace.is_hidden).where(Workspace.id == workspace_id))
-    if hidden is None or not can_view_workspace_tournaments(user, workspace_id, hidden):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
+    return hidden is not None and can_view_workspace_tournaments(user, workspace_id, hidden)
+
+
+async def ensure_workspace_viewable(
+    session: AsyncSession, user: AuthUser | None, workspace_id: int, *, detail: str = "Workspace not found"
+) -> None:
+    """404 unless ``user`` may read what ``workspace_id`` holds; a missing workspace gets the same 404.
+
+    A read by the id of something the workspace owns (a mix, its match) passes the ``detail`` of a missing one: ids run
+    in sequence, and another wording would tell which of them a hidden workspace holds.
+    """
+    if not await workspace_viewable(session, user, workspace_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
 async def _gate(
@@ -172,12 +190,13 @@ async def _gate(
     tournament: Tournament | sa.Row,
     *,
     workspace_is_hidden: bool,
+    detail: str = "Tournament not found",
 ) -> None:
     """Raise 404 unless ``user`` may see ``tournament``. Reads only ``id``,
     ``workspace_id`` and ``is_hidden``, so a column row serves as well as the
     entity."""
     if not can_view_workspace_tournaments(user, tournament.workspace_id, workspace_is_hidden):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     if not tournament.is_hidden:
         return
 
@@ -191,7 +210,7 @@ async def _gate(
     if user is not None and not user.is_workspace_admin(tournament.workspace_id):
         preview_user_ids = await load_preview_user_ids(session, tournament.id)
     if not can_view_tournament(user, tournament, preview_user_ids):  # type: ignore[arg-type]
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
 def admin_visible_workspace_ids(user: AuthUser) -> list[int]:
@@ -214,7 +233,7 @@ def _outside_hidden_workspaces(
 def community_scope(
     workspace_id_column: sa.ColumnElement[int], workspace_id: int | None, tournament_id: int | None = None
 ) -> sa.ColumnElement[bool]:
-    """The rows a read about one player covers, by the workspace that owns them (see the cache note above).
+    """The rows a read about players covers, by the workspace that owns them (see the cache note above).
 
     One workspace's when ``workspace_id`` is given, else every workspace's that is not hidden. A read of one
     ``tournament_id`` is not the all-communities scope: ``ensure_tournament_viewable`` decides it. The caller gates
@@ -225,6 +244,12 @@ def community_scope(
     if tournament_id is not None:
         return sa.true()
     return _outside_hidden_workspaces(workspace_id_column)
+
+
+def visible_facts_scope(workspace_id_column: sa.ColumnElement[int], workspace_id: int | None) -> sa.ColumnElement[bool]:
+    """The rows that may qualify a player for a list: every workspace's that is not hidden, and those of the list's own
+    ``workspace_id``, which the caller gates. A filter may match a member of one visible workspace by another's rows."""
+    return _outside_hidden_workspaces(workspace_id_column, () if workspace_id is None else (workspace_id,))
 
 
 def community_tournament_ids_subquery(workspace_id: int | None) -> sa.Select[tuple[int]]:

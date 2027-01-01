@@ -27,20 +27,22 @@ var PublicReadRoutes = []edge.RouteSpec{
 	// literal /api/v1/tournaments/{id}/* reads. AuthOptional: the worker 404s a hidden tournament. ---
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/player-stats", Queue: "rpc.stats.statistics.tournament_player_stats", IDParam: "id", Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/moments", Queue: "rpc.stats.statistics.tournament_moments", IDParam: "id", Auth: edge.AuthOptional},
+	// AuthOptional on the lists that answer for a hidden workspace: the worker empties them for a viewer outside it.
+	// NoWorkspaceFill where no workspace_id means every workspace.
 	// --- achievements (list only; get surface is the subtree) ---------------
-	{Method: "GET", Pattern: "/api/v1/achievements", Queue: "rpc.stats.achievements.list", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/achievements", Queue: "rpc.stats.achievements.list", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
 	// --- statistics ---------------------------------------------------------
-	{Method: "GET", Pattern: "/api/v1/statistics/champion", Queue: "rpc.stats.statistics.champion", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/statistics/winrate", Queue: "rpc.stats.statistics.winrate", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/statistics/champion", Queue: "rpc.stats.statistics.champion", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/statistics/winrate", Queue: "rpc.stats.statistics.winrate", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/statistics/players", Queue: "rpc.stats.statistics.players", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/season", Queue: "rpc.stats.statistics.season", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/records", Queue: "rpc.stats.statistics.records", Query: []string{"discipline", "workspace_id"}, Auth: edge.AuthNone},
 	// --- users (literals + /{id}/...; the directory and the bare /{name} slug resolution are app-service's
 	// app.ReadRoutes, whose /{name} the /overview literals out-rank by ServeMux specificity). AuthOptional on every
 	// read about one player: the worker 404s a hidden workspace or tournament. ---
-	{Method: "GET", Pattern: "/api/v1/users/overview", Queue: "rpc.stats.users.overview", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/users/overview/stats", Queue: "rpc.stats.users.overview_stats", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/users/overview/catalog", Queue: "rpc.stats.users.overview_catalog", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/overview", Queue: "rpc.stats.users.overview", AllQuery: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/users/overview/stats", Queue: "rpc.stats.users.overview_stats", AllQuery: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/users/overview/catalog", Queue: "rpc.stats.users.overview_catalog", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare", Queue: "rpc.stats.users.compare", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/compare/characters", Queue: "rpc.stats.users.compare_characters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/profile", Queue: "rpc.stats.users.get_profile", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthOptional},
@@ -69,8 +71,8 @@ var PublicReadRoutes = []edge.RouteSpec{
 // flat PublicReadRoutes entry — the subtree mount only covers /achievements/*.
 var AchievementsSubtreeRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/achievements/user/{user_id}", Queue: "rpc.stats.achievements.user", IDParam: "user_id", AllQuery: true, Auth: edge.AuthOptional},
-	{Method: "GET", Pattern: "/api/v1/achievements/{id}/users", Queue: "rpc.stats.achievements.users", IDParam: "id", AllQuery: true, Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/achievements/{id}", Queue: "rpc.stats.achievements.get", IDParam: "id", Query: []string{"entities", "workspace_id"}, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/achievements/{id}/users", Queue: "rpc.stats.achievements.users", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/achievements/{id}", Queue: "rpc.stats.achievements.get", IDParam: "id", Query: []string{"entities", "workspace_id"}, Auth: edge.AuthOptional},
 }
 
 // Routes are the migrated stats endpoints (typed RPC). Permission gating is
