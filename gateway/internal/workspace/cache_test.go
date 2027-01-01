@@ -280,6 +280,28 @@ func TestStore_InvalidateRoomAccessFencesTheSettingsFill(t *testing.T) {
 	}
 }
 
+// A community is hidden while a lookup that read "visible" is in flight.
+// Nothing that lookup or an earlier one learned may answer the revoker's
+// re-check, or whoever watches the community's mixes and tournaments stays in.
+func TestStore_InvalidateVisibilityDropsAndFencesTheHiddenFlags(t *testing.T) {
+	s := New(nil)
+	room := roomKey{kind: "draft", refID: 7}
+	s.hidden.set(5, false)
+	s.mixWorkspaces.set(room, mixWorkspace{id: 3})
+	hiddenFill, mixFill := s.hidden.generation(), s.mixWorkspaces.generation()
+
+	s.InvalidateVisibility()
+	s.hidden.setIfCurrent(5, false, hiddenFill)
+	s.mixWorkspaces.setIfCurrent(room, mixWorkspace{id: 3}, mixFill)
+
+	if _, ok := s.hidden.get(5); ok {
+		t.Fatal("a tournament's hidden flag must be re-read after a community's visibility changed")
+	}
+	if _, ok := s.mixWorkspaces.get(room); ok {
+		t.Fatal("a mix room's community must be re-read after its visibility changed")
+	}
+}
+
 // After the realtime bus lost frames (a Redis re-subscription) no cached
 // answer is known to be current: Reset must empty every cache and keep a
 // lookup already in flight from storing what it read before.

@@ -135,7 +135,7 @@ The pre-game room chat and the draft room chat run on their own topics (`encount
 Access: a captain of either side and the organizing workspace's staff always get in, and so does a superuser. Everyone else is a spectator, admitted only while the room has spectator reading switched on. A draft room has it on by default, a pre-game room off. The hidden-tournament rule still applies on top: an open chat never makes a hidden tournament visible. A mix lobby's draft room has no staff branch: its captains and the mix's host and co-hosts always get in, everyone else only while spectator reading is on, and in a hidden workspace only if they are members.
 
 <Callout type="warning">
-When an organizer switches spectator reading off, the gateway does not wait for a resubscribe: it re-checks every live subscriber of the room, drops the subscription for those who no longer qualify, and sends them an `error` frame with code `forbidden`. A client must handle losing a subscription at any moment, not only in response to `subscribe`.
+When an organizer switches spectator reading off, the gateway does not wait for a resubscribe: it re-checks every live subscriber of the room, drops the subscription for those who no longer qualify, and sends them an `error` frame with code `forbidden`. The same happens to tournament, encounter and draft topics when a workspace is hidden. A client must handle losing a subscription at any moment, not only in response to `subscribe`.
 </Callout>
 
 ## Publishing from a client

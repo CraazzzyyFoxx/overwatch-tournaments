@@ -646,6 +646,14 @@ func (s *Store) InvalidateRoomAccess(roomKind string, refID int64) {
 	}
 }
 
+// InvalidateVisibility drops every cached hidden flag and fences the lookups in
+// flight: a community was hidden or opened, and its tournaments and mixes are
+// not known here. ws.TopicRevoker calls this before re-checking who watches them.
+func (s *Store) InvalidateVisibility() {
+	s.hidden.reset()
+	s.mixWorkspaces.reset()
+}
+
 // Reset drops every cached answer and fences every lookup in flight. The
 // realtime bus calls it (through ws.TopicRevoker, an events.Fanout leg) once
 // its Redis subscription is re-established after a loss: the RBAC and chat
