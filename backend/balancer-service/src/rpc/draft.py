@@ -1,6 +1,8 @@
 """Live Draft endpoints over typed RPC (rpc.balancer.draft.*).
 
-Public reads (no auth) for spectating; lifecycle keyed by session_id for both owners and authorized on the
+Public reads (no auth) for spectating; every read of a hidden community's mix draft is its members' only
+(``_gate_draft``);
+lifecycle keyed by session_id for both owners and authorized on the
 session's own owner (``services.draft.access``); tournament-only admin (create, seed, patch, delete, export) keyed
 by tournament_id; pick actions keyed by pick_id. Every mutation's service stages its realtime event on
 ``draft:{session_id}:board`` inside the transaction the handler commits, so the WorkspaceEvent id orders with the
@@ -30,6 +32,7 @@ from shared.services.chat import (
     ChatRoom,
     ChatSettingsInput,
 )
+from shared.services.tournament.visibility import ensure_workspace_viewable
 from src import schemas
 from src.core import db
 from src.core.auth import (
@@ -77,6 +80,19 @@ async def close() -> None:
         _redis_client = None
 
 
+async def _gate_draft(session: Any, data: dict[str, Any], draft: Any, *, detail: str) -> None:
+    """A hidden community's mix draft is a missing one to an outsider, whatever seat they once had in it."""
+    if draft.custom_game_id is not None:
+        await ensure_workspace_viewable(session, optional_actor(data), draft.workspace_id, detail=detail)
+
+
+async def _viewable_draft(session: Any, data: dict[str, Any]) -> Any:
+    """The draft session a read names, gated."""
+    draft = await lifecycle_service.get_session(session, c.require_id(data))
+    await _gate_draft(session, data, draft, detail="Draft session not found")
+    return draft
+
+
 def register(broker: Any, logger: Any) -> None:
     # --- public reads -------------------------------------------------------
     @broker.subscriber("rpc.balancer.draft.tournament_board")
@@ -95,16 +111,14 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.balancer.draft.session_get")
     async def _session_get(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            draft = await lifecycle_service.get_session(session, c.require_id(data))
-            return await board_service.session_read(session, draft)
+            return await board_service.session_read(session, await _viewable_draft(session, data))
 
         return await c.envelope(logger, "draft.session_get", op, session_factory=_SF)
 
     @broker.subscriber("rpc.balancer.draft.session_board")
     async def _session_board(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            draft = await lifecycle_service.get_session(session, c.require_id(data))
-            return await board_service.build_board(session, draft)
+            return await board_service.build_board(session, await _viewable_draft(session, data))
 
         return await c.envelope(logger, "draft.session_board", op, session_factory=_SF)
 
@@ -112,8 +126,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _feasibility(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            session_id = c.require_id(data)
-            draft = await lifecycle_service.get_session(session, session_id)
+            draft = await _viewable_draft(session, data)
             await ensure_organizer(session, user, draft, "read")
 
             async def compute() -> schemas.DraftFeasibilityResponse:
@@ -133,6 +146,7 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
             draft, pick = await lifecycle_service.get_pick(session, c.require_id(data))
+            await _gate_draft(session, data, draft, detail="Draft pick not found")
             player_id = await lifecycle_service.actor_player_id(session, user.id)
             options = await feasibility_service.options_for_current_pick(
                 session,
@@ -185,8 +199,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _suggestions(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            session_id = c.require_id(data)
-            draft = await lifecycle_service.get_session(session, session_id)
+            draft = await _viewable_draft(session, data)
             await ensure_organizer(session, user, draft, "read")
             current, ranked = await feasibility_service.rank_current_suggestions(session, draft)
             dimension = await loaders.rated_dimension(session, draft)
@@ -210,7 +223,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _team_fit(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            draft = await lifecycle_service.get_session(session, c.require_id(data))
+            draft = await _viewable_draft(session, data)
             team = await lifecycle_service.get_team(session, draft, c.path_int(data, "team_id"))
             await ensure_team_actor(session, user, draft, team, "read")
 
@@ -237,7 +250,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _queue_get(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            draft = await lifecycle_service.get_session(session, c.require_id(data))
+            draft = await _viewable_draft(session, data)
             team = await lifecycle_service.get_team(session, draft, c.path_int(data, "team_id"))
             await ensure_team_actor(session, user, draft, team, "create")
             # The private queue is in the key: queue_set emits no event.
@@ -268,8 +281,7 @@ def register(broker: Any, logger: Any) -> None:
     async def _journal(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            session_id = c.require_id(data)
-            draft = await lifecycle_service.get_session(session, session_id)
+            draft = await _viewable_draft(session, data)
             await ensure_organizer(session, user, draft)
             return await journal_service.list_entries(
                 session, draft, limit=c.q1(data, "limit", int, JOURNAL_LIMIT_DEFAULT)

@@ -131,6 +131,10 @@ const (
 		  AND (g.host_user_id = $2
 		    OR EXISTS (SELECT 1 FROM mix.co_host ch WHERE ch.custom_game_id = g.id AND ch.user_id = $2))
 	)`
+	// The community a mix's room belongs to, and whether it is hidden. Apart from the owner lookups above, whose
+	// answers never change and are cached for longer.
+	mixEncounterWorkspaceSQL = `SELECT w.id, w.is_hidden FROM encounter.encounter e JOIN workspace w ON w.id = e.workspace_id WHERE e.id = $1`
+	mixDraftWorkspaceSQL     = `SELECT w.id, w.is_hidden FROM draft.session s JOIN workspace w ON w.id = s.workspace_id WHERE s.id = $1`
 	// Per-room chat settings (default schema, table chat_room_settings). The row
 	// is lazily materialized, so "no row" is not "no such room": it means the
 	// room still runs on its kind's default — see roomSpectatorReadDefault.
@@ -211,6 +215,7 @@ type Store struct {
 	draftCaptains *ttlCache[draftCaptainKey, bool]
 	draftHosts    *ttlCache[draftCaptainKey, bool]
 	draftOwner    *ttlCache[int64, encounterOwner]
+	mixWorkspaces *ttlCache[roomKey, mixWorkspace]
 	roomSettings  *ttlCache[roomKey, bool]
 	wsRPM         *ttlCache[int64, wsRPM]
 }
@@ -249,6 +254,11 @@ type encounterOwner struct {
 	mix          bool
 }
 
+type mixWorkspace struct {
+	id     int64
+	hidden bool
+}
+
 // New returns a workspace Store backed by the given pool.
 func New(pool *pgxpool.Pool) *Store {
 	return &Store{
@@ -265,6 +275,7 @@ func New(pool *pgxpool.Pool) *Store {
 		draftCaptains: newBoundedTTLCache[draftCaptainKey, bool](membershipCacheTTL, aclCacheMaxEntries),
 		draftHosts:    newBoundedTTLCache[draftCaptainKey, bool](membershipCacheTTL, aclCacheMaxEntries),
 		draftOwner:    newBoundedTTLCache[int64, encounterOwner](tournamentCacheTTL, aclCacheMaxEntries),
+		mixWorkspaces: newBoundedTTLCache[roomKey, mixWorkspace](hiddenCacheTTL, aclCacheMaxEntries),
 		roomSettings:  newBoundedTTLCache[roomKey, bool](roomSettingsCacheTTL, aclCacheMaxEntries),
 		wsRPM:         newBoundedTTLCache[int64, wsRPM](workspaceRPMCacheTTL, workspaceRPMCacheMaxEntries),
 	}
@@ -571,6 +582,31 @@ func (s *Store) DraftSessionOwner(ctx context.Context, sessionID int64) (int64, 
 	return owner.tournamentID, owner.mix, found, nil
 }
 
+// MixWorkspace returns the community of a mix's room ("draft": a draft session, else an encounter) and whether it is
+// hidden. found is false when the room does not exist (callers must deny).
+func (s *Store) MixWorkspace(ctx context.Context, roomKind string, refID int64) (int64, bool, bool, error) {
+	key := roomKey{kind: roomKind, refID: refID}
+	if v, ok := s.mixWorkspaces.get(key); ok {
+		return v.id, v.hidden, true, nil
+	}
+	query := mixEncounterWorkspaceSQL
+	if roomKind == "draft" {
+		query = mixDraftWorkspaceSQL
+	}
+	ws, found, err := s.mixWorkspaces.fill(ctx, key, func(ctx context.Context) (mixWorkspace, bool, error) {
+		var ws mixWorkspace
+		err := s.pool.QueryRow(ctx, query, refID).Scan(&ws.id, &ws.hidden)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return mixWorkspace{}, false, nil
+		}
+		return ws, true, err
+	})
+	if err != nil {
+		return 0, false, false, fmt.Errorf("mix workspace lookup: %w", err)
+	}
+	return ws.id, ws.hidden, found, nil
+}
+
 // RoomSpectatorRead reports whether spectators may read a chat room. A missing
 // chat_room_settings row is not an error: the row is lazily materialized, so
 // its absence means the room still runs on its kind's default. Nothing is
@@ -610,6 +646,14 @@ func (s *Store) InvalidateRoomAccess(roomKind string, refID int64) {
 	}
 }
 
+// InvalidateVisibility drops every cached hidden flag and fences the lookups in
+// flight: a community was hidden or opened, and its tournaments and mixes are
+// not known here. ws.TopicRevoker calls this before re-checking who watches them.
+func (s *Store) InvalidateVisibility() {
+	s.hidden.reset()
+	s.mixWorkspaces.reset()
+}
+
 // Reset drops every cached answer and fences every lookup in flight. The
 // realtime bus calls it (through ws.TopicRevoker, an events.Fanout leg) once
 // its Redis subscription is re-established after a loss: the RBAC and chat
@@ -628,6 +672,7 @@ func (s *Store) Reset() {
 	s.draftCaptains.reset()
 	s.draftHosts.reset()
 	s.draftOwner.reset()
+	s.mixWorkspaces.reset()
 	s.roomSettings.reset()
 	s.wsRPM.reset()
 }

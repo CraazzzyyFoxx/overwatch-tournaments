@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.rpc.crud import CrudDispatcher, EntityConfig
-from shared.services.realtime import Resource, resource_generation
+from shared.services.realtime import DomainEvent, Resource, Scope, emit, resource_generation
 from shared.services.user_cache import invalidate_after_commit
 from src import schemas
 from src.core import db
@@ -42,6 +42,13 @@ async def _svc_update(
     was_hidden = workspace.is_hidden
     workspace = await workspace_service.update(session, workspace, update_data)
     visibility_changed = workspace.is_hidden != was_hidden
+    if visibility_changed:
+        # The gateway's cue (ws.TopicRevoker) to re-check who may still watch its tournaments and mixes live.
+        await emit(
+            session,
+            scope=Scope.workspace(obj_id),
+            data=DomainEvent(domain="visibility", event_type="workspace.visibility_changed", durable=False),
+        )
     await session.commit()
     if visibility_changed:
         # Public statistics leave out a hidden workspace's tournaments, and no tournament write announces the change.

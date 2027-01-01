@@ -51,9 +51,10 @@ type roomCall struct {
 }
 
 type fakeACLCache struct {
-	mu      sync.Mutex
-	calls   []roomCall
-	evicted []int64
+	mu         sync.Mutex
+	calls      []roomCall
+	evicted    []int64
+	visibility int
 }
 
 func (f *fakeACLCache) InvalidateRoomAccess(roomKind string, refID int64) {
@@ -66,6 +67,12 @@ func (f *fakeACLCache) EvictUser(userID int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.evicted = append(f.evicted, userID)
+}
+
+func (f *fakeACLCache) InvalidateVisibility() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.visibility++
 }
 
 func (f *fakeACLCache) Reset() {}
@@ -377,6 +384,102 @@ func TestTopicRevoker_IgnoresOtherEvents(t *testing.T) {
 
 	if users := rooms.evictedUsers(); len(users) != 0 {
 		t.Fatalf("expected no user eviction, got %v", users)
+	}
+}
+
+// communityAuthorizer leaves every topic public until its community hides; from
+// then on the named topics are its one member's only.
+type communityAuthorizer struct {
+	mu     sync.Mutex
+	hidden map[string]bool
+	member int64
+}
+
+func (a *communityAuthorizer) Allow(_ context.Context, user *auth.User, topic string) (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return !a.hidden[topic] || (user != nil && user.ID == a.member), nil
+}
+
+func (a *communityAuthorizer) hide(topics ...string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.hidden = make(map[string]bool)
+	for _, topic := range topics {
+		a.hidden[topic] = true
+	}
+}
+
+// A community hidden while people watch it: whoever is outside it, signed in or
+// not, stops receiving its rooms, drafts and tournaments at once, on the socket
+// they already hold. Its member and everybody watching another community stay.
+func TestTopicRevoker_HidingACommunityDropsItsLiveOutsiders(t *testing.T) {
+	const other = "encounter:9:pick-ban:hero"
+	ctx := context.Background()
+	hub := NewHub()
+	authz := &communityAuthorizer{member: 1}
+	url := newServerWithHub(t, hub, authz)
+	cache := &fakeACLCache{}
+	revoker := NewTopicRevoker(hub, authz, cache, testPrincipals, discardLogger())
+
+	theirs := []string{"encounter:5:pick-ban:hero", "draft:6:board", "tournament:7:bracket"}
+	viewers := map[string]*websocket.Conn{
+		"member":    dial(t, ctx, url, mintToken(t, "1")),
+		"outsider":  dial(t, ctx, url, mintToken(t, "2")),
+		"anonymous": dial(t, ctx, url, ""),
+	}
+	event := func(topic string) []byte {
+		return protocol.EventFrame(topic, protocol.Envelope{EventType: "test.changed"})
+	}
+	for _, c := range viewers {
+		// The draft board announces presence on every subscribe; wait for this socket's own answer.
+		for _, topic := range append([]string{other}, theirs...) {
+			writeJSON(t, ctx, c, map[string]any{"op": "subscribe", "topic": topic})
+			for m := readJSON(t, ctx, c); m["op"] != "subscribed"; m = readJSON(t, ctx, c) {
+			}
+		}
+	}
+
+	authz.hide(theirs...)
+	revoker.Broadcast("workspace:3:visibility", event("workspace:3:visibility"))
+	if cache.visibility != 1 {
+		t.Fatalf("expected the cached hidden flags dropped before Broadcast returns, got %d", cache.visibility)
+	}
+
+	for _, who := range []string{"outsider", "anonymous"} {
+		revoked := map[any]bool{}
+		for len(revoked) < len(theirs) {
+			if m := readJSON(t, ctx, viewers[who]); m["op"] == "error" && m["code"] == "forbidden" {
+				revoked[m["topic"]] = true
+			}
+		}
+		for _, topic := range theirs {
+			if !revoked[topic] {
+				t.Fatalf("%s kept %s, lost %v", who, topic, revoked)
+			}
+		}
+	}
+
+	for _, topic := range append(theirs, other) {
+		hub.Broadcast(topic, event(topic))
+	}
+	received := func(who string) map[any]bool {
+		got := map[any]bool{}
+		for !got[other] { // broadcast last, so everything before it has arrived
+			m := readJSON(t, ctx, viewers[who])
+			if e, _ := m["event"].(map[string]any); e != nil && e["event_type"] == "test.changed" {
+				got[m["topic"]] = true
+			}
+		}
+		return got
+	}
+	if got := received("member"); len(got) != len(theirs)+1 {
+		t.Fatalf("the member should still receive everything, got %v", got)
+	}
+	for _, who := range []string{"outsider", "anonymous"} {
+		if got := received(who); len(got) != 1 {
+			t.Fatalf("%s should receive only the other community now, got %v", who, got)
+		}
 	}
 }
 

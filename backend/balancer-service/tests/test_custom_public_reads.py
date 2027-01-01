@@ -109,7 +109,8 @@ class _Broker:
 
 class _Session:
     async def __aenter__(self) -> Any:
-        return object()
+        # The one thing the handlers themselves ask the database: is the community hidden?
+        return SimpleNamespace(scalar=AsyncMock(return_value=False))
 
     async def __aexit__(self, *_: Any) -> bool:
         return False
@@ -118,10 +119,11 @@ class _Session:
 class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
     """A mix board is readable with no identity at all; writing one is not.
 
-    The gateway forwards no identity for the mix reads (``AuthNone`` in
-    ``gateway/internal/balancer/routes.go``), so a handler that asks for an
-    actor answers every signed-out visitor with ``unauthorized`` instead of the
-    lobby board they came for.
+    The gateway forwards an identity for the mix reads only when there is one
+    (``AuthOptional`` in ``gateway/internal/balancer/routes.go``), so a handler
+    that asks for an actor answers every signed-out visitor with
+    ``unauthorized`` instead of the lobby board they came for. A hidden
+    community's reads are ``test_hidden_community_mixes_db``'s.
     """
 
     def setUp(self) -> None:

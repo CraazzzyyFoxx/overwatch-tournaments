@@ -448,7 +448,9 @@ func run() error {
 	// leg re-runs the topic ACL for live subscribers, because the ACL is
 	// otherwise only evaluated at subscribe time: a chat.visibility_changed
 	// frame re-checks that room (an organizer hiding a chat must cut off the
-	// spectators already in it), realtime:user:{id}:rbac drops that user's
+	// spectators already in it), realtime:workspace:{id}:visibility re-checks
+	// everybody watching a tournament, a room or a draft (hiding a community must
+	// cut off its outsiders), realtime:user:{id}:rbac drops that user's
 	// cached memberships and re-checks every topic they hold (a removed member
 	// must stop receiving the workspace). safego recovers a panic here
 	// (unexpected Redis message format, etc.) instead of crashing the whole
