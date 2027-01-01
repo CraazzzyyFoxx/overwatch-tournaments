@@ -5,7 +5,8 @@
 //  1. a round's log: its parsed statistics open in the shared match dialog (without the `/matches/{id}` page link, a mix
 //     match lives only in its mix), a round with none yet says what its log is doing, and a viewer allowed to file logs
 //     gets an upload and an import that target that round's encounter;
-//  2. only the newest round of each lobby can be undone, by a writer, after a confirm that names the rank points;
+//  2. only the newest round of each lobby can be undone, by a writer, after a confirm that says what it does to ranks,
+//     and a round that moved them by points shows by how much;
 //  3. a round names its lobby once the mix has run more than one, and its map unless the game has only one;
 //  4. bans and picks name their heroes, and the player behind each pick, on the mix page once its portraits are pressed.
 import { act, type ComponentProps } from "react";
@@ -63,6 +64,7 @@ function match(overrides: Partial<CustomGameMatch> = {}): CustomGameMatch {
     recorded_by: 9,
     recorded_at: "2026-01-01T20:00:00Z",
     points_per_win_applied: null,
+    rank_change: null,
     lobby_index: 0,
     bans: [],
     picks: [],
@@ -234,9 +236,35 @@ describe.each([
     expect(rows.map((row) => byLabel(row, "Undo this match").length)).toEqual([1, 1, 0]);
   });
 
+  it("shows both sides of the points a round moved, by name to a screen reader", async () => {
+    const scope = await mount([match({ points_per_win_applied: 50, rank_change: "points" })], null, { standalone });
+
+    expect(scope.querySelector(".text-success")?.textContent).toBe("+50");
+    expect(scope.querySelector(".text-danger")?.textContent).toBe("−50");
+    expect(scope.querySelector(".text-success")?.closest("[aria-hidden]")).not.toBeNull();
+    expect(scope.querySelector(".sr-only")?.textContent).toBe("Winners +50, losers −50");
+  });
+
+  it.each([null, "ranker"] as const)("shows no points for a round whose ranks moved by %s", async (rank_change) => {
+    const scope = await mount([match({ rank_change })], null, { standalone });
+
+    expect(scope.querySelector(".text-success, .text-danger")).toBeNull();
+    expect(scope.textContent).not.toContain("Winners");
+  });
+
+  it.each([
+    ["ranker", "The ranker's rank changes are taken back."],
+    [null, "No rank points were applied."]
+  ] as const)("says what undoing takes back when the ranks moved by %s", async (rank_change, text) => {
+    const scope = await mount([match({ rank_change })], null, { standalone, canWrite: true, onUndoMatch: vi.fn() });
+
+    await click(byLabel(scope, "Undo this match")[0]);
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(text);
+  });
+
   it("names the rank points it gives back, and undoes only after confirming", async () => {
     const onUndoMatch = vi.fn();
-    const scope = await mount([match({ id: 9, points_per_win_applied: 25 })], null, {
+    const scope = await mount([match({ id: 9, points_per_win_applied: 25, rank_change: "points" })], null, {
       standalone,
       canWrite: true,
       onUndoMatch

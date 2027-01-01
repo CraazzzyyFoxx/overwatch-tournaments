@@ -72,7 +72,7 @@ class TestCustomGameModel:
         user_columns = models.UserBalancerConfig.__table__.columns
         assert "role_slots_json" not in user_columns
         assert "custom_game_id" in models.RosterTeamFormat.__table__.columns
-        assert "points_per_win" in user_columns
+        assert "points_by_discipline" in user_columns
 
     def test_lineup_state_is_one_enum_like_column(self):
         columns = models.CustomGamePlayer.__table__.columns

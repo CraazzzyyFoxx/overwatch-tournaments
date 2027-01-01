@@ -52,7 +52,7 @@ from faststream.rabbit import RabbitMessage
 from pydantic import BaseModel, ValidationError
 
 from shared.core import http_status as status
-from shared.core.enums import MixRoleSelectionMode
+from shared.core.enums import MixRatingMode, MixRoleSelectionMode
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import DISCIPLINES, rated_role_codes
 from shared.domain.custom_game_round import winner_slot
@@ -78,7 +78,7 @@ from src.domain.mix_voice import snowflake
 from src.rpc import _common as c
 from src.schemas import custom_game as schemas
 from src.services.bot_lobby import bot_lobby_service
-from src.services.custom_game import custom_game_service, mix_channel_id
+from src.services.custom_game import custom_game_service, mix_channel_id, points_per_win, rating_mode
 from src.services.mix_draft import mix_draft_service
 
 _SF = db.async_session_maker
@@ -274,22 +274,24 @@ def _dump_row(
 
 def _dump_settings(
     team_names: dict[int, str],
-    points_per_win: int,
+    host_config: Any,
+    discipline: str,
     workspace_discord_channel_id: int | None,
 ) -> dict[str, Any]:
     """The mix's own settings, each one a stored fact rather than a config blob.
 
-    Only ``team_names`` is actually the mix's. The other two are resolved
-    read-onlys the board would otherwise have to fetch from two more endpoints:
-    the host's points knob (``balancer.user_config``, rendered on the win
-    buttons as "+50") and the channel the workspace posts this game's mixes to
-    (whose editor lives in the workspace admin panel). Neither is writable
-    through a mix.
+    Only ``team_names`` is actually the mix's. The rest are resolved reads the
+    board would otherwise have to fetch from two more endpoints: what moves the
+    host's ranks (``balancer.user_config``: the mode, and their points for this
+    mix's game, which ``set_points_per_win`` writes back) and the channel the
+    workspace posts this game's mixes to (whose editor lives in the workspace
+    admin panel).
     """
     return {
-        # 0 means the host turned rank adjustment off; the wire says so with the
+        # 0 means the host turned rank adjustment off (or left it to the ranker); the wire says so with the
         # number rather than a null, since every renderer wants an integer.
-        "points_per_win": points_per_win,
+        "points_per_win": points_per_win(host_config, discipline),
+        "rating_mode": rating_mode(host_config),
         "team_names": {str(index): name for index, name in sorted(team_names.items())},
         # A Discord snowflake as a string: it outgrows a JavaScript safe
         # integer, so the wire never carries it as a number.
@@ -533,14 +535,13 @@ def _dump_game(
     return out
 
 
-async def _game_settings(
-    session: Any, game: Any, workspace_channel_id: int | None, points_per_win: int
-) -> dict[str, Any]:
+async def _game_settings(session: Any, game: Any, workspace_channel_id: int | None) -> dict[str, Any]:
     """One mix's settings. The list builds the same dict from grouped reads
     (``_list``); this is the single-mix path."""
     return _dump_settings(
         await custom_game_service.team_names.mapping_for_game(session, game.id),
-        points_per_win,
+        await custom_game_service.host_config(session, game.host_user_id),
+        game.discipline,
         workspace_channel_id,
     )
 
@@ -558,12 +559,7 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
     # the settings carry, and the guild the posts' jump links need.
     channel_id, guild_id = await custom_game_service.discord_target(session, game.workspace_id, game.discipline)
     discord_posts = await _discord_posts(session, game, guild_id)
-    settings = await _game_settings(
-        session,
-        game,
-        channel_id,
-        await custom_game_service.host_points_per_win(session, game.host_user_id),
-    )
+    settings = await _game_settings(session, game, channel_id)
     roster_shape = (await custom_game_service.roster_shape(session, game)).model_dump()
     roster = list(await custom_game_service.roster.list_for_game(session, game.id))
     # One name lookup for every identity on the write side: the host and each
@@ -683,6 +679,7 @@ def _dump_round(
     bans: list[dict[str, int]],
     picks: list[dict[str, int | str]],
     log: tuple[int | None, str | None, str | None, str | None, datetime | None],
+    by_ranker: bool,
 ) -> dict[str, Any]:
     """One recorded round as the history wire spells it: the two seats by slot, the winning slot, the hero bans and
     whose hero each pick was."""
@@ -709,6 +706,11 @@ def _dump_round(
         # What undoing this round gives back, frozen at record time -- the
         # mix's current points_per_win may say something else entirely.
         "points_per_win_applied": round_.points_per_win_applied,
+        # What moved ranks here, null when nothing did. The ranker's amounts differ per seat and are each player's
+        # own (``last_rank_change`` of their seat read), so this public read only says that it did.
+        "rank_change": (
+            MixRatingMode.POINTS if round_.points_per_win_applied else MixRatingMode.RANKER if by_ranker else None
+        ),
         # The journal's actor: a ``players.user`` id.
         "recorded_by": encounter.result_audit[0].actor_user_id if encounter.result_audit else None,
         # Confirmed, not created: a round's encounter is created when its match starts (Decision 7).
@@ -737,6 +739,7 @@ async def _dump_rounds(session: Any, rounds: list[Any]) -> list[dict[str, Any]]:
     bans = await custom_game_service.mix_rounds.hero_bans(session, encounter_ids)
     picks = await custom_game_service.mix_rounds.hero_picks(session, encounter_ids)
     logs = await custom_game_service.mix_rounds.match_logs(session, encounter_ids)
+    by_ranker = await custom_game_service.mix_rounds.ranker_moved(session, encounter_ids)
     return [
         _dump_round(
             round_,
@@ -744,6 +747,7 @@ async def _dump_rounds(session: Any, rounds: list[Any]) -> list[dict[str, Any]]:
             bans.get(round_.encounter.id, []),
             picks.get(round_.encounter.id, []),
             logs.get(round_.encounter.id, (None, None, None, None, None)),
+            round_.encounter.id in by_ranker,
         )
         for round_ in rounds
     ]
@@ -853,16 +857,14 @@ def register(broker: Any, logger: Any) -> None:
             config = await custom_game_service.workspace_configs.get_by_workspace(session, workspace_id)
             # A workspace's mixes are typically run by a handful of people, so one
             # grouped read beats a per-row lookup of the same few account rows.
-            # Absent = knob off = 0.
-            points_by_host = await custom_game_service.host_prefs.points_per_win_by_user(
-                session, [row.host_user_id for row in rows]
-            )
+            host_configs = await custom_game_service.host_prefs.by_users(session, [row.host_user_id for row in rows])
             items = [
                 _dump_game(
                     row,
                     _dump_settings(
                         team_names.get(row.id, {}),
-                        points_by_host.get(row.host_user_id, 0),
+                        host_configs.get(row.host_user_id),
+                        row.discipline,
                         mix_channel_id(config.config_json if config is not None else None, row.discipline),
                     ),
                     host_display_name=host_names.get(row.host_user_id),
@@ -1398,6 +1400,25 @@ def register(broker: Any, logger: Any) -> None:
             return await _with_roster(session, game, user.id)
 
         return await c.envelope(logger, "custom.set_team_names", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.balancer.custom.set_points_per_win")
+    async def _set_points_per_win(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = c.active_actor(data)
+            workspace_id = _int(data, "workspace_id")
+            _require_mix(user, workspace_id, "update")
+            body = _body(schemas.CustomGamePointsPatch, data)
+            game = await custom_game_service.set_points_per_win(
+                session,
+                workspace_id=workspace_id,
+                custom_game_id=_game_id(data),
+                points=body.points_per_win,
+                actor_user_id=user.id,
+            )
+            await session.commit()
+            return await _with_roster(session, game, user.id)
+
+        return await c.envelope(logger, "custom.set_points_per_win", op, session_factory=_SF)
 
     @broker.subscriber("rpc.balancer.custom.set_next_map")
     async def _set_next_map(data: dict, msg: RabbitMessage) -> dict:
@@ -2067,12 +2088,7 @@ def register(broker: Any, logger: Any) -> None:
             channel_id, guild_id = await custom_game_service.discord_target(session, workspace_id, game.discipline)
             return _dump_game(
                 game,
-                await _game_settings(
-                    session,
-                    game,
-                    channel_id,
-                    await custom_game_service.host_points_per_win(session, game.host_user_id),
-                ),
+                await _game_settings(session, game, channel_id),
                 lobbies=(await custom_game_service.lobbies.list_for_games(session, [game.id])).get(game.id, []),
                 activity=(await custom_game_service.mix_rounds.activity_for_games(session, [game.id])).get(game.id),
                 discord_posts=await _discord_posts(session, game, guild_id),

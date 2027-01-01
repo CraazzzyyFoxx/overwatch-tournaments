@@ -83,6 +83,7 @@ function seat(overrides: Partial<MixSelfSeat> = {}): MixSelfSeat {
     workspace_member_id: 7,
     away: false,
     voice_url: null,
+    last_rank_change: null,
     ...overrides,
   };
 }
@@ -179,6 +180,37 @@ async function openRoles(scope: ParentNode) {
 }
 
 const roleRefs = (...roles: string[]) => roles.map((role) => ({ dimension: "player_role", role }));
+
+describe("what the last match did to their rank", () => {
+  it.each([
+    ["a gain", 3250, "3200 → 3250", "text-success"],
+    ["a loss", 3150, "3200 → 3150", "text-danger"],
+  ])("shows %s as that match left it, whatever the rank is now", async (_, after, shown, tone) => {
+    const change = { role: "tank", before: 3200, after };
+    const scope = await mount(state({ seat: seat({ ranks: { tank: 4000 }, last_rank_change: change }) }));
+
+    const line = [...scope.querySelectorAll("p")].find((node) => node.textContent?.includes("→"));
+    expect(line?.querySelector("[aria-hidden]")?.textContent).toBe(shown);
+    expect(line?.querySelector("b")?.className).toContain(tone);
+    expect(line?.querySelector(".sr-only")?.textContent).toBe(
+      `Last match, Tank: your rank went from 3200 to ${after}`,
+    );
+  });
+
+  it("names no role in a game with one rank", async () => {
+    const scope = await mount(
+      state({ seat: seat({ last_rank_change: { role: "tank", before: 3250, after: 3300 } }) }),
+      DEADLOCK_OWNER,
+    );
+    expect(scope.textContent).toContain("Last match: your rank went from 3250 to 3300");
+  });
+
+  it("is silent when that match moved nothing", async () => {
+    const scope = await mount(state());
+    expect(scope.textContent).not.toContain("→");
+    expect(scope.textContent).not.toContain("Last match");
+  });
+});
 
 /** Somebody with no seat, and what the policy says about getting one. */
 function outside(join_blocker: MixSelfState["policy"]["join_blocker"]): MixSelfState {

@@ -85,18 +85,6 @@ function variantsOf(preferences: MixBalancerPreferences | null | undefined): num
   return Math.min(MAX_RESULT_VARIANTS, Math.max(1, Math.round(stored)));
 }
 
-
-/** Stored points-per-win; `null` (and a stored `0`) means the knob is off. */
-function pointsPerWinOf(
-  preferences: MixBalancerPreferences | null | undefined,
-): number | null {
-  const stored = preferences?.points_per_win;
-  if (typeof stored !== "number" || !Number.isFinite(stored) || stored <= 0) {
-    return null;
-  }
-  return Math.min(MAX_POINTS_PER_WIN, Math.round(stored));
-}
-
 /** A weight set back to the default drops out of the map instead of being stored. */
 export function withRoleWeight(
   weights: Record<string, number>,
@@ -117,7 +105,8 @@ export type MixPrefsDraft = {
   tilt: number;
   weights: Record<string, number>;
   variants: number;
-  pointsPerWin: number | null;
+  /** The games whose points were edited here, `0` for off; any other game shows its stored number. */
+  pointsEdits: Record<string, number>;
   ratingMode: MixRatingMode;
   banPresets: Record<string, string>;
   formationDefaults: MixBalancerPreferences["formation_defaults"];
@@ -130,7 +119,7 @@ export function draftOf(preferences: MixBalancerPreferences | null | undefined):
     tilt: tiltOf(preferences),
     weights: roleWeightsOf(preferences),
     variants: variantsOf(preferences),
-    pointsPerWin: pointsPerWinOf(preferences),
+    pointsEdits: {},
     ratingMode: preferences?.rating_mode === "ranker" ? "ranker" : "points",
     banPresets: { ...(preferences?.hero_ban_presets ?? {}) },
     formationDefaults: { ...(preferences?.formation_defaults ?? {}) },
@@ -138,8 +127,24 @@ export function draftOf(preferences: MixBalancerPreferences | null | undefined):
   };
 }
 
-/** The row to store: every knob travels, a default one as `null`. */
-export function preferencesPayload(draft: MixPrefsDraft): MixBalancerPreferences {
+/** The edits that differ from the stored points, sorted like the per-game maps below: all a write may carry. */
+export function changedPoints(
+  edits: Record<string, number>,
+  stored: Record<string, number>,
+): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(edits)
+      .map(([code, points]): [string, number] => [code, Math.min(MAX_POINTS_PER_WIN, points)])
+      .filter(([code, points]) => points !== (stored[code] ?? 0))
+      .sort(([left], [right]) => (left < right ? -1 : 1)),
+  );
+}
+
+/** The write: every knob travels, a default one as `null`, and of the points only what changed from `storedPoints`. */
+export function preferencesPayload(
+  draft: MixPrefsDraft,
+  storedPoints: Record<string, number> = {},
+): MixBalancerPreferences {
   const weighted = Object.fromEntries(
     Object.entries(draft.weights)
       .filter(([code, weight]) => code !== "flex" && weight !== DEFAULT_ROLE_WEIGHT)
@@ -156,10 +161,7 @@ export function preferencesPayload(draft: MixPrefsDraft): MixBalancerPreferences
       draft.weights.flex == null || draft.weights.flex === DEFAULT_ROLE_WEIGHT
         ? null
         : { mix_weight: draft.weights.flex },
-    points_per_win:
-      draft.pointsPerWin == null || draft.pointsPerWin <= 0
-        ? null
-        : Math.min(MAX_POINTS_PER_WIN, Math.round(draft.pointsPerWin)),
+    points_by_discipline: changedPoints(draft.pointsEdits, storedPoints),
     // Not a knob with a default to clear: the server stores one of two modes.
     rating_mode: draft.ratingMode,
     // Sorted: the server's jsonb answers games in its own key order, and the panel compares serialized rows.

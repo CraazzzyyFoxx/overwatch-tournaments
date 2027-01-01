@@ -11,6 +11,7 @@ from shared.domain.mix_lobby import MAX_LOBBIES
 from shared.schemas.discipline_filter import DisciplineFilterQuery
 from shared.schemas.role import RoleRef
 from src.domain.mix_self_service import MAX_ROSTER
+from src.schemas.user_prefs import PointsPerWin
 
 __all__ = (
     "CustomGameBalanceRequest",
@@ -44,6 +45,7 @@ __all__ = (
     "CustomGameRosterUpdate",
     "CustomGameSeatSwap",
     "CustomGameSelfAway",
+    "CustomGamePointsPatch",
     "CustomGameSelfServicePatch",
     "CustomGameSelfUpdate",
     "CustomGameTeamNamesPatch",
@@ -130,6 +132,12 @@ class CustomGamePlayersParticipationPatch(_Request):
 
 class CustomGameTeamNamesPatch(_Request):
     team_names: dict[str, str]
+
+
+class CustomGamePointsPatch(_Request):
+    """The host's points per win for this mix's game; ``0`` turns them off."""
+
+    points_per_win: PointsPerWin
 
 
 class _LobbyScoped(_Request):

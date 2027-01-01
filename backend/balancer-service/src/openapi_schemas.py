@@ -169,6 +169,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.balancer.custom.set_lobby_count": Op(request=custom_game.CustomGameLobbyCountPatch),
     "rpc.balancer.custom.rename": Op(request=custom_game.CustomGameRename),
     "rpc.balancer.custom.set_team_names": Op(request=custom_game.CustomGameTeamNamesPatch),
+    "rpc.balancer.custom.set_points_per_win": Op(request=custom_game.CustomGamePointsPatch),
     "rpc.balancer.custom.set_next_map": Op(request=custom_game.CustomGameNextMapPatch),
     "rpc.balancer.custom.set_lobby_code": Op(request=custom_game.CustomGameLobbyCodePatch),
     "rpc.balancer.custom.create_bot_lobby": Op(request=custom_game.CustomGameBotLobbyCreate),

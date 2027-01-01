@@ -11898,6 +11898,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/points-per-win": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the host's points per win for this mix's game
+         * @description Permission: being the mix's host; a co-host or a superuser who is not the host gets 403. Writes one game of the host's own points_by_discipline (see /balancer/me/mix-preferences), so every mix of that game they host follows it; 0 turns the points off. Applies from the next recorded result: recorded matches keep what they applied.
+         *
+         *     RPC subject: `rpc.balancer.custom.set_points_per_win`
+         */
+        put: operations["put__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__points_per_win"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/roster": {
         parameters: {
             query?: never;
@@ -28345,6 +28367,14 @@ export interface components {
             players: components["schemas"]["balancer.CustomGamePlayerParticipationPatch"][];
         };
         /**
+         * CustomGamePointsPatch
+         * @description The host's points per win for this mix's game; ``0`` turns them off.
+         */
+        "balancer.CustomGamePointsPatch": {
+            /** Points Per Win */
+            points_per_win: number;
+        };
+        /**
          * CustomGamePostDiscord
          * @description Which balance option's lineup to post; discord-service renders the card.
          */
@@ -28740,14 +28770,15 @@ export interface components {
             /** @default null */
             open_slot_settings: components["schemas"]["balancer.MixRoleSettings"] | null;
             /**
-             * Points Per Win
-             * @description How far a decided match moves both teams' ranks in this account's own rank book. 0 and null both mean recording a match adjusts nothing.
-             * @default null
+             * Points By Discipline
+             * @description Per game (discipline code): how far a decided match moves both teams' ranks in this account's own rank book, up for the winners and down for the losers. A game left out adjusts nothing.
              */
-            points_per_win: number | null;
+            points_by_discipline?: {
+                [key: string]: number;
+            };
             /**
              * Rating Mode
-             * @description How recording a match moves this account's rank book: 'points' by points_per_win, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.
+             * @description How recording a match moves this account's rank book: 'points' by points_by_discipline, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.
              * @default points
              * @enum {string}
              */
@@ -28763,7 +28794,7 @@ export interface components {
         };
         /**
          * UserMixPreferencesUpsert
-         * @description A full replacement; nullable knobs unset the corresponding override.
+         * @description A full replacement; nullable knobs unset the corresponding override. ``points_by_discipline`` alone is a patch.
          */
         "balancer.UserMixPreferencesUpsert": {
             /**
@@ -28794,13 +28825,15 @@ export interface components {
             mix_rules: components["schemas"]["balancer.MixRules"] | null;
             open_slot_settings: components["schemas"]["balancer.MixRoleSettings"] | null;
             /**
-             * Points Per Win
-             * @description How far a decided match moves both teams' ranks in this account's own rank book. 0 and null both mean recording a match adjusts nothing.
+             * Points By Discipline
+             * @description Only the games (discipline codes) whose points change; 0 turns a game's points off. A game left out keeps the number it has, which a mix page may have changed since these settings were read.
              */
-            points_per_win: number | null;
+            points_by_discipline: {
+                [key: string]: number;
+            };
             /**
              * Rating Mode
-             * @description How recording a match moves this account's rank book: 'points' by points_per_win, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.
+             * @description How recording a match moves this account's rank book: 'points' by points_by_discipline, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.
              * @enum {string}
              */
             rating_mode: BalancerUserMixPreferencesUpsertRating_mode;
@@ -84804,6 +84837,89 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["balancer.CustomGamePlayerPatch"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__points_per_win: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["balancer.CustomGamePointsPatch"];
             };
         };
         responses: {

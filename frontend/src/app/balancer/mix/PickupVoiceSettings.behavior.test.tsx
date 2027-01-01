@@ -107,7 +107,7 @@ function game(overrides: Partial<CustomGame> = {}): CustomGame {
     host_display_name: null,
     name: "Thursday scrim",
     status: "balanced",
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null },
     created_at: null,
     lobby_count: 1,
     lobbies: [lobby()],

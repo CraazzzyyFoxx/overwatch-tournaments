@@ -97,6 +97,8 @@ class MixResultDraft:
     points_per_win_applied: int | None
     #: The ranker's frozen move per seated member; a member absent here moved nothing.
     rank_deltas: Mapping[int, int] = field(default_factory=dict)
+    #: What each moved seat's rank in the host's book was before this match, whichever of the two moved it.
+    ranks_before: Mapping[int, int] = field(default_factory=dict)
     #: Members on the floor of another lobby, or away; a member also seated here counts as seated.
     busy: frozenset[int] = frozenset()
     #: ``players.user`` id of the recorder (the journal's actor); ``None`` for an account with no player.
@@ -253,6 +255,7 @@ async def record_mix_result(session: AsyncSession, draft: MixResultDraft) -> mod
                         workspace_member_id=member_id,
                         busy=False,
                         rank_delta_applied=draft.rank_deltas.get(member_id),
+                        rank_before=draft.ranks_before.get(member_id),
                     )
                     for member_id in sorted(seated)
                 ),

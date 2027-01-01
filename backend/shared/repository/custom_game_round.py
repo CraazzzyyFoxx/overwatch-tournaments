@@ -226,6 +226,7 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
                 role.role_id,
                 seat.rank,
                 member.rank_delta_applied,
+                member.rank_before,
                 side.score.label("own_score"),
                 other.score.label("other_score"),
             )
@@ -278,6 +279,35 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
         if since is not None:
             stmt = stmt.where(models.Encounter.created_at >= since)
         return (await session.execute(stmt)).all()
+
+    async def newest_seat(
+        self, session: AsyncSession, *, workspace_id: int, custom_game_id: int, workspace_member_id: int
+    ) -> sa.Row | None:
+        """The ``seat_rows_select`` row of the newest recorded round of the mix this member played, if any."""
+        return (
+            await session.execute(
+                self.seat_rows_select(workspace_id)
+                .where(
+                    models.Encounter.custom_game_id == custom_game_id,
+                    models.EncounterTeamMember.workspace_member_id == workspace_member_id,
+                )
+                .order_by(models.Encounter.confirmed_at.desc(), models.Encounter.id.desc())
+                .limit(1)
+            )
+        ).first()
+
+    async def ranker_moved(self, session: AsyncSession, encounter_ids: Sequence[int]) -> set[int]:
+        """Which of these rounds the mix ranker moved ranks for."""
+        if not encounter_ids:
+            return set()
+        member = models.CustomGameRoundMember
+        return set(
+            await session.scalars(
+                sa.select(member.encounter_id)
+                .where(member.encounter_id.in_(encounter_ids), member.rank_delta_applied != 0)
+                .distinct()
+            )
+        )
 
     async def hero_bans(self, session: AsyncSession, encounter_ids: Sequence[int]) -> dict[int, list[dict[str, int]]]:
         """``encounter_id -> [{slot, item_id}, ...]``: each round's hero bans in the order they were made (spec §8.4)

@@ -82,7 +82,7 @@ function game(overrides: Partial<CustomGame> = {}): CustomGame {
     hero_pick_seconds: null,
     hero_free_order: false,
     hero_captains_only: false,
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: "555" },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: "555" },
     ...overrides
   } as CustomGame;
 }

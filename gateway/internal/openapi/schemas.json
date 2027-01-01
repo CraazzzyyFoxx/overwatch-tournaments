@@ -2647,6 +2647,14 @@
       },
       "summary": "Set custom game participation"
     },
+    "rpc.balancer.custom.set_points_per_win": {
+      "description": "Permission: being the mix's host; a co-host or a superuser who is not the host gets 403. Writes one game of the host's own points_by_discipline (see /balancer/me/mix-preferences), so every mix of that game they host follows it; 0 turns the points off. Applies from the next recorded result: recorded matches keep what they applied.",
+      "request": {
+        "array": false,
+        "ref": "balancer.CustomGamePointsPatch"
+      },
+      "summary": "Set the host's points per win for this mix's game"
+    },
     "rpc.balancer.custom.set_self_service": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Sets whether players may seat themselves (closed, into the pool, or onto the bench) and whether a seated player may re-order their own roles, then returns the refreshed mix.",
       "request": {
@@ -23715,6 +23723,23 @@
       "title": "CustomGamePlayersParticipationPatch",
       "type": "object"
     },
+    "balancer.CustomGamePointsPatch": {
+      "additionalProperties": false,
+      "description": "The host's points per win for this mix's game; ``0`` turns them off.",
+      "properties": {
+        "points_per_win": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Points Per Win",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points_per_win"
+      ],
+      "title": "CustomGamePointsPatch",
+      "type": "object"
+    },
     "balancer.CustomGamePostDiscord": {
       "additionalProperties": false,
       "description": "Which balance option's lineup to post; discord-service renders the card.",
@@ -27433,24 +27458,19 @@
           ],
           "default": null
         },
-        "points_per_win": {
-          "anyOf": [
-            {
-              "maximum": 1000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "How far a decided match moves both teams' ranks in this account's own rank book. 0 and null both mean recording a match adjusts nothing.",
-          "title": "Points Per Win"
+        "points_by_discipline": {
+          "additionalProperties": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Per game (discipline code): how far a decided match moves both teams' ranks in this account's own rank book, up for the winners and down for the losers. A game left out adjusts nothing.",
+          "title": "Points By Discipline",
+          "type": "object"
         },
         "rating_mode": {
           "default": "points",
-          "description": "How recording a match moves this account's rank book: 'points' by points_per_win, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.",
+          "description": "How recording a match moves this account's rank book: 'points' by points_by_discipline, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.",
           "enum": [
             "points",
             "ranker"
@@ -27480,7 +27500,7 @@
     },
     "balancer.UserMixPreferencesUpsert": {
       "additionalProperties": false,
-      "description": "A full replacement; nullable knobs unset the corresponding override.",
+      "description": "A full replacement; nullable knobs unset the corresponding override. ``points_by_discipline`` alone is a patch.",
       "properties": {
         "formation_defaults": {
           "additionalProperties": {
@@ -27547,22 +27567,18 @@
             }
           ]
         },
-        "points_per_win": {
-          "anyOf": [
-            {
-              "maximum": 1000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "How far a decided match moves both teams' ranks in this account's own rank book. 0 and null both mean recording a match adjusts nothing.",
-          "title": "Points Per Win"
+        "points_by_discipline": {
+          "additionalProperties": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Only the games (discipline codes) whose points change; 0 turns a game's points off. A game left out keeps the number it has, which a mix page may have changed since these settings were read.",
+          "title": "Points By Discipline",
+          "type": "object"
         },
         "rating_mode": {
-          "description": "How recording a match moves this account's rank book: 'points' by points_per_win, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.",
+          "description": "How recording a match moves this account's rank book: 'points' by points_by_discipline, 'ranker' by the mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's hidden ratings advance in both.",
           "enum": [
             "points",
             "ranker"
@@ -27591,7 +27607,7 @@
         "role_settings",
         "max_result_variants",
         "open_slot_settings",
-        "points_per_win",
+        "points_by_discipline",
         "rating_mode",
         "hero_ban_presets",
         "formation_defaults",

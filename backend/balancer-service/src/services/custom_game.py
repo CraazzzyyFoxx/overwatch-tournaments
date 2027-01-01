@@ -282,11 +282,17 @@ def _uses_ranker(host_config: Any) -> bool:
     return host_config is not None and host_config.rating_mode == MixRatingMode.RANKER
 
 
-def _points_per_win(host_config: Any) -> int:
-    """How far a decided match moves the host's book in points mode; 0 is "off" (and every ranker host)."""
+def points_per_win(host_config: Any, discipline: str) -> int:
+    """How far a decided match of ``discipline`` moves the host's book in points mode; 0 is "off" (and every ranker
+    host)."""
     if host_config is None or _uses_ranker(host_config):
         return 0
-    return host_config.points_per_win or 0
+    return host_config.points_by_discipline.get(discipline, 0)
+
+
+def rating_mode(host_config: Any) -> MixRatingMode:
+    """What moves the host's book: their own number, or the mix ranker."""
+    return MixRatingMode.RANKER if _uses_ranker(host_config) else MixRatingMode.POINTS
 
 
 def _stamp_open_ratings(result: Mapping[str, Any], opens: Mapping[int, Mapping[str, int]]) -> None:
@@ -861,7 +867,7 @@ class CustomGameService:
             ban_preset = source.hero_ban_preset
             team_formation, draft_pick_seconds = source.team_formation, source.draft_pick_seconds
         else:
-            host_config = await self._host_config(session, host_user_id)
+            host_config = await self.host_config(session, host_user_id)
             default = (host_config.hero_ban_presets or {}).get(effective) if host_config is not None else None
             ban_preset = default if default is not None and mix_ban_preset(effective, default) is not None else None
             formation = (host_config.formation_defaults or {}).get(effective, {}) if host_config is not None else {}
@@ -1325,6 +1331,7 @@ class CustomGameService:
                 "current_lobby": current_lobby,
                 # Their own team's voice in Discord, when the lobby has one and the workspace a verified guild.
                 "voice_url": voice_url,
+                "last_rank_change": await self._last_rank_change(session, ctx.game, ctx.row.workspace_member_id),
             }
         return {
             "custom_game_id": ctx.game.id,
@@ -1349,6 +1356,33 @@ class CustomGameService:
                 "away_blocker": ctx.policy.away_blocker,
             },
         }
+
+    async def _last_rank_change(
+        self, session: AsyncSession, game: models.CustomGame, workspace_member_id: int
+    ) -> dict[str, Any] | None:
+        """``{role, before, after}`` of the member's newest recorded match of this mix; ``None`` when it moved no rank
+        (a match recorded before ``rank_before`` was kept says nothing either).
+
+        Theirs alone: the ranker moves every seat by its own amount, which the match history (public) never shows.
+        """
+        seat = await self.mix_rounds.newest_seat(
+            session, workspace_id=game.workspace_id, custom_game_id=game.id, workspace_member_id=workspace_member_id
+        )
+        if seat is None or seat.rank_before is None:
+            return None
+        delta = seat.rank_delta_applied or 0
+        if seat.points_per_win_applied:
+            won = winner_slot(seat.slot, seat.own_score, seat.other_score) == seat.slot
+            delta = seat.points_per_win_applied if won else -seat.points_per_win_applied
+        return {"role": seat.role, "before": seat.rank_before, "after": seat.rank_before + delta} if delta else None
+
+    async def announce_host_settings(self, session: AsyncSession, host_user_id: int) -> None:
+        """Tell every open mix of this host that what it reads off their account changed: its boards show the points
+        line and its Discord cards print the number."""
+        for custom_game_id, workspace_id in await self.games.open_of_host(session, host_user_id):
+            await emit_pickup_mix_changed(
+                session, workspace_id, custom_game_id=custom_game_id, change="host_settings", actor_user_id=host_user_id
+            )
 
     async def self_state(
         self,
@@ -1722,7 +1756,7 @@ class CustomGameService:
         lobbies = {lobby.lobby_index: lobby for lobby in await self.lobbies.list_for_game(session, game.id)}
         # The host's knob, resolved: the card promises what recording this
         # match will actually move. ``0`` is "off", and off prints nothing.
-        points_per_win = await self.host_points_per_win(session, game.host_user_id) or None
+        points = points_per_win(await self.host_config(session, game.host_user_id), game.discipline) or None
         return {
             "custom_game_id": game.id,
             "workspace_id": game.workspace_id,
@@ -1738,7 +1772,7 @@ class CustomGameService:
                     lobby_index=lobby_index,
                     match_number=match_number,
                     matches_recorded=activity.get(lobby_index, (0, None))[0],
-                    points_per_win=points_per_win,
+                    points_per_win=points,
                 )
                 for lobby_index, match_number in lineups
             ],
@@ -1943,7 +1977,7 @@ class CustomGameService:
         await session.flush()
         return game, commands
 
-    async def _host_config(self, session: AsyncSession, host_user_id: int | None) -> Any:
+    async def host_config(self, session: AsyncSession, host_user_id: int | None) -> Any:
         """The host's ``balancer.user_config`` row, or ``None`` if they never saved one.
 
         Everything a mix is configured with hangs off this single row -- solver
@@ -1960,10 +1994,6 @@ class CustomGameService:
         return (
             await team_format_read(session, team_format, source=source, workspace_id=game.workspace_id)
         ).roster_shape
-
-    async def host_points_per_win(self, session: AsyncSession, host_user_id: int | None) -> int:
-        """How far a decided match moves this host's rank book; 0 means "not at all" (or the ranker moves it)."""
-        return _points_per_win(await self._host_config(session, host_user_id))
 
     async def draft_rosters(
         self, session: AsyncSession, game: models.CustomGame, member_ids: Sequence[int]
@@ -2001,7 +2031,7 @@ class CustomGameService:
             author_user_id=game.host_user_id,
             grid=await self.grid(session, game),
         )
-        if _uses_ranker(await self._host_config(session, game.host_user_id)):
+        if _uses_ranker(await self.host_config(session, game.host_user_id)):
             effective = await self.ranker.effective_ratings(
                 session,
                 workspace_id=game.workspace_id,
@@ -2084,7 +2114,7 @@ class CustomGameService:
             lineup = await self._lobby_candidates(session, game, lineup, lobby_indexes[0])
         if not lineup:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="empty_lineup")
-        host_config = await self._host_config(session, game.host_user_id)
+        host_config = await self.host_config(session, game.host_user_id)
         _nodes, candidates, _opens = await self._lineup_nodes(
             session, game=game, lineup=lineup, host_config=host_config
         )
@@ -2173,7 +2203,7 @@ class CustomGameService:
         variant: dict[str, Any] = {"teams": lineup_teams, "statistics": {}, "benched": []}
         _recompute_variant_stats(variant, players)
         document = {"source": "draft", "players": players, "feasibility": None, "variants": [variant]}
-        if _uses_ranker(await self._host_config(session, game.host_user_id)):
+        if _uses_ranker(await self.host_config(session, game.host_user_id)):
             resolved = await self.ranks.resolve(
                 session,
                 workspace_id=game.workspace_id,
@@ -2319,7 +2349,7 @@ class CustomGameService:
         # presser's preferences instead would make the same mix balance
         # differently depending on who clicked. The same row carries the solver
         # overrides, the roster shape and the rating mode, so they come off one load.
-        host_config = await self._host_config(session, game.host_user_id)
+        host_config = await self.host_config(session, game.host_user_id)
         player_nodes, _candidates, opens = await self._lineup_nodes(
             session, game=game, lineup=lineup, host_config=host_config
         )
@@ -2423,7 +2453,7 @@ class CustomGameService:
         # ponytail: ranks, rotation histories and the host config are resolved once
         # per lobby on top of this run (``_solve_lobby`` builds its own nodes); pass
         # these nodes down instead if a reshuffle ever shows up as slow.
-        host_config = await self._host_config(session, game.host_user_id)
+        host_config = await self.host_config(session, game.host_user_id)
         _player_nodes, candidates, _opens = await self._lineup_nodes(
             session, game=game, lineup=lineup, host_config=host_config
         )
@@ -2473,6 +2503,30 @@ class CustomGameService:
         for index, value in patch.items():
             await self.team_names.set(session, game.id, int(index), value)
         await session.flush()
+        return game
+
+    async def set_points_per_win(
+        self,
+        session: AsyncSession,
+        *,
+        workspace_id: int,
+        custom_game_id: int,
+        points: int,
+        actor_user_id: int,
+    ) -> models.CustomGame:
+        """Set the host's points per win for this mix's game, from the mix itself.
+
+        The number is the host's account setting (every mix of the game they host reads it), so only the host writes
+        it: a co-host or a superuser records results but does not decide how the host's own rank book moves. Recorded
+        matches keep what they applied.
+        """
+        game = await self._writable(
+            session, workspace_id=workspace_id, custom_game_id=custom_game_id, actor_user_id=actor_user_id
+        )
+        if game.host_user_id != actor_user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can set the points")
+        await self.host_prefs.set_points(session, actor_user_id, {game.discipline: points})
+        await self.announce_host_settings(session, actor_user_id)
         return game
 
     async def set_next_map(
@@ -3206,8 +3260,8 @@ class CustomGameService:
         discipline: str,
         host_user_id: int,
         shifts: Sequence[tuple[int, str, int, int]],
-    ) -> None:
-        """Move the host's own rank book by a per-seat delta.
+    ) -> dict[int, int]:
+        """Move the host's own rank book by a per-seat delta; ``member -> the rank it was moved from``.
 
         ``shifts`` are ``(member_id, role, fallback, delta)``. Reads the
         *current* author-layer value rather than each seat's balance-time
@@ -3218,8 +3272,9 @@ class CustomGameService:
         instead of silently dropping the write.
         """
         shifts = [shift for shift in shifts if shift[3]]
+        moved_from: dict[int, int] = {}
         if not shifts:
-            return
+            return moved_from
         current = await self.ranks.list_layer(
             session,
             workspace_id=workspace_id,
@@ -3231,7 +3286,7 @@ class CustomGameService:
         for member_id, role, fallback, delta in shifts:
             if role not in rated:
                 continue  # An open slot is no role: it moves no book.
-            base = current.get((member_id, role), fallback)
+            base = moved_from[member_id] = current.get((member_id, role), fallback)
             await self.ranks.set_ranks(
                 session,
                 workspace_id=workspace_id,
@@ -3240,6 +3295,7 @@ class CustomGameService:
                 ranks={role: base + delta},
                 author_user_id=host_user_id,
             )
+        return moved_from
 
     async def _move_by_ranker(
         self,
@@ -3251,8 +3307,9 @@ class CustomGameService:
         ranker: Ranker,
         winner: int | None,
         seats: Sequence[Sequence[tuple[int, str, int, RatedSeat]]],
-    ) -> dict[int, int]:
-        """Move each seat's open rank in the host's book by the ranker's formula; ``member -> applied delta``.
+    ) -> tuple[dict[int, int], dict[int, int]]:
+        """Move each seat's open rank in the host's book by the ranker's formula; ``member -> the rank it was moved
+        from`` and ``member -> applied delta``.
 
         ``seats`` per team: ``(member_id, role, open rank at balance time, hidden before/after)``. The base is
         the book's current value, like the points path; the applied delta is frozen on the round so undo gives
@@ -3265,6 +3322,7 @@ class CustomGameService:
             member_ids=[seat[0] for team in seats for seat in team],
             author_user_id=host_user_id,
         )
+        moved_from: dict[int, int] = {}
         deltas: dict[int, int] = {}
         rated = set(rated_role_codes(discipline))
         for team_index, team in enumerate(seats):
@@ -3272,7 +3330,7 @@ class CustomGameService:
             for member_id, role, open_rank, (old, new) in team:
                 if role not in rated:
                     continue  # An open slot is no role: it moves no book.
-                base = current.get((member_id, role), open_rank)
+                base = moved_from[member_id] = current.get((member_id, role), open_rank)
                 moved = round(base + ranker.open_delta(base, old, new, outcome))
                 deltas[member_id] = moved - base
                 if moved != base:
@@ -3284,7 +3342,7 @@ class CustomGameService:
                         ranks={role: moved},
                         author_user_id=host_user_id,
                     )
-        return deltas
+        return moved_from, deltas
 
     async def ban_opener(
         self, session: AsyncSession, game: models.CustomGame, lobby: models.CustomGameLobby
@@ -3453,8 +3511,8 @@ class CustomGameService:
         names = await self._lobby_team_names(session, game.id, lobby_index)
         # The host's knobs, not the mix's and not the recording co-host's -- the
         # book being moved is the host's own (see ``_shift_host_ranks``).
-        host_config = await self._host_config(session, game.host_user_id)
-        points_per_win = _points_per_win(host_config)
+        host_config = await self.host_config(session, game.host_user_id)
+        points = points_per_win(host_config, game.discipline)
         roster = list(await self.roster.list_for_game(session, game.id))
         # Whoever was on the floor next door neither played this round nor sat it out.
         busy = await self._other_lobby_seated(session, game, lobby_index)
@@ -3469,9 +3527,10 @@ class CustomGameService:
         ranker, rated = await self.ranker.rate_match(
             session, workspace_id=workspace_id, discipline=game.discipline, teams=team_players, winner=winner
         )
+        moved_from: dict[int, int] = {}
         deltas: dict[int, int] = {}
         if game.host_user_id is not None and _uses_ranker(host_config):
-            deltas = await self._move_by_ranker(
+            moved_from, deltas = await self._move_by_ranker(
                 session,
                 workspace_id=workspace_id,
                 discipline=game.discipline,
@@ -3488,15 +3547,15 @@ class CustomGameService:
                     for index in range(2)
                 ],
             )
-        elif points_per_win and winner in (1, 2) and game.host_user_id is not None:
+        elif points and winner in (1, 2) and game.host_user_id is not None:
             winning_index = 0 if winner == 1 else 1
-            await self._shift_host_ranks(
+            moved_from = await self._shift_host_ranks(
                 session,
                 workspace_id=workspace_id,
                 discipline=game.discipline,
                 host_user_id=game.host_user_id,
                 shifts=[
-                    (member_id, role, rating, points_per_win if index == winning_index else -points_per_win)
+                    (member_id, role, rating, points if index == winning_index else -points)
                     for index in range(2)
                     for member_id, role, rating in team_players[index]
                 ],
@@ -3511,8 +3570,9 @@ class CustomGameService:
                 lineup_first_team=frozenset(member for member, _code, _rating in team_players[0]),
                 winner=winner,
                 # Frozen on the round so undo rolls back what was applied, not what the knob says by then.
-                points_per_win_applied=points_per_win if (points_per_win and winner in (1, 2)) else None,
+                points_per_win_applied=points if (points and winner in (1, 2)) else None,
                 rank_deltas=deltas,
+                ranks_before=moved_from,
                 busy=busy,
                 recorder_player_id=await self.players.get_id_by_auth_user_id(session, actor_user_id),
             ),
