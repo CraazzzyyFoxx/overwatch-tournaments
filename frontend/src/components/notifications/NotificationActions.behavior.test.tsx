@@ -53,13 +53,14 @@ it("says a refused answer even when the bell was closed before it came", async (
 });
 
 it.each([
-  ["profile.duplicate", true, "mergeNeedsConfirmation"],
-  ["profile.duplicate", false, "mergeRequested"],
-  ["profile.merge_confirm", false, "mergeRequested"]
+  ["profile.duplicate", true, "mergeNeedsConfirmation", undefined],
+  ["profile.duplicate", false, "mergeRequested", undefined],
+  ["profile.merge_confirm", false, "mergeRequested", 31]
 ])("%s: a yes (needs_confirmation=%s) says %s, a failure keeps the question, a no asks nobody", async (
   kind,
   needs_confirmation,
-  outcome
+  outcome,
+  question
 ) => {
   requestPlayerMerge.mockReset();
   const onResolved = vi.fn();
@@ -77,7 +78,7 @@ it.each([
           }
         >
           <NotificationActions
-            item={{ kind, payload: { player_id: 9 } } as unknown as NotificationItem}
+            item={{ id: 31, kind, payload: { player_id: 9 } } as unknown as NotificationItem}
             done={null}
             onResolved={onResolved}
           />
@@ -97,7 +98,10 @@ it.each([
 
   requestPlayerMerge.mockResolvedValueOnce({ needs_confirmation });
   await press(mergeYes);
-  expect(requestPlayerMerge.mock.calls).toEqual([[9], [9]]);
+  expect(requestPlayerMerge.mock.calls).toEqual([
+    [9, question],
+    [9, question]
+  ]);
   expect(onResolved).toHaveBeenLastCalledWith(outcome);
 
   await press(mergeNo);

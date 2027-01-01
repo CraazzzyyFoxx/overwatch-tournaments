@@ -76,7 +76,11 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
 
   const otherPlayerId = item.payload.player_id;
   const requestMerge = useMutation({
-    mutationFn: () => authService.requestPlayerMerge(otherPlayerId as number),
+    mutationFn: () =>
+      authService.requestPlayerMerge(
+        otherPlayerId as number,
+        item.kind === "profile.merge_confirm" ? item.id : undefined
+      ),
     meta: { errorTitle: t("mergeFailed"), errorRow: () => otherPlayerId as number },
     onSuccess: ({ needs_confirmation }) => onResolved(needs_confirmation ? "mergeNeedsConfirmation" : "mergeRequested")
   });

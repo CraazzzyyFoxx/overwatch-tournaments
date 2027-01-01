@@ -50,7 +50,9 @@ def register(broker: Any, logger: Any) -> None:
         data = data or {}
 
         async def op(session: Any, user: Any) -> dict:
-            result = await players.request_merge(session, user, c.require_int(data, "player_id"))
+            result = await players.request_merge(
+                session, user, c.require_int(data, "player_id"), question_id=c.opt_int(data, "question_id")
+            )
             return result.model_dump(mode="json")
 
         return await c.with_active_user(logger, data.get("access_token"), op)
