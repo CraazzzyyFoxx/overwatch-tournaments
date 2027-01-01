@@ -6,10 +6,13 @@ engine writes; the SQL behind it lives on ``AchievementQueries`` in ``queries.py
 
 import typing
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import errors, pagination
 from shared.models.achievements.achievement import AchievementRule
+from shared.models.identity.auth_user import AuthUser
+from shared.services.tournament.visibility import workspace_viewable
 from src import schemas
 from src.services.user.service import users as user_service
 
@@ -37,9 +40,7 @@ class AchievementService:
 
         if "count" in entities:
             if merge_slugs:
-                by_key = await self.queries.get_count_users_by_slug(
-                    session, [(rule.discipline, rule.slug) for rule, _ in rules]
-                )
+                by_key = await self.queries.get_count_users_by_slug(session, [rule for rule, _ in rules])
                 count = {rule.id: by_key.get((rule.discipline, rule.slug), 0) for rule, _ in rules}
             else:
                 rule_ids = [rule.id for rule, _ in rules]
@@ -69,12 +70,14 @@ class AchievementService:
         workspace_id: int | None = None,
         *,
         merge_slugs: bool = False,
+        viewer: AuthUser | None = None,
     ) -> schemas.AchievementRead:
+        """One rule. A hidden workspace's is not found, like a missing one, unless ``viewer`` may see the workspace."""
         result = await self.queries.get(
             session, achievement_id, entities, workspace_id=workspace_id, merge_slugs=merge_slugs
         )
 
-        if not result:
+        if not result or not await workspace_viewable(session, viewer, result[0].workspace_id):
             raise errors.ApiHTTPException(
                 status_code=404,
                 detail=[
@@ -196,7 +199,15 @@ class AchievementService:
         params: pagination.PaginationParams,
         *,
         merge_slugs: bool = False,
+        viewer: AuthUser | None = None,
     ) -> pagination.Paginated[schemas.AchievementEarned]:
+        """Who earned a rule. A hidden workspace's has no earners, like a missing one, unless ``viewer`` may see the
+        workspace."""
+        workspace_id = await session.scalar(
+            sa.select(AchievementRule.workspace_id).where(AchievementRule.id == rule_id)
+        )
+        if workspace_id is None or not await workspace_viewable(session, viewer, workspace_id):
+            return pagination.Paginated(page=params.page, per_page=params.per_page, total=0, results=[])
         users, total = await self.queries.get_users_for_rule(session, rule_id, params, merge_slugs=merge_slugs)
         results: list[schemas.AchievementEarned] = []
         tournament_to_fetch: list[int] = []

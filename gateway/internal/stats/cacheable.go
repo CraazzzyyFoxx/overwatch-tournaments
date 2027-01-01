@@ -1,6 +1,18 @@
 package stats
 
-import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
+import (
+	"net/http"
+
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
+)
+
+// namesWorkspace reports whether the read is scoped to one workspace. A board
+// of a hidden one is empty to outsiders, with a 200: the shared entry is never
+// a member's answer.
+func namesWorkspace(r *http.Request) bool {
+	id := r.URL.Query().Get("workspace_id")
+	return id != "" && id != "all"
+}
 
 // PublicCacheableReads opts stats-service PublicReadRoutes into the gateway's
 // anonymous response cache (see internal/respcache).
@@ -22,10 +34,11 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 //     attacker-controlled query space, low anonymous re-hit rate per exact URL.
 var PublicCacheableReads = map[string]respcache.Rule{
 	// Home page: champions / top-winrate cards, plus the /statistics almanac
-	// (players and season tables, records, maps). The statistics routes are AuthNone, so
-	// RegisterCached also serves signed-in viewers from these entries.
-	"/api/v1/statistics/champion":          {Extract: respcache.TTLOnly()},
-	"/api/v1/statistics/winrate":           {Extract: respcache.TTLOnly()},
+	// (players and season tables, records, maps). The almanac routes are AuthNone, so
+	// RegisterCached also serves signed-in viewers from these entries; the two
+	// boards do so only for the view of every workspace.
+	"/api/v1/statistics/champion":          {Extract: respcache.TTLOnly(), AuthedRead: true, AuthedReadUnless: namesWorkspace},
+	"/api/v1/statistics/winrate":           {Extract: respcache.TTLOnly(), AuthedRead: true, AuthedReadUnless: namesWorkspace},
 	"/api/v1/statistics/players":           {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/season":            {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/records":           {Extract: respcache.TTLOnly()},

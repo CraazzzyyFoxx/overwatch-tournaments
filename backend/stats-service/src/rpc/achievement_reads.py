@@ -24,6 +24,8 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
         async def op(session: Any) -> Any:
             qp = build_query_model(schemas.AchievementListQueryParams, data.get("query"))
             params = pagination.PaginationSortParams(**qp.model_dump(exclude={"discipline"}))
+            if not await c.workspace_visible(session, data):
+                return pagination.Paginated(page=params.page, per_page=params.per_page, total=0, results=[])
             return await achievement_service.get_all(
                 session, params, workspace_id=c.q_workspace_id(data), discipline=qp.discipline
             )
@@ -40,6 +42,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
                 c.require_id(data),
                 c.q(data, "entities") or [],
                 merge_slugs=c.q_workspace_scope(data) is ALL_WORKSPACES,
+                viewer=c.optional_actor(data),
             )
 
         return await c.envelope(logger, "achievements.get", op, session_factory=_SF)
@@ -53,6 +56,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
                 c.require_id(data),
                 pagination.PaginationParams.from_query_params(qp),
                 merge_slugs=c.q_workspace_scope(data) is ALL_WORKSPACES,
+                viewer=c.optional_actor(data),
             )
 
         return await c.envelope(logger, "achievements.users", op, session_factory=_SF)

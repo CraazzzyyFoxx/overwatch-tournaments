@@ -129,11 +129,21 @@ def get_rarity_subq(
 
 
 def _slug_representatives() -> sa.Select:
-    """One enabled rule per (discipline, slug) (the oldest) — the cross-workspace catalogue entry."""
+    """One enabled rule per (discipline, slug) (the oldest outside the hidden workspaces) — the cross-workspace
+    catalogue entry."""
     return (
         sa.select(sa.func.min(AchievementRule.id))
-        .where(AchievementRule.enabled.is_(True))
+        .where(AchievementRule.enabled.is_(True), community_scope(AchievementRule.workspace_id, None))
         .group_by(AchievementRule.discipline, AchievementRule.slug)
+    )
+
+
+def _pooled_copies(rule_ids: list[int]) -> sa.ColumnElement[bool]:
+    """The enabled copies whose earners the cross-workspace view counts: those outside the hidden workspaces, and the
+    ``rule_ids`` shown themselves (a hidden workspace's member may open its rule)."""
+    return sa.and_(
+        AchievementRule.enabled.is_(True),
+        sa.or_(AchievementRule.id.in_(rule_ids), community_scope(AchievementRule.workspace_id, None)),
     )
 
 
@@ -310,18 +320,20 @@ class AchievementQueries:
     async def get_count_users_by_slug(
         self,
         session: AsyncSession,
-        keys: list[tuple[str, str]],
+        rules: typing.Sequence[AchievementRule],
     ) -> dict[tuple[str, str], int]:
-        """Count distinct users per ``(discipline, slug)``, pooled over every workspace's enabled copy."""
-        if not keys:
+        """Count distinct users per ``(discipline, slug)`` of ``rules``, pooled over the enabled copies
+        (:func:`_pooled_copies`)."""
+        if not rules:
             return {}
+        keys = [(rule.discipline, rule.slug) for rule in rules]
 
         rule_ids = list(
             (
                 await session.execute(
                     sa.select(AchievementRule.id).where(
                         sa.tuple_(AchievementRule.discipline, AchievementRule.slug).in_(keys),
-                        AchievementRule.enabled.is_(True),
+                        _pooled_copies([rule.id for rule in rules]),
                     )
                 )
             ).scalars()
@@ -353,7 +365,8 @@ class AchievementQueries:
     ) -> tuple[list[tuple[models.User, int, int | None, int | None]], int]:
         """Paginated list of users who earned a specific achievement.
 
-        ``merge_slugs`` pools the earners of every enabled copy of the rule's (discipline, slug).
+        ``merge_slugs`` pools the earners of the enabled copies of the rule's (discipline, slug)
+        (:func:`_pooled_copies`).
         """
         rule_ids = [rule_id]
         if merge_slugs:
@@ -368,7 +381,7 @@ class AchievementQueries:
                         own.discipline == AchievementRule.discipline,
                     ),
                 )
-                .where(AchievementRule.enabled.is_(True))
+                .where(_pooled_copies([rule_id]))
             )
             # Never empty: an empty id list would read as "no rule filter".
             rule_ids = list((await session.execute(copies)).scalars()) or rule_ids

@@ -11,7 +11,7 @@ export interface paths {
         };
         /**
          * List achievements
-         * @description Permission: public; no authentication required. Returns a paginated, sortable list of achievements optionally filtered by workspace. Each rule carries its `discipline` and `entity_id`; `entities=entity` expands the linked character. The cross-workspace view lists one rule per (discipline, slug) and divides earners by that discipline's players.
+         * @description Permission: public; no authentication required, though a hidden workspace's list is empty unless the optional identity may view it. Returns a paginated, sortable list of achievements optionally filtered by workspace. Each rule carries its `discipline` and `entity_id`; `entities=entity` expands the linked character. The cross-workspace view lists one rule per (discipline, slug), none of a hidden workspace, and divides earners by that discipline's players.
          *
          *     RPC subject: `rpc.stats.achievements.list`
          */
@@ -55,7 +55,7 @@ export interface paths {
         };
         /**
          * Get achievement
-         * @description Permission: public; no authentication required. Returns a single achievement rule by id (with its `discipline`/`entity_id`; `entities=entity` expands the character), 404 if not found. Pooled numbers use the rule's own discipline.
+         * @description Permission: public; no authentication required, though a hidden workspace's achievement is a 404 unless the optional identity may view it. Returns a single achievement rule by id (with its `discipline`/`entity_id`; `entities=entity` expands the character), 404 if not found. Pooled numbers use the rule's own discipline.
          *
          *     RPC subject: `rpc.stats.achievements.get`
          */
@@ -77,7 +77,7 @@ export interface paths {
         };
         /**
          * Achievement earners
-         * @description Permission: public; no authentication required. Returns a paginated list of players who earned a given achievement.
+         * @description Permission: public; no authentication required, though a hidden workspace's list is empty unless the optional identity may view it. Returns a paginated list of players who earned a given achievement.
          *
          *     RPC subject: `rpc.stats.achievements.users`
          */
@@ -3433,7 +3433,7 @@ export interface paths {
         };
         /**
          * Most-champion players
-         * @description Permission: public; no authentication required. Returns paginated, sortable players ranked by tournaments won, across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped.
+         * @description Permission: public; no authentication required, though a hidden workspace's board is empty unless the optional identity may view it. Returns paginated, sortable players ranked by tournaments won, across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped. Every workspace together leaves the hidden ones out.
          *
          *     RPC subject: `rpc.stats.statistics.champion`
          */
@@ -3521,7 +3521,7 @@ export interface paths {
         };
         /**
          * Top winrate players
-         * @description Permission: public; no authentication required. Returns paginated, sortable players ranked by win rate (players with more than three tournaments), across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped.
+         * @description Permission: public; no authentication required, though a hidden workspace's board is empty unless the optional identity may view it. Returns paginated, sortable players ranked by win rate (players with more than three tournaments), across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped. Every workspace together leaves the hidden ones out.
          *
          *     RPC subject: `rpc.stats.statistics.winrate`
          */
@@ -4643,7 +4643,7 @@ export interface paths {
         };
         /**
          * Users overview
-         * @description Permission: public; no authentication required. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players `/users/search` finds, by nickname or by an account shown on their profile.
+         * @description Permission: public; no authentication required, though a hidden workspace's list is empty unless the optional identity may view it. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace that is not hidden instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players `/users/search` finds, by nickname or by an account shown on their profile.
          *
          *     RPC subject: `rpc.stats.users.overview`
          */
@@ -4665,7 +4665,7 @@ export interface paths {
         };
         /**
          * Users overview catalog
-         * @description Permission: public; no authentication required. Returns the A-Z player catalog for the players-overview table from the workspace grid, or across every workspace with `workspace_id=all` (native-ladder divisions, as in the overview). Without the optional `discipline` the cards span every game with empty `roles`/`top_characters`; every card lists its `disciplines`; `role`/`divisions` are then a 422.
+         * @description Permission: public; no authentication required, though a hidden workspace's is empty unless the optional identity may view it. Returns the A-Z player catalog for the players-overview table from the workspace grid, or across every workspace that is not hidden with `workspace_id=all` (native-ladder divisions, as in the overview). Without the optional `discipline` the cards span every game with empty `roles`/`top_characters`; every card lists its `disciplines`; `role`/`divisions` are then a 422.
          *
          *     RPC subject: `rpc.stats.users.overview_catalog`
          */
@@ -4687,7 +4687,7 @@ export interface paths {
         };
         /**
          * Users overview stats
-         * @description Permission: public; no authentication required. Returns aggregate statistics for the players-overview table computed against the workspace grid, or across every workspace with `workspace_id=all` (`division_counts` then on the game's native ladder: empty for a game without one, where `divisions` is a 422 `division_grid_required`). Without the optional `discipline` the counts span every game and `role_counts`, `flex_count`, `flex_declared_count` and `division_counts` are empty; `role`/`divisions` are then a 422.
+         * @description Permission: public; no authentication required, though a hidden workspace's are zero unless the optional identity may view it. Returns aggregate statistics for the players-overview table computed against the workspace grid, or across every workspace that is not hidden with `workspace_id=all` (`division_counts` then on the game's native ladder: empty for a game without one, where `divisions` is a 422 `division_grid_required`). Without the optional `discipline` the counts span every game and `role_counts`, `flex_count`, `flex_declared_count` and `division_counts` are empty; `role`/`divisions` are then a 422.
          *
          *     RPC subject: `rpc.stats.users.overview_stats`
          */
