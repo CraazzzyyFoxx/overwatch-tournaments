@@ -128,6 +128,11 @@ class CustomGame(db.TimeStampIntegerMixin):
     hero_free_order: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False, server_default="false")
     #: Only a team's captain (or a host) picks its heroes, for any teammate; off, each player also picks their own.
     hero_captains_only: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False, server_default="false")
+    #: When the host plans to begin; NULL = not scheduled.
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: When the roster is reminded: half an hour before ``starts_at``, NULL when that had already passed as the time was
+    #: set. Written by the balancer, read by the reminders tick (tournament-service).
+    remind_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CustomGameCoHost(db.Base):

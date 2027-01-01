@@ -3,10 +3,11 @@ from __future__ import annotations
 import asyncio
 import copy
 import importlib.util
+import json
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, skipUnless
@@ -151,6 +152,18 @@ def _seats(first: list[tuple], second: list[tuple], scores: tuple[float, float] 
     return rows
 
 
+def _played(
+    encounter_id: int, first: list[tuple], second: list[tuple], scores: tuple[float, float] = (1.0, 0.0), *, points=None
+) -> list[SimpleNamespace]:
+    """``_seats`` of one recorded round, with the round's own columns; ``points`` is what it moved both teams by."""
+    when = datetime(2026, 10, 2, 20, encounter_id, tzinfo=UTC)
+    rows = _seats(first, second, scores)
+    for row in rows:
+        row.encounter_id, row.custom_game_id, row.points_per_win_applied = encounter_id, 11, points
+        row.created_at = row.recorded_at = when
+    return rows
+
+
 def _game(**overrides) -> SimpleNamespace:
     fields = {
         "id": 11,
@@ -172,6 +185,8 @@ def _game(**overrides) -> SimpleNamespace:
         "general_voice_channel_id": None,
         "discipline": "overwatch",
         "scoring_rule_id": 5,
+        "starts_at": None,
+        "remind_at": None,
         "created_at": None,
         "updated_at": None,
     }
@@ -299,6 +314,8 @@ class _MessageRepo:
                 "notification_id": None,
                 "payload_json": None,
                 "error": None,
+                "created_at": datetime.now(UTC),
+                "updated_at": None,
                 **fields,
             }
         )
@@ -359,6 +376,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.mix_rounds.activity_for_lobbies = AsyncMock(return_value={})
         self.mix_rounds.seats = AsyncMock(return_value=[])
         self.mix_rounds.newest_seat = AsyncMock(return_value=None)
+        self.mix_rounds.stat_totals = AsyncMock(return_value=({}, 0))
         self.mix_rounds.delete_round = AsyncMock()
         # Start answers with the open encounter it wrote; Record writes the result onto it.
         self.open_match = AsyncMock(return_value=_row(id=900))
@@ -1490,6 +1508,110 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(expected, state["seat"]["last_rank_change"])
 
+    async def test_the_evening_ranks_by_wins_then_by_their_share(self) -> None:
+        a, b, c, d = ((member, "tank", 3000) for member in (7, 8, 9, 10))
+        self.mix_rounds.seats.return_value = [
+            *_played(1, [b], [c]),
+            *_played(2, [b], [a], (0.0, 1.0)),
+            *_played(3, [b, a], [c]),
+            *_played(4, [d], [c], (0.0, 0.0)),
+        ]
+
+        evening = await self.service.evening(self.session, _game(status="completed"))
+
+        self.assertEqual(self.mix_rounds.seats.await_args.kwargs, {"workspace_id": 1, "custom_game_id": 11})
+        self.assertEqual(4, evening["matches"])
+        self.assertEqual(
+            [(7, 2, 2), (8, 3, 2), (9, 3, 0), (10, 1, 0)],
+            [(row["workspace_member_id"], row["games"], row["wins"]) for row in evening["players"]],
+        )
+        self.assertEqual("P7", evening["players"][0]["display"]["name"])
+        # Nothing moved a rank, so there is no column to draw.
+        self.assertIsNone(evening["rank_by"])
+        self.assertEqual({None}, {row["rank_change"] for row in evening["players"]})
+
+    async def test_the_evening_adds_up_the_points_each_match_applied(self) -> None:
+        self.mix_rounds.seats.return_value = [
+            *_played(1, [(7, "tank", 3000), (9, None, 0)], [(8, "tank", 3000)], points=50),
+            *_played(2, [(7, "tank", 3050)], [(8, "tank", 2950)], points=50),
+            # The host raised the number, and slot 2 won.
+            *_played(3, [(7, "tank", 3100)], [(8, "tank", 2900)], (0.0, 1.0), points=75),
+            # A draw moves nobody.
+            *_played(4, [(7, "tank", 3025)], [(8, "tank", 2975)], (0.0, 0.0)),
+        ]
+
+        evening = await self.service.evening(self.session, _game(status="completed"))
+
+        self.assertEqual("points", evening["rank_by"])
+        self.assertEqual(
+            # 9 sat without a role, so there was no rank to move.
+            {7: 25, 8: -25, 9: 0},
+            {row["workspace_member_id"]: row["rank_change"] for row in evening["players"]},
+        )
+
+    async def test_a_ranker_evening_names_nobodys_change(self) -> None:
+        """One match by the ranker is enough: the sum beside the points alone would be a number nobody earned."""
+        self.mix_rounds.seats.return_value = [
+            *_played(1, [(7, "tank", 3000)], [(8, "tank", 3000)], points=50),
+            *_played(2, [(7, "tank", 3050, 40417)], [(8, "tank", 2950, -40427)]),
+        ]
+
+        evening = await self.service.evening(self.session, _game(status="completed"))
+
+        self.assertEqual("ranker", evening["rank_by"])
+        self.assertEqual({None}, {row["rank_change"] for row in evening["players"]})
+        self.assertNotRegex(json.dumps(evening), r"\b404[12]7\b")
+
+    async def test_only_the_player_reads_their_own_total_of_the_evening(self) -> None:
+        self.roster.list_for_game.return_value = [_roster_row(1, 7, 0)]
+        self.workspace_members.get_by_player.return_value = _row(id=7, player_id=70)
+        self.mix_rounds.seats.return_value = [
+            *_played(1, [(7, "tank", 3000)], [(8, "tank", 3000)], points=50),
+            *_played(2, [(7, "tank", 3050, 31)], [(8, "tank", 2950, -28)]),
+            *_played(3, [(7, "tank", 3081, -12)], [(8, "tank", 2922, 11)], (0.0, 1.0)),
+        ]
+
+        for status, expected in (("completed", 69), ("balanced", None), ("cancelled", None)):
+            with self.subTest(status):
+                self.games.get.return_value = _game(status=status)
+                state = await self.service.self_state(
+                    self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1
+                )
+                self.assertEqual(expected, state["seat"]["evening_rank_change"])
+
+    async def test_no_matches_and_an_open_mix_have_no_evening(self) -> None:
+        self.assertIsNone(await self.service.evening(self.session, _game(status="completed")))
+        self.mix_rounds.seats.return_value = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)])
+        for status in ("draft", "balanced", "cancelled"):
+            with self.subTest(status):
+                self.assertIsNone(await self.service.evening(self.session, _game(status=status)))
+
+    async def test_statistics_stand_beside_whoever_has_them(self) -> None:
+        self.mix_rounds.seats.return_value = [
+            *_played(1, [(7, "agent", 3000)], [(8, "agent", 3000)]),
+            *_played(2, [(7, "agent", 3000)], [(8, "agent", 3000)]),
+        ]
+        codes = list(DISCIPLINES["deadlock"].evening_stats)
+        self.mix_rounds.stat_totals.return_value = ({7: {"kills": 12.0, "player_damage": 41000.0}}, 1)
+
+        evening = await self.service.evening(self.session, _game(status="completed", discipline="deadlock"))
+
+        self.assertEqual(
+            self.mix_rounds.stat_totals.await_args.kwargs,
+            {"custom_game_id": 11, "discipline": "deadlock", "codes": tuple(codes)},
+        )
+        self.assertEqual((codes, 1), (evening["stat_codes"], evening["stat_matches"]))
+        self.assertEqual(
+            [{"kills": 12.0, "player_damage": 41000.0}, None], [row["stats"] for row in evening["players"]]
+        )
+
+        # Not found yet, or a game that names no stats for this: nothing is promised.
+        self.mix_rounds.stat_totals.return_value = ({}, 0)
+        for discipline in ("deadlock", "overwatch"):
+            evening = await self.service.evening(self.session, _game(status="completed", discipline=discipline))
+            self.assertEqual(([], 0), (evening["stat_codes"], evening["stat_matches"]))
+        self.assertEqual(2, self.mix_rounds.stat_totals.await_count)
+
     async def test_self_state_badges_each_ranked_role_with_its_overwatch_rank(self) -> None:
         """The badge is the Overwatch rank the value lands in, not the platform
         grid's numbered tier: "Diamond 4" means something in Discord, "Division 1" does not."""
@@ -1775,6 +1897,107 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             )
         self.assertEqual(ctx.exception.status_code, 403)
 
+    async def _summary_post(self, **overrides):
+        """«Отправить в Discord» of a finished mix with one match, by its host."""
+        self.games.get.return_value = _game(status="completed")
+        self.mix_rounds.seats.return_value = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)])
+        self._channel("555")
+        return await self.service.summary_post(
+            self.session, **{"workspace_id": 1, "custom_game_id": 11, "actor_user_id": 9, **overrides}
+        )
+
+    async def test_the_summary_goes_to_the_mix_channel_once_while_it_is_on_its_way(self) -> None:
+        channel_id, [post] = await self._summary_post()
+
+        [row] = self.messages.rows
+        self.assertEqual((555, "send", row.id), (channel_id, post.action, post.message_ref))
+        self.assertEqual(("mix:11", "summary", "mix.summary"), (row.subject, row.slot, row.kind))
+        self.assertEqual(("555", "pending"), (row.target, row.status))
+        # The mix row is locked, so two clicks at once run one after the other.
+        self.assertIs(True, self.games.get.await_args.kwargs["for_update"])
+
+        # Clicked again before the bot answered.
+        self.assertEqual((555, []), await self._summary_post())
+        self.assertEqual(1, len(self.messages.rows))
+
+    async def test_posting_the_summary_again_replaces_the_message(self) -> None:
+        signup = self.messages.add(subject="mix:11", slot="signup", status="posted")
+        posted = self.messages.add(subject="mix:11", slot="summary", status="posted")
+
+        _channel_id, commands = await self._summary_post()
+
+        self.assertEqual(
+            [("delete", posted.id), ("send", self.messages.rows[-1].id)],
+            [(command.action, command.message_ref) for command in commands],
+        )
+        self.assertEqual(("posted", "deleting"), (signup.status, posted.status))
+
+    async def test_a_refused_or_lost_summary_can_be_sent_again(self) -> None:
+        self.messages.add(subject="mix:11", slot="summary", status="failed")
+        _channel_id, [post] = await self._summary_post()
+        self.assertEqual("send", post.action)
+
+        # The broker dropped that one: nothing is going to post it any more.
+        self.messages.rows[-1].created_at -= discord_messages.PENDING_TTL + timedelta(seconds=1)
+        _channel_id, commands = await self._summary_post()
+        self.assertEqual("send", commands[-1].action)
+        self.assertEqual("pending", self.messages.rows[-1].status)
+
+    async def test_only_who_runs_the_mix_posts_its_summary(self) -> None:
+        self.co_hosts.user_ids_for_game.return_value = [4]
+        for actor in ({"actor_user_id": 4}, {"actor_user_id": 5, "actor_is_superuser": True}):
+            await self._summary_post(**actor)
+        with self.assertRaises(HTTPException) as ctx:
+            await self._summary_post(actor_user_id=5)
+        self.assertEqual(ctx.exception.status_code, 403)
+
+    async def test_an_open_mix_an_empty_one_and_one_without_a_channel_have_no_summary_to_post(self) -> None:
+        seats = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)])
+        channel = _row(config_json={"mix_discord_channel_id": "555"})
+        for status, recorded, config, detail in (
+            ("balanced", seats, channel, "Game is balanced"),
+            ("cancelled", seats, channel, "Game is cancelled"),
+            ("completed", [], channel, "no_matches"),
+            ("completed", seats, None, "Discord channel not configured"),
+        ):
+            with self.subTest(detail):
+                self.games.get.return_value = _game(status=status)
+                self.mix_rounds.seats.return_value = recorded
+                self.workspace_configs.get_by_workspace.return_value = config
+                with self.assertRaises(HTTPException) as ctx:
+                    await self.service.summary_post(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
+                self.assertEqual((409, detail), (ctx.exception.status_code, ctx.exception.detail))
+        self.assertEqual([], self.messages.rows)
+
+    async def test_the_discord_view_sums_the_evening_up_and_never_names_a_ranker_change(self) -> None:
+        self.games.get.return_value = _game(status="completed")
+        by_points = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)], points=50)
+        self.mix_rounds.seats.return_value = by_points
+
+        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        self.assertEqual(
+            {
+                "matches": 1,
+                "players": [
+                    {"name": "P7", "games": 1, "wins": 1, "rank_change": 50},
+                    {"name": "P8", "games": 1, "wins": 0, "rank_change": -50},
+                ],
+            },
+            view["summary"],
+        )
+
+        self.mix_rounds.seats.return_value = [
+            *by_points,
+            *_played(2, [(7, "tank", 3050, 40417)], [(8, "tank", 2950, -40427)]),
+        ]
+        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        self.assertEqual([None, None], [row["rank_change"] for row in view["summary"]["players"]])
+        self.assertNotRegex(json.dumps(view), r"\b404[12]7\b")
+
+        self.games.get.return_value = _game()
+        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        self.assertIsNone(view["summary"])
+
     async def test_discord_view_lists_the_roster_at_the_ranks_the_balancer_uses(self) -> None:
         """Live, not a snapshot: the signup facts are read from the roster every
         time, under the names the balancer shows and at the numbers it balances
@@ -1823,6 +2046,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
                 "self_signup": "pool",
                 "status": "draft",
                 "lobby_count": 1,
+                "starts_at": None,
                 "players": [
                     {"name": "G7", "role": "tank", "benched": False, "rank": 2500, "away": False},
                     {"name": "G8", "role": "damage", "benched": False, "rank": 2200, "away": True},
@@ -1839,6 +2063,14 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual((kwargs["order"], kwargs["author_user_id"]), (MIX_ORDER, 9))
         # The host is named by the mix game's provider too.
         self.assertEqual(self.load_hosts.await_args.kwargs["provider"], "battlenet")
+
+    async def test_the_signup_view_carries_the_start(self) -> None:
+        starts_at = datetime(2026, 10, 2, 19, 0, tzinfo=UTC)
+        self.games.get.return_value = _game(starts_at=starts_at)
+
+        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example/")
+
+        self.assertEqual(starts_at.isoformat(), view["signup"]["starts_at"])
 
     async def test_discord_view_of_an_unknown_mix_404(self) -> None:
         self.games.get.return_value = None
@@ -5117,6 +5349,111 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             self.session, workspace_id=1, custom_game_id=11, hero_ban_preset="hero_classic", actor_user_id=9
         )
         self.assertEqual(("hero_classic", True), (game.hero_ban_preset, game.hero_fearless))
+
+    async def _set_start(self, starts_at: datetime | None, *, actor_user_id: int = 9):
+        return await self.service.set_start(
+            self.session, workspace_id=1, custom_game_id=11, starts_at=starts_at, actor_user_id=actor_user_id
+        )
+
+    async def test_a_start_an_hour_ahead_is_reminded_about_half_an_hour_before(self) -> None:
+        game = self.games.get.return_value = _game()
+        starts_at = datetime.now(UTC) + timedelta(hours=1)
+
+        await self._set_start(starts_at)
+
+        self.assertEqual((starts_at, starts_at - timedelta(minutes=30)), (game.starts_at, game.remind_at))
+
+    async def test_a_start_closer_than_half_an_hour_has_no_reminder(self) -> None:
+        # Moved closer, too: the reminder of the time it replaces goes with it.
+        later = datetime.now(UTC) + timedelta(hours=5)
+        game = self.games.get.return_value = _game(starts_at=later, remind_at=later - timedelta(minutes=30))
+        starts_at = datetime.now(UTC) + timedelta(minutes=20)
+
+        await self._set_start(starts_at)
+
+        self.assertEqual((starts_at, None), (game.starts_at, game.remind_at))
+
+    async def test_saving_the_same_start_again_keeps_its_reminder(self) -> None:
+        """Ten minutes before the start, and even after it: the reminder may be pending or already sent."""
+        for minutes in (10, -10):
+            with self.subTest(minutes):
+                starts_at = datetime.now(UTC) + timedelta(minutes=minutes)
+                remind_at = starts_at - timedelta(minutes=30)
+                game = self.games.get.return_value = _game(starts_at=starts_at, remind_at=remind_at)
+
+                await self._set_start(starts_at)
+
+                self.assertEqual((starts_at, remind_at), (game.starts_at, game.remind_at))
+
+    async def test_a_past_start_is_refused_422(self) -> None:
+        starts_at = datetime.now(UTC) + timedelta(hours=1)
+        game = self.games.get.return_value = _game(starts_at=starts_at)
+
+        with self.assertRaises(HTTPException) as ctx:
+            await self._set_start(datetime.now(UTC) - timedelta(minutes=1))
+
+        self.assertEqual(ctx.exception.status_code, 422)
+        self.assertEqual(starts_at, game.starts_at)
+
+    async def test_clearing_the_start_clears_the_reminder(self) -> None:
+        starts_at = datetime.now(UTC) + timedelta(hours=1)
+        game = self.games.get.return_value = _game(starts_at=starts_at, remind_at=starts_at - timedelta(minutes=30))
+
+        await self._set_start(None)
+
+        self.assertEqual((None, None), (game.starts_at, game.remind_at))
+
+    async def test_a_co_host_sets_the_start_and_a_player_cannot_403(self) -> None:
+        game = self.games.get.return_value = _game()
+        self.co_hosts.user_ids_for_game.return_value = [4]
+        starts_at = datetime.now(UTC) + timedelta(hours=1)
+
+        await self._set_start(starts_at, actor_user_id=4)
+        with self.assertRaises(HTTPException) as ctx:
+            await self._set_start(None, actor_user_id=5)
+
+        self.assertEqual(ctx.exception.status_code, 403)
+        self.assertEqual(starts_at, game.starts_at)
+
+    async def test_a_closed_mix_takes_no_start_409(self) -> None:
+        self.games.get.return_value = _game(status="completed")
+
+        with self.assertRaises(HTTPException) as ctx:
+            await self._set_start(datetime.now(UTC) + timedelta(hours=1))
+
+        self.assertEqual(ctx.exception.status_code, 409)
+
+    async def test_a_copy_leaves_the_start_behind(self) -> None:
+        starts_at = datetime.now(UTC) + timedelta(hours=1)
+        self.games.get.return_value = _game(id=5, starts_at=starts_at, remind_at=starts_at - timedelta(minutes=30))
+        self.roster.list_for_game.return_value = []
+
+        game = await self.service.create(
+            self.session,
+            workspace_id=1,
+            discipline="overwatch",
+            host_user_id=9,
+            name="Rematch",
+            actor_user_id=9,
+            clone_from_game_id=5,
+        )
+
+        self.assertEqual((None, None), (game.starts_at, game.remind_at))
+
+    async def test_a_mix_is_created_with_its_start(self) -> None:
+        starts_at = datetime.now(UTC) + timedelta(hours=2)
+
+        game = await self.service.create(
+            self.session,
+            workspace_id=1,
+            discipline="overwatch",
+            host_user_id=9,
+            name="Friday",
+            actor_user_id=9,
+            starts_at=starts_at,
+        )
+
+        self.assertEqual((starts_at, starts_at - timedelta(minutes=30)), (game.starts_at, game.remind_at))
 
 
 class _AwaitableSession:

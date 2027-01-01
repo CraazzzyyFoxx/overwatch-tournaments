@@ -19,6 +19,7 @@ unique index makes of two racing writers is ``test_notify_once_db``'s.
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -576,6 +577,25 @@ class TeamRosterKindTests(IsolatedAsyncioTestCase):
             recipient_auth_user_id=7,
         )
         self.assertEqual("Duplicate roster", row.payload_json["reason"])
+
+
+class MixSoonKindTests(IsolatedAsyncioTestCase):
+    async def test_a_mix_reminder_names_the_mix_and_its_time_and_is_muted_with_matches(self) -> None:
+        payload = {
+            "custom_game_id": 12,
+            "mix_name": "Friday",
+            "scheduled_at": datetime(2026, 12, 11, 16, tzinfo=UTC),
+        }
+        session = _Session()
+
+        row = await notify(session, kind="mix.soon", payload=payload, recipient_auth_user_id=7, source_workspace_id=4)
+
+        self.assertEqual({**payload, "scheduled_at": "2026-12-11T16:00:00Z"}, row.payload_json)
+        self.assertEqual(1, len(session.outbox()))
+        self.assertTrue(wants_discord_dm({}, "mix.soon", workspace_id=4))
+        self.assertFalse(wants_discord_dm({"matches": False}, "mix.soon", workspace_id=4))
+        with self.assertRaises(ValidationError):
+            await notify(_Session(), kind="mix.soon", payload={**payload, "lobby": "A"}, recipient_auth_user_id=7)
 
 
 class MixRoomKindTests(IsolatedAsyncioTestCase):

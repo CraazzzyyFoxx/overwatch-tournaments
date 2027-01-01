@@ -15,6 +15,7 @@ for candidate in (str(REPO_BACKEND_ROOT), str(BALANCER_SERVICE_ROOT)):
         sys.path.insert(0, candidate)
 
 
+from shared.core.errors import BaseAPIException as HTTPException  # noqa: E402
 from shared.services import discord_messages  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
@@ -64,6 +65,8 @@ def _list_row(**fields) -> SimpleNamespace:
             "hero_pick_seconds": None,
             "hero_free_order": False,
             "hero_captains_only": False,
+            "starts_at": datetime(2026, 1, 2, 16, tzinfo=UTC),
+            "remind_at": datetime(2026, 1, 2, 15, 30, tzinfo=UTC),
             "team_formation": "balance",
             "draft_pick_seconds": 30,
             "general_voice_channel_id": None,
@@ -212,6 +215,17 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
             item["lobbies"],
         )
 
+    async def test_a_list_row_says_when_the_mix_starts(self) -> None:
+        with patch.object(custom, "custom_game_service", _list_service([_list_row(), _list_row(starts_at=None)])):
+            listed = await self._call("rpc.balancer.custom.list", {"workspace_id": 7})
+
+        self.assertTrue(listed["ok"], listed)
+        scheduled, unscheduled = listed["data"]["items"]
+        self.assertEqual("2026-01-02T16:00:00+00:00", scheduled["starts_at"])
+        self.assertIsNone(unscheduled["starts_at"])
+        # The tick's own bookkeeping, not the board's.
+        self.assertNotIn("remind_at", scheduled)
+
     async def test_a_list_page_carries_the_cursor_counts_and_newest_maps(self) -> None:
         newer, older = _list_row(id=9), _list_row(id=8)
         lobbies = [
@@ -298,6 +312,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
             hero_pick_seconds=None,
             hero_free_order=False,
             hero_captains_only=False,
+            starts_at=None,
             team_formation="draft",
             draft_pick_seconds=45,
             general_voice_channel_id=None,
@@ -375,6 +390,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})
+        service.evening = AsyncMock(return_value={"matches": 2})
         # Lobby 0 recorded a match after it was balanced; lobby 1 never did.
         service.mix_rounds.activity_for_lobbies = AsyncMock(
             return_value={0: (2, datetime(2026, 1, 1, 22, 0, tzinfo=UTC))}
@@ -401,6 +417,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         self.assertEqual("hero_classic", data["hero_ban_preset"])
         # ... and how the next lineup forms, with the draft's pick clock.
         self.assertEqual(("draft", 45), (data["team_formation"], data["draft_pick_seconds"]))
+        self.assertEqual({"matches": 2}, data["evening"])
         self.assertNotIn("balance_result", data)
         by_member = {row["workspace_member_id"]: row for row in data["players"]}
         self.assertEqual(
@@ -472,6 +489,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
             hero_pick_seconds=None,
             hero_free_order=False,
             hero_captains_only=False,
+            starts_at=None,
             team_formation="balance",
             draft_pick_seconds=30,
             general_voice_channel_id=None,
@@ -505,6 +523,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})
+        service.evening = AsyncMock(return_value=None)
         service.mix_rounds.activity_for_lobbies = AsyncMock(return_value={})
 
         with patch.object(custom, "custom_game_service", service):
@@ -532,6 +551,44 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         self.assertEqual("not_found", foreign["error"]["code"])
         self.assertFalse(invalid["ok"], invalid)
         self.assertEqual("unprocessable", invalid["error"]["code"])
+
+    async def test_a_hidden_communitys_record_is_not_found_for_an_outsider(self) -> None:
+        async def members_only(_session, user, workspace_id):
+            if user is None or workspace_id not in user.get_workspace_ids():
+                raise HTTPException(status_code=404, detail="Workspace not found")
+
+        service = MagicMock()
+        service.player_record = AsyncMock(return_value={"games": 0})
+        request = {"player_id": "70", "query": {"workspace_id": ["7"], "discipline": ["overwatch"]}}
+        member = {"user_id": 5, "is_active": True, "workspaces": [{"workspace_id": 7, "rbac_roles": ["member"]}]}
+
+        with (
+            patch.object(custom, "custom_game_service", service),
+            patch.object(custom, "ensure_workspace_viewable", members_only),
+        ):
+            outsider = await self._call("rpc.balancer.custom.player_record", request)
+            service.player_record.assert_not_awaited()
+            insider = await self._call("rpc.balancer.custom.player_record", {**request, "identity": member})
+            # Every community at once has no single one to refuse: the read itself leaves the hidden ones out.
+            everywhere = await self._call(
+                "rpc.balancer.custom.player_record", {**request, "query": {"discipline": ["overwatch"]}}
+            )
+
+        self.assertEqual("not_found", outsider["error"]["code"])
+        self.assertTrue(insider["ok"], insider)
+        self.assertTrue(everywhere["ok"], everywhere)
+        self.assertEqual([7, None], [call.kwargs["workspace_id"] for call in service.player_record.await_args_list])
+        self.assertEqual(70, service.player_record.await_args.kwargs["player_id"])
+
+    async def test_a_record_needs_one_installed_game(self) -> None:
+        service = MagicMock()
+        service.player_record = AsyncMock()
+        with patch.object(custom, "custom_game_service", service):
+            for query in ({}, {"discipline": ["starcraft"]}, {"discipline": ["lol"], "workspace_id": ["x"]}):
+                answer = await self._call("rpc.balancer.custom.player_record", {"player_id": "70", "query": query})
+                self.assertFalse(answer["ok"], query)
+                self.assertEqual("unprocessable", answer["error"]["code"], query)
+        service.player_record.assert_not_awaited()
 
     async def test_writing_one_still_requires_an_authenticated_actor(self) -> None:
         service = MagicMock()
@@ -576,6 +633,7 @@ class DiscordPostsPayloadTests(IsolatedAsyncioTestCase):
             hero_pick_seconds=None,
             hero_free_order=False,
             hero_captains_only=False,
+            starts_at=None,
             team_formation="balance",
             draft_pick_seconds=30,
             general_voice_channel_id=None,
@@ -596,6 +654,7 @@ class DiscordPostsPayloadTests(IsolatedAsyncioTestCase):
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})
+        service.evening = AsyncMock(return_value=None)
         service.mix_rounds.activity_for_lobbies = AsyncMock(return_value={})
         self.for_subject = AsyncMock(
             # The query filters ``deleted`` out in SQL; everything else comes back.

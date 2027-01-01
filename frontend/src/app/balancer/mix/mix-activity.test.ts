@@ -4,7 +4,7 @@ import { formatterFor } from "@/lib/datetime/formatter";
 import type { CustomGame, CustomGameListItem, CustomGameLobby, CustomGamePlayer } from "@/services/custom-game.service";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 
-import { byUrgency, isAbandoned, lobbyViews, mixDay, mixPicture, playDays } from "./mix-activity";
+import { byUrgency, isAbandoned, lobbyViews, mixDay, mixPicture, playDays, startState } from "./mix-activity";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
@@ -78,6 +78,28 @@ describe("a mix its host never closed", () => {
       isAbandoned(mix({ self_signup: "pool", created_at: ago(72), lobbies: [lobby(0, { balanced_at: ago(49) })] }), NOW)
     ).toBe(true);
   });
+});
+
+it("keeps a scheduled mix current until two days after its start, however long ago it was created", () => {
+  const starts = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+  expect(isAbandoned(mix({ created_at: ago(300), starts_at: starts(72) }), NOW)).toBe(false);
+  expect(isAbandoned(mix({ created_at: ago(300), starts_at: starts(-47) }), NOW)).toBe(false);
+  // An open signup's week of grace is for a mix with no date.
+  expect(isAbandoned(mix({ created_at: ago(60), self_signup: "pool", starts_at: starts(-49) }), NOW)).toBe(true);
+});
+
+it("puts the sooner start first among equally urgent mixes, and a start before none", () => {
+  const starts = (id: number, starts_at: string | null) => mix({ id, self_signup: "pool", starts_at });
+  const later = starts(1, "2026-12-25T16:00:00Z");
+  const sooner = starts(2, "2026-12-24T16:00:00Z");
+  const undated = starts(9, null);
+  const closed = mix({ id: 3, starts_at: "2026-12-23T16:00:00Z" });
+  expect([closed, undated, later, sooner].sort(byUrgency).map((game) => game.id)).toEqual([2, 1, 9, 3]);
+});
+
+it("tells whether a start leaves room for the reminder", () => {
+  const ahead = (minutes: number) => startState(new Date(NOW + minutes * 60_000).toISOString(), NOW);
+  expect([startState("", NOW), ahead(0), ahead(29), ahead(30)]).toEqual(["none", "past", "soon", "ok"]);
 });
 
 it("puts the mix anybody can still join first, then one with a match on, then the newest", () => {

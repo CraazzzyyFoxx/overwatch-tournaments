@@ -403,6 +403,22 @@ class RenderDiscordTests(TestCase):
         for broken in ({"custom_game_id": 12, "lobby": "AB"}, {"lobby": "B"}, {"custom_game_id": 12}):
             self.assertIsNone(deep_link_path("mix.ban_room_opened", broken), broken)
 
+    def test_a_mix_reminder_shows_the_readers_own_time_and_opens_the_mix(self) -> None:
+        payload = {"custom_game_id": 12, "mix_name": "Friday *mix*", "scheduled_at": DEADLINE}
+
+        ru = render_discord("mix.soon", payload, locale="ru", site_url=SITE, personal=True)
+        en = render_discord("mix.soon", payload, locale="en", site_url=SITE)
+
+        self.assertIn("Микс **Friday \\*mix\\*** скоро начнётся, вы в составе.", ru.text)
+        self.assertIn("**Friday \\*mix\\*** starts soon, and you are in it.", en.text)
+        self.assertEqual(f"**Начало:** <t:{DEADLINE_UNIX}:F> (<t:{DEADLINE_UNIX}:R>)", ru.details)
+        self.assertEqual(
+            [("Открыть микс", f"{SITE}/balancer/mix/12")],
+            [(button.label, button.url) for button in ru.rows[-1] if button.type == "link"],
+        )
+        for broken in ({}, {"custom_game_id": "12"}):
+            self.assertIsNone(deep_link_path("mix.soon", broken), broken)
+
     def test_links_are_absolute_and_only_a_dm_offers_the_way_out(self) -> None:
         """A channel post has no single reader whose DMs could be switched off."""
         payload = {"tournament_id": 3, "tournament_name": "Cup"}

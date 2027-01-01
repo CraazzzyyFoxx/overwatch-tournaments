@@ -20,7 +20,7 @@ transaction that is about to commit.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import sqlalchemy as sa
@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
-from shared.core.enums import TournamentStatus
+from shared.core.enums import MixStatus, TournamentStatus
 
 # Association tables, not mapped classes: the membership edges carry no
 # behaviour, and ``models`` exports only the entities.
@@ -94,6 +94,48 @@ class NotificationRecipientRepository:
             .distinct()
         )
         return [int(value) for value in (await session.scalars(query)).all()]
+
+    async def mix_roster_auth_user_ids(
+        self, session: AsyncSession, custom_game_id: int, *, signed_up_by: datetime
+    ) -> list[int]:
+        """Accounts on a mix's roster since ``signed_up_by`` or earlier, the bench and whoever stepped away included; not
+        whoever was removed from the community since."""
+        row = models.CustomGamePlayer
+        query = (
+            sa.select(models.User.auth_user_id)
+            .select_from(row)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == row.workspace_member_id)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(
+                row.custom_game_id == custom_game_id,
+                row.created_at <= signed_up_by,
+                models.WorkspaceMember.removed_at.is_(None),
+                models.User.auth_user_id.is_not(None),
+            )
+            .distinct()
+        )
+        return [int(value) for value in (await session.scalars(query)).all()]
+
+    async def mix_still_starts(
+        self, session: AsyncSession, auth_user_id: int, *, custom_game_id: int, starts_at: datetime
+    ) -> bool:
+        """Whether a reminder of this start is still true for this account: the mix is open, begins at that time and has
+        not yet, and they are on its roster and in its community."""
+        game, player, member = models.CustomGame, models.CustomGamePlayer, models.WorkspaceMember
+        return starts_at > datetime.now(UTC) and await session.scalar(
+            sa.select(
+                sa.exists().where(
+                    game.id == custom_game_id,
+                    game.starts_at == starts_at,
+                    game.status.in_((MixStatus.DRAFT, MixStatus.BALANCED)),
+                    player.custom_game_id == game.id,
+                    member.id == player.workspace_member_id,
+                    member.removed_at.is_(None),
+                    models.User.id == member.player_id,
+                    models.User.auth_user_id == auth_user_id,
+                )
+            )
+        )
 
     async def reserve_auth_user_ids(
         self, session: AsyncSession, registration_node_id: int, *, checked_in_only: bool

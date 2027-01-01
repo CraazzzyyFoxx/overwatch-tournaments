@@ -101,7 +101,7 @@ async function settle() {
   }
 }
 
-async function mount(props: Partial<Parameters<typeof MixStage>[0]>) {
+async function mount(props: Partial<Parameters<typeof MixStage>[0]>, timeZone = "UTC") {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -109,7 +109,7 @@ async function mount(props: Partial<Parameters<typeof MixStage>[0]>) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <NextIntlClientProvider locale="en" messages={messages} timeZone={timeZone}>
           <MixStage
             games={[]}
             last={null}
@@ -188,6 +188,23 @@ describe("signing up from the stage", () => {
     expect(button(container, "Join this mix")).toBeDefined();
   });
 
+  it("shows the next account nothing of the last one's seat while its own is on the way", async () => {
+    const account = (id: number) =>
+      act(async () =>
+        useAuthProfileStore.setState({ status: "authenticated", user: { id, workspaces: [], linkedPlayers: [] } as never })
+      );
+    await account(1);
+    service.getMySeat.mockResolvedValue(mine(SEAT, "already_joined"));
+    const container = await mount({ games: [mix()] });
+    expect(container.textContent).toContain("You are signed up");
+
+    await act(async () => useAuthProfileStore.setState({ status: "anonymous", user: undefined }));
+    service.getMySeat.mockReturnValue(new Promise(() => {}));
+    await account(2);
+    await settle();
+    expect(container.textContent).not.toContain("You are signed up");
+  });
+
   it("still lets a player join when the read about them fails", async () => {
     service.getMySeat.mockRejectedValue(new Error("503"));
     const container = await mount({ games: [mix()] });
@@ -216,6 +233,30 @@ describe("signing up from the stage", () => {
       "Friday night",
       "Watch"
     ]);
+  });
+});
+
+describe("a scheduled mix", () => {
+  const scheduled = mix({ starts_at: "2027-01-02T16:00:00Z" });
+
+  it.each([
+    ["Europe/Moscow", /scheduled for Sat, January 2 at 07:00\sPM/],
+    ["America/New_York", /scheduled for Sat, January 2 at 11:00\sAM/]
+  ])("says when it starts in the reader's own hour, in %s", async (timeZone, copy) => {
+    const container = await mount(
+      { games: [scheduled], last: mix({ id: 4 }), days: { counts: [0, 0, 0, 0, 9, 0, 0], usual: 4, evening: true } },
+      timeZone
+    );
+
+    expect(container.textContent).toMatch(copy);
+    expect(container.textContent).not.toContain("created");
+    expect(container.textContent).not.toContain("Usually on");
+  });
+
+  it("says it on the card of another open mix too", async () => {
+    const container = await mount({ games: [mix(), { ...scheduled, id: 6 }] });
+    expect(container.querySelector('a[href="/balancer/mix/6"]')?.textContent).toMatch(/scheduled for Sat, January 2/);
+    expect(container.querySelector("h2")?.parentElement?.textContent).toContain("created");
   });
 });
 
