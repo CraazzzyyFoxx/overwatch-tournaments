@@ -96,6 +96,7 @@ function PublicPageForm({
       <SettingGroup id="display" title={t("display.title")} description={t("display.description")}>
         <SettingRow
           htmlFor={`${ids}-hide-registrations`}
+          anchor="settings-hide-registrations"
           label={t("display.hideRegistrations")}
           hint={t("display.hideRegistrationsHint")}
         >
@@ -108,6 +109,7 @@ function PublicPageForm({
         </SettingRow>
         <SettingRow
           htmlFor={`${ids}-show-ranks`}
+          anchor="settings-show-ranks"
           label={t("display.showRanks")}
           hint={t("display.hint")}
         >

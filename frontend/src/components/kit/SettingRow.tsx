@@ -60,6 +60,9 @@ export interface SettingRowCount {
  * `fill` gives the row, and its control, the height its card has left over: a
  * card stretched to its grid row ends in a taller textarea, not empty space.
  *
+ * `anchor` is the row's address for the settings search (`revealSetting`):
+ * stable and locale-free, needed only where `htmlFor` is absent or generated.
+ *
  * Lived inside `RegistrationFormBuilder` until the registration policy moved
  * into the settings rail; every settings section now builds rows from it, and
  * a second copy of a 12-line layout primitive is how two settings pages start
@@ -73,6 +76,7 @@ export function SettingRow({
   error,
   count,
   fill = false,
+  anchor,
   children
 }: Readonly<{
   htmlFor?: string;
@@ -82,6 +86,7 @@ export function SettingRow({
   error?: string;
   count?: SettingRowCount;
   fill?: boolean;
+  anchor?: string;
   children: ReactNode;
 }>) {
   const fallbackId = useId();
@@ -91,8 +96,9 @@ export function SettingRow({
   return (
     <div
       data-fill={fill || undefined}
+      data-setting={anchor ?? htmlFor}
       className={cn(
-        "grid gap-2 py-3 first:pt-0 last:pb-0",
+        "grid scroll-my-16 gap-2 py-3 first:pt-0 last:pb-0",
         fill && "flex-1 grid-rows-[auto_1fr]",
         // The container, not the viewport, decides: a settings card is one
         // column of a `SettingsGrid`, and a dialog is narrower still.

@@ -154,6 +154,7 @@ export default function MyAccountSection() {
         </SettingRow>
 
         <SettingRow
+          anchor="account-avatar"
           label={t("avatar.title")}
           hint={canAvatar ? t("avatar.hint", { mb: AVATAR_MB }) : t("avatar.disabled")}
         >

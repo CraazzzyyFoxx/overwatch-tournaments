@@ -100,6 +100,7 @@ function AdmissionForm({
         <SettingGroup id="admission" title={t("admission.title")}>
           <SettingRow
             htmlFor={`${ids}-open-profile`}
+            anchor="settings-open-profile"
             label={t("admission.requireOpenProfile")}
             hint={t("admission.hint")}
           >
@@ -137,6 +138,7 @@ function AdmissionForm({
         <SettingGroup id="subscription" title={t("subscription.title")} description={t("subscription.hint")}>
           <SettingRow
             htmlFor={`${ids}-subscription`}
+            anchor="settings-subscription"
             label={t("subscription.require")}
             hint={
               <>
@@ -224,6 +226,7 @@ function AdmissionForm({
           <SettingGroup id="team" title={t("team.title")} description={t("team.description")}>
             <SettingRow
               htmlFor={`${ids}-rank-min`}
+              anchor="settings-rank-min"
               label={t("team.rankMin")}
               hint={t("team.rankHint")}
             >
@@ -238,7 +241,7 @@ function AdmissionForm({
                 className="w-24"
               />
             </SettingRow>
-            <SettingRow htmlFor={`${ids}-rank-max`} label={t("team.rankMax")}>
+            <SettingRow htmlFor={`${ids}-rank-max`} anchor="settings-rank-max" label={t("team.rankMax")}>
               <NumberInput
                 id={`${ids}-rank-max`}
                 integer
@@ -250,7 +253,7 @@ function AdmissionForm({
                 className="w-24"
               />
             </SettingRow>
-            <SettingRow htmlFor={`${ids}-rank-spread`} label={t("team.rankSpread")}>
+            <SettingRow htmlFor={`${ids}-rank-spread`} anchor="settings-rank-spread" label={t("team.rankSpread")}>
               <NumberInput
                 id={`${ids}-rank-spread`}
                 integer
@@ -264,6 +267,7 @@ function AdmissionForm({
             </SettingRow>
             <SettingRow
               htmlFor={`${ids}-unique-id`}
+              anchor="settings-unique-identity"
               label={t("team.uniqueIdentity")}
               hint={t("team.uniqueIdentityHint")}
             >
@@ -276,6 +280,7 @@ function AdmissionForm({
             </SettingRow>
             <SettingRow
               htmlFor={`${ids}-discord-guild`}
+              anchor="settings-discord-guild"
               label={t("team.requireDiscordGuild")}
               hint={t("team.requireDiscordGuildHint")}
             >
