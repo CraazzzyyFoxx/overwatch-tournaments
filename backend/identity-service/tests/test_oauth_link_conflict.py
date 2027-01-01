@@ -109,7 +109,7 @@ def test_relinking_the_same_provider_account_is_idempotent(monkeypatch: pytest.M
     """A re-link of the SAME provider account to the SAME account refreshes the
     stored tokens instead of erroring, re-verifies the social identity (it may
     have lost its mark since), and reports ``created=False``."""
-    existing = SimpleNamespace(auth_user_id=1, access_token="stale", refresh_token=None)
+    existing = SimpleNamespace(auth_user_id=1, access_token="stale", refresh_token=None, avatar_url=None)
     session = _ConflictSession(existing)
     session.refresh = lambda _instance: asyncio.sleep(0)
     attach_calls: list[dict] = []

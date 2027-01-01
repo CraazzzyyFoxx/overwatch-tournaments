@@ -261,6 +261,23 @@ class NotificationRecipientRepository:
         )
         return {int(account): payload for account, payload in (await session.execute(query)).all()}
 
+    async def was_told(
+        self, session: AsyncSession, notification_id: int, *, auth_user_id: int, kind: str, dedupe_key: str
+    ) -> bool:
+        """Whether this very row is this account's own news of this event."""
+        # A number no bigint holds names no row, and the database would refuse it with an error of its own.
+        if abs(notification_id) >= 2**63:
+            return False
+        row = models.Notification
+        query = sa.select(row.id).where(
+            row.id == notification_id,
+            row.recipient_auth_user_id == auth_user_id,
+            row.audience == "user",
+            row.kind == kind,
+            row.dedupe_key == dedupe_key,
+        )
+        return await session.scalar(query) is not None
+
     async def invite_workspaces(
         self, session: AsyncSession, auth_user_id: int, *, also: Collection[int]
     ) -> list[tuple[int, str]]:

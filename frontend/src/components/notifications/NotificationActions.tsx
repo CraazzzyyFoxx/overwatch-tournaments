@@ -8,12 +8,19 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { isCheckInKind } from "@/components/notifications/notification-kinds";
 import { useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { cn } from "@/lib/utils";
+import { authService } from "@/services/auth.service";
 import registrationTeamService from "@/services/registration-team.service";
 import registrationService from "@/services/registration.service";
 import type { NotificationItem } from "@/types/notification.types";
 
 /** What a resolved row says afterwards — also the message key under `notifications.actions`. */
-export type ResolvedAction = "checkedIn" | "accepted" | "declined";
+export type ResolvedAction =
+  | "checkedIn"
+  | "accepted"
+  | "declined"
+  | "mergeRequested"
+  | "mergeNeedsConfirmation"
+  | "mergeDeclined";
 
 interface NotificationActionsProps {
   item: NotificationItem;
@@ -25,10 +32,10 @@ interface NotificationActionsProps {
 }
 
 /**
- * The one-click answer a notification carries: a check-in, or an invite to take
- * or refuse. The ids travel in the payload (`tournament_id` and `registration_node_id`, `invite_id`), so
- * neither action has to resolve anything first; a row missing its id renders no
- * buttons at all and stays a plain link to the tournament.
+ * The one-click answer a notification carries: a check-in, an invite to take
+ * or refuse, or whether another profile is the reader's too. The ids travel in the payload (`tournament_id` and
+ * `registration_node_id`, `invite_id`, `player_id`), so no action has to resolve anything first; a row missing its id
+ * renders no buttons at all.
  */
 export function NotificationActions({ item, done, onResolved, className }: NotificationActionsProps) {
   const t = useTranslations("notifications.actions");
@@ -67,6 +74,17 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
     onError: (error, answer) => answerFailed[answer].onError(error, answer)
   });
 
+  const otherPlayerId = item.payload.player_id;
+  const requestMerge = useMutation({
+    mutationFn: () =>
+      authService.requestPlayerMerge(
+        otherPlayerId as number,
+        item.kind === "profile.merge_confirm" ? item.id : undefined
+      ),
+    meta: { errorTitle: t("mergeFailed"), errorRow: () => otherPlayerId as number },
+    onSuccess: ({ needs_confirmation }) => onResolved(needs_confirmation ? "mergeNeedsConfirmation" : "mergeRequested")
+  });
+
   if (done) {
     return (
       <p
@@ -75,7 +93,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
           className
         )}
       >
-        <Check className="size-3.5" aria-hidden />
+        <Check className="size-3.5 shrink-0" aria-hidden />
         {t(done)}
       </p>
     );
@@ -84,7 +102,9 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   const isCheckIn =
     isCheckInKind(item.kind) && typeof tournamentId === "number" && typeof registrationNodeId === "number";
   const isInvite = item.kind === "team_invite.received" && typeof inviteId === "number";
-  if (!isCheckIn && !isInvite) return null;
+  const isDuplicate =
+    (item.kind === "profile.duplicate" || item.kind === "profile.merge_confirm") && typeof otherPlayerId === "number";
+  if (!isCheckIn && !isInvite && !isDuplicate) return null;
 
   const pending = checkIn.isPending || answerInvite.isPending;
 
@@ -100,6 +120,27 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
         >
           {t(pending ? "working" : "checkIn")}
         </Button>
+      ) : isDuplicate ? (
+        <>
+          <Button
+            size="sm"
+            className="px-3"
+            aria-busy={requestMerge.isPending}
+            disabled={requestMerge.isPending}
+            onClick={() => requestMerge.mutate()}
+          >
+            {t("mergeYes")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-[color:var(--aqt-border-2)] px-3"
+            disabled={requestMerge.isPending}
+            onClick={() => onResolved("mergeDeclined")}
+          >
+            {t("mergeNo")}
+          </Button>
+        </>
       ) : (
         <>
           <Button

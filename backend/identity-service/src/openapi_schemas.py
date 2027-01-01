@@ -86,4 +86,7 @@ OPERATIONS: dict[str, Op] = {
     # ── player linking ─────────────────────────────────────────────────────
     "rpc.identity.player.link": Op(request=schemas.PlayerLinkRequest, response=schemas.PlayerLinkResponse),
     "rpc.identity.player.linked": Op(response=schemas.LinkedPlayer, response_array=True),
+    "rpc.identity.player.request_merge": Op(
+        response=schemas.PlayerMergeRequestResult, query_params=(QueryParam("question_id", "integer"),)
+    ),
 }

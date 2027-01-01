@@ -34,6 +34,11 @@ const TABS = [
 ] as const;
 type PersonTab = (typeof TABS)[number];
 
+/** The id an address parameter holds, `null` for anything else. */
+function idParam(value: string | null): number | null {
+  return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
 /**
  * One person: who they are, what they played, who signs in as them.
  *
@@ -64,14 +69,35 @@ export default function PersonHubPage() {
     ? (requested as PersonTab)
     : "profile";
 
-  const personQuery = useQuery({
-    queryKey: adminQueryKeys.person(personId),
+  const personOptions = (id: number) => ({
+    queryKey: adminQueryKeys.person(id),
     queryFn: async () => {
       const page = await adminService.getUsers({ per_page: -1 });
-      return page.results.find((candidate) => candidate.id === personId) ?? null;
-    },
+      return page.results.find((candidate) => candidate.id === id) ?? null;
+    }
+  });
+  const personQuery = useQuery({
+    ...personOptions(personId),
     enabled: canRead && Number.isFinite(personId)
   });
+
+  // The link of a merge request: `?merge=<id>` is the target the dialog opens on, `request` the notification that says
+  // who agreed, which the server checks. Ignored unless it names somebody else and a request: a link with a target alone
+  // would pass for one.
+  const mergeId = idParam(searchParams.get("merge"));
+  const requestId = idParam(searchParams.get("request"));
+  const mergeRequested = canMerge && mergeId !== null && mergeId !== personId && requestId !== null;
+  const mergeTargetQuery = useQuery({ ...personOptions(mergeId ?? 0), enabled: mergeRequested });
+  const requestedMerge =
+    mergeRequested && mergeTargetQuery.data ? { id: requestId, target: mergeTargetQuery.data } : undefined;
+  const closeMerge = () => {
+    setMergeOpen(false);
+    if (!searchParams.has("merge")) return;
+    const rest = new URLSearchParams(searchParams);
+    for (const name of ["merge", "request"]) rest.delete(name);
+    // Not the router: its round trip would keep the dialog open for as long as it takes.
+    window.history.replaceState(null, "", `/admin/people/${personId}${rest.size > 0 ? `?${rest}` : ""}`);
+  };
 
   if (personQuery.isError) {
     return (
@@ -161,13 +187,15 @@ export default function PersonHubPage() {
           <PersonAccountTab personId={personId} canReadAuth={canReadAuth} />
         ) : null}
 
-        {mergeOpen && person ? (
+        {(mergeOpen || requestedMerge) && person ? (
           <UserMergeDialog
-            key={person.id}
+            key={[person.id, requestedMerge?.target.id, requestedMerge?.id].join()}
             sourceUser={person}
+            requested={requestedMerge}
             open
-            onOpenChange={setMergeOpen}
-            onMerged={() => setMergeOpen(false)}
+            onOpenChange={(open) => {
+              if (!open) closeMerge();
+            }}
           />
         ) : null}
       </div>

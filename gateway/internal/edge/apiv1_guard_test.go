@@ -166,6 +166,7 @@ func buildGuardedMux(t *testing.T) *http.ServeMux {
 	mux.HandleFunc("POST /api/v1/auth/player/link", h.PlayerLink)
 	mux.HandleFunc("DELETE /api/v1/auth/player/unlink/{player_id}", h.PlayerUnlink)
 	mux.HandleFunc("GET /api/v1/auth/player/linked", h.PlayerLinked)
+	mux.HandleFunc("POST /api/v1/auth/player/merge-request/{player_id}", h.PlayerRequestMerge)
 	// Avatar (multipart). `identityBin`, not `bin`: app.NewBinary already owns
 	// that name above, and both now register on the same mux.
 	identityBin := identity.NewBinary(h, nil)
@@ -504,6 +505,7 @@ func TestApiAuth_TypedRoutesHitHandler(t *testing.T) {
 		{"POST", "/api/v1/auth/player/link"},
 		{"DELETE", "/api/v1/auth/player/unlink/5"},
 		{"GET", "/api/v1/auth/player/linked"},
+		{"POST", "/api/v1/auth/player/merge-request/5"},
 		{"POST", "/api/v1/auth/me/avatar"},
 		{"DELETE", "/api/v1/auth/me/avatar"},
 	}

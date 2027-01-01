@@ -126,6 +126,13 @@ describe("notification destinations", () => {
     expect(notificationHref({ ...created, payload: { workspace_id: "../8" } })).toBeNull();
   });
 
+  it("opens a requested merge on the asking person's admin page", () => {
+    const requested = { ...item, kind: "profile.merge_requested" };
+    const payload = { player_id: 5, other_player_id: 9 };
+    expect(notificationHref({ ...requested, id: 77, payload })).toBe("/admin/people/5?merge=9&request=77");
+    expect(notificationHref({ ...requested, payload: { ...payload, other_player_id: "9&tab=x" } })).toBeNull();
+  });
+
   it("opens the prediction table for a settled prediction", () => {
     const settled = { ...item, kind: "predictions.settled" };
     expect(notificationHref({ ...settled, payload: { tournament_id: 42 } })).toBe(

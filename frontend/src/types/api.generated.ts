@@ -886,6 +886,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/player/merge-request/{player_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a profile merge
+         * @description Permission: authenticated (active) user; self-service — 404 unless the player carries, unproven, a BattleTag of the caller's Battle.net connections, has played, and never in the same tournament as the caller's own player; or, with `question_id`, unless that is the caller's own `profile.merge_confirm` notification, asked by the account that holds the player now, and those conditions still hold for it. Merges nothing: a player with a sign-in account of its own is asked to confirm first (`needs_confirmation: true`), otherwise, and after that confirmation, the superusers are notified once per pair (`profile.merge_requested`).
+         *
+         *     RPC subject: `rpc.identity.player.request_merge`
+         */
+        post: operations["post__api_v1_auth_player_merge_request__player_id_"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/player/unlink/{player_id}": {
         parameters: {
             query?: never;
@@ -9523,7 +9545,7 @@ export interface paths {
         put?: never;
         /**
          * Execute user merge
-         * @description Permission: superuser only. Atomically merges player references, selected social identities, auth ownership, preserved resources and audit after rechecking the locked preview fingerprint. Requires independent confirmations for auth changes, auth deletion and permission/access changes. Both accounts' refresh tokens/API keys are revoked; identity-service session blacklisting and RBAC invalidation must succeed before commit. Password, email, active and superuser flags are never combined.
+         * @description Permission: superuser only. Atomically merges player references, selected social identities, auth ownership, preserved resources and audit after rechecking the locked preview fingerprint and, with request_id, the players' request behind it. Requires independent confirmations for auth changes, auth deletion and permission/access changes. Both accounts' refresh tokens/API keys are revoked; identity-service session blacklisting and RBAC invalidation must succeed before commit. Password, email, active and superuser flags are never combined.
          *
          *     RPC subject: `rpc.app.users.merge_execute`
          */
@@ -9545,7 +9567,7 @@ export interface paths {
         put?: never;
         /**
          * Preview user merge
-         * @description Permission: superuser only. Previews merging player profiles, including two auth-linked profiles. auth_policy chooses the surviving auth account, keeping/deleting the other, each OAuth connection destination, and explicit resource-conflict choices. Returns account roles/denies, preservation counts, blockers and a state fingerprint without exposing credentials.
+         * @description Permission: superuser only. Previews merging player profiles, including two auth-linked profiles. auth_policy chooses the surviving auth account, keeping/deleting the other, each OAuth connection destination, and explicit resource-conflict choices. Returns account roles/denies, preservation counts, blockers and a state fingerprint without exposing credentials. With request_id the merge carries out a players' request: 409 `merge_request_void` unless it is the operator's own `profile.merge_requested` notification about this source and target and both still have the accounts that agreed.
          *
          *     RPC subject: `rpc.app.users.merge_preview`
          */
@@ -17679,6 +17701,14 @@ export interface components {
             /** Message */
             message: string;
             player: components["schemas"]["identity.LinkedPlayer"];
+        };
+        /**
+         * PlayerMergeRequestResult
+         * @description What became of a "yes, that profile is mine too".
+         */
+        "identity.PlayerMergeRequestResult": {
+            /** Needs Confirmation */
+            needs_confirmation: boolean;
         };
         /**
          * QuotaLimitsPayload
@@ -27529,6 +27559,11 @@ export interface components {
             identity_selection: components["schemas"]["app.UserMergeIdentitySelection"];
             /** Preview Fingerprint */
             preview_fingerprint: string;
+            /**
+             * Request Id
+             * @default null
+             */
+            request_id: number | null;
             /** Source User Id */
             source_user_id: number;
             /** Target User Id */
@@ -27606,6 +27641,11 @@ export interface components {
         "app.UserMergePreviewRequest": {
             /** @default null */
             auth_policy: components["schemas"]["app.AuthMergePolicy"] | null;
+            /**
+             * Request Id
+             * @default null
+             */
+            request_id: number | null;
             /** Source User Id */
             source_user_id: number;
             /** Target User Id */
@@ -27623,8 +27663,20 @@ export interface components {
             field_options: components["schemas"]["app.UserMergeFieldOptions"];
             /** Preview Fingerprint */
             preview_fingerprint: string;
+            /** @default null */
+            request: components["schemas"]["app.UserMergeRequestSummary"] | null;
             source: components["schemas"]["app.UserMergeUserSummary"];
             target: components["schemas"]["app.UserMergeUserSummary"];
+        };
+        /**
+         * UserMergeRequestSummary
+         * @description The players' request behind the merge, checked against whose the two profiles are now.
+         */
+        "app.UserMergeRequestSummary": {
+            /** Confirmed By Both */
+            confirmed_by_both: boolean;
+            /** Id */
+            id: number;
         };
         /** UserMergeUserSummary */
         "app.UserMergeUserSummary": {
@@ -41062,6 +41114,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["identity.LinkedPlayer"][];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_auth_player_merge_request__player_id_: {
+        parameters: {
+            query?: {
+                question_id?: number;
+            };
+            header?: never;
+            path: {
+                player_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["identity.PlayerMergeRequestResult"];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */

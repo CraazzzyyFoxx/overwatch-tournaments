@@ -25,10 +25,13 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from shared import models
 from shared.core import secretbox
+from shared.core.chrono import tournament_chrono_key
 from shared.core.pagination import PaginationSortParams, SortOrder
+from shared.core.social import SocialProvider, normalize_social_handle
 from shared.core.utils import join_entity
 from shared.models.identity.rbac import user_lacks_roles
 from shared.repository.base import BaseRepository
+from shared.services.tournament.visibility import visible_tournaments_predicate
 
 #: ``players.user.name`` cap; a collision suffix is fitted inside it.
 _MAX_PLAYER_NAME = 255
@@ -103,6 +106,21 @@ class UserRepository(BaseRepository[models.User]):
         """Set (or, with ``None``, clear) the player↔account link. Unique: one player per account."""
         player.auth_user_id = auth_user_id
         await session.flush()
+
+    async def lock_pair(self, session: AsyncSession, player_id: int, other_player_id: int) -> dict[int, models.User]:
+        """These two players by id, re-read and locked until the transaction ends; a missing one is absent.
+
+        Linking and unlinking an account update the row, so whose they are cannot change meanwhile.
+        """
+        player = models.User
+        rows = await session.scalars(
+            self.select()
+            .where(player.id.in_((player_id, other_player_id)))
+            .order_by(player.id)
+            .with_for_update(of=player)
+            .execution_options(populate_existing=True)
+        )
+        return {row.id: row for row in rows.unique()}
 
     async def set_avatar(self, session: AsyncSession, *, auth_user_id: int, avatar_url: str | None) -> None:
         """Point the avatar of the player linked to ``auth_user_id`` at ``avatar_url``; a no-op without one."""
@@ -357,6 +375,53 @@ class SocialAccountRepository(BaseRepository[models.SocialAccount]):
             )
         )
         return result.unique().scalars().all()
+
+    async def unproven_twins(self, session: AsyncSession, *, player_id: int, battle_tag: str) -> Sequence[sa.Row]:
+        """``(id, name, auth_user_id, tournaments, last_played)`` of the other players who may be the same person as ``player_id``.
+
+        They carry this BattleTag without proof, have played, and never in a tournament ``player_id`` is in: people who
+        played side by side are two people, hidden tournament or not. ``tournaments`` and ``last_played`` (a UTC day,
+        None without dates) cover the started tournaments anybody may see; a player with none is left out.
+        """
+        account = models.SocialAccount
+        carriers = await session.scalars(
+            sa.select(account.user_id).where(
+                account.provider == SocialProvider.BATTLENET,
+                account.username_normalized == normalize_social_handle(SocialProvider.BATTLENET, battle_tag),
+                account.is_verified.is_(False),
+                account.user_id != player_id,
+            )
+        )
+        if not (carrier_ids := carriers.all()):
+            return []
+
+        player, member, tournament = models.User, models.WorkspaceMember, models.Tournament
+        # A roster seat, or a place in the personal table of an individual Swiss, whose teams have no roster.
+        seats = sa.union(
+            *(
+                sa.select(member.player_id, roster.tournament_id)
+                .join(roster, roster.workspace_member_id == member.id)
+                .where(member.player_id.in_([player_id, *carrier_ids]))
+                for roster in (models.Player, models.PlayerStanding)
+            )
+        ).cte("seats")
+        own_tournaments = sa.select(seats.c.tournament_id).where(seats.c.player_id == player_id)
+        met = sa.select(seats.c.player_id).where(seats.c.tournament_id.in_(own_tournaments))
+        started, _ended, _id = tournament_chrono_key()
+        result = await session.execute(
+            sa.select(
+                player.id,
+                player.name,
+                player.auth_user_id,
+                sa.func.count().label("tournaments"),
+                sa.cast(sa.func.timezone("UTC", sa.func.max(tournament.start_date)), sa.Date).label("last_played"),
+            )
+            .join(seats, seats.c.player_id == player.id)
+            .join(tournament, tournament.id == seats.c.tournament_id)
+            .where(player.id.not_in(met), started <= sa.func.now(), visible_tournaments_predicate(None))
+            .group_by(player.id)
+        )
+        return result.all()
 
     async def release_foreign_subject(
         self,
