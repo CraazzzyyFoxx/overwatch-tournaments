@@ -12181,6 +12181,25 @@
       "teamDraft": "{status, select, paused {The team draft is paused.} other {The team draft is live.}} Manage it from the draft board.",
       "openDraftBoard": "Open draft board"
     },
+    "publish": {
+      "hidden": "This tournament is hidden. Only community admins and people on the preview allowlist can see it.",
+      "action": "Publish",
+      "title": "Publish “{name}”?",
+      "missing": "The setup is not finished, but you can publish anyway:",
+      "ready": "The setup is ready.",
+      "partial": "You cannot see some setup items, so not everything was checked.",
+      "checking": "Checking the setup…",
+      "unchecked": "Could not check the setup.",
+      "visible": "Anyone will be able to open the tournament page, and it will appear in the tournament list.",
+      "communityHidden": "The community is hidden, so only its members will see the tournament.",
+      "communityUnknown": "The tournament will no longer be hidden. If the community is hidden, only its members will see it.",
+      "silent": "Publishing itself sends no messages, neither to Discord nor as notifications.",
+      "openNow": "Registration is already open, so people can sign up right away. Publishing does not announce it.",
+      "later": "Registration is not open yet. Publishing does not open it.",
+      "counted": "Its matches will start to count in profiles and statistics.",
+      "done": "Tournament published",
+      "error": "Could not publish the tournament"
+    },
     "lifecycle": {
       "phases": {
         "setup": "Setup",
@@ -13167,6 +13186,7 @@
       "phaseSchedule": "Phase schedule",
       "divisionGrid": "Division grid",
       "registrationForm": "Registration form",
+      "publish": "Publish the tournament",
       "registrationsReviewed": "Registrations reviewed",
       "approvedDetail": "{approved} approved · {pending} pending",
       "ranksCovered": "Ranks covered",
@@ -16070,13 +16090,15 @@
       "modes": "Modes"
     },
     "commandPalette": {
-      "search": "Search admin pages",
-      "searchPlaceholder": "Search admin pages…",
-      "noMatch": "No pages found.",
+      "search": "Search pages and settings",
+      "searchPlaceholder": "Search pages and settings…",
+      "noMatch": "Nothing found.",
       "views": "Views",
+      "tournamentSettings": "Tournament settings",
+      "accountSettings": "Account settings",
       "ctrlK": "Ctrl K",
-      "resultCount": "{count, plural, one {# page matches “{search}”} other {# pages match “{search}”}}",
-      "available": "{count, plural, one {# page available} other {# pages available}}"
+      "resultCount": "{count, plural, one {# result for “{search}”} other {# results for “{search}”}}",
+      "available": "{count, plural, one {# item available} other {# items available}}"
     },
     "dashboardExtra": {
       "workspaceAdminHome": "{workspace} admin home",

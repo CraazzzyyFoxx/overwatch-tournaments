@@ -76,7 +76,7 @@
 
 | Группа | Строки |
 |---|---|
-| **<Ui k="adminTournament.lifecycle.phases.setup" />** | **<Ui k="adminTournaments.checklist.phaseSchedule" />**, **<Ui k="adminTournaments.checklist.divisionGrid" />**, **<Ui k="adminTournaments.checklist.registrationForm" />**, **<Ui k="adminTournaments.checklist.logChannel" />** (если бот читает логи этой игры) |
+| **<Ui k="adminTournament.lifecycle.phases.setup" />** | **<Ui k="adminTournaments.checklist.phaseSchedule" />**, **<Ui k="adminTournaments.checklist.divisionGrid" />**, **<Ui k="adminTournaments.checklist.registrationForm" />**, **<Ui k="adminTournaments.checklist.publish" />** (пока турнир скрыт), **<Ui k="adminTournaments.checklist.logChannel" />** (если бот читает логи этой игры) |
 | **<Ui k="adminTournament.lifecycle.phases.registration" />** | **<Ui k="adminTournaments.checklist.registrationsReviewed" />**, **<Ui k="adminTournaments.checklist.ranksCovered" />**, **<Ui k="adminTournaments.checklist.checkIn" />** |
 | **<Ui k="adminTournament.lifecycle.phases.formation" />** | **<Ui k="adminTournaments.checklist.playerPoolReady" />**, **<Ui k="adminTournaments.checklist.balanceSaved" />**, **<Ui k="adminTournaments.checklist.balanceExported" />** — либо **<Ui k="adminTournaments.checklist.draftCompleted" />**, если команды собираются драфтом |
 | **<Ui k="adminTournament.lifecycle.phases.bracket" />** | **<Ui k="adminTournaments.checklist.stagesConfigured" />**, **Карты и баны**, **<Ui k="adminTournaments.checklist.stageSlotsFilled" />**, **<Ui k="adminTournaments.checklist.bracketGenerated" />** |
@@ -87,7 +87,9 @@
 
 ## Шаг 4. Публикация
 
-Пока турнир скрыт, публичный сайт его не показывает вообще. Управляет этим переключатель **<Ui k="adminTournament.previewExtra.hidden" />** в разделе **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.preview" />**.
+Когда турнир готов, нажмите **<Ui k="adminTournament.publish.action" />** на вкладке **<Ui k="adminTournament.shell.tabs.overview" />**. Окно покажет, что ещё не сделано в настройке, и что произойдёт после публикации. Незаконченные дела публикации не мешают.
+
+То же самое делает переключатель **<Ui k="adminTournament.previewExtra.hidden" />** в разделе **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.preview" />**. Пока турнир скрыт, публичный сайт его не показывает вообще.
 
 Пока он включён, ниже можно добавить участников воркспейса в список предпросмотра — они увидят страницу турнира до публикации. Добавление и удаление применяются сразу, отдельно сохранять их не нужно. Выключите его, когда турнир готов к публикации.
 

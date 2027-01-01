@@ -17,7 +17,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail
+  SidebarRail,
+  useSidebar
 } from "@/components/ui/sidebar";
 import {
   getActiveAdminNavHref,
@@ -49,6 +50,7 @@ export function AdminSidebar() {
     })
   );
   const { open: commandOpen, setOpen: setCommandOpen } = useCommandPalette();
+  const { setOpenMobile } = useSidebar();
 
   // Every group lives in the scrolling content now. The old split, which
   // pushed the "Administration" group into the footer at half opacity, was
@@ -143,6 +145,7 @@ export function AdminSidebar() {
         groups={navigationGroups}
         open={commandOpen}
         onOpenChange={setCommandOpen}
+        onPicked={() => setOpenMobile(false)}
       />
     </Sidebar>
   );
