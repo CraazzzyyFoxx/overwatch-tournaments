@@ -140,7 +140,7 @@ export default function MixBalancerSection() {
       { id: "mixes-defaults", title: t("mixBalancer.defaultsTitle"), description: t("mixBalancer.defaultsDesc"), rows: [false, true] },
     ];
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" aria-busy>
         {groups.map((group) => (
           <SettingGroup key={group.id} id={group.id} level={4} title={group.title} description={group.description}>
             {group.rows.map((stacked, index) => (

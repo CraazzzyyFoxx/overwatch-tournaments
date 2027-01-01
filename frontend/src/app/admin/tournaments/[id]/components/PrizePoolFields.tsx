@@ -87,6 +87,7 @@ export function PrizePoolFields({
       </SettingRow>
 
       <SettingRow
+        anchor="settings-prize-split"
         label={t("split")}
         hint={t("splitHint")}
         stacked

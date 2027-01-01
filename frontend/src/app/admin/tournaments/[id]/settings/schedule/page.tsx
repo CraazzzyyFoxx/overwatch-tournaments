@@ -83,7 +83,8 @@ function ScheduleForm({
         </SettingsGrid>
 
         {nodes.length > 0 ? (
-          <>
+          // The address the empty card above has, so a link to the phases works either way.
+          <div id="phases" role="group" aria-label={t("title")} className="flex scroll-mt-16 flex-col gap-4">
             {/* Said once for every node below, not repeated in each card. */}
             <p className="max-w-prose text-xs text-muted-foreground">
               {t("hint")}
@@ -100,7 +101,7 @@ function ScheduleForm({
                 </div>
               ))}
             </div>
-          </>
+          </div>
         ) : null}
       </div>
 
