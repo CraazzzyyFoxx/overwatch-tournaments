@@ -645,7 +645,10 @@ func (h *Handler) PlayerLinked(w http.ResponseWriter, r *http.Request) {
 
 // PlayerRequestMerge mirrors POST /player/merge-request/{player_id} -> 200 PlayerMergeRequestResult.
 func (h *Handler) PlayerRequestMerge(w http.ResponseWriter, r *http.Request) {
-	h.authedFields(w, r, queuePlayerRequestMerge, http.StatusOK, map[string]any{"player_id": r.PathValue("player_id")})
+	h.authedFields(w, r, queuePlayerRequestMerge, http.StatusOK, map[string]any{
+		"player_id":   r.PathValue("player_id"),
+		"question_id": r.URL.Query().Get("question_id"),
+	})
 }
 
 // authedFields handles a bearer-authenticated endpoint with no JSON request body,

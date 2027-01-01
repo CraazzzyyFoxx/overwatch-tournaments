@@ -147,6 +147,14 @@ class _World:
             )
             return [(account, payload) for account, payload in rows]
 
+    async def question(self, account_id: int) -> int:
+        """The newest ``profile.merge_confirm`` this account got."""
+        row = models.Notification
+        async with self.maker() as session:
+            return await session.scalar(
+                sa.select(sa.func.max(row.id)).where(row.kind == CONFIRM, row.recipient_auth_user_id == account_id)
+            )
+
     async def clean(self) -> None:
         async with self.maker() as session:
             row, outbox = models.Notification, models.EventOutbox
@@ -317,9 +325,9 @@ def _yes(world: _World, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Awaita
     monkeypatch.setattr(players_rpc.c.token_validation, "resolve_active_user", resolve)
     request_merge = handler(players_rpc, "rpc.identity.player.request_merge")
 
-    async def say(account_id: int | None, player_id: int) -> dict:
+    async def say(account_id: int | None, player_id: int, question_id: int | str = "") -> dict:
         credential = {} if account_id is None else {"access_token": str(account_id)}
-        return await request_merge({"player_id": str(player_id), **credential}, None)
+        return await request_merge({"player_id": str(player_id), "question_id": str(question_id), **credential}, None)
 
     return say
 
@@ -399,11 +407,17 @@ def test_a_profile_with_its_own_sign_in_has_to_agree_before_the_superusers_hear(
             assert await world.told(REQUESTED) == []
 
             # A third account is no side of this pair, whichever of the two it names.
+            asked = await world.question(other.auth_user_id)
             for player in (me, other):
                 assert _refused(await say(third.auth_user_id, player.id))
+                assert _refused(await say(third.auth_user_id, player.id, asked))
+            # Nor is the one who asked, and a yes that names no question, or another one, is none to this.
+            assert _refused(await say(me.auth_user_id, other.id, asked))
+            for question_id in ("", asked + 10**6, 2**70):
+                assert _refused(await say(other.auth_user_id, me.id, question_id))
             assert await world.told(REQUESTED) == []
 
-            replies = await asyncio.gather(*(say(other.auth_user_id, me.id) for _ in range(2)))
+            replies = await asyncio.gather(*(say(other.auth_user_id, me.id, asked) for _ in range(2)))
             assert [reply["data"] for reply in replies] == [{"needs_confirmation": False}] * 2
             request = {
                 "player_id": me.id,
@@ -444,13 +458,13 @@ def test_a_confirmation_is_refused_once_the_two_no_longer_match(why: str, monkey
                     )
                     await session.commit()
 
-            assert _refused(await say(other.auth_user_id, me.id))
+            assert _refused(await say(other.auth_user_id, me.id, await world.question(other.auth_user_id)))
             assert await world.told(REQUESTED) == []
 
     asyncio.run(scenario())
 
 
-def test_two_who_ask_each_other_at_once_have_both_agreed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_two_who_ask_each_other_still_confirm_to_the_account_that_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         async with _world() as world:
             first_tag, second_tag = world.battle_tag, f"{world.tag}#7777"
@@ -462,19 +476,14 @@ def test_two_who_ask_each_other_at_once_have_both_agreed(monkeypatch: pytest.Mon
             await world.link(first, first_tag)
             await world.link(second, second_tag, subject="2")
             say = _yes(world, monkeypatch)
-            recipients = players_rpc.players.recipients
-            told = recipients.told
-
-            async def slowly_told(*args: Any, **kwargs: Any) -> dict:
-                asked = await told(*args, **kwargs)
-                await asyncio.sleep(0.3)  # long enough for the other answer to read the same, were it let in
-                return asked
-
-            monkeypatch.setattr(recipients, "told", slowly_told)
             replies = await asyncio.gather(say(first.auth_user_id, second.id), say(second.auth_user_id, first.id))
 
-            assert sorted(reply["data"]["needs_confirmation"] for reply in replies) == [False, True]
-            assert len(await world.told(CONFIRM)) == 1
+            # Each said yes about a profile, neither to the account behind it.
+            assert [reply["data"] for reply in replies] == [{"needs_confirmation": True}] * 2
+            assert await world.told(REQUESTED) == []
+            for account_id, player_id in ((first.auth_user_id, second.id), (second.auth_user_id, first.id)):
+                reply = await say(account_id, player_id, await world.question(account_id))
+                assert reply["data"] == {"needs_confirmation": False}
             assert [request["confirmed_by_both"] for _, request in await world.told(REQUESTED)] == [True]
 
     asyncio.run(scenario())
@@ -550,7 +559,9 @@ def test_a_profile_claimed_since_the_request_needs_its_owners_own_yes(monkeypatc
                 assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": True}
             assert _accounts(await world.told(REQUESTED)) == [(me.auth_user_id, None)]
             for _ in range(2):
-                assert (await say(owner.id, me.id))["data"] == {"needs_confirmation": False}
+                assert (await say(owner.id, me.id, await world.question(owner.id)))["data"] == {
+                    "needs_confirmation": False
+                }
 
             assert _accounts(await world.told(REQUESTED)) == [(me.auth_user_id, None), (me.auth_user_id, owner.id)]
 
@@ -568,6 +579,8 @@ def test_a_confirmation_is_worth_nothing_once_the_asking_player_changed_hands(mo
             say = _yes(world, monkeypatch)
             assert (await say(me.auth_user_id, other.id))["data"] == {"needs_confirmation": True}
 
+            old_question = await world.question(other.auth_user_id)
+
             # The next owner proves the same BattleTag, so only the account that asked tells the two apart.
             heir = await world.account("heir")
             await world.hand_over(me, heir)
@@ -577,12 +590,16 @@ def test_a_confirmation_is_worth_nothing_once_the_asking_player_changed_hands(mo
                     sa.update(connection).where(connection.auth_user_id == me.auth_user_id).values(auth_user_id=heir.id)
                 )
                 await session.commit()
-            assert _refused(await say(other.auth_user_id, me.id))
+            assert _refused(await say(other.auth_user_id, me.id, old_question))
             assert await world.told(REQUESTED) == []
 
             assert (await say(heir.id, other.id))["data"] == {"needs_confirmation": True}
             assert len(await world.told(CONFIRM)) == 2
-            assert (await say(other.auth_user_id, me.id))["data"] == {"needs_confirmation": False}
+            # The heir asked too: the old row is still in the bell, and a yes to it is none to the heir.
+            assert _refused(await say(other.auth_user_id, me.id, old_question))
+            assert await world.told(REQUESTED) == []
+            new_question = await world.question(other.auth_user_id)
+            assert (await say(other.auth_user_id, me.id, new_question))["data"] == {"needs_confirmation": False}
             assert _accounts(await world.told(REQUESTED)) == [(heir.id, other.auth_user_id)]
 
     asyncio.run(scenario())

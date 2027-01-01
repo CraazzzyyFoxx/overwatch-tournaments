@@ -290,9 +290,15 @@ class PlayerLinkService:
         return None
 
     async def request_merge(
-        self, session: AsyncSession, current_user: models.AuthUser, other_player_id: int
+        self,
+        session: AsyncSession,
+        current_user: models.AuthUser,
+        other_player_id: int,
+        *,
+        question_id: int | None = None,
     ) -> schemas.PlayerMergeRequestResult:
-        """The caller's "yes, that profile is mine too", to ``profile.duplicate`` or to ``profile.merge_confirm``.
+        """The caller's "yes, that profile is mine too": to ``profile.duplicate``, or, with ``question_id``, to that
+        ``profile.merge_confirm`` and to no other.
 
         Nothing is merged here: the superusers are asked to. A merge joins the sign-ins of both players, and a "yes"
         speaks only for the account that said it, so another player with an account of its own is asked first and the
@@ -306,24 +312,26 @@ class PlayerLinkService:
         own_id = await self.players.get_id_by_auth_user_id(session, current_user.id)
         # A number no bigint holds names nobody, and the database would refuse it with an error of its own.
         if own_id is not None and abs(other_player_id) < 2**63:
-            # Before anything is decided: whose the two are must not change until the answer is written, and two who
-            # ask each other at once would both find nobody asked yet.
+            # Before anything is decided: whose the two are must not change until the answer is written.
             locked = await self.players.lock_pair(session, own_id, other_player_id)
             player, asker = locked.get(own_id), locked.get(other_player_id)
             if player is None or player.auth_user_id != current_user.id:
                 raise void
-            if (
-                asker is not None
-                and asker.auth_user_id is not None
-                # The key names the account that asked: a "yes" to it is none to whoever holds that player now.
-                and current_user.id
-                in await self.recipients.told(
-                    session,
-                    kind="profile.merge_confirm",
-                    dedupe_key=_confirm_key(asker.id, player.id, asker.auth_user_id),
-                )
-                and (found := await self._proven_twin(session, asker, player.id)) is not None
-            ):
+            if question_id is not None:
+                if (
+                    asker is None
+                    or asker.auth_user_id is None
+                    # The key names the account that asked: a "yes" to it is none to whoever holds that player now.
+                    or not await self.recipients.was_told(
+                        session,
+                        question_id,
+                        auth_user_id=current_user.id,
+                        kind="profile.merge_confirm",
+                        dedupe_key=_confirm_key(asker.id, player.id, asker.auth_user_id),
+                    )
+                    or (found := await self._proven_twin(session, asker, player.id)) is None
+                ):
+                    raise void
                 await self._notify_superusers(
                     session,
                     current_user,

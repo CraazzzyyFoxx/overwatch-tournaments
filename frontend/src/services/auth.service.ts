@@ -311,12 +311,17 @@ export const authService = {
 
   /**
    * "That profile is me too". Merges nothing: the superusers are asked to, or first the other profile's own sign-in
-   * is asked to agree (`needs_confirmation`).
+   * is asked to agree (`needs_confirmation`). `questionId`: the `profile.merge_confirm` notification being answered.
    */
-  async requestPlayerMerge(playerId: number): Promise<Schema<"identity.PlayerMergeRequestResult">> {
-    return apiFetch(`/api/v1/auth/player/merge-request/${playerId}`, { method: "POST", skipWorkspace: true }).then(
-      (response) => response.json()
-    );
+  async requestPlayerMerge(
+    playerId: number,
+    questionId?: number
+  ): Promise<Schema<"identity.PlayerMergeRequestResult">> {
+    return apiFetch(`/api/v1/auth/player/merge-request/${playerId}`, {
+      method: "POST",
+      query: { question_id: questionId },
+      skipWorkspace: true
+    }).then((response) => response.json());
   },
 
   async logout(accessToken?: string, refreshToken?: string, headers?: ForwardedAuthHeaders): Promise<void> {
