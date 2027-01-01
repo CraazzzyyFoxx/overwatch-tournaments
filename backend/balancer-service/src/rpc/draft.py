@@ -1,7 +1,7 @@
 """Live Draft endpoints over typed RPC (rpc.balancer.draft.*).
 
-Public reads (no auth) for spectating; every read of a hidden community's mix draft is its members' only
-(``_gate_draft``);
+Public reads (no auth) for spectating; a draft of a hidden tournament or of a hidden community's mix is read by whoever
+may see its owner, and a tournament's by its staff (``_gate_draft``);
 lifecycle keyed by session_id for both owners and authorized on the
 session's own owner (``services.draft.access``); tournament-only admin (create, seed, patch, delete, export) keyed
 by tournament_id; pick actions keyed by pick_id. Every mutation's service stages its realtime event on
@@ -32,7 +32,7 @@ from shared.services.chat import (
     ChatRoom,
     ChatSettingsInput,
 )
-from shared.services.tournament.visibility import ensure_workspace_viewable
+from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
 from src import schemas
 from src.core import db
 from src.core.auth import (
@@ -80,10 +80,19 @@ async def close() -> None:
         _redis_client = None
 
 
+def _reads_as_staff(user: Any, workspace_id: int) -> bool:
+    """``team.read``, which players never hold: the admin's draft pages run a hidden tournament's draft too, and not
+    everyone who works there is a workspace admin or on the preview allowlist."""
+    return user is not None and user.has_workspace_permission(workspace_id, "team", "read")
+
+
 async def _gate_draft(session: Any, data: dict[str, Any], draft: Any, *, detail: str) -> None:
-    """A hidden community's mix draft is a missing one to an outsider, whatever seat they once had in it."""
+    """A draft whose owner the viewer may not see is a missing one, whatever seat they once had in it."""
+    user = optional_actor(data)
     if draft.custom_game_id is not None:
-        await ensure_workspace_viewable(session, optional_actor(data), draft.workspace_id, detail=detail)
+        await ensure_workspace_viewable(session, user, draft.workspace_id, detail=detail)
+    elif not _reads_as_staff(user, draft.workspace_id):
+        await ensure_tournament_viewable(session, user, draft.tournament_id, detail=detail)
 
 
 async def _viewable_draft(session: Any, data: dict[str, Any]) -> Any:
@@ -100,6 +109,9 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             tournament_id = c.require_id(data)
             node_id = c.formation_node_id(data)
+            user = optional_actor(data)
+            if user is None or not _reads_as_staff(user, await _get_tournament_workspace_id(session, tournament_id)):
+                await ensure_tournament_viewable(session, user, tournament_id)
             await require_formation_node(session, tournament_id, node_id)
             draft = await board_service.get_active_session(session, node_id)
             if draft is None:

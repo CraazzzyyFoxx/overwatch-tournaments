@@ -391,7 +391,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/fit","auth":"required","success":200,"table":"balancer.DraftRoutes"},
   {"method":"GET","pattern":"/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue","auth":"required","success":200,"table":"balancer.DraftRoutes"},
   {"method":"PUT","pattern":"/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue","auth":"required","success":200,"table":"balancer.DraftRoutes"},
-  {"method":"GET","pattern":"/api/v1/balancer/draft/tournaments/{tournament_id}/draft","auth":"none","success":200,"table":"balancer.DraftReadRoutes"},
+  {"method":"GET","pattern":"/api/v1/balancer/draft/tournaments/{tournament_id}/draft","auth":"optional","success":200,"table":"balancer.DraftReadRoutes"},
   {"method":"GET","pattern":"/api/v1/balancer/draft/tournaments/{tournament_id}/sessions","auth":"required","success":200,"table":"balancer.DraftRoutes"},
   {"method":"POST","pattern":"/api/v1/balancer/draft/tournaments/{tournament_id}/sessions","auth":"required","success":200,"table":"balancer.DraftRoutes"},
   {"method":"DELETE","pattern":"/api/v1/balancer/draft/tournaments/{tournament_id}/sessions/{session_id}","auth":"required","success":204,"table":"balancer.DraftRoutes"},

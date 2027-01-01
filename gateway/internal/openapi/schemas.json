@@ -3008,7 +3008,7 @@
       "summary": "Seed draft session"
     },
     "rpc.balancer.draft.session_board": {
-      "description": "Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
+      "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
       "response": {
         "array": false,
         "ref": "balancer.DraftBoardSnapshot"
@@ -3032,7 +3032,7 @@
       "summary": "Delete draft session"
     },
     "rpc.balancer.draft.session_get": {
-      "description": "Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns a single draft session by id for spectating.",
+      "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns a single draft session by id for spectating.",
       "response": {
         "array": false,
         "ref": "balancer.DraftSessionRead"
@@ -3084,7 +3084,7 @@
       "summary": "Get team fit scores"
     },
     "rpc.balancer.draft.tournament_board": {
-      "description": "Permission: public; no authentication required. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
+      "description": "Permission: public; no authentication required; a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
       "response": {
         "array": false,
         "ref": "balancer.DraftBoardSnapshot"

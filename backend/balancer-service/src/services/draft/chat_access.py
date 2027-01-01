@@ -60,7 +60,7 @@ class DraftChatAccess:
             return await self._mix_member(session, auth_user, draft)
         # Before anything else: an outsider must not learn that a hidden
         # tournament is drafting, chat setting or not.
-        await ensure_tournament_viewable(session, auth_user, draft.tournament_id)
+        await ensure_tournament_viewable(session, auth_user, draft.tournament_id, detail="Draft session not found")
 
         if auth_user is None:
             return _SPECTATOR

@@ -149,15 +149,15 @@ DOCS: dict[str, dict] = {
     },
     "rpc.balancer.draft.tournament_board": {
         "summary": "Get tournament draft board",
-        "description": "Permission: public; no authentication required. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
+        "description": "Permission: public; no authentication required; a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
     },
     "rpc.balancer.draft.session_get": {
         "summary": "Get draft session",
-        "description": "Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns a single draft session by id for spectating.",
+        "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns a single draft session by id for spectating.",
     },
     "rpc.balancer.draft.session_board": {
         "summary": "Get draft session board",
-        "description": "Permission: public; no authentication required; a mix draft of a hidden workspace answers 404 to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
+        "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
     },
     "rpc.balancer.draft.suggestions": {
         "summary": "Get pick suggestions",
