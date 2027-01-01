@@ -213,7 +213,7 @@ test("self-service seat: unlinked accounts get the blocker, a seated player may 
     max_result_variants: 5,
     mix_comfort_tilt: 0.3,
     open_slot_settings: null,
-    points_per_win: 25,
+    points_by_discipline: { overwatch: 25 },
     rating_mode: "points",
     role_settings: null,
     hero_ban_presets: {},
@@ -222,6 +222,9 @@ test("self-service seat: unlinked accounts get the blocker, a seated player may 
   };
   expect(await player.api.put("/api/v1/balancer/me/mix-preferences", prefs)).toMatchObject(prefs);
   expect(await player.api.get("/api/v1/balancer/me/mix-preferences")).toMatchObject(prefs);
-  expect(await outsider.api.get("/api/v1/balancer/me/mix-preferences"), "another account keeps its defaults").toMatchObject({ points_per_win: null, mix_comfort_tilt: null });
+  // `toEqual` on the points: as a partial match, `{}` would accept any number.
+  expect(await outsider.api.get("/api/v1/balancer/me/mix-preferences"), "another account keeps its defaults").toEqual(
+    expect.objectContaining({ points_by_discipline: {}, mix_comfort_tilt: null }),
+  );
   await adminApi.delete(game);
 });

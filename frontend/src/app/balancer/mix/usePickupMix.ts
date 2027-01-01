@@ -21,6 +21,7 @@ import {
   type MixVoicePatch,
   type MixVoiceReport,
 } from "@/services/custom-game.service";
+import { mixPreferencesKeys } from "@/services/mix-preferences.service";
 
 import { OPEN_MIXES } from "@/app/balancer/mix/pickup-chrome";
 import {
@@ -351,6 +352,17 @@ export function usePickupMix(
       errorRow: (input: PickupTeamNameInput) => input.teamIndex,
       retrySafe: true
     },
+  });
+
+  /** What a win is worth: the host's own number for this mix's game, theirs alone to write. */
+  const setPointsPerWin = useMutation({
+    mutationFn: (points: number) => customGameService.setPointsPerWin(workspaceId, selectedGameId as number, points),
+    onSuccess: (game) => {
+      applyGame(game);
+      // The account settings, opened next, would still show the old number.
+      queryClient.removeQueries({ queryKey: mixPreferencesKeys.all });
+    },
+    meta: { errorTitle: tFailed("points"), retrySafe: true },
   });
 
   const renameMix = useMutation({
@@ -861,6 +873,7 @@ export function usePickupMix(
     hardDeleteMix,
     setAuthorRanks,
     setTeamNames,
+    setPointsPerWin,
     renameMix,
     postToDiscord,
     transferHost,

@@ -201,6 +201,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
   const rosterIds = rows.map((row) => row.workspace_member_id);
   const isHost = currentUserId != null && game.host_user_id === currentUserId;
   const canWrite = canWriteMix(game, currentUserId, isSuperuser);
+  const onSetPoints = isHost ? (points: number) => mix.setPointsPerWin.mutateAsync(points) : null;
   const logUpload = useMixLogUpload(game);
   // State reset during render: the voice read is a writer's, and that is only knowable once the mix has loaded.
   if (voiceEnabled !== canWrite) {
@@ -387,6 +388,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
         onDraft={() => draft(index)}
         onVariantIndexChange={(variantIndex) => mix.setVariantIndex.mutate({ lobbyIndex: index, variantIndex })}
         onRecordOutcome={(input) => mix.recordOutcome.mutate(input)}
+        onSetPoints={onSetPoints}
         onStartMatch={(flipOpener) => mix.startMatch.mutate({ lobbyIndex: index, flipOpener })}
         onCancelMatch={() => mix.cancelMatch.mutate(index)}
         onMakeCaptain={(workspaceMemberId) => mix.setCaptain.mutate({ lobbyIndex: index, workspaceMemberId })}
@@ -522,6 +524,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
             savingBanPreset={mix.setBanPreset.isPending}
             onSetDraftSettings={(settings) => mix.setDraftSettings.mutate(settings)}
             savingDraftSettings={mix.setDraftSettings.isPending}
+            onSetPoints={onSetPoints}
             onLobbyCountChange={(count) => mix.setLobbyCount.mutate(count)}
             settingLobbyCount={mix.setLobbyCount.isPending}
             voice={

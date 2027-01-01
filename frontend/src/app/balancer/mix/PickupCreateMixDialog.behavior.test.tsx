@@ -33,6 +33,7 @@ function sampleGame(id: number, name: string): CustomGame {
     status: "completed",
     settings: {
       points_per_win: 0,
+      rating_mode: "points",
       team_names: {},
       workspace_discord_channel_id: null
     },

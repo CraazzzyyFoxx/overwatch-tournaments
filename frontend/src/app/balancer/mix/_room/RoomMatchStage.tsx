@@ -38,6 +38,8 @@ export interface RoomMatchActions {
   starting: boolean;
   onRecord: (outcome: CustomGameOutcome) => void;
   recording: boolean;
+  /** Writes what a win is worth; `null` for anyone but the host. */
+  onSetPoints: ((points: number) => Promise<unknown>) | null;
   onNextMapChange: (mapId: number | null) => void;
   settingNextMap: boolean;
 }
@@ -205,10 +207,11 @@ export function RoomMatchStage({
             <div className="flex flex-col gap-3">
               {botLobby != null ? <BotLobbyControl options={botLobby} botLobby={lobby.bot_lobby} /> : null}
               <PickupResultControls
+                game={game}
                 teamCount={2}
                 teamNames={teamNames}
                 saving={actions.recording}
-                pointsPerWin={game.settings.points_per_win ?? null}
+                onSetPoints={actions.onSetPoints}
                 onRecord={actions.onRecord}
               />
             </div>

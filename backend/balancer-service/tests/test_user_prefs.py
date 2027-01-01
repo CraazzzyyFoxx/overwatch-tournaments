@@ -15,6 +15,7 @@ for candidate in (str(REPO_BACKEND_ROOT), str(BALANCER_SERVICE_ROOT)):
 
 from pydantic import ValidationError  # noqa: E402
 
+from shared.models.balancer import UserBalancerConfig  # noqa: E402
 from src.schemas.user_prefs import UserMixPreferencesUpsert  # noqa: E402
 from src.services.user_prefs import UserMixPrefsService  # noqa: E402
 
@@ -24,12 +25,18 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
         loop_factory = asyncio.SelectorEventLoop
 
     def setUp(self) -> None:
+        async def update_fields(_session: object, row: UserBalancerConfig, fields: dict[str, object]) -> object:
+            for name, value in fields.items():
+                setattr(row, name, value)
+            return row
+
         self.configs = MagicMock()
-        self.configs.get_by_user = AsyncMock(return_value=None)
-        self.configs.create = AsyncMock(side_effect=lambda _session, row: row)
+        self.configs.set_points = AsyncMock(
+            side_effect=lambda _session, user_id, _points: UserBalancerConfig(user_id=user_id)
+        )
+        self.configs.update_fields = update_fields
         self.service = UserMixPrefsService(configs=self.configs)
         self.session = MagicMock()
-        self.session.commit = AsyncMock()
 
     async def test_an_unset_knob_is_an_absent_key_not_a_null(self) -> None:
         """The blob is handed to the solver untouched, so a stored null would
@@ -41,7 +48,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
@@ -60,7 +67,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings={"tank": {"mix_weight": 2.5}},
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
@@ -77,7 +84,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
@@ -85,7 +92,6 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(config.config_json, {})
-        self.assertIsNone(config.points_per_win)
 
     async def test_the_open_slot_weight_stores_as_open_slot_settings(self) -> None:
         config = await self.service.upsert(
@@ -95,7 +101,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             open_slot_settings={"mix_weight": 0.5},
             max_result_variants=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
@@ -103,8 +109,8 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(config.config_json, {"open_slot_settings": {"mix_weight": 0.5}})
 
-    async def test_zero_points_stores_as_unset(self) -> None:
-        """ "Off" has one spelling in the column, whichever of null/0 was sent."""
+    async def test_points_go_out_as_the_games_that_changed(self) -> None:
+        """The repository merges them: writing the map here would put back what an old settings tab once read."""
         config = await self.service.upsert(
             self.session,
             user_id=9,
@@ -112,14 +118,15 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=0,
+            points_by_discipline={"overwatch": 0, "deadlock": 100},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
             mix_rules=None,
         )
 
-        self.assertIsNone(config.points_per_win)
+        self.configs.set_points.assert_awaited_once_with(self.session, 9, {"overwatch": 0, "deadlock": 100})
+        self.assertIsNone(config.points_by_discipline)
 
     async def test_the_per_game_ban_defaults_are_stored_as_given(self) -> None:
         config = await self.service.upsert(
@@ -129,7 +136,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={"deadlock": "deadlock_hero_bans"},
             formation_defaults={},
@@ -148,7 +155,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={"deadlock": {"team_formation": "draft", "draft_pick_seconds": 45}},
@@ -168,7 +175,7 @@ class UserMixPrefsServiceTests(IsolatedAsyncioTestCase):
             role_settings=None,
             max_result_variants=None,
             open_slot_settings=None,
-            points_per_win=None,
+            points_by_discipline={},
             rating_mode="points",
             hero_ban_presets={},
             formation_defaults={},
@@ -187,7 +194,7 @@ class UserMixPreferencesBoundsTests(TestCase):
         "role_settings": None,
         "max_result_variants": None,
         "open_slot_settings": None,
-        "points_per_win": None,
+        "points_by_discipline": {},
         "rating_mode": "points",
         "hero_ban_presets": {},
         "formation_defaults": {},
@@ -206,7 +213,7 @@ class UserMixPreferencesBoundsTests(TestCase):
         silently clear it."""
         with self.assertRaises(ValidationError):
             UserMixPreferencesUpsert.model_validate(
-                {key: value for key, value in self._UNSET.items() if key != "points_per_win"}
+                {key: value for key, value in self._UNSET.items() if key != "points_by_discipline"}
             )
 
     def test_result_variants_above_the_solver_ceiling_are_rejected(self) -> None:
@@ -233,11 +240,16 @@ class UserMixPreferencesBoundsTests(TestCase):
         """A fat-fingered 10000 would wreck the host's whole rank book in one
         recorded match."""
         with self.assertRaises(ValidationError):
-            self._validate(points_per_win=1001)
+            self._validate(points_by_discipline={"overwatch": 1001})
+
+    def test_points_are_kept_for_installed_games_only(self) -> None:
+        self._validate(points_by_discipline={"overwatch": 50, "deadlock": 1000})
+        with self.assertRaises(ValidationError):
+            self._validate(points_by_discipline={"not-a-game": 50})
 
     def test_negative_points_are_rejected(self) -> None:
         with self.assertRaises(ValidationError):
-            self._validate(points_per_win=-1)
+            self._validate(points_by_discipline={"overwatch": -1})
 
     def test_an_unknown_rating_mode_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):

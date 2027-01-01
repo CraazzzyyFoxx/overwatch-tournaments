@@ -52,7 +52,7 @@ const setSelfService = vi.fn();
 const postSignup = vi.fn();
 const voiceMove = vi.fn();
 
-// Start goes through the real `startMatch` down to `fetch`: the request body is what reaches the server.
+// Start and the points go through the real service down to `fetch`: the request is what reaches the server.
 vi.mock("@/services/custom-game.service", async (importOriginal) => ({
   customGameKeys: {
     all: (workspaceId: number) => ["custom-games", workspaceId],
@@ -109,6 +109,7 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => ({
     setVoiceChannels: vi.fn(),
     voiceMove: (...args: unknown[]) => voiceMove(...args),
     startMatch: (await importOriginal<typeof CustomGameModule>()).customGameService.startMatch,
+    setPointsPerWin: (await importOriginal<typeof CustomGameModule>()).customGameService.setPointsPerWin,
     voiceReturn: vi.fn(),
   },
 }));
@@ -149,6 +150,7 @@ const GAME_ID = 11;
 /** The mix's own settings, all at their defaults. */
 const SETTINGS = {
   points_per_win: 0,
+  rating_mode: "points",
   team_names: {},
   workspace_discord_channel_id: null,
 };
@@ -229,6 +231,7 @@ type HarnessApi = {
   setVariantIndex: (index: number) => void;
   voiceMove: (lobbyIndex: number | null) => void;
   startMatch: (lobbyIndex: number, flipOpener: boolean) => void;
+  setPointsPerWin: (points: number) => Promise<unknown>;
   client: QueryClient;
   activeLobby: number;
   myQueuePosition: number | null;
@@ -255,6 +258,7 @@ function Harness({
     setVariantIndex: paging,
     voiceMove: move,
     startMatch: start,
+    setPointsPerWin,
     activeLobby,
     myQueuePosition,
   } = usePickupMix(WORKSPACE_ID, GAME_ID, { initialLobby, seatEnabled });
@@ -268,6 +272,7 @@ function Harness({
     setVariantIndex: (index) => paging.mutate({ lobbyIndex: 0, variantIndex: index }),
     voiceMove: (lobbyIndex) => move.mutate(lobbyIndex),
     startMatch: (lobbyIndex, flipOpener) => start.mutate({ lobbyIndex, flipOpener }),
+    setPointsPerWin: (points) => setPointsPerWin.mutateAsync(points),
     client,
     activeLobby,
     myQueuePosition,
@@ -371,6 +376,50 @@ describe("usePickupMix", () => {
     expect(client.getQueryData<{ lobbies: { state?: string }[] }>(["custom-games", WORKSPACE_ID, GAME_ID])?.lobbies[0].state).toBe(
       "pregame",
     );
+  });
+
+  it("writes the points through the mix alone, and drops the account settings' older copy", async () => {
+    const sent: { url: string; method?: string; body: unknown }[] = [];
+    const saved = game({ players: [], settings: { ...SETTINGS, points_per_win: 75 } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        sent.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify(saved), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const { setPointsPerWin, client } = await mount();
+    client.setQueryData(["mix-preferences"], { points_by_discipline: { overwatch: 50 } });
+
+    await act(async () => {
+      await setPointsPerWin(75);
+      await tick();
+    });
+
+    expect(sent).toEqual([
+      {
+        url: `/api/v1/balancer/workspaces/${WORKSPACE_ID}/custom-games/${GAME_ID}/points-per-win`,
+        method: "PUT",
+        body: { points_per_win: 75 },
+      },
+    ]);
+    expect(client.getQueryData<CustomGame>(["custom-games", WORKSPACE_ID, GAME_ID])?.settings.points_per_win).toBe(75);
+    expect(client.getQueryData(["mix-preferences"])).toBeUndefined();
+  });
+
+  it("says why the points were refused, and lets the editor know", async () => {
+    const refusal = new Response(JSON.stringify({ detail: "Only the host" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => refusal));
+    const { setPointsPerWin } = await mount();
+
+    await act(async () => {
+      await expect(setPointsPerWin(75)).rejects.toBeInstanceOf(ApiError);
+    });
+
+    expect(vi.mocked(notify.apiError).mock.calls[0]?.[1]).toMatchObject({ title: "voice.points" });
   });
 
   it("keeps the route game pinned when the workspace list contains a different mix", async () => {

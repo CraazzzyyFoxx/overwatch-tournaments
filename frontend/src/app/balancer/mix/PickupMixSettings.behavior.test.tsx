@@ -68,6 +68,7 @@ const spies = {
   onSetHeroClocks: vi.fn(),
   onSetHeroPickers: vi.fn(),
   onSetDraftSettings: vi.fn(),
+  onSetPoints: vi.fn(async (_: number) => {}),
   onLobbyCountChange: vi.fn(),
   onOpenAccess: vi.fn(),
   onCloseMix: vi.fn()
@@ -98,7 +99,7 @@ function game(overrides: Partial<CustomGame> = {}): CustomGame {
     hero_pick_seconds: null,
     hero_free_order: false,
     hero_captains_only: false,
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: "555" },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: "555" },
     ...overrides
   } as CustomGame;
 }
@@ -328,7 +329,7 @@ describe("PickupMixSettings Discord", () => {
     await mount(
       game({
         self_signup: "pool",
-        settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null }
+        settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null }
       })
     );
 
@@ -397,6 +398,36 @@ describe("PickupMixSettings Discord", () => {
     await mount(game({ discord_posts: [post({ status: "deleting" })] }));
 
     expect(labelled<HTMLButtonElement>("Delete “Signup post” from Discord")?.disabled).toBe(true);
+  });
+});
+
+describe("PickupMixSettings points per match", () => {
+  it("edits the number here too, and Escape leaves the edit, not the panel", async () => {
+    await mount(game());
+    await click(byName(document, "Turn on"));
+    const field = document.querySelector<HTMLInputElement>("form input");
+    expect(field?.value).toBe("50");
+
+    await act(async () => {
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector("form input")).toBeNull();
+    expect(spies.onOpenChange).not.toHaveBeenCalled();
+
+    await click(byName(document, "Turn on"));
+    await act(async () => document.querySelector("form")?.requestSubmit());
+    expect(spies.onSetPoints.mock.calls).toEqual([[50]]);
+  });
+
+  it("makes room for the account settings", async () => {
+    await mount(
+      game({
+        settings: { points_per_win: 0, rating_mode: "ranker", team_names: {}, workspace_discord_channel_id: null }
+      })
+    );
+
+    await click(byName(document, "Account settings, Mixes"));
+    expect(spies.onOpenChange).toHaveBeenCalledWith(false);
   });
 });
 

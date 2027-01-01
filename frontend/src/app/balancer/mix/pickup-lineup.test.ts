@@ -316,6 +316,7 @@ describe("summarizeRoleSupply", () => {
 describe("teamNamesByIndex", () => {
   const SETTINGS = {
     points_per_win: 0,
+    rating_mode: "points",
     // Global indices: 0-1 are lobby A's two teams, 2-3 are lobby B's.
     team_names: { "0": "Wolves", "1": "   ", "2": "Bears", "3": "Ravens" },
     workspace_discord_channel_id: null,
@@ -941,7 +942,7 @@ describe("waitingQueuePosition", () => {
 describe("myLobbyTeam", () => {
   it("finds the player's own team in the lobby whose shown option seats them", () => {
     const game = {
-      settings: { points_per_win: 0, team_names: { "2": "Owls" }, workspace_discord_channel_id: null },
+      settings: { points_per_win: 0, rating_mode: "points", team_names: { "2": "Owls" }, workspace_discord_channel_id: null },
       lobbies: [
         {
           lobby_index: 0,

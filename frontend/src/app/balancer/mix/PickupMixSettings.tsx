@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { AlertTriangle, Archive, CheckCircle2, ExternalLink, Send, Trash2 } from "lucide-react";
 
 import { DeleteMixDialog } from "@/app/balancer/mix/_components/DeleteMixDialog";
+import { MixPointsLine } from "@/app/balancer/mix/_components/MixPointsLine";
 import { MAX_LOBBIES, lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
 import { postModeOf, signupPostOf } from "@/app/balancer/mix/pickup-signup";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
@@ -67,6 +68,8 @@ type PickupMixSettingsProps = {
   savingBanPreset: boolean;
   onSetDraftSettings: (settings: { team_formation: MixTeamFormation; draft_pick_seconds: number }) => void;
   savingDraftSettings: boolean;
+  /** Writes what a win is worth; `null` for anyone but the host. */
+  onSetPoints: ((points: number) => Promise<unknown>) | null;
   onLobbyCountChange: (lobbyCount: number) => void;
   settingLobbyCount: boolean;
   /** The mix's Discord voices (`PickupVoiceSettings`). */
@@ -105,6 +108,7 @@ export function PickupMixSettings({
   savingBanPreset,
   onSetDraftSettings,
   savingDraftSettings,
+  onSetPoints,
   onLobbyCountChange,
   settingLobbyCount,
   voice,
@@ -118,6 +122,7 @@ export function PickupMixSettings({
   const th = useTranslations("mixes.header");
   const tTeams = useTranslations("mixes.teams");
   const tVoice = useTranslations("mixes.voice");
+  const tPoints = useTranslations("mixes.points");
   const [closeOpen, setCloseOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const returnFocus = useReturnFocus();
@@ -125,7 +130,16 @@ export function PickupMixSettings({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" variant="panel" className="w-full sm:max-w-[460px]" {...returnFocus}>
+      <SheetContent
+        side="right"
+        variant="panel"
+        className="w-full sm:max-w-[460px]"
+        // Escape in the open points editor cancels that edit, not the whole panel.
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) event.preventDefault();
+        }}
+        {...returnFocus}
+      >
         <SheetHeader variant="panel">
           <SheetTitle>{t("title")}</SheetTitle>
           <SheetDescription>{t("hint")}</SheetDescription>
@@ -155,6 +169,9 @@ export function PickupMixSettings({
             savingDraftSettings={savingDraftSettings}
             onSetDraftSettings={onSetDraftSettings}
           />
+          <Section title={tPoints("label")}>
+            <MixPointsLine game={game} onSetPoints={onSetPoints} onLeave={() => onOpenChange(false)} />
+          </Section>
           <LobbiesSection
             lobbyCount={game.lobby_count}
             saving={settingLobbyCount}

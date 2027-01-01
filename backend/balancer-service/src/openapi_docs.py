@@ -550,6 +550,15 @@ DOCS: dict[str, dict] = {
         "summary": "Set custom game team names",
         "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Renames the balanced teams by index and returns the refreshed mix.",
     },
+    "rpc.balancer.custom.set_points_per_win": {
+        "summary": "Set the host's points per win for this mix's game",
+        "description": (
+            "Permission: being the mix's host; a co-host or a superuser who is not the host gets 403. Writes one game "
+            "of the host's own points_by_discipline (see /balancer/me/mix-preferences), so every mix of that game "
+            "they host follows it; 0 turns the points off. Applies from the next recorded result: recorded matches "
+            "keep what they applied."
+        ),
+    },
     "rpc.balancer.custom.set_next_map": {
         "summary": "Set custom game next map",
         "description": (

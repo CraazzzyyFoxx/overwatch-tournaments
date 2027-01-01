@@ -49,7 +49,7 @@ def _service(provider_seen: list) -> CustomGameService:
     service = CustomGameService.__new__(CustomGameService)
     service.load_roster = load_roster
     service.discord_target = AsyncMock(return_value=(None, None))
-    service.host_points_per_win = AsyncMock(return_value=0)
+    service.host_config = AsyncMock(return_value=None)
     service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {}))
     service.roster = SimpleNamespace(
         list_for_game=AsyncMock(

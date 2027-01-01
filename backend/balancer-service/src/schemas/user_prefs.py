@@ -38,11 +38,15 @@ _SETTINGS_DOC = (
 )
 _VARIANTS_DOC = "How many balance options the solver keeps for the host to page through; null leaves the mix default."
 _POINTS_DOC = (
-    "How far a decided match moves both teams' ranks in this account's own rank book. "
-    "0 and null both mean recording a match adjusts nothing."
+    "Per game (discipline code): how far a decided match moves both teams' ranks in this account's own rank book, "
+    "up for the winners and down for the losers. A game left out adjusts nothing."
+)
+_POINTS_PATCH_DOC = (
+    "Only the games (discipline codes) whose points change; 0 turns a game's points off. A game left out keeps the "
+    "number it has, which a mix page may have changed since these settings were read."
 )
 _MODE_DOC = (
-    "How recording a match moves this account's rank book: 'points' by points_per_win, 'ranker' by the "
+    "How recording a match moves this account's rank book: 'points' by points_by_discipline, 'ranker' by the "
     "mix ranker (each seat by its own amount; mixes then balance on the effective rating). The workspace's "
     "hidden ratings advance in both."
 )
@@ -77,14 +81,17 @@ class MixFormationDefault(BaseModel):
     draft_pick_seconds: int = Field(default=30, ge=10, le=600)
 
 
-def _valid_formation_games(value: dict[str, MixFormationDefault]) -> dict[str, MixFormationDefault]:
+def _installed_games[T](value: dict[str, T]) -> dict[str, T]:
     unknown = sorted(set(value) - set(DISCIPLINES))
     if unknown:
         raise ValueError(f"not installed games: {unknown}")
     return value
 
 
-_FormationDefaults = Annotated[dict[str, MixFormationDefault], AfterValidator(_valid_formation_games)]
+_FormationDefaults = Annotated[dict[str, MixFormationDefault], AfterValidator(_installed_games)]
+
+PointsPerWin = Annotated[int, Field(ge=0, le=MAX_POINTS_PER_WIN)]
+_PointsByDiscipline = Annotated[dict[str, PointsPerWin], AfterValidator(_installed_games)]
 
 _RULES_DOC = "Soft rules of the mix engine (Deadlock lane matchup); null keeps every rule's default."
 
@@ -114,7 +121,7 @@ class UserMixPreferencesRead(BaseModel):
     role_settings: _RoleSettings | None = Field(default=None, description=_SETTINGS_DOC)
     max_result_variants: int | None = Field(default=None, ge=1, le=MAX_RESULT_VARIANTS, description=_VARIANTS_DOC)
     open_slot_settings: MixRoleSettings | None = None
-    points_per_win: int | None = Field(default=None, ge=0, le=MAX_POINTS_PER_WIN, description=_POINTS_DOC)
+    points_by_discipline: dict[str, PointsPerWin] = Field(default_factory=dict, description=_POINTS_DOC)
     rating_mode: RatingMode = Field(default="points", description=_MODE_DOC)
     hero_ban_presets: dict[str, str] = Field(default_factory=dict, description=_BANS_DOC)
     formation_defaults: dict[str, MixFormationDefault] = Field(default_factory=dict, description=_FORMATION_DOC)
@@ -122,7 +129,7 @@ class UserMixPreferencesRead(BaseModel):
 
 
 class UserMixPreferencesUpsert(BaseModel):
-    """A full replacement; nullable knobs unset the corresponding override."""
+    """A full replacement; nullable knobs unset the corresponding override. ``points_by_discipline`` alone is a patch."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -130,7 +137,7 @@ class UserMixPreferencesUpsert(BaseModel):
     role_settings: _RoleSettings | None = Field(description=_SETTINGS_DOC)
     max_result_variants: int | None = Field(ge=1, le=MAX_RESULT_VARIANTS, description=_VARIANTS_DOC)
     open_slot_settings: MixRoleSettings | None
-    points_per_win: int | None = Field(ge=0, le=MAX_POINTS_PER_WIN, description=_POINTS_DOC)
+    points_by_discipline: _PointsByDiscipline = Field(description=_POINTS_PATCH_DOC)
     rating_mode: RatingMode = Field(description=_MODE_DOC)
     hero_ban_presets: _BanPresets = Field(description=_BANS_DOC)
     formation_defaults: _FormationDefaults = Field(description=_FORMATION_DOC)
