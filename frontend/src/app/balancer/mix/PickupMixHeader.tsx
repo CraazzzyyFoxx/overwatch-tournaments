@@ -2,15 +2,17 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronRight, LogIn, SlidersHorizontal, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronRight, LogIn, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { DeleteMixDialog } from "@/app/balancer/mix/_components/DeleteMixDialog";
+import { startText } from "@/app/balancer/mix/mix-activity";
 import { PICKUP_TERMINAL_STATUSES } from "@/app/balancer/mix/pickup-lineup";
 import { signupPostOf } from "@/app/balancer/mix/pickup-signup";
 import { InlineEditText } from "@/components/kit/InlineEditText";
 import { useBanPresetName } from "@/components/pick-ban/BanPresetSelect";
 import { WorkspaceAvatar, type WorkspaceAvatarSource } from "@/components/workspace/WorkspaceAvatar";
 import { useMixPresetClocks, useMixPresetPickers } from "@/hooks/useHeroBanPresets";
+import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 import type { CustomGame, MixSelfSignup } from "@/services/custom-game.service";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -63,6 +65,8 @@ export function PickupMixHeader({
   const tSelf = useTranslations("mixes.self");
   const tStage = useTranslations("mixes.stage");
   const tSettings = useTranslations("mixes.settings");
+  const tStart = useTranslations("mixes.start");
+  const format = useFormatter();
   const rules = useRulesSummary(game);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const over = PICKUP_TERMINAL_STATUSES[game.status] === true;
@@ -70,12 +74,17 @@ export function PickupMixHeader({
   const onOpen = canWrite ? onOpenSettings : undefined;
 
   return (
-    <header data-over-art="" className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    // On a phone the mark, the name and the settings share a line and the facts get the full width under it: beside
+    // the name a dated chip ran under the button.
+    <header
+      data-over-art=""
+      className="flex flex-wrap items-center gap-x-4 gap-y-3 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-2.5"
+    >
       {community ? (
         <WorkspaceAvatar workspace={community} size={60} className="max-md:!size-11 max-md:!rounded-xl" />
       ) : null}
-      <div className="min-w-0 flex-1">
-        <h1 className={cn("min-w-0", TITLE_CLASS)}>
+      <div className="min-w-0 flex-1 max-sm:contents">
+        <h1 className={cn("min-w-0 max-sm:col-start-2 max-sm:row-start-1", TITLE_CLASS)}>
           {canWrite ? (
             <InlineEditText
               value={game.name}
@@ -88,7 +97,7 @@ export function PickupMixHeader({
             <span className="[overflow-wrap:anywhere]">{game.name}</span>
           )}
         </h1>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-caption text-[color:var(--aqt-fg-muted)] md:text-body">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-caption text-[color:var(--aqt-fg-muted)] max-sm:col-span-full max-sm:mt-0 md:text-body">
           <span className="inline-flex min-w-0 flex-wrap items-center max-sm:w-full sm:mr-1">
             {community ? <Fact className="max-sm:hidden">{community.name}</Fact> : null}
             {game.host_display_name ? (
@@ -101,6 +110,22 @@ export function PickupMixHeader({
             ) : null}
             {onOpen ? null : <Fact className="max-sm:hidden">{rules}</Fact>}
           </span>
+          {!over && (onOpen || game.starts_at) ? (
+            <Setting
+              onOpen={onOpen}
+              className={cn(
+                "max-w-full",
+                // A long date breaks inside the chip rather than out of the page.
+                onOpen && "h-auto min-h-8 whitespace-normal py-1 text-start",
+                !game.starts_at && "max-sm:hidden"
+              )}
+            >
+              <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-[color:var(--aqt-teal)]" />
+              <span className="inline-block first-letter:uppercase">
+                {game.starts_at ? tStart("at", { date: startText(format, game.starts_at) }) : tStart("none")}
+              </span>
+            </Setting>
+          ) : null}
           {over ? null : (
             <Setting onOpen={onOpen}>
               <StatusDot className={cn("size-1.5", SIGNUP_DOT[game.self_signup])} />
@@ -125,7 +150,13 @@ export function PickupMixHeader({
           ) : null}
         </div>
       </div>
-      <div className={cn("flex items-center gap-2 empty:hidden", join && !canWrite && "max-sm:w-full")}>
+      <div
+        className={cn(
+          "flex items-center gap-2 empty:hidden",
+          // The host's two part on a phone: beside the name they would leave it a few letters a line.
+          canWrite ? "max-sm:contents" : join ? "max-sm:col-span-full" : "max-sm:col-start-3 max-sm:row-start-1"
+        )}
+      >
         {join ? (
           <Button
             type="button"
@@ -133,14 +164,20 @@ export function PickupMixHeader({
             size="sm"
             disabled={join.pending}
             onClick={join.onJoin}
-            className={cn(!canWrite && "max-sm:h-11 max-sm:flex-1")}
+            className="max-sm:col-span-full max-sm:h-11 max-sm:flex-1"
           >
             {join.pending ? <Spinner /> : <LogIn aria-hidden="true" />}
             {tSelf("join")}
           </Button>
         ) : null}
         {canWrite ? (
-          <Button type="button" variant="outline" size="sm" onClick={onOpenSettings} className="max-sm:w-10 max-sm:px-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenSettings}
+            className="max-sm:col-start-3 max-sm:row-start-1 max-sm:w-10 max-sm:px-0"
+          >
             <SlidersHorizontal aria-hidden="true" />
             <span className="max-sm:sr-only">{tSettings("open")}</span>
           </Button>

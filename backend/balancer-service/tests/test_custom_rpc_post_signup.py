@@ -232,6 +232,19 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(GAME_ID, self.emit.await_args.kwargs["custom_game_id"])
         self.assertEqual(WORKSPACE_ID, self.emit.await_args.args[1])
 
+    async def test_the_summary_is_queued_inside_the_transaction(self) -> None:
+        self.service.summary_post = AsyncMock(return_value=(555, [_delete(30), _post(31)]))
+
+        result = await self.broker.handlers["rpc.balancer.custom.post_summary"](
+            {"identity": _identity(), "workspace_id": WORKSPACE_ID, "custom_game_id": GAME_ID}, None
+        )
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual({"status": "queued", "channel_id": "555"}, result["data"])
+        self.assertEqual(["enqueue", "commit"], self.calls)
+        self.assertEqual([("delete", 30), ("send", 31)], [(c.action, c.message_ref) for c in self.enqueued])
+        self.assertEqual("discord", self.emit.await_args.kwargs["change"])
+
     async def test_deleting_a_post_queues_before_the_commit_and_returns_the_mix(self) -> None:
         game = SimpleNamespace(id=GAME_ID)
         self.service.delete_discord_post = AsyncMock(return_value=(game, [_delete(30)]))

@@ -77,6 +77,7 @@ _COLORS: dict[str, int] = {
     "tournament.finished": GREEN,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
+    "mix.soon": AMBER,
     "tournament.tomorrow": TEAL,
     "check_in.closing": AMBER,
     "encounter.soon": AMBER,
@@ -313,6 +314,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Вы капитан в лобби {lobby} микса **{mix_name}**: драфт начался, выбирайте в свой ход.",
             (),
         ),
+        "mix.soon": (
+            "Микс скоро начнётся",
+            "Микс **{mix_name}** скоро начнётся, вы в составе.",
+            ("**Начало:** {scheduled_at}",),
+        ),
     },
     "en": {
         "team_invite.received": (
@@ -439,6 +445,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "You captain lobby {lobby} of **{mix_name}**: the draft has started — pick on your turn.",
             (),
         ),
+        "mix.soon": (
+            "Mix starts soon",
+            "**{mix_name}** starts soon, and you are in it.",
+            ("**Starts:** {scheduled_at}",),
+        ),
     },
 }
 
@@ -469,6 +480,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "tournament.finished": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
+    "mix.soon": "clock",
     "tournament.tomorrow": "clock",
     "check_in.closing": "clock",
     "encounter.soon": "vs",
@@ -516,6 +528,7 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "pick_ban": "Бан-пик",
         "match": "Матч",
         "mix_room": "Комната лобби",
+        "mix": "Открыть микс",
         "calendar": "В календарь",
         "profile": "Профиль",
     },
@@ -529,6 +542,7 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "pick_ban": "Pick-ban",
         "match": "Match",
         "mix_room": "Lobby room",
+        "mix": "Open the mix",
         "calendar": "Add to calendar",
         "profile": "Profile",
     },
@@ -625,6 +639,9 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         if isinstance(custom_game_id, int) and isinstance(lobby, str) and lobby in tuple(LOBBY_LETTERS):
             return f"/balancer/mix/{custom_game_id}/lobby/{lobby}"
         return None
+    if kind == "mix.soon":
+        custom_game_id = payload.get("custom_game_id")
+        return f"/balancer/mix/{custom_game_id}" if isinstance(custom_game_id, int) else None
     if kind == "workspace.created":
         return f"/admin/workspaces/{payload['workspace_id']}"
     tournament_id = payload.get("tournament_id")
@@ -648,6 +665,8 @@ def _destination(kind: str) -> str:
         return "workspace"
     if kind in _MIX_ROOM_KINDS:
         return "mix_room"
+    if kind == "mix.soon":
+        return "mix"
     if kind in _PARTICIPANTS_KINDS:
         return "participants"
     return "pregame" if kind in _PREGAME_KINDS else "tournament"

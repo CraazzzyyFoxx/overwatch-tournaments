@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -56,6 +56,7 @@ from shared.repository.draft import (
     DraftSessionRepository,
     DraftTeamRepository,
 )
+from shared.repository.mix_rating import MixRatingRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.repository.workspace import get_or_create_workspace_member
 from shared.schemas.events import DiscordCommandEvent, PlayerRefreshRequestedEvent
@@ -65,7 +66,7 @@ from shared.schemas.roster_slots import RosterShapeRead
 from shared.services import discord_messages
 from shared.services.discord_client import DiscordClient
 from shared.services.discord_errors import DiscordError
-from shared.services.discord_messages import SIGNUP_SLOT, lineup_slot, mix_subject
+from shared.services.discord_messages import SIGNUP_SLOT, SUMMARY_SLOT, lineup_slot, mix_subject
 from shared.services.division_grid.access import (
     get_effective_division_grid,
     get_effective_division_grid_version_id,
@@ -90,7 +91,7 @@ from src.domain.mix_opener import ban_opener
 from src.domain.mix_ranker import Ranker
 from src.domain.mix_rotation import PlayerHistory, RotationRecommendation, recommend_rotation, rotation_priority
 from src.domain.mix_self_service import MixSelfPolicy, mix_self_policy
-from src.domain.mix_stats import SeatOutcome, aggregate_mix_stats, outcome_for
+from src.domain.mix_stats import RATING_MIN_GAMES, SeatOutcome, aggregate_mix_stats, outcome_for, rating_place
 from src.domain.mix_voice import LobbyVoice, MixVoiceConfig, VoicePlan, plan_move, report, snowflake, voice_config_from
 from src.services.account_links import missing_account_links
 from src.services.balancer.solver import run_mix_balance as _run_balance
@@ -118,6 +119,10 @@ _MAX_TEAMS = 8
 #: co-host list without bound.
 _MAX_CO_HOSTS = 16
 _MAX_TEAM_NAME_LEN = 60
+#: How many of their newest matches a player's mix record lists.
+_LAST_MATCHES = 5
+#: How long before the start everybody on the roster is reminded.
+_REMINDER_LEAD = timedelta(minutes=30)
 
 #: A roster row owns only its lineup state. A rank correction goes into the
 #: host's own layer of ``member_rank``, so it outlives the game it was made in.
@@ -194,6 +199,20 @@ def _new_roster_row(game_id: int, member_id: int, sort_order: int) -> models.Cus
 
 def _noop_progress(*_args: Any, **_kwargs: Any) -> None:
     return None
+
+
+def _schedule(game: models.CustomGame, starts_at: datetime | None) -> None:
+    """Set or clear the start. The same time again changes nothing: its reminder may be pending or already sent."""
+    if starts_at == game.starts_at:
+        return
+    now = datetime.now(UTC)
+    if starts_at is not None and starts_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The start time must be in the future"
+        )
+    game.starts_at = starts_at
+    remind_at = None if starts_at is None else starts_at - _REMINDER_LEAD
+    game.remind_at = remind_at if remind_at is not None and remind_at >= now else None
 
 
 def _uniq(ids: Sequence[int]) -> list[int]:
@@ -280,6 +299,31 @@ def _lobby_players(result: Mapping[str, Any]) -> Mapping[str, Any]:
 def _uses_ranker(host_config: Any) -> bool:
     """Whether the host's mixes balance on, and move ranks by, the mix ranker."""
     return host_config is not None and host_config.rating_mode == MixRatingMode.RANKER
+
+
+def _rank_delta(seat: Any) -> int:
+    """How far one recorded seat moved its player in the host's book; 0 when it did not."""
+    if seat.role is None:
+        return 0
+    if seat.points_per_win_applied:
+        won = winner_slot(seat.slot, seat.own_score, seat.other_score) == seat.slot
+        return seat.points_per_win_applied if won else -seat.points_per_win_applied
+    return seat.rank_delta_applied or 0
+
+
+def _seat_outcomes(rows: Iterable[Any]) -> list[SeatOutcome]:
+    """``seats()`` rows as the scoreboard counts them."""
+    return [
+        SeatOutcome(
+            member_id=row.workspace_member_id,
+            role=row.role,
+            match_id=row.encounter_id,
+            played_at=row.created_at,
+            recorded_at=row.recorded_at,
+            outcome=outcome_for(row.own_score, row.other_score),
+        )
+        for row in rows
+    ]
 
 
 def points_per_win(host_config: Any, discipline: str) -> int:
@@ -492,6 +536,7 @@ class CustomGameService:
         grant_player_role=assign_workspace_system_role,
         ranker: MixRankerService | None = None,
         drafts: DraftSessionRepository = DraftSessionRepository(),
+        rating: MixRatingRepository = MixRatingRepository(),
     ) -> None:
         self.games = games
         self.scoring_rules = scoring_rules
@@ -519,6 +564,7 @@ class CustomGameService:
         self.grant_player_role = grant_player_role
         self.ranker = ranker if ranker is not None else mix_ranker_service
         self.drafts = drafts
+        self.rating = rating
 
     async def members(
         self, session: AsyncSession, workspace_id: int, member_ids: Sequence[int], *, discipline: str
@@ -649,6 +695,7 @@ class CustomGameService:
         actor_user_id: int,
         actor_is_superuser: bool = False,
         lock: bool = True,
+        finished: bool = False,
     ) -> models.CustomGame:
         # Locked, and re-read: the host writes of one mix run one at a time -- two Starts of one lobby, a Start
         # against a Close or a lineup write -- so each reads the lobbies as the write before it committed them.
@@ -668,7 +715,8 @@ class CustomGameService:
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Only the host or a co-host can write this pool",
                 )
-        if game.status in _TERMINAL:
+        # ``finished`` turns the rule over: what is written about an evening waits for its end.
+        if (game.status != MixStatus.COMPLETED) if finished else (game.status in _TERMINAL):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Game is {game.status}")
         return game
 
@@ -799,13 +847,14 @@ class CustomGameService:
         # The mix's game: the host's explicit choice (a clone keeps its source's).
         discipline: str,
         team_format_preset: str | None = None,
+        starts_at: datetime | None = None,
     ) -> models.CustomGame:
         """Open a mix, optionally starting from a previous one's setup.
 
         A clone copies the parts a host would otherwise re-enter every session --
         the pool and its per-seat role setup, the team names and the co-host
         grants -- but never anything that describes a *played* session: no
-        balance result, no rolled map, no match history, and every seat back in
+        balance result, no start time, no rolled map, no match history, and every seat back in
         the pool rather than carrying last week's pins and benchings. Roster
         members who have since left the workspace are dropped rather than failing
         the clone. The points knob and Discord target belong to the host and workspace.
@@ -896,6 +945,7 @@ class CustomGameService:
             team_formation=team_formation,
             draft_pick_seconds=draft_pick_seconds,
         )
+        _schedule(game, starts_at)
         await self.games.create(session, game)
         await copy_for_custom_game(
             session, game, preset_code=team_format_preset, source_game_id=None if source is None else source.id
@@ -1218,6 +1268,28 @@ class CustomGameService:
         await session.flush()
         return game
 
+    async def set_start(
+        self,
+        session: AsyncSession,
+        *,
+        workspace_id: int,
+        custom_game_id: int,
+        starts_at: datetime | None,
+        actor_user_id: int,
+        actor_is_superuser: bool = False,
+    ) -> models.CustomGame:
+        """When the mix begins, or ``None`` for no set time. A new time reminds the roster anew."""
+        game = await self._writable(
+            session,
+            workspace_id=workspace_id,
+            custom_game_id=custom_game_id,
+            actor_user_id=actor_user_id,
+            actor_is_superuser=actor_is_superuser,
+        )
+        _schedule(game, starts_at)
+        await session.flush()
+        return game
+
     async def _self_context(
         self,
         session: AsyncSession,
@@ -1332,6 +1404,7 @@ class CustomGameService:
                 # Their own team's voice in Discord, when the lobby has one and the workspace a verified guild.
                 "voice_url": voice_url,
                 "last_rank_change": await self._last_rank_change(session, ctx.game, ctx.row.workspace_member_id),
+                "evening_rank_change": await self._evening_rank_change(session, ctx.game, ctx.row.workspace_member_id),
             }
         return {
             "custom_game_id": ctx.game.id,
@@ -1370,11 +1443,18 @@ class CustomGameService:
         )
         if seat is None or seat.rank_before is None:
             return None
-        delta = seat.rank_delta_applied or 0
-        if seat.points_per_win_applied:
-            won = winner_slot(seat.slot, seat.own_score, seat.other_score) == seat.slot
-            delta = seat.points_per_win_applied if won else -seat.points_per_win_applied
+        delta = _rank_delta(seat)
         return {"role": seat.role, "before": seat.rank_before, "after": seat.rank_before + delta} if delta else None
+
+    async def _evening_rank_change(
+        self, session: AsyncSession, game: models.CustomGame, workspace_member_id: int
+    ) -> int | None:
+        """How far the whole finished mix moved this member in the host's book; ``None`` when it did not, or while the
+        mix still runs. Theirs alone, like :meth:`_last_rank_change`: :meth:`evening` never names a ranker amount."""
+        if game.status != MixStatus.COMPLETED:
+            return None
+        seats = await self.mix_rounds.seats(session, workspace_id=game.workspace_id, custom_game_id=game.id)
+        return sum(_rank_delta(seat) for seat in seats if seat.workspace_member_id == workspace_member_id) or None
 
     async def announce_host_settings(self, session: AsyncSession, host_user_id: int) -> None:
         """Tell every open mix of this host that what it reads off their account changed: its boards show the points
@@ -1757,6 +1837,7 @@ class CustomGameService:
         # The host's knob, resolved: the card promises what recording this
         # match will actually move. ``0`` is "off", and off prints nothing.
         points = points_per_win(await self.host_config(session, game.host_user_id), game.discipline) or None
+        evening = await self.evening(session, game)
         return {
             "custom_game_id": game.id,
             "workspace_id": game.workspace_id,
@@ -1776,6 +1857,21 @@ class CustomGameService:
                 )
                 for lobby_index, match_number in lineups
             ],
+            # The finished evening, named without the ``#tag``. A channel is public: no ranker amount here either.
+            "summary": None
+            if evening is None
+            else {
+                "matches": evening["matches"],
+                "players": [
+                    {
+                        "name": player["display"]["name"],
+                        "games": player["games"],
+                        "wins": player["wins"],
+                        "rank_change": player["rank_change"],
+                    }
+                    for player in evening["players"]
+                ],
+            },
         }
 
     async def _signup_view(
@@ -1847,6 +1943,7 @@ class CustomGameService:
             "self_signup": game.self_signup,
             "status": game.status,
             "lobby_count": game.lobby_count,
+            "starts_at": game.starts_at.isoformat() if game.starts_at else None,
             "players": players,
             "lobbies": await self._lobby_stages(session, game.id, lobbies),
             "updated_at": updated_at.isoformat(),
@@ -1938,6 +2035,53 @@ class CustomGameService:
             subject=subject,
             slot=SIGNUP_SLOT,
             kind="mix.signup",
+            workspace_id=workspace_id,
+            channel_id=channel_id,
+        )
+        if posted is not None:
+            commands.append(posted)
+        return channel_id, commands
+
+    async def summary_post(
+        self,
+        session: AsyncSession,
+        *,
+        workspace_id: int,
+        custom_game_id: int,
+        actor_user_id: int,
+        actor_is_superuser: bool = False,
+    ) -> tuple[int, list[DiscordCommandEvent]]:
+        """Claim the finished mix's summary for its channel, in place of the one already there.
+
+        One message, like the signup card: a posted one is deleted first and the new one goes to the bottom of the
+        channel. A click while the previous one is still on its way claims nothing -- the mix row is locked, so of two
+        clicks at once the second sees the first one's row. discord-service renders it from :meth:`discord_view`.
+        """
+        game = await self._writable(
+            session,
+            workspace_id=workspace_id,
+            custom_game_id=custom_game_id,
+            actor_user_id=actor_user_id,
+            actor_is_superuser=actor_is_superuser,
+            finished=True,
+        )
+        if await self.evening(session, game) is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="no_matches")
+        channel_id = await self.discord_channel_id(session, workspace_id, game.discipline)
+        if channel_id is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Discord channel not configured")
+        subject = mix_subject(game.id)
+        rows = await discord_messages.repository.for_subject(
+            session, subject, slot=SUMMARY_SLOT, statuses=LIVE_STATUSES
+        )
+        if any(discord_messages.effective_status(row) == "pending" for row in rows):
+            return channel_id, []
+        commands = await discord_messages.delete_commands(session, rows)
+        posted = await discord_messages.send_command(
+            session,
+            subject=subject,
+            slot=SUMMARY_SLOT,
+            kind="mix.summary",
             workspace_id=workspace_id,
             channel_id=channel_id,
         )
@@ -3697,18 +3841,7 @@ class CustomGameService:
         so the totals always describe exactly the window the members were scored over.
         """
         rows = await self.mix_rounds.seats(session, workspace_id=workspace_id, discipline=discipline, since=since)
-        seats = [
-            SeatOutcome(
-                member_id=row.workspace_member_id,
-                role=row.role,
-                match_id=row.encounter_id,
-                played_at=row.created_at,
-                recorded_at=row.recorded_at,
-                outcome=outcome_for(row.own_score, row.other_score),
-            )
-            for row in rows
-        ]
-        stats = aggregate_mix_stats(seats)
+        stats = aggregate_mix_stats(_seat_outcomes(rows))
         totals = {
             "mixes": len({row.custom_game_id for row in rows}),
             "matches": len({row.encounter_id for row in rows}),
@@ -3769,6 +3902,95 @@ class CustomGameService:
             for entry, member in ((entry, members.get(entry.member_id)) for entry in stats)
         ]
         return {"members": dumped, **totals}
+
+    async def player_record(
+        self, session: AsyncSession, *, player_id: int, discipline: str, workspace_id: int | None
+    ) -> dict[str, Any]:
+        """One player's place in the mix rating of ``discipline``, their wins and their newest results.
+
+        ``workspace_id=None`` covers the communities the public rating shows, never a hidden one, whoever asks; the
+        caller gates an id. Zeros and no matches for somebody who never played.
+        """
+        tallies = [
+            (row.player_id, row.games, row.wins)
+            for row in await self.rating.win_tallies(session, discipline=discipline, workspace_id=workspace_id)
+        ]
+        games, wins = next(((games, wins) for player, games, wins in tallies if player == player_id), (0, 0))
+        place, ranked = rating_place(tallies, player_id)
+        last = (
+            await self.rating.last_matches(
+                session, player_id=player_id, discipline=discipline, workspace_id=workspace_id, limit=_LAST_MATCHES
+            )
+            if games
+            else []
+        )
+        return {
+            "games": games,
+            "wins": wins,
+            "place": place,
+            "ranked": ranked,
+            "min_games": RATING_MIN_GAMES,
+            "last": [
+                {
+                    "outcome": outcome_for(row.own_score, row.other_score),
+                    "custom_game_id": row.custom_game_id,
+                    "mix_name": row.mix_name,
+                    "played_at": row.played_at.isoformat(),
+                }
+                for row in last
+            ],
+        }
+
+    async def evening(self, session: AsyncSession, game: models.CustomGame) -> dict[str, Any] | None:
+        """Who won a finished mix: its players by wins, then by their share; ``None`` for a mix still running, a
+        cancelled one and one that recorded nothing.
+
+        Public, so a ranker's amounts, each player's own, are not here: ``rank_by`` only says that it moved ranks
+        (one such match is enough, a sum over the rest would mislead), and the player reads their total in
+        :meth:`self_state`. ``stats`` are ``DisciplineSpec.evening_stats`` summed over the ``stat_matches`` matches
+        that have statistics, ``None`` for whoever has none.
+        """
+        if game.status != MixStatus.COMPLETED:
+            return None
+        rows = await self.mix_rounds.seats(session, workspace_id=game.workspace_id, custom_game_id=game.id)
+        if not rows:
+            return None
+        if any(row.rank_delta_applied for row in rows):
+            rank_by: MixRatingMode | None = MixRatingMode.RANKER
+        else:
+            rank_by = MixRatingMode.POINTS if any(row.points_per_win_applied for row in rows) else None
+        moved: dict[int, int] = {}
+        for row in rows:
+            moved[row.workspace_member_id] = moved.get(row.workspace_member_id, 0) + _rank_delta(row)
+        module = DISCIPLINES[game.discipline]
+        totals: dict[int, dict[str, float]] = {}
+        stat_matches = 0
+        if module.evening_stats:
+            totals, stat_matches = await self.mix_rounds.stat_totals(
+                session, custom_game_id=game.id, discipline=game.discipline, codes=module.evening_stats
+            )
+        members = await self.load_roster(
+            session, workspace_id=game.workspace_id, provider=module.identity_provider, member_ids=list(moved)
+        )
+        return {
+            "matches": len({row.encounter_id for row in rows}),
+            "rank_by": rank_by,
+            "stat_codes": list(module.evening_stats) if stat_matches else [],
+            "stat_matches": stat_matches,
+            "players": [
+                {
+                    "workspace_member_id": entry.member_id,
+                    "display": _stats_display(
+                        entry.member_id, members.get(entry.member_id), game.discipline
+                    ).model_dump(),
+                    "games": entry.games,
+                    "wins": entry.wins,
+                    "rank_change": moved[entry.member_id] if rank_by == MixRatingMode.POINTS else None,
+                    "stats": totals.get(entry.member_id),
+                }
+                for entry in aggregate_mix_stats(_seat_outcomes(rows))
+            ],
+        }
 
     async def _rotation_histories(
         self, session: AsyncSession, game: models.CustomGame, roster: Sequence[models.CustomGamePlayer]

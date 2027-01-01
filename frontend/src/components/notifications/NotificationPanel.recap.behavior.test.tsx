@@ -122,6 +122,21 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+describe("mix.soon in the bell", () => {
+  it("names the mix and when it starts", async () => {
+    const text = await render("ru", {
+      ...recap({
+        custom_game_id: 12,
+        mix_name: "Пятница",
+        scheduled_at: "2026-12-11T16:00:00Z"
+      }),
+      kind: "mix.soon"
+    });
+
+    expect(text.querySelector("ol a")?.textContent).toContain("Микс Пятница скоро начнётся: 11 дек");
+  });
+});
+
 describe("recap.ready in the bell", () => {
   it("greets by year with the personal counts, and opens the recap marked read", async () => {
     const markOneRead = vi.fn();

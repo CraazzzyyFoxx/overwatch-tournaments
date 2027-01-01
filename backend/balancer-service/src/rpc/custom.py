@@ -1,10 +1,10 @@
 """Pickup mixes over typed RPC.
 
-``rpc.balancer.custom.{create,list,get,rename,update_roster,update_player,set_participation,set_lobby_count,
+``rpc.balancer.custom.{create,list,get,rename,set_start,update_roster,update_player,set_participation,set_lobby_count,
 balance,set_team_names,set_next_map,set_variant_index,
-post_discord,post_signup,delete_discord_post,discord_view,set_voice_channels,voice_options,voice_move,voice_return,
+post_discord,post_signup,post_summary,delete_discord_post,discord_view,set_voice_channels,voice_options,voice_move,voice_return,
 transfer_host,add_co_host,remove_co_host,swap_seats,set_captain,start_match,cancel_match,record_outcome,
-match_history,undo_match,rotation,stats,close,delete,hard_delete,
+match_history,undo_match,rotation,stats,player_record,close,delete,hard_delete,
 self_get,self_current,self_join,self_leave,self_update,self_away,set_self_service,set_ban_preset,set_draft_settings,
 draft_seed,draft_split,draft_captain,draft_add_player,open_active,hosted_active}``.
 
@@ -31,7 +31,7 @@ it finds the mix itself, the workspace's open one the player is on the roster of
 Every Discord message this service sends is a ``discord_message`` row
 (``shared.services.discord_messages``) filed under the mix's subject
 (``mix:<id>``): the signup card in slot ``signup``, one row per lineup in slot
-``lineup:<lobby>:<match>``. The mix page reads them back as ``discord_posts``,
+``lineup:<lobby>:<match>``, a finished mix's summary in slot ``summary``. The mix page reads them back as ``discord_posts``,
 the host takes one down with ``delete_discord_post``, and deleting the mix
 deletes all of them. Commands for the bot are queued through the outbox
 (``discord_messages.enqueue``) INSIDE the handler's transaction, so a rolled
@@ -56,7 +56,7 @@ from shared.core.enums import MixRatingMode, MixRoleSelectionMode
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import DISCIPLINES, rated_role_codes
 from shared.domain.custom_game_round import winner_slot
-from shared.rpc.common import optional_actor
+from shared.rpc.common import optional_actor, q_workspace_id
 from shared.rpc.identity import credential_type, ensure_workspace_permission
 from shared.rpc.query import build_query_model
 from shared.schemas.identity import PersonDisplayRead
@@ -448,6 +448,7 @@ def _dump_game(
     draft_started_at: dict[int, Any] | None = None,
     bot_lobbies: dict[int, Any] | None = None,
     bot_lobby_region: str | None = None,
+    evening: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     matches_count, last_match_at = activity if activity is not None else (0, None)
     out: dict[str, Any] = {
@@ -462,6 +463,8 @@ def _dump_game(
         "co_hosts": co_hosts or [],
         "name": game.name,
         "status": game.status,
+        # When the host plans to begin, null when no time is set. Its reminder is the server's own business.
+        "starts_at": game.starts_at.isoformat() if game.starts_at else None,
         "settings": settings,
         # How many lobbies this mix runs, and what each of them is showing: the
         # matchup, the pager and the rolled map are per-lobby facts.
@@ -516,6 +519,9 @@ def _dump_game(
         "last_match_at": last_match_at.isoformat() if last_match_at else None,
         "created_at": game.created_at.isoformat() if game.created_at else None,
         "roster_shape": roster_shape,
+        # Who won a finished mix, with its totals (``CustomGameService.evening``). The single-mix read's; null in a list
+        # row, while the mix runs and when nothing was recorded.
+        "evening": evening,
     }
     if roster is not None:
         by_id = members or {}
@@ -593,6 +599,7 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
     }
     bot_lobbies = await bot_lobby_service.bot_lobbies.for_encounters(session, live_ids)
     bot_lobby_region = await bot_lobby_service.region_for(session, viewer_id, game.discipline)
+    evening = await custom_game_service.evening(session, game)
     # Derived once, here: the board, the player sheet and the bot all ask the
     # same question, and none of them should re-parse a solver document.
     current_lobby = current_lobbies(lobbies, draft_lobbies)
@@ -617,6 +624,7 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
             draft_started_at=draft_started_at,
             bot_lobbies=bot_lobbies,
             bot_lobby_region=bot_lobby_region,
+            evening=evening,
         )
     member_ids = [row.workspace_member_id for row in roster]
     members = await custom_game_service.members(session, game.workspace_id, member_ids, discipline=game.discipline)
@@ -670,6 +678,7 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
         draft_started_at=draft_started_at,
         bot_lobbies=bot_lobbies,
         bot_lobby_region=bot_lobby_region,
+        evening=evening,
     )
 
 
@@ -814,6 +823,7 @@ def register(broker: Any, logger: Any) -> None:
                 clone_from_game_id=body.clone_from_game_id,
                 discipline=body.discipline,
                 team_format_preset=body.team_format_preset,
+                starts_at=body.starts_at,
             )
             await emit_pickup_mix_changed(
                 session, workspace_id, custom_game_id=game.id, change="create", actor_user_id=user.id
@@ -1353,6 +1363,30 @@ def register(broker: Any, logger: Any) -> None:
 
         return await c.envelope(logger, "custom.rename", op, session_factory=_SF)
 
+    @broker.subscriber("rpc.balancer.custom.set_start")
+    async def _set_start(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = c.active_actor(data)
+            workspace_id = _int(data, "workspace_id")
+            _require_mix(user, workspace_id, "update")
+            body = _body(schemas.CustomGameStartPatch, data)
+            game = await custom_game_service.set_start(
+                session,
+                workspace_id=workspace_id,
+                custom_game_id=_game_id(data),
+                starts_at=body.starts_at,
+                actor_user_id=user.id,
+                actor_is_superuser=user.is_superuser,
+            )
+            # The signup card shows the start, so it re-renders like any other change.
+            await emit_pickup_mix_changed(
+                session, workspace_id, custom_game_id=game.id, change="start", actor_user_id=user.id
+            )
+            await session.commit()
+            return await _with_roster(session, game, user.id)
+
+        return await c.envelope(logger, "custom.set_start", op, session_factory=_SF)
+
     @broker.subscriber("rpc.balancer.custom.balance")
     async def _balance(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
@@ -1706,6 +1740,30 @@ def register(broker: Any, logger: Any) -> None:
 
         return await c.envelope(logger, "custom.post_signup", op, session_factory=_SF)
 
+    @broker.subscriber("rpc.balancer.custom.post_summary")
+    async def _post_summary(data: dict, msg: RabbitMessage) -> dict:
+        """Post a finished mix's summary to its channel, in place of the one already there."""
+
+        async def op(session: Any) -> Any:
+            user = c.active_actor(data)
+            workspace_id = _int(data, "workspace_id")
+            _require_mix(user, workspace_id, "update")
+            channel_id, commands = await custom_game_service.summary_post(
+                session,
+                workspace_id=workspace_id,
+                custom_game_id=_game_id(data),
+                actor_user_id=user.id,
+                actor_is_superuser=user.is_superuser,
+            )
+            await emit_pickup_mix_changed(
+                session, workspace_id, custom_game_id=_game_id(data), change="discord", actor_user_id=user.id
+            )
+            await discord_messages.enqueue(session, commands)
+            await session.commit()
+            return {"status": "queued", "channel_id": str(channel_id)}
+
+        return await c.envelope(logger, "custom.post_summary", op, session_factory=_SF)
+
     @broker.subscriber("rpc.balancer.custom.delete_discord_post")
     async def _delete_discord_post(data: dict, msg: RabbitMessage) -> dict:
         """Take one of this mix's Discord messages down, by its ``discord_posts`` id.
@@ -1743,7 +1801,7 @@ def register(broker: Any, logger: Any) -> None:
         """What discord-service renders a mix's cards from.
 
         Internal, service-to-service only (no gateway route, no identity): the
-        bot calls it for the ``mix.signup``/``mix.lineup`` rows it posts or
+        bot calls it for the ``mix.signup``/``mix.lineup``/``mix.summary`` rows it posts or
         re-renders, naming each lineup by the ``(lobby_index, match_number)`` of
         its slot. ``not_found`` for a mix that no longer exists.
         """
@@ -2046,6 +2104,25 @@ def register(broker: Any, logger: Any) -> None:
             return {"since": since.isoformat() if since is not None else None, **scoreboard}
 
         return await c.envelope(logger, "custom.stats", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.balancer.custom.player_record")
+    async def _player_record(data: dict, msg: RabbitMessage) -> dict:
+        """The mix block of a player's profile. Public, except that a hidden community answers its own people only."""
+
+        async def op(session: Any) -> Any:
+            discipline = c.q1(data, "discipline")
+            if discipline not in DISCIPLINES:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"discipline_not_installed: {discipline!r}"
+                )
+            workspace_id = q_workspace_id(data)
+            if workspace_id is not None:
+                await ensure_workspace_viewable(session, optional_actor(data), workspace_id)
+            return await custom_game_service.player_record(
+                session, player_id=c.path_int(data, "player_id"), discipline=discipline, workspace_id=workspace_id
+            )
+
+        return await c.envelope(logger, "custom.player_record", op, session_factory=_SF)
 
     @broker.subscriber("rpc.balancer.custom.close")
     async def _close(data: dict, msg: RabbitMessage) -> dict:

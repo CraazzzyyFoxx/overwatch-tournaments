@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import logging
 import re
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 REPO_BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -1130,6 +1132,180 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
 
         self.assertEqual([{"slot": 1, "item_id": 42}, {"slot": 2, "item_id": 40}], played["bans"])
+
+    async def _add_stats(self, encounter_id: int, map_id: int, member_values: dict[int, dict[str, float]]) -> None:
+        """A bound stats match of a round, with each member's whole-match totals."""
+        async with self.Session() as s:
+            stat = models.StatDef
+            slots = dict((await s.execute(sa.select(stat.code, stat.slot).where(stat.discipline == "overwatch"))).all())
+            match = models.StatsMatch(
+                workspace_id=self.ids["ws"], discipline="overwatch", encounter_id=encounter_id, map_entity_id=map_id
+            )
+            s.add(match)
+            await s.flush()
+            seats = (
+                await s.execute(
+                    sa.select(
+                        models.EncounterTeamMember.workspace_member_id, models.EncounterTeamMember.encounter_team_id
+                    ).where(models.EncounterTeamMember.encounter_id == encounter_id)
+                )
+            ).all()
+            team_of = dict(seats)
+            for position, team_id in enumerate(sorted(set(team_of.values())), start=1):
+                s.add(
+                    models.StatsMatchTeam(
+                        match_id=match.id,
+                        encounter_id=encounter_id,
+                        encounter_team_id=team_id,
+                        source_position=position,
+                    )
+                )
+            await s.flush()
+            for member_id, observed in member_values.items():
+                key = {"match_id": match.id, "encounter_team_id": team_of[member_id], "workspace_member_id": member_id}
+                s.add(models.StatsMatchPlayer(**key, handle_snapshot="P"))
+                await s.flush()
+                values = [None] * max(slots[code] for code in observed)
+                for code, value in observed.items():
+                    values[slots[code] - 1] = value
+                s.add(models.StatsMatchLine(**key, entity_id=None, values=values))
+            await s.commit()
+
+    async def test_a_mixs_seats_and_stat_totals_are_its_own(self) -> None:
+        async with self.Session() as s:
+            oasis = models.CatalogEntity(
+                discipline="overwatch", kind="map", slug=f"cgr-evening-{self.ids['ws']}", name="m", image_path="x.png"
+            )
+            s.add(oasis)
+            other = await self.mix_encounter(s)
+            await s.commit()
+            other_mix = other.custom_game_id
+        self.addAsyncCleanup(self._drop_maps, [oasis.id])
+        first, second, bare = [await self._record(self._draft()) for _ in range(3)]
+        match, result = self._draft()
+        foreign = await self._record((replace(match, custom_game_id=other_mix), result))
+        started, _result = self._draft()
+        async with self.Session() as s:
+            live = (await start_mix_match(s, started)).id
+            await s.commit()
+        m0, m1, m2 = (self.ids[f"m{i}"] for i in range(3))
+        # Uploaded twice: the newest file speaks for the round.
+        await self._add_stats(first, oasis.id, {m0: {"eliminations": 99}})
+        await self._add_stats(first, oasis.id, {m0: {"eliminations": 10, "deaths": 3}, m2: {"eliminations": 0}})
+        await self._add_stats(second, oasis.id, {m0: {"eliminations": 5}})
+        await self._add_stats(foreign, oasis.id, {m0: {"eliminations": 1000}})
+        await self._add_stats(live, oasis.id, {m0: {"eliminations": 2000}})
+        # Statistics, but none of those asked for: neither the match nor the player counts.
+        await self._add_stats(bare, oasis.id, {m1: {"assists": 4}})
+
+        async with self.Session() as s:
+            seats = await self.rounds.seats(s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id)
+            totals = await self.rounds.stat_totals(
+                s, custom_game_id=self.cg.id, discipline="overwatch", codes=("eliminations", "deaths")
+            )
+
+        self.assertEqual({first, second, bare}, {row.encounter_id for row in seats})
+        self.assertEqual({m0, m1, m2}, {row.workspace_member_id for row in seats})
+        # Nobody saw m2 die, which is not zero deaths.
+        self.assertEqual(({m0: {"eliminations": 15, "deaths": 3}, m2: {"eliminations": 0}}, 2), totals)
+
+    async def test_two_summaries_at_once_leave_one_message(self) -> None:
+        """The host and a co-host click together: the mix row is locked, so the second one sees the first one's post
+        on its way. Once it is posted, a click replaces it, and two at once replace it once."""
+        await self._record(self._draft())
+        async with self.Session() as s:
+            host = models.AuthUser(email=f"{self.ids['ws']}@summary.test", username=f"summary-{self.ids['ws']}")
+            s.add(host)
+            await s.flush()
+            self.accounts.append(host.id)
+            await s.execute(
+                sa.update(models.CustomGame)
+                .where(models.CustomGame.id == self.cg.id)
+                .values(status="completed", host_user_id=host.id)
+            )
+            s.add(
+                models.WorkspaceBalancerConfig(
+                    workspace_id=self.ids["ws"], config_json={"mix_discord_channel_id": "555"}
+                )
+            )
+            await s.commit()
+        message = models.DiscordMessage
+        mine = message.subject == mix_subject(self.cg.id)
+
+        async def click() -> list[str]:
+            async with self.Session() as s:
+                _channel_id, commands = await CustomGameService().summary_post(
+                    s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, actor_user_id=host.id
+                )
+                # The transaction stays open a while, as it does while the commands are queued.
+                await asyncio.sleep(0.1)
+                await s.commit()
+                return [command.action for command in commands]
+
+        async def statuses() -> list[str]:
+            async with self.Session() as s:
+                return list(await s.scalars(sa.select(message.status).where(mine).order_by(message.id)))
+
+        try:
+            self.assertEqual([[], ["send"]], sorted(await asyncio.gather(click(), click())))
+            self.assertEqual(["pending"], await statuses())
+            async with self.Session() as s:
+                await s.execute(sa.update(message).where(mine).values(status="posted"))
+                await s.commit()
+            self.assertEqual([[], ["delete", "send"]], sorted(await asyncio.gather(click(), click())))
+            self.assertEqual(["deleting", "pending"], await statuses())
+        finally:
+            async with self.Session() as s:
+                await s.execute(sa.delete(message).where(mine))
+                await s.commit()
+
+    async def test_no_public_response_carries_a_players_ranker_change(self) -> None:
+        """The amounts are each player's own: a stranger's reads and the card facts say only that the ranker moved
+        ranks, and the player's own seat read has the sum of theirs."""
+        await self._record(self._draft(deltas=(40417, -40427), points=None))
+        await self._record(self._draft(deltas=(1, -2), points=None))
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(models.CustomGame).where(models.CustomGame.id == self.cg.id).values(status="completed")
+            )
+            account = models.AuthUser(email=f"{self.ids['ws']}@evening.test", username=f"evening-{self.ids['ws']}")
+            s.add(account)
+            await s.flush()
+            await s.execute(
+                sa.update(models.User).where(models.User.id == self.users[0]).values(auth_user_id=account.id)
+            )
+            s.add(models.CustomGamePlayer(custom_game_id=self.cg.id, workspace_member_id=self.ids["m0"]))
+            await s.commit()
+            self.accounts.append(account.id)
+        broker = _Broker()
+        custom.register(broker, logging.getLogger(__name__))
+        mix = {"workspace_id": self.ids["ws"], "custom_game_id": self.cg.id}
+
+        with patch.object(custom, "_SF", self.Session):
+            answers = {
+                subject: await broker.handlers[f"rpc.balancer.custom.{subject}"](request, None)
+                for subject, request in (
+                    ("get", mix),
+                    ("list", mix),
+                    ("match_history", mix),
+                    ("stats", mix),
+                    ("discord_view", {"custom_game_id": self.cg.id}),
+                )
+            }
+        for subject, answer in answers.items():
+            with self.subTest(subject):
+                self.assertTrue(answer["ok"], answer)
+                # The deltas, their sums and the ranks they led to.
+                self.assertNotRegex(json.dumps(answer), r"\b(404[12]\d|43617|37827)\b")
+        self.assertEqual("ranker", answers["get"]["data"]["evening"]["rank_by"])
+
+        async with self.Session() as s:
+            state = await CustomGameService().self_state(
+                s,
+                custom_game_id=self.cg.id,
+                auth_user=SimpleNamespace(id=account.id, can_capability=lambda *_a, **_k: True),
+            )
+        self.assertEqual(40418, state["seat"]["evening_rank_change"])
 
     async def test_the_history_lists_each_rounds_match_log_in_one_read(self) -> None:
         async with self.Session() as s:

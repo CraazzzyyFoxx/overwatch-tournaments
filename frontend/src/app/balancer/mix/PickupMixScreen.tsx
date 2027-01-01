@@ -3,13 +3,14 @@
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { PickupLobbyPanel, type MixForming } from "@/app/balancer/mix/PickupLobbyPanel";
 import { PickupMixHeader } from "@/app/balancer/mix/PickupMixHeader";
 import { PickupMySeatPanel } from "@/app/balancer/mix/PickupMySeatPanel";
 import { PickupTeamsPanel, type LobbyBusy } from "@/app/balancer/mix/PickupTeamsPanel";
+import { EveningSummary } from "@/app/balancer/mix/_components/EveningSummary";
 import { LobbyVoiceMenu } from "@/app/balancer/mix/_components/LobbyVoiceMenu";
 import { MatchHistoryList } from "@/app/balancer/mix/_components/MatchHistoryList";
 import { useMixIngest } from "@/app/balancer/mix/_hooks/useMixIngest";
@@ -23,11 +24,12 @@ import {
   PICKUP_TERMINAL_STATUSES,
   buildMixOwner,
   canWriteMix,
+  isMixHost,
   myLobbyTeam,
   seatedUuids,
 } from "@/app/balancer/mix/pickup-lineup";
 import { soleMap } from "@/app/balancer/mix/pickup-map-roll";
-import { postModeOf } from "@/app/balancer/mix/pickup-signup";
+import { postModeOf, summaryPostOf } from "@/app/balancer/mix/pickup-signup";
 import { useMixLogUpload } from "@/app/balancer/mix/useMixLogUpload";
 import { usePickupMix } from "@/app/balancer/mix/usePickupMix";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
@@ -37,6 +39,7 @@ import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
+import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { usePermissions } from "@/hooks/usePermissions";
 import { slotCodeOrder } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
@@ -44,6 +47,7 @@ import { customGameKeys, customGameService, type CustomGame } from "@/services/c
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { Dialog } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 // Closed until the host or a row opens them: lazy chunks, not first-load JS.
@@ -53,6 +57,10 @@ const PickupAddPlayersDialog = dynamic(
 );
 const PickupAccessDialog = dynamic(
   () => import("@/app/balancer/mix/PickupAccessDialog").then((m) => m.PickupAccessDialog),
+  { ssr: false }
+);
+const PickupCreateMixDialog = dynamic(
+  () => import("@/app/balancer/mix/PickupCreateMixDialog").then((m) => m.PickupCreateMixDialog),
   { ssr: false }
 );
 const PickupPlayerSheet = dynamic(
@@ -173,11 +181,24 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
   const [isPoolOpen, setIsPoolOpen] = useState(false);
   const [isAccessOpen, setIsAccessOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isRepeatOpen, setIsRepeatOpen] = useState(false);
   // Whether this viewer may write the mix, which decides the voice read below (see `canWrite`).
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
   const mix = usePickupMix(workspaceId, pickedGameId, { seatEnabled: isSignedIn, voiceEnabled, initialGame });
   const freshGame = mix.gameQuery.data ?? initialGame;
+  const queryClient = useQueryClient();
+  const descriptors = useGameDescriptors();
+  const repeatMix = useMutation({
+    mutationFn: ({ name, startsAt }: { name: string; startsAt: string | null }) =>
+      customGameService.create(workspaceId, initialGame.discipline, name, pickedGameId, startsAt),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.lists(workspaceId) });
+      router.push(`/balancer/mix/${created.id}`);
+    },
+    // The dialog keeps the entries and says why.
+    meta: { suppressErrorToast: true },
+  });
   // The page as it is on screen: a change of who sits where flies people to their seats, anything else lands at once.
   const game = useSeatTransition(freshGame);
   // The owner game's roles, names, tints and grid; empty until its metadata loads, never another game's vocabulary.
@@ -444,6 +465,28 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
           }
           deleting={mix.hardDeleteMix.isPending}
         />
+        {game.evening ? (
+          <EveningSummary
+            evening={game.evening}
+            discipline={discipline}
+            // A query keeps the answer it had: after signing out it is still about the account that left.
+            viewer={
+              isSignedIn && mySeat?.seat
+                ? { memberId: mySeat.seat.workspace_member_id, rankChange: mySeat.seat.evening_rank_change ?? null }
+                : null
+            }
+            onRepeat={canEdit && community ? () => setIsRepeatOpen(true) : null}
+            discord={
+              isMixHost(game, currentUserId, isSuperuser) && game.settings.workspace_discord_channel_id != null
+                ? {
+                    post: summaryPostOf(game),
+                    pending: mix.postSummary.isPending,
+                    onPost: () => mix.postSummary.mutate(),
+                  }
+                : null
+            }
+          />
+        ) : null}
         {/* Shown when the mix invites signups or this viewer is already in it; the board stays as public as it was. */}
         {mySeat != null && (mySeat.self_signup !== "closed" || mySeat.seat != null) ? (
           <PickupMySeatPanel
@@ -484,6 +527,22 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
         )}
       </div>
 
+      <Dialog open={isRepeatOpen} onOpenChange={(open) => setIsRepeatOpen(open || repeatMix.isPending)}>
+        {isRepeatOpen && community ? (
+          <PickupCreateMixDialog
+            repeat={game}
+            games={[game]}
+            workspaces={[community]}
+            disciplines={[...descriptors.values()]}
+            fixedDiscipline={discipline}
+            scopedWorkspaceId={workspaceId}
+            creating={repeatMix.isPending}
+            onCreate={(name, _source, _workspace, _discipline, startsAt) => repeatMix.mutateAsync({ name, startsAt })}
+            onClose={() => setIsRepeatOpen(false)}
+          />
+        ) : null}
+      </Dialog>
+
       <PickupAddPlayersDialog
         open={isPoolOpen}
         onOpenChange={setIsPoolOpen}
@@ -507,6 +566,8 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
             showsRoles={owner.showsRoles}
             onSetSelfService={(patch) => mix.setSelfService.mutate(patch)}
             savingSelfService={mix.setSelfService.isPending}
+            onSetStart={(startsAt) => mix.setStart.mutate(startsAt)}
+            savingStart={mix.setStart.isPending}
             onPostSignup={(selfSignup) => mix.postSignup.mutate(selfSignup)}
             postingSignup={mix.postSignup.isPending}
             onDeleteDiscordPost={(postId) => mix.deleteDiscordPost.mutate(postId)}

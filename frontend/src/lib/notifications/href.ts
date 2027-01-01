@@ -64,6 +64,10 @@ export function notificationHref(item: NotificationItem): string | null {
             SITE_URL_OBJ
           ).toString()
         : null;
+    case "mix.soon":
+      return isId(payload.custom_game_id)
+        ? new URL(`/balancer/mix/${payload.custom_game_id}`, SITE_URL_OBJ).toString()
+        : null;
     // The year is a path segment: only what `recapReady` accepts becomes a route.
     case "recap.ready": {
       const recap = recapReady(payload);

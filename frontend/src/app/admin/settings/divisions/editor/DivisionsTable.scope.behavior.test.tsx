@@ -59,6 +59,19 @@ async function settle(turns = 6) {
   }
 }
 
+/** The element once it is there: a game's editor is a lazy import, and a busy runner loads it later than any fixed number of turns. */
+async function find(selector: string): Promise<HTMLElement> {
+  return vi.waitFor(
+    async () => {
+      await settle(1);
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) throw new Error(`no ${selector}`);
+      return element;
+    },
+    { timeout: 4000 }
+  );
+}
+
 async function mount(props: {
   discipline: string;
   game: string;
@@ -119,21 +132,18 @@ describe("DivisionsTable · per-game scope", () => {
     });
 
     expect(headers(container)).toContain("OW ranks");
-    const trigger = container.querySelector<HTMLElement>('button[aria-label^="Ladder ranks of Gold"]');
-    expect(trigger).not.toBeNull();
+    const trigger = await find('button[aria-label^="Ladder ranks of Gold"]');
 
     await act(async () => {
-      trigger!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    await settle(3);
 
     const first = TEST_LADDER.ranks[0].name;
     const third = TEST_LADDER.ranks[2].name;
     for (const name of [first, third]) {
-      const rank = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
-      expect(rank, name).not.toBeNull();
-      await act(async () => rank!.click());
+      const rank = await find(`button[aria-label="${name}"]`);
+      await act(async () => rank.click());
     }
     expect(dispatch).toHaveBeenCalledWith({ type: "link", bandIndex: 0, from: 0, to: 2 });
   });

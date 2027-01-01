@@ -11,11 +11,12 @@ A mix always belongs to one workspace: players come from its members, and the **
 **Create mix** opens a dialog:
 
 1. **Name** — required, for example "Evening mix".
-2. **Starting lineup** — **No players** or **From a previous mix**.
+2. **Start** — optional. You set it in your time zone, and everyone sees it in theirs.
+3. **Starting lineup** — **No players** or **From a previous mix**.
 
-Copying a previous mix brings over the lineup, each player's role setup, the team names, the co-hosts, the number of lobbies, the lobby pins, the hero bans and how it forms teams, pick clock included. Match history is not copied and every player starts ticked: last session's guaranteed seats and benchings are not inherited.
+Copying a previous mix brings over the lineup, each player's role setup, the team names, the co-hosts, the number of lobbies, the lobby pins, the hero bans and how it forms teams, pick clock included. Match history and the start time are not copied and every player starts ticked: last session's guaranteed seats and benchings are not inherited.
 
-Everything set once an evening is behind **Settings** in the mix's header: signup, Discord, the match rules (hero bans and how the lobbies form teams), the number of lobbies, the voice channels, the hosts and closing the mix. Every change is saved at once. The roster shape, how a lobby is split and what a win is worth belong to your account and are the same for every mix you host. They live in **Account settings → Mixes**.
+Everything set once an evening is behind **Settings** in the mix's header: signup, the start time, Discord, the match rules (hero bans and how the lobbies form teams), the number of lobbies, the voice channels, the hosts and closing the mix. Every change is saved at once; only the start time waits for its **Save time** button. The roster shape, how a lobby is split and what a win is worth belong to your account and are the same for every mix you host. They live in **Account settings → Mixes**.
 
 ## Who plays: a tick
 
@@ -109,6 +110,8 @@ Away time is neutral for the rotation: a match recorded while someone is away co
 ## Discord
 
 The signup card in your community's Discord channel (the mix channel of this game, or the common one if it has none) follows the mix live (the card itself is in Russian): who is in, one per line with the role they come for and their rank (the role by its icon if the game has one, else by name, with the rank badge beside it; in a game with one role, the rank alone), who is **away** (left out of the role counts), and each lobby's stage — **Idle**, **Draft setup**, **Draft**, **Ready**, **Pre-game** or **Live** — with how long a match or a draft has run. Its buttons are **Join**, **My seat**, **Leave**, **Away** and **Back**, and its footer names the accounts signing up needs: Discord and the game's own — Battle.net, Riot ID or Steam; Marvel Rivals needs only Discord. **My seat** shows a player their seat; with **Players edit their own roles** on, its **Edit roles** asks for their top three roles in order and **Full flex** where the game has it. League of Legends players set all five positions on the site, and Deadlock has nothing to order. The `/mix seat` command opens the same seat: in the mix the player is signed up for, else in the newest open one; its `mix` field picks any other open mix.
+
+When a mix has a start time, the signup card shows it too, to each reader in their own time zone. 30 minutes before the start everyone signed up gets one reminder: in the bell and as a Discord direct message. Move the time and a new reminder comes for the new one. With less than 30 minutes to go there is no reminder.
 
 When **Start match** opens a lobby's ban room (any **Hero bans** choice but **No bans**, **Side selection** included) or **Start draft** starts its draft, each of the lobby's two captains gets one notification linking the lobby's room: in the bell and as a Discord direct message. A captain you hand a started draft to, running or paused, gets one too. A start without bans, a pick, a ban, the draft's setup and a resume send nothing, and a captain with no site account gets nothing. The bell always gets it; a player stops the Discord copy with the **Matches** switch of their notification settings.
 
@@ -219,7 +222,15 @@ deadlock-api limits how many matches a site without an API key may fetch, so an 
 
 Closed and cancelled mixes remain on the **Mixes** page under **History**, together with their results. The same page carries a leaderboard by wins for all time, the last 30 days or the last 7 days.
 
-Remember to close your mix. When nothing happens in it for two days, the **Mixes** page stops showing it at the top and moves it to the history, marked **never closed**. You can close it right there with the **Close** button in its row. A mix with signup open and no teams built yet stays up for a week, so you can announce it ahead of time.
+Remember to close your mix. When nothing happens in it for two days, the **Mixes** page stops showing it at the top and moves it to the history, marked **never closed**. You can close it right there with the **Close** button in its row. A mix with signup open and no teams built yet stays up for a week, so you can announce it ahead of time. A mix with a start time stays at the top until it starts and for two more days.
+
+### How the evening went
+
+A completed mix opens with **How the evening went**: how many matches were played, how many people played, and a table of the players with their wins. It is ordered by wins, then by win rate. When points per win moved the ranks, **Rank change** shows how far each player's rank moved. When the **ranker** moved at least one match, everyone's change is their own, and a player sees only theirs. Where matches have statistics (Deadlock for now), kills, deaths, assists and damage stand beside. A mix with no recorded match and a cancelled one have no summary.
+
+**Repeat the mix** is there for whoever may create mixes: the new mix gets the same lineup and settings, and you set its name and start time again.
+
+**Send to Discord** is there for the host and co-hosts when the community has a mix channel: the table goes there as a message, without statistics. **Send again** deletes the previous message and posts a new one at the bottom of the channel, so there are never two of the same.
 
 <Callout type="warning">
 Deleting a mix erases it completely and is available only to a workspace admin. It cannot be restored.

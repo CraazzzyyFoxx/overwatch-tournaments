@@ -10985,7 +10985,7 @@ export interface paths {
         };
         /**
          * Get custom game
-         * @description Permission: public; no authentication required (a signed-in caller adds its own remembered bot-lobby region). A hidden workspace's mix answers 404 to everyone but its members. Returns one mix with its full lineup: each seat's participation state, role order, the ranks the balancer would use and which layer each came from. Resolves ownership from the mix id; an optional workspace_id restricts the read and returns 404 if the mix belongs to another workspace. It carries the mix's hero_ban_preset (null = no bans). It carries hero_fearless (spec §11.4), hero_ban_seconds / hero_pick_seconds (the hero room's clock per ban / per pick step in seconds; null = the preset's own), hero_free_order (a turn-by-turn pick is for whichever teammate still without a hero the picker taps) and hero_captains_only (only a team's captain or a host picks its heroes). Each lobby carries state (idle | ready | pregame | live), live_seats (the live match's participations {id, slot, name}) and opener_index (the lineup team that bans first in the next match, null without bans). Each lobby also carries lobby_code: the in-game lobby's join code its host set, null while none. Each lobby also carries bot_lobby: the game bot's party for the lobby's CURRENT live match {party_code, created_at, expires_at (when its bot leaves), match_id (once reported)}, else null; the top-level bot_lobby_region is the signed-in viewer's remembered bot-lobby region of this game (null when none or anonymous). A lobby's `state` reads `draft_setup` / `draft_live` while its draft runs, with `draft_session_id`; a drafted lineup's document carries `source: "draft"`. A player in a drafting lobby's pool reads that lobby as `current_lobby`; an unpicked player who stepped away leaves the pool.
+         * @description Permission: public; no authentication required (a signed-in caller adds its own remembered bot-lobby region). A hidden workspace's mix answers 404 to everyone but its members. Returns one mix with its full lineup: each seat's participation state, role order, the ranks the balancer would use and which layer each came from. Resolves ownership from the mix id; an optional workspace_id restricts the read and returns 404 if the mix belongs to another workspace. It carries starts_at, when the host plans to begin (null = no set time). It carries the mix's hero_ban_preset (null = no bans). It carries hero_fearless (spec §11.4), hero_ban_seconds / hero_pick_seconds (the hero room's clock per ban / per pick step in seconds; null = the preset's own), hero_free_order (a turn-by-turn pick is for whichever teammate still without a hero the picker taps) and hero_captains_only (only a team's captain or a host picks its heroes). Each lobby carries state (idle | ready | pregame | live), live_seats (the live match's participations {id, slot, name}) and opener_index (the lineup team that bans first in the next match, null without bans). Each lobby also carries lobby_code: the in-game lobby's join code its host set, null while none. Each lobby also carries bot_lobby: the game bot's party for the lobby's CURRENT live match {party_code, created_at, expires_at (when its bot leaves), match_id (once reported)}, else null; the top-level bot_lobby_region is the signed-in viewer's remembered bot-lobby region of this game (null when none or anonymous). A lobby's `state` reads `draft_setup` / `draft_live` while its draft runs, with `draft_session_id`; a drafted lineup's document carries `source: "draft"`. A player in a drafting lobby's pool reads that lobby as `current_lobby`; an unpicked player who stepped away leaves the pool. A completed mix that recorded a match carries `evening` (else null): {matches, rank_by, stat_codes, stat_matches, players: [{workspace_member_id, display, games, wins, rank_change, stats}]}, players by wins, then by their share. rank_by says what moved ranks: `points` (rank_change is then each player's sum), `ranker` (rank_change is null for everybody: the amounts are each player's own, see `/me`) or null. stats sums stat_codes over the stat_matches matches that have statistics, null for a player with none.
          *
          *     RPC subject: `rpc.balancer.custom.get`
          */
@@ -11019,6 +11019,28 @@ export interface paths {
          *     RPC subject: `rpc.balancer.prefs.upsert`
          */
         put: operations["put__api_v1_balancer_me_mix_preferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/balancer/players/{player_id}/mixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a player's mix record
+         * @description Permission: public. One player's record in the mixes of one game: {games, wins, place, ranked, min_games, last}. place is their place among the ranked players, null below min_games matches; ranked says how many there are. last is their five newest results, newest first: {outcome (win | loss | draw), custom_game_id, mix_name, played_at}. Without workspace_id (or with `all`) it covers the verified communities that run the game, never a hidden one, whoever asks; a hidden community asked for by id is a 404 to outsiders. Zeros and an empty list for somebody who never played. 422 for a missing or unknown `discipline`.
+         *
+         *     RPC subject: `rpc.balancer.custom.player_record`
+         */
+        get: operations["get__api_v1_balancer_players__player_id__mixes"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -11165,7 +11187,7 @@ export interface paths {
         put?: never;
         /**
          * Create custom game
-         * @description Permission: workspace membership plus `custom_game.create`. Opens a pickup mix of the requested game (`discipline`, required) in the workspace and returns it with its roster; the caller becomes its host, and member_ids may be empty to start from an empty lineup. With clone_from_game_id the new mix starts from a previous mix of the same workspace -- its pool (everyone back in the pool), per-seat role setup, role shape, points per win, team names, solver overrides and co-hosts -- but never its balance result, rolled map, match history or status.
+         * @description Permission: workspace membership plus `custom_game.create`. Opens a pickup mix of the requested game (`discipline`, required) in the workspace and returns it with its roster; the caller becomes its host, and member_ids may be empty to start from an empty lineup. With clone_from_game_id the new mix starts from a previous mix of the same workspace -- its pool (everyone back in the pool), per-seat role setup, role shape, points per win, team names, solver overrides and co-hosts -- but never its balance result, start time, rolled map, match history or status. An optional starts_at (ISO 8601 with a zone, 422 for a time already past) says when it begins: the roster is reminded once, 30 minutes before.
          *
          *     RPC subject: `rpc.balancer.custom.create`
          */
@@ -11434,6 +11456,28 @@ export interface paths {
          *     RPC subject: `rpc.balancer.custom.post_signup`
          */
         post: operations["post__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__discord_signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/discord/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post custom game summary to Discord
+         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Queues a completed mix's summary -- who played, their wins and, when points moved ranks, their change -- to the mix channel of the mix's game. A mix has one summary there: posting again deletes the previous message first, and while one is still on its way nothing is queued. A ranker's amounts are never posted. 409 for a mix that is not completed, `no_matches` when it recorded nothing, and when the workspace has no mix channel for this game.
+         *
+         *     RPC subject: `rpc.balancer.custom.post_summary`
+         */
+        post: operations["post__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__discord_summary"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11735,7 +11779,7 @@ export interface paths {
         };
         /**
          * Get my mix seat
-         * @description Permission: any authenticated account; workspace membership is NOT required, except in a hidden workspace (404). Returns the caller's own seat in the mix (participation, role order, the ranks the host's book resolves for them) plus what they may do next: join, leave, edit roles, and the blocker code for each. `seat` is null when the caller is not on the roster.
+         * @description Permission: any authenticated account; workspace membership is NOT required, except in a hidden workspace (404). Returns the caller's own seat in the mix (participation, role order, the ranks the host's book resolves for them) plus what they may do next: join, leave, edit roles, and the blocker code for each. `seat` is null when the caller is not on the roster. `seat.last_rank_change` is what their newest match did to their rank and `seat.evening_rank_change` the sum over a completed mix (null when nothing moved, or while the mix runs); nobody else reads either.
          *
          *     RPC subject: `rpc.balancer.custom.self_get`
          */
@@ -11979,6 +12023,28 @@ export interface paths {
          *     RPC subject: `rpc.balancer.custom.set_self_service`
          */
         put: operations["put__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__self_service"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set custom game start time
+         * @description Permission: workspace membership plus being the mix's host or co-host (or a superuser). Sets or clears (`null`) when the mix starts, and re-renders its live Discord signup card. The roster is reminded once, 30 minutes before; a new time is reminded about anew. 422 for a time already past; refused once the mix is closed.
+         *
+         *     RPC subject: `rpc.balancer.custom.set_start`
+         */
+        put: operations["put__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__start"];
         post?: never;
         delete?: never;
         options?: never;
@@ -28184,6 +28250,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Starts At
+             * @default null
+             */
+            starts_at: string | null;
+            /**
              * Team Format Preset
              * @default null
              */
@@ -28475,6 +28546,14 @@ export interface components {
              * @default null
              */
             roles: components["schemas"]["balancer.RoleRef"][] | null;
+        };
+        /**
+         * CustomGameStartPatch
+         * @description When the mix begins; ``null`` clears it.
+         */
+        "balancer.CustomGameStartPatch": {
+            /** Starts At */
+            starts_at: string | null;
         };
         /** CustomGameTeamNamesPatch */
         "balancer.CustomGameTeamNamesPatch": {
@@ -81358,6 +81437,69 @@ export interface operations {
             };
         };
     };
+    get__api_v1_balancer_players__player_id__mixes: {
+        parameters: {
+            query: {
+                workspace_id?: number;
+                discipline: string;
+            };
+            header?: never;
+            path: {
+                player_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_balancer_tournaments__tournament_id__config: {
         parameters: {
             query?: {
@@ -82974,6 +83116,85 @@ export interface operations {
                 "application/json": components["schemas"]["balancer.CustomGamePostSignup"];
             };
         };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__discord_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Success */
             200: {
@@ -85149,6 +85370,89 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["balancer.CustomGameSelfServicePatch"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__api_v1_balancer_workspaces__workspace_id__custom_games__game_id__start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["balancer.CustomGameStartPatch"];
             };
         };
         responses: {

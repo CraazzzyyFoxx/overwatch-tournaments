@@ -60,6 +60,7 @@ type NotificationMessageKey =
   | "teamRejected"
   | "mixBanRoom"
   | "mixDraft"
+  | "mixSoon"
   | "tournamentTomorrow"
   | "checkInClosing"
   | "matchSoon"
@@ -88,6 +89,7 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "team.rejected": "teamRejected",
   "mix.ban_room_opened": "mixBanRoom",
   "mix.draft_started": "mixDraft",
+  "mix.soon": "mixSoon",
   "tournament.tomorrow": "tournamentTomorrow",
   "check_in.closing": "checkInClosing",
   "encounter.soon": "matchSoon",
