@@ -1,6 +1,7 @@
 """Resolve the owning ``tournament_id`` for entity-level reads so the shared
 hidden-tournament guard can gate them. Each resolver raises 404 when the entity
-is absent (indistinguishable from a hidden tournament to outsiders).
+is absent (indistinguishable from a hidden tournament to outsiders). A match may
+belong to a mix instead, so ``ensure_match_viewable`` gates it whole.
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.models.identity.auth_user import AuthUser
+from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
 
 
 class VisibilityResolverService:
@@ -42,7 +45,7 @@ class VisibilityResolverService:
 
     def _match_owner_stmt(self, match_id: int) -> sa.Select:
         return (
-            sa.select(models.Encounter.tournament_id)
+            sa.select(models.Encounter.tournament_id, models.Encounter.workspace_id)
             .join(
                 models.StatsMatch,
                 sa.and_(
@@ -57,12 +60,16 @@ class VisibilityResolverService:
     async def tournament_id_for_match(self, session: AsyncSession, match_id: int) -> int:
         return await self._scalar_or_404(session, self._match_owner_stmt(match_id), "Match not found")
 
-    async def owner_tournament_id_for_match(self, session: AsyncSession, match_id: int) -> int | None:
-        """The match's tournament, or ``None`` for a mix-owned match (public, D6); 404 when the match is absent."""
-        row = (await session.execute(self._match_owner_stmt(match_id))).first()
-        if row is None:
+    async def ensure_match_viewable(self, session: AsyncSession, viewer: AuthUser | None, match_id: int) -> None:
+        """A tournament's match is visible as its tournament is; a mix's to everyone (D6), a hidden community's to its
+        members. 404 otherwise, and when the match is absent."""
+        owner = (await session.execute(self._match_owner_stmt(match_id))).first()
+        if owner is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
-        return row[0]
+        if owner.tournament_id is not None:
+            await ensure_tournament_viewable(session, viewer, owner.tournament_id)
+        else:
+            await ensure_workspace_viewable(session, viewer, owner.workspace_id, detail="Match not found")
 
 
 visibility_resolvers_service = VisibilityResolverService()

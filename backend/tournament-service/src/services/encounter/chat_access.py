@@ -17,11 +17,10 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.services.chat import SPECTATOR_ROLE, ChatMembership, ChatRoom, ChatService
 from shared.services.mix_hosts import is_mix_host
 from shared.services.tournament.display_name import tournament_display_name
-from shared.services.tournament.visibility import ensure_tournament_viewable
 from src.core import auth
 from src.services.encounter.captain import captain_service
 from src.services.encounter.ffa import ffa_encounter_service
-from src.services.encounter.room_owner import load_room_encounter
+from src.services.encounter.room_owner import ensure_room_viewable, load_room_encounter
 
 __all__ = ("EncounterChatAccess", "encounter_chat_service")
 
@@ -43,12 +42,12 @@ class EncounterChatAccess:
         # (one account's posts queue, so the rate limit's count-then-insert holds); a plain read for the history every
         # spectator polls, which must not queue behind the captains.
         encounter = await load_room_encounter(session, room.ref_id, for_update=for_update)
+        # Before anything else: an outsider must not learn that the encounter of a
+        # hidden tournament or community exists, chat setting or not.
+        await ensure_room_viewable(session, auth_user, encounter)
         if encounter.custom_game_id is not None:
             return await self._mix_member(session, auth_user, encounter)
-        # Before anything else: an outsider must not learn that a hidden
-        # tournament's encounter exists, chat setting or not.
         tournament_id = encounter.tournament_id
-        await ensure_tournament_viewable(session, auth_user, tournament_id)
 
         if auth_user is None:
             return _SPECTATOR

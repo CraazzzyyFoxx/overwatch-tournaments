@@ -40,6 +40,7 @@ func storeCaches(s *Store) map[string]storeCache {
 		"draftCaptains": s.draftCaptains,
 		"draftHosts":    s.draftHosts,
 		"draftOwner":    s.draftOwner,
+		"mixWorkspaces": s.mixWorkspaces,
 		"roomSettings":  s.roomSettings,
 		"wsRPM":         s.wsRPM,
 	}

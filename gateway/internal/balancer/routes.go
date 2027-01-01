@@ -81,20 +81,19 @@ var RosterRoutes = []edge.RouteSpec{
 	// ?layer=/?role=/?author_user_id=) and entirely server-side.
 	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/ranks", Queue: "rpc.balancer.ranks.list", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/players/authors", Queue: "rpc.balancer.players.authors", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
-	// The mix reads (list, stats, matches, rotation) are public: AuthNone, like the
-	// draft spectating reads. A mix screen is a lobby board a host reads out to
-	// players who may not hold an account here at all, and none of these handlers
-	// looks at the caller -- the ranks they return are the host's own book,
-	// resolved from the mix's host_user_id. The single-mix read is AuthOptional:
-	// the same board for everyone, plus the signed-in viewer's own remembered bot
-	// lobby region. Every write below stays AuthRequired plus host-or-co-host in
-	// the worker.
-	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.list", Path: []string{"workspace_id"}, Query: []string{"discipline", "status", "q", "limit", "before_id"}, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	// The mix reads (list, stats, one mix, matches, rotation) need no account: a mix
+	// screen is a lobby board a host reads out to players who may not hold one here
+	// at all, and the ranks on it are the host's own book, resolved from the mix's
+	// host_user_id. AuthOptional all the same: the worker answers for a hidden
+	// community's mixes to its members only, and the single-mix read adds the
+	// signed-in viewer's own remembered bot lobby region. Every write below stays
+	// AuthRequired plus host-or-co-host in the worker.
+	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.list", Path: []string{"workspace_id"}, Query: []string{"discipline", "status", "q", "limit", "before_id"}, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.create", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	// Workspace-wide mix scoreboard, not a per-game read. ServeMux precedence
 	// already gives this literal segment the win over {game_id} whatever the
 	// order; it is listed above that row so the table reads the same way.
-	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/stats", Queue: "rpc.balancer.custom.stats", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/stats", Queue: "rpc.balancer.custom.stats", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "GET", Pattern: "/api/v1/balancer/custom-games/{custom_game_id}", Queue: "rpc.balancer.custom.get", IDParam: "custom_game_id", Query: []string{"workspace_id"}, Auth: edge.AuthOptional, NoWorkspaceFill: true, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/roster", Queue: "rpc.balancer.custom.update_roster", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/name", Queue: "rpc.balancer.custom.rename", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
@@ -165,9 +164,9 @@ var RosterRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/teams/swap", Queue: "rpc.balancer.custom.swap_seats", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	// "Make captain": one seat of the lobby's shown option wears the crown.
 	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/captain", Queue: "rpc.balancer.custom.set_captain", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
-	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/matches", Queue: "rpc.balancer.custom.match_history", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/matches", Queue: "rpc.balancer.custom.match_history", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "DELETE", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/matches/{match_id}", Queue: "rpc.balancer.custom.undo_match", IDParam: "game_id", Path: []string{"workspace_id", "match_id"}, Auth: edge.AuthRequired},
-	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/rotation", Queue: "rpc.balancer.custom.rotation", IDParam: "game_id", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/rotation", Queue: "rpc.balancer.custom.rotation", IDParam: "game_id", Path: []string{"workspace_id"}, AllQuery: true, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/close", Queue: "rpc.balancer.custom.close", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	{Method: "DELETE", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}", Queue: "rpc.balancer.custom.hard_delete", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	// The mix solver knobs are the host's, not the mix's, so they carry no
@@ -198,12 +197,13 @@ var JobRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/balancer/balance", Queue: "rpc.balancer.balance", Query: []string{"workspace_id", "discipline"}, Body: true, Auth: edge.AuthRequired, Timeout: syncBalanceTimeout},
 }
 
-// DraftReadRoutes are the public draft spectating reads (no auth), from
-// src/routes/admin/draft.py.
+// DraftReadRoutes are the public draft spectating reads, from
+// src/routes/admin/draft.py. A session may be a mix lobby's, and a hidden
+// community's is its members' only: AuthOptional on the two session reads.
 var DraftReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/draft", Queue: "rpc.balancer.draft.tournament_board", IDParam: "tournament_id", Query: []string{"formation_node_id"}, Auth: edge.AuthNone, Timeout: fastReadTimeout},
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}", Queue: "rpc.balancer.draft.session_get", IDParam: "session_id", Auth: edge.AuthNone, Timeout: fastReadTimeout},
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/board", Queue: "rpc.balancer.draft.session_board", IDParam: "session_id", Auth: edge.AuthNone, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}", Queue: "rpc.balancer.draft.session_get", IDParam: "session_id", Auth: edge.AuthOptional, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/board", Queue: "rpc.balancer.draft.session_board", IDParam: "session_id", Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 }
 
 // DraftRoutes are the authenticated draft endpoints: suggestions (draft-session

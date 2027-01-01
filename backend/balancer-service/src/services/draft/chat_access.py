@@ -23,7 +23,7 @@ from shared.repository.draft import DraftSessionRepository, DraftTeamRepository
 from shared.services.chat import SPECTATOR_ROLE, ChatMembership, ChatRoom, ChatService
 from shared.services.mix_hosts import is_mix_host
 from shared.services.tournament.display_name import tournament_display_name
-from shared.services.tournament.visibility import ensure_tournament_viewable
+from shared.services.tournament.visibility import ensure_tournament_viewable, ensure_workspace_viewable
 
 __all__ = ("DraftChatAccess", "draft_chat_service")
 
@@ -100,8 +100,9 @@ class DraftChatAccess:
         return _SPECTATOR
 
     async def _mix_member(self, session: AsyncSession, auth_user: AuthUser | None, draft: Any) -> ChatMembership:
-        """A mix draft room (spec §4.4): public to watch, its hosts moderate, its captains write -- under their account
-        name, a mix having no registration to name them by."""
+        """A mix draft room (spec §4.4): public to watch unless its community is hidden, its hosts moderate, its captains
+        write -- under their account name, a mix having no registration to name them by."""
+        await ensure_workspace_viewable(session, auth_user, draft.workspace_id, detail="Draft session not found")
         if auth_user is None:
             return _SPECTATOR
         if await is_mix_host(session, auth_user, draft.custom_game_id):

@@ -168,10 +168,16 @@ async def workspace_viewable(session: AsyncSession, user: AuthUser | None, works
     return hidden is not None and can_view_workspace_tournaments(user, workspace_id, hidden)
 
 
-async def ensure_workspace_viewable(session: AsyncSession, user: AuthUser | None, workspace_id: int) -> None:
-    """404 unless ``user`` may read the tournaments of ``workspace_id``; a missing workspace gets the same 404."""
+async def ensure_workspace_viewable(
+    session: AsyncSession, user: AuthUser | None, workspace_id: int, *, detail: str = "Workspace not found"
+) -> None:
+    """404 unless ``user`` may read what ``workspace_id`` holds; a missing workspace gets the same 404.
+
+    A read by the id of something the workspace owns (a mix, its match) passes the ``detail`` of a missing one: ids run
+    in sequence, and another wording would tell which of them a hidden workspace holds.
+    """
     if not await workspace_viewable(session, user, workspace_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
 async def _gate(
