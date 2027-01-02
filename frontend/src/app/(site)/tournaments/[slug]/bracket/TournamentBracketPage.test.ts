@@ -2,14 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { Stage, Tournament, TournamentStatus } from "@/types/tournament.types";
+import type { Stage, Tournament } from "@/types/tournament.types";
 
 import { createBracketQueryPlan, deriveBracketLoadState, isStageReportable } from "./bracketData";
-
-const bracketModule =
-  (await import("./TournamentBracketPage")) as typeof import("./TournamentBracketPage") & {
-    getBracketRefetchInterval?: (status: TournamentStatus) => number | false;
-  };
 
 describe("TournamentBracketPage", () => {
   it("keeps the route wrapper thin and leaves all bracket data ownership to the page", () => {
@@ -42,15 +37,6 @@ describe("TournamentBracketPage", () => {
     expect(source).toContain("standing.stage_id === stage.id");
   });
 
-  it.each([
-    ["live", 15_000],
-    ["announcement", false],
-    ["completed", false],
-    ["archived", false]
-  ] as const)("uses the lifecycle polling policy for %s", (status, expected) => {
-    expect(bracketModule.getBracketRefetchInterval?.(status)).toBe(expected);
-  });
-
   it("uses canonical concurrent bracket queries with full standings data", () => {
     const source = readFileSync(join(import.meta.dirname, "bracketData.ts"), "utf8");
 
@@ -59,11 +45,6 @@ describe("TournamentBracketPage", () => {
     expect(source).toContain("workspaceId: tournament.workspace_id");
     expect(source).toContain("includeMatchesHistory: true");
     expect(source).toContain("includeTeamGroup: true");
-    expect(source).toContain(
-      "const refetchInterval = getBracketRefetchInterval(tournament.status)"
-    );
-    expect(source).toContain("refetchInterval,");
-    expect(source).toContain("refetchIntervalInBackground: false");
     expect(source).toContain("enabled: hasTournament && hasStage");
   });
 

@@ -8,6 +8,7 @@ import type { Tournament } from "@/types/tournament.types";
 
 import { createBracketQueryPlan } from "../bracket/bracketData";
 import { useFfaStageLobbies } from "./useFfaStageLobbies";
+import { useLivePollMs } from "./useLivePollMs";
 
 /**
  * How far the tournament has been played, duels and FFA lobbies alike (a lobby
@@ -20,7 +21,10 @@ import { useFfaStageLobbies } from "./useFfaStageLobbies";
 export function useTournamentPlayedCount(
   tournament: Tournament
 ): { played: number; total: number } | null {
-  const encounters = useQuery(createBracketQueryPlan(tournament, null).encounters);
+  const encounters = useQuery({
+    ...createBracketQueryPlan(tournament, null).encounters,
+    refetchInterval: useLivePollMs(tournament.status)
+  });
   const ffa = useFfaStageLobbies(tournament);
 
   if (encounters.data === undefined || ffa.isPending) return null;
