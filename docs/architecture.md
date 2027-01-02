@@ -483,7 +483,8 @@ The `stats01` maintenance cutover is an exception: this ordinary rolling sequenc
 All writers must be drained for reviewed preparation, upgrade and immutable initial receipt capture;
 backup/restore rehearsal and the later deletion gate remain explicit release prerequisites.
 
-Nothing builds on the server and no self-hosted runner takes part. `workflow_dispatch`
+Nothing builds on the server and no self-hosted runner takes part. A pushed tag is built only when
+all four gates succeeded; one that was cancelled or ran out of time stops the release. `workflow_dispatch`
 deploys a tag without the gates (an operator's call, and the only way out while CI is
 red), and with `skip_build` it redeploys images that already exist. An older tag needs `rollback`
 as well as its images: a plain redeploy runs `alembic upgrade head` from the older image, which stops

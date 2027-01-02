@@ -103,16 +103,18 @@ jobs:
     uses: ./.github/workflows/ci-gateway.yml
 
   build:
-    # A skipped gate is not a failed gate: `always()` plus the four explicit
-    # comparisons is what lets a dispatch run past them while a release still
-    # cannot.
+    # A pushed tag needs four successes: a gate that ran into its time limit is
+    # `cancelled`, not `failure`. Only a dispatch, which skips the gates on
+    # purpose, gets past without them (`always()`: a skipped need would skip this
+    # job as well).
     if: >-
       ${{ always() && !cancelled() && !inputs.skip_build && !inputs.rollback
           && needs.meta.result == 'success'
-          && needs.gate-lint-backend.result != 'failure'
-          && needs.gate-test-backend.result != 'failure'
-          && needs.gate-ci-frontend.result != 'failure'
-          && needs.gate-ci-gateway.result != 'failure' }}
+          && (github.event_name == 'workflow_dispatch'
+              || (needs.gate-lint-backend.result == 'success'
+                  && needs.gate-test-backend.result == 'success'
+                  && needs.gate-ci-frontend.result == 'success'
+                  && needs.gate-ci-gateway.result == 'success')) }}
     needs:
       - meta
       - gate-lint-backend
