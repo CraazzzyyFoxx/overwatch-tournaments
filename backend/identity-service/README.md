@@ -76,7 +76,8 @@ ORM/kernel this service builds on.
 - **Player linking** — attach in-game player profiles to an auth user, unlink, list linked
   players, and set the primary player. A self-service link needs a connected identity whose unique
   handle matches the player's: Discord `username`, BattleTag, Riot ID or Steam account id (display
-  names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
+  names and emails prove nothing). Every link/unlink drops the account's RBAC cache; an unlink also
+  clears the verified marks and provider pins of the player's social accounts.
 - **Duplicate profiles** — a proven BattleTag that another player carries unproven makes the service ask the person
   whether that profile is theirs too (`OAuthAccountService._ask_about_duplicates`); `player.request_merge` passes a
   "yes" to the superusers, after a second "yes" from that profile's own account when it has one. It never merges

@@ -210,7 +210,7 @@ class PlayerLinkService:
             await assign_default_member_role_if_roleless(session, user_id=auth_user_id, workspace_id=workspace_id)
 
     async def _unlink_from_auth_user(self, session: AsyncSession, *, player_id: int) -> None:
-        """Clear ``players.user.auth_user_id`` for the single-link model.
+        """Clear ``players.user.auth_user_id`` and the proof marks of the player's social accounts.
 
         Refuses (409) when the auth user still holds a real workspace
         membership role: ``workspace_member`` is anchored on this player, so
@@ -238,6 +238,9 @@ class PlayerLinkService:
                 ),
             )
         await self.players.link_auth_user(session, player, None)
+        # The proof belongs to the account that left: kept here, it would hand the player to whoever signs in with that
+        # provider next. The handles stay; an owner proves them again by signing in or linking the provider.
+        await self.socials.unverify_for_player(session, user_id=player_id)
         await session.commit()
         await self.cache.invalidate_rbac(auth_user_id)
         logger.info(f"Unlinked player {player_id} from auth user {auth_user_id}")

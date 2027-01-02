@@ -38,7 +38,6 @@ from src.core.config import settings
 from src.schemas.auth import suggest_username
 from src.services.auth_users import AuthUserService, auth_users
 from src.services.oauth_providers import OAuthProviderRegistry, oauth_providers
-from src.services.session_cache import SessionCache, session_cache
 
 #: The only providers whose tokens are kept, sealed at rest (``shared.core.secretbox``): Discord's lists the user's
 #: guilds (``oauth.discord_guilds``), Twitch's checks their subscriptions (``shared.services.subscriptions``). Every
@@ -125,7 +124,6 @@ class OAuthAccountService:
         connections: OAuthConnectionRepository = OAuthConnectionRepository(),
         socials: SocialAccountRepository = SocialAccountRepository(),
         players: UserRepository = UserRepository(),
-        cache: SessionCache = session_cache,
     ) -> None:
         self.providers = providers
         self.accounts = accounts
@@ -133,7 +131,6 @@ class OAuthAccountService:
         self.connections = connections
         self.socials = socials
         self.players = players
-        self.cache = cache
 
     def token_key(self) -> bytes | None:
         """``OAUTH_TOKEN_ENCRYPTION_KEY``, or None when it is unset and no kept provider is offered.
@@ -239,43 +236,6 @@ class OAuthAccountService:
                 player_id=player.id,
             )
         return auth_user
-
-    async def _find_auth_user_via_oauth_connections(
-        self,
-        session: AsyncSession,
-        player: models.User,
-    ) -> models.AuthUser | None:
-        """Fallback lookup: scan OAuthConnections for any social accounts attached to
-        this player (Discord, Twitch, BattleTag), for a player with no
-        ``auth_user_id`` set yet. Returns None if none or more than one distinct
-        AuthUser is found.
-        """
-        accounts = await self.socials.list_by_user(session, player.id)
-        handles: list[tuple[str, str]] = [(account.provider, account.username.lower()) for account in accounts]
-        if not handles:
-            return None
-
-        # One statement for the whole candidate set: the decision below only needs
-        # to know whether the handles converge on a single auth user.
-        auth_user_ids = await self.connections.auth_user_ids_for_handles(session, handles)
-
-        if len(auth_user_ids) == 1:
-            auth_user = await self.users.get(session, next(iter(auth_user_ids)))
-            if auth_user is not None:
-                logger.info(
-                    "Matched existing auth user via OAuth connection for player",
-                    auth_user_id=auth_user.id,
-                    player_id=player.id,
-                )
-            return auth_user
-
-        if len(auth_user_ids) > 1:
-            logger.warning(
-                "Ambiguous OAuth connection match for player; skipping automatic linking",
-                player_id=player.id,
-                auth_user_ids=sorted(auth_user_ids),
-            )
-        return None
 
     async def _link_player_if_unowned(
         self, session: AsyncSession, player: models.User, auth_user: models.AuthUser
@@ -518,18 +478,10 @@ class OAuthAccountService:
                 return None, None
             return None, player
 
-        # Primary: players.user.auth_user_id direct link.
-        auth_user = await self._find_auth_user_for_player(session, player)
-        if auth_user is not None:
-            return auth_user, player
-
-        # Fallback: scan OAuthConnections for the player's other social accounts.
-        # Safe because the anchor `player` is itself confirmed by provider_user_id
-        # above; this only backfills a missing auth_user_id link.
-        auth_user = await self._find_auth_user_via_oauth_connections(session, player)
-        # Return player regardless of whether auth_user is found, so the caller
-        # can set matched_player.auth_user_id when building a new AuthUser.
-        return auth_user, player
+        # Only the player's own link names its account. Its other handles are typed in by anyone who edits the profile,
+        # so an account connected to one of them may be a stranger's. Without a link the caller makes a new account
+        # and gives it the player this sign-in just proved.
+        return await self._find_auth_user_for_player(session, player), player
 
     async def _free_username(self, session: AsyncSession, base_username: str) -> str:
         """First free ``base``, ``base1``, ``base2``, … for a new OAuth signup.
@@ -572,26 +524,6 @@ class OAuthAccountService:
             return auth_user
 
         auth_user, matched_player = await self._find_existing_auth_user(session, oauth_info)
-
-        # If an existing auth user was found via OAuth-connection fallback,
-        # backfill the missing players.user.auth_user_id link so future lookups
-        # use the fast path and don't need the fallback scan again.
-        backfilled = False
-        if auth_user is not None and matched_player is not None:
-            try:
-                if backfilled := await self._link_player_if_unowned(session, matched_player, auth_user):
-                    logger.info(
-                        "Backfilled players.user.auth_user_id link for existing auth user",
-                        auth_user_id=auth_user.id,
-                        player_id=matched_player.id,
-                    )
-            except IntegrityError:
-                await session.rollback()
-                logger.warning(
-                    "Race condition backfilling player auth_user_id link; ignoring",
-                    auth_user_id=auth_user.id,
-                    player_id=matched_player.id,
-                )
 
         if not auth_user:
             # One rule for every provider: the name people see there (Discord
@@ -658,9 +590,6 @@ class OAuthAccountService:
                 detail="This OAuth account is already linked",
             ) from exc
         await session.refresh(auth_user)
-        if backfilled:
-            # The account just gained the player's workspace memberships.
-            await self.cache.invalidate_rbac(auth_user.id)
 
         logger.success(f"{oauth_info.provider.value.title()} account linked to user: {auth_user.username}")
 

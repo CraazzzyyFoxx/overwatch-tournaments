@@ -495,6 +495,7 @@ otherwise _find_existing_auth_user:
   2. otherwise exactly one unowned player by handle
   → if the player already has an auth_user_id — reuse that account
   → if the player has no owner — create an AuthUser and _link_player_if_unowned
+    (its other handles are unproven text and never point at an account)
 otherwise create an AuthUser + ensure_player (bare)
 create oauth_connections
 ```
@@ -527,7 +528,7 @@ Blocked (409 plus a list of workspace names) if the account holds any role **oth
 
 The baseline `player` role does **not** block unlink: it is what every participant holds.
 
-After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`.
+After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`. Its social accounts keep their handles and lose the verified mark and the `provider_user_id` pin, as on account deletion: a proof left behind would hand the player to whoever signs in with that provider next.
 
 ### 6.5. Authenticated OAuth link (attaching a provider)
 
