@@ -1,10 +1,12 @@
-"""What the ``tournament.finished`` channel post says: the champion, the final they won and the MVP."""
+"""What the ``tournament.finished`` channel post says: the champion, the final they won, the MVP and the series that
+turned the tournament."""
 
 from __future__ import annotations
 
 from typing import Any
 
 import sqlalchemy as sa
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -13,6 +15,7 @@ from shared.core import enums
 from shared.repository.stats_queries import match_context, player_lines, stat_value
 from shared.services.person_display import load_person_displays
 from src.services.encounter.service import encounter_service
+from src.services.odds import odds_service
 
 __all__ = ("FinishedPostReader", "finished_post_reader")
 
@@ -33,6 +36,7 @@ class FinishedPostReader:
             "champion": name,
             **(await self._final(session, tournament.id, team_id) if team_id is not None else {}),
             **await self._mvp(session, tournament),
+            **await self._turning_point(session, tournament.id),
         }
 
     async def _champion(self, session: AsyncSession, tournament: models.Tournament) -> tuple[str, int | None] | None:
@@ -154,6 +158,30 @@ class FinishedPostReader:
             (row for row in players if row.maps >= median), key=lambda row: (row.average, -row.maps, row.player_id)
         )
         return {"mvp": await self._person_name(session, tournament, best.player_id), "mvp_place": float(best.shown)}
+
+    async def _turning_point(self, session: AsyncSession, tournament_id: int) -> dict[str, Any]:
+        """The turning point the site shows; empty without one. The odds may fail here: the post goes out all the
+        same, and never waits for them."""
+        team = models.Team
+        try:
+            async with session.begin_nested():
+                turn = (await odds_service.read(session, tournament_id)).turning_point
+                if turn is None:
+                    return {}
+                rows = await session.execute(
+                    sa.select(team.id, team.name).where(team.id.in_((turn.team_id, turn.opponent_id)))
+                )
+                names = dict(rows.all())
+                return {
+                    "turning_team": names[turn.team_id],
+                    "turning_opponent": names[turn.opponent_id],
+                    "turning_score": f"{turn.team_score:g}:{turn.opponent_score:g}",
+                    "turning_before": turn.before,
+                    "turning_after": turn.after,
+                }
+        except Exception:
+            logger.exception("the turning point of a finished tournament failed", tournament_id=tournament_id)
+            return {}
 
     @staticmethod
     async def _person_name(session: AsyncSession, tournament: models.Tournament, user_id: int) -> str:

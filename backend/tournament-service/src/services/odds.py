@@ -3,19 +3,24 @@ it owns the rule for when predictions are open."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.domain.title_odds import standing_steps, uncounted
 from shared.repository import AnalyticsTournamentOddsRepository
-from src.schemas.odds import OddsState, TeamOdds, TournamentOdds
+from shared.services.stage_encounters import load_results
+from src.domain.odds import OddsPoint, closed, turning_point
+from src.schemas.odds import OddsState, OddsStep, OddsTurningPoint, TeamOdds, TournamentOdds
 from src.services.prediction import final_places, prediction_service
 
 __all__ = ("OddsService", "odds_service")
 
 
 def _without_numbers(state: OddsState) -> TournamentOdds:
-    return TournamentOdds(state=state, teams=[], updated_at=None)
+    return TournamentOdds(state=state, teams=[], updated_at=None, steps=[], turning_point=None)
 
 
 class OddsService:
@@ -52,7 +57,13 @@ class OddsService:
             ]
             if not start or not teams:
                 return _without_numbers("none")
-            return TournamentOdds(state="finished", teams=teams, updated_at=row.computed_at)
+            champions = [team.team_id for team in teams if team.place == 1]
+            return TournamentOdds(
+                state="finished",
+                teams=teams,
+                updated_at=row.computed_at,
+                **await self._history(session, row, champion_id=champions[0] if len(champions) == 1 else None),
+            )
         if row.status == "failed":
             return _without_numbers("none")
         if row.status == "waiting":
@@ -61,7 +72,33 @@ class OddsService:
             state="live",
             teams=[TeamOdds(**team, title_start=start.get(str(team["team_id"]))) for team in row.teams],
             updated_at=row.computed_at,
+            **await self._history(session, row),
         )
+
+    async def _history(
+        self, session: AsyncSession, row: models.AnalyticsTournamentOdds, *, champion_id: int | None = None
+    ) -> dict[str, Any]:
+        """The chances step by step and the series that turned them, for a reader who may see numbers.
+
+        A correction made after the finish, or not computed yet, hides the steps it made wrong.
+        """
+        steps = await self.repo.steps(session, row.tournament_id)
+        if not steps:
+            return {"steps": [], "turning_point": None}
+        results = await load_results(session, row.tournament_id)
+        standing = standing_steps(steps, results)
+        points = [OddsPoint(row.start)] if row.start else []
+        points += [OddsPoint(step.title, step.results) for step in standing]
+        if champion_id is not None and points:
+            points = closed(points, champion_id, uncounted(standing, results))
+        turn = turning_point(points)
+        return {
+            "steps": [
+                OddsStep(encounter_ids=[result["encounter_id"] for result in point.results], title=point.title)
+                for point in points
+            ],
+            "turning_point": OddsTurningPoint.model_validate(turn) if turn else None,
+        }
 
 
 odds_service = OddsService()

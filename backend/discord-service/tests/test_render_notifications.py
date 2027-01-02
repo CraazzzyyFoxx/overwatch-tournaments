@@ -319,6 +319,30 @@ class RenderDiscordTests(TestCase):
 
         self.assertIsNone(render_discord("tournament.finished", bare, locale="ru", site_url=SITE).details)
 
+    def test_the_finish_post_names_the_series_that_turned_the_tournament(self) -> None:
+        payload = {
+            "tournament_id": 3,
+            "tournament_name": "Cup",
+            "champion": "A",
+            "turning_team": "B_",
+            "turning_opponent": "C",
+            "turning_score": "2:1",
+        }
+
+        def details(locale: str, before: float, after: float) -> str | None:
+            chances = {"turning_before": before, "turning_after": after}
+            return render_discord("tournament.finished", payload | chances, locale=locale, site_url=SITE).details
+
+        self.assertEqual(
+            "Турнир переломил матч **B\\_** 2:1 **C**: шанс **B\\_** на титул вырос с 13\u00a0% до 51\u00a0%.",
+            details("ru", 0.125, 0.507),
+        )
+        self.assertEqual(
+            "The turning point was **B\\_** 2:1 **C**: it raised the title chance of **B\\_** from <1% to >99%.",
+            details("en", 0.0, 0.998),
+        )
+        self.assertIn("from 29% to 100%.", details("en", 0.285, 1.0) or "")
+
     def test_links_land_where_the_inbox_lands(self) -> None:
         """The paths are duplicated from ``lib/notifications/href.ts`` by hand.
 
