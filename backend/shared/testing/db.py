@@ -79,10 +79,6 @@ EPHEMERAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 EPHEMERAL_PORT = "55432"
 EPHEMERAL_DB = "anak_test"
 
-#: The revision before ``legacy01``. Cutover-tooling proofs (preflight/reconcile, stats01 receipts) read the legacy
-#: storage ``legacy01`` drops, so they stop here instead of at head.
-BEFORE_LEGACY_DROP = "rank01"
-
 _ensured = False
 _skip_reason: str | None = None
 _broken_reason: str | None = None
@@ -193,19 +189,6 @@ def isolate_xdist_worker_db() -> None:
     os.environ["POSTGRES_DB"] = name
     atexit.register(_drop_database, name)
     _ensured = True  # cloned from a reachable base migrated to head just above
-
-
-#: Why a historical migration cutover proof did not run.
-MIGRATION_PROOF_SKIP = "historical cutover proof: only on the ephemeral test Postgres with OWT_MIGRATION_PROOFS=1"
-
-
-def migration_proofs_enabled() -> bool:
-    """Whether the historical migration cutover proofs may build their scratch databases.
-
-    They rebuild databases at old revisions and take hours, so they are opt-in (``OWT_MIGRATION_PROOFS=1``), and
-    only ever on the committed ephemeral test Postgres.
-    """
-    return is_ephemeral_test_dsn() and os.environ.get("OWT_MIGRATION_PROOFS") == "1"
 
 
 def _ci_blocks_docker() -> bool:

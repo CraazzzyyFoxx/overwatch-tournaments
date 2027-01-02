@@ -1,5 +1,8 @@
 # Encounter layer V1: release note and cutover runbook
 
+> Production passed this cutover on 2026-10-23 ([release note](./releases/2026-10-23-prod-cutover.md)). The scripts and
+> migration proofs this page names left the repository afterwards; the last tag that has them is `v2.22.26`.
+
 V1 replaces the encounter's `home` / `away` pair with N participations (`encounter.team`), moves the
 encounter tables into the `encounter` schema, and gives games, claims and reports one shape for a duel
 and for a lobby. The data cutover is the `enclayer01` revision, followed by `enclayer01b`. This page is

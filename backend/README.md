@@ -122,14 +122,6 @@ $ uv run --env-file shared/testing/test.env pytest stats-service/tests
   the test (`shared/testing/redis_guard.py`, `OWT_TEST_ALLOW_REDIS=1` to lift).
 * asyncio debug mode is off; `PYTHONASYNCIODEBUG=1` turns it back on.
 
-The historical migration cutover proofs in `tests/` skip their scratch-database tests by default
-(`shared.testing.db.migration_proofs_enabled()`): they build databases at old revisions and take
-hours. Run them deliberately, on the ephemeral test Postgres from `docker-compose.test.yml` only:
-
-```console
-$ OWT_MIGRATION_PROOFS=1 uv run pytest tests
-```
-
 ## Migrations
 
 Database schema is managed with [Alembic](https://alembic.sqlalchemy.org/); migration scripts live in

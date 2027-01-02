@@ -1,5 +1,8 @@
 # Multi-game P2 roles: release note and cutover runbook
 
+> Production passed this cutover on 2026-10-23 ([release note](./releases/2026-10-23-prod-cutover.md)). The scripts and
+> migration proofs this page names left the repository afterwards; the last tag that has them is `v2.22.26`.
+
 P2 replaces role enums and writable roster-slot maps with a module-owned role ontology,
 leaf assignments and relational team formats. The cutover is `discipline01b`, after P1's
 `discipline01`; the expected Alembic head is `discipline01b`. See the
