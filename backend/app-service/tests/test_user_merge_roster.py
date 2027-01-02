@@ -614,7 +614,14 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
                 hidden(target_member, 0, 2.0),
                 hidden(source_member, 1, 3.0),
                 models.FavoritePlayer(auth_user_id=fan.id, player_id=source_id),
-                models.RecapProfile(year=year, player_id=source_id, stories={}),
+                models.RecapProfile(
+                    year=year,
+                    player_id=source_id,
+                    stories={
+                        scope: {"id": str(source_id), "name": "Source", "partner": {"id": "7", "name": "Ally"}}
+                        for scope in ("all", "12")
+                    },
+                ),
                 models.RecapShare(
                     owner_id=fan.id, year=year, scope="all", kind="personal", player_id=source_id, token="t", card={}
                 ),
@@ -682,7 +689,11 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         favorite, share, profile = models.FavoritePlayer, models.RecapShare, models.RecapProfile
         self.assertEqual([(target_id,)], await found(favorite.player_id, where=favorite.auth_user_id == fan.id))
         self.assertEqual([(target_id,)], await found(share.player_id, where=share.owner_id == fan.id))
-        self.assertEqual([(target_id,)], await found(profile.player_id, where=profile.year == year))
+        recap = (
+            await self.session.execute(sa.select(profile.player_id, profile.stories).where(profile.year == year))
+        ).one()
+        story = {"id": str(target_id), "name": "Source", "partner": {"id": "7", "name": "Ally"}}
+        self.assertEqual((target_id, {"all": story, "12": story}), tuple(recap))
         member = models.WorkspaceMember
         self.assertEqual(
             [(member_id, "Nick", False)],

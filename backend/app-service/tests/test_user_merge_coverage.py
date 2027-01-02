@@ -6,7 +6,10 @@ The merge deletes the source player, so the database empties whatever still poin
 
 from unittest import TestCase
 
+from shared import models
 from shared.core.db import Base
+from shared.models.identity.rbac import user_roles
+from shared.repository.auth_merge import CREDENTIAL_TABLES, RESOURCES
 from src.services.admin import user_merge
 
 
@@ -24,3 +27,14 @@ class UserMergeCoverageTests(TestCase):
             if key.target_fullname in ("players.user.id", "workspace_member.id")
         }
         self.assertEqual(set(), references - decided, "a player merge would silently lose these")
+
+    def test_every_table_that_goes_with_a_sign_in_account_has_a_rule(self) -> None:
+        """One without a rule is not lost: it blocks the merge of everybody who owns a row there."""
+        decided = {*RESOURCES, *CREDENTIAL_TABLES, models.OAuthConnection.__table__, user_roles}
+        owned = {
+            table
+            for table in Base.metadata.tables.values()
+            for key in table.foreign_keys
+            if key.target_fullname == "auth.user.id" and key.ondelete == "CASCADE"
+        }
+        self.assertEqual([], sorted(table.fullname for table in owned - decided))

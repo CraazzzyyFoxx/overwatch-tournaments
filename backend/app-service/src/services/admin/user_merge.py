@@ -523,6 +523,7 @@ class UserMergeService:
             affected_counts[OVERRIDE_MEMBER_REFERENCE_KEY] = await self._repoint_achievement_override_workspace_members(
                 session, source_user_id=context.source.id, target_user_id=context.target.id
             )
+            await self._readdress_recaps(session, context.source.id, context.target.id)
             for column, unique_with in PLAYER_REFERENCES:
                 await self._move_rows(session, column, context.source.id, context.target.id, unique_with)
             affected_counts[REGISTRATION_MEMBER_REFERENCE_KEY] = await self._repoint_registration_workspace_members(
@@ -883,6 +884,18 @@ class UserMergeService:
         await session.execute(
             sa.update(model).where(column == source_id).values(values).execution_options(synchronize_session=False)
         )
+
+    async def _readdress_recaps(self, session: AsyncSession, source_id: int, target_id: int) -> None:
+        """Name the survivor in the source's yearly stories: publishing one and finding its shares read the id there."""
+        profile = models.RecapProfile
+        rows = await session.execute(select(profile.year, profile.stories).where(profile.player_id == source_id))
+        for year, stories in rows.all():
+            await session.execute(
+                sa.update(profile)
+                .where(profile.year == year, profile.player_id == source_id)
+                .values(stories={scope: {**story, "id": str(target_id)} for scope, story in stories.items()})
+                .execution_options(synchronize_session=False)
+            )
 
     async def _repoint_player_workspace_members(
         self,
