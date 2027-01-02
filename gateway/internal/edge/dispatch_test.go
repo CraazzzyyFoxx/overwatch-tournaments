@@ -497,7 +497,7 @@ func TestDispatch_PerRouteTimeout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &deadlineCaller{reply: []byte(`{"ok":true,"data":{}}`)}
 			d := New(m, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
-			spec := RouteSpec{Method: "GET", Pattern: "/api/v1/things", Queue: "rpc.q", Timeout: tc.timeout}
+			spec := RouteSpec{Method: "GET", Pattern: "/api/v1/things", Queue: "rpc.q", Timeout: tc.timeout, Auth: AuthNone}
 
 			mux := http.NewServeMux()
 			d.Register(mux, []RouteSpec{spec})
@@ -664,11 +664,31 @@ func TestDispatch_PerRouteBodyLimit(t *testing.T) {
 			m := &mockCaller{reply: []byte(`{"ok":true,"data":{}}`)}
 			d := New(m, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 			w := httptest.NewRecorder()
-			d.Handler(RouteSpec{Method: "POST", Pattern: "/x", Queue: "q", Body: true, MaxBody: tc.maxBody})(
+			d.Handler(RouteSpec{Method: "POST", Pattern: "/x", Queue: "q", Body: true, MaxBody: tc.maxBody, Auth: AuthNone})(
 				w, httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(bodyOf(tc.size))))
 			if w.Code != tc.status || (m.calls == 1) != (tc.status == http.StatusOK) {
 				t.Fatalf("status=%d calls=%d, want %d", w.Code, m.calls, tc.status)
 			}
+		})
+	}
+}
+
+// TestRegistrationPanicsWithoutAuth: a spec that forgot Auth used to be the zero
+// value AuthNone, a silently public route.
+func TestRegistrationPanicsWithoutAuth(t *testing.T) {
+	forgotten := []RouteSpec{{Method: "POST", Pattern: "/x", Queue: "q"}}
+	d := newTestDispatcher(&mockCaller{}, nil)
+	for name, register := range map[string]func(){
+		"Register": func() { d.Register(http.NewServeMux(), forgotten) },
+		"Subtree":  func() { d.Subtree(forgotten) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("registered a route without an Auth mode")
+				}
+			}()
+			register()
 		})
 	}
 }

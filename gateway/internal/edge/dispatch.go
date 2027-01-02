@@ -93,8 +93,10 @@ func (d *Dispatcher) Register(mux *http.ServeMux, specs []RouteSpec) {
 	}
 }
 
-// Handler builds the http handler for one RouteSpec (ServeMux path params).
+// Handler builds the http handler for one RouteSpec (ServeMux path params). Every
+// registration goes through it or Subtree; both panic on a spec without an Auth mode.
 func (d *Dispatcher) Handler(spec RouteSpec) http.HandlerFunc {
+	spec.mustDeclareAuth()
 	return func(w http.ResponseWriter, r *http.Request) {
 		pp := map[string]string{}
 		if spec.IDParam != "" {
@@ -244,6 +246,9 @@ func readPayload(w http.ResponseWriter, r *http.Request, limit int64) (json.RawM
 // patterns are ambiguous under the stdlib ServeMux (e.g. /{id}/x vs /literal/{y}).
 // Register it on the mux at the subtree prefix, e.g. mux.Handle("/api/v1/x/", h).
 func (d *Dispatcher) Subtree(routes []RouteSpec) http.Handler {
+	for _, s := range routes {
+		s.mustDeclareAuth()
+	}
 	return &subtree{d: d, routes: routes}
 }
 

@@ -239,7 +239,7 @@ Under `internal/`:
 | `principal` | credential resolution via `rpc.identity.validate_token` (session JWT or API key) + RBAC injection |
 | `acl` | workspace membership authorization |
 | `rpc` | RabbitMQ request-reply client (per-queue bulkhead, `x-deadline-ms`) |
-| `edge` | typed route dispatcher |
+| `edge` | typed route dispatcher; a route that declares no `Auth` mode panics at startup |
 | `respcache` | in-memory anonymous response cache (with stored gzip copies) |
 | `cachecontrol` | cache-control policy |
 | `ratelimit` | per-IP rate limiting |
