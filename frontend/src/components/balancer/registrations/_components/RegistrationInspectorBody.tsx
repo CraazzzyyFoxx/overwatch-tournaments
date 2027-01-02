@@ -16,6 +16,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useRoleName } from "@/hooks/useRoleName";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatAdmissionReason, type AdmissionTranslator } from "@/lib/registration/admission";
 import { getSubroleLabel } from "@/lib/roster/roles";
@@ -27,6 +28,7 @@ import type { FormField } from "@/types/forms.types";
 import type { RequirementVerdict, SubroleCatalog } from "@/types/registration.types";
 
 import type { CareerUserSignals } from "@/types/career-signals.types";
+import type { SubRolesByRole } from "@/types/user.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
 import { formatSubmittedAt } from "../registrationsTable.model";
@@ -193,7 +195,8 @@ function RolesRanksList({
   discipline,
   divisionGrid,
   ontology,
-  catalog
+  catalog,
+  playedSubRoles
 }: Readonly<{
   roles: AdminRegistration["roles"];
   rankSources: readonly RankSource[];
@@ -201,10 +204,12 @@ function RolesRanksList({
   divisionGrid?: DivisionGrid;
   ontology: LadderedOntology | null;
   catalog?: SubroleCatalog;
+  playedSubRoles?: SubRolesByRole;
 }>) {
   const i18n = useTranslations("registrationsAdmin");
   const tRows = useTranslations("common.roleRankRows");
   const nameOf = useRoleName();
+  const subRoleLabel = useSubRoleLabel();
   const workspaceGrid = useDivisionGrid(discipline);
   const grid = divisionGrid ?? workspaceGrid;
   // A `role_ranks` answer is on the game's own scale, so its crest comes off the
@@ -241,8 +246,13 @@ function RolesRanksList({
     return {
       ...column,
       name: known ? nameOf(known) : column.ref.role,
-      // A leaf the dictionary knows is named by its own entry; the catalog label only covers one it does not.
-      subrole: slug && !known ? getSubroleLabel(catalog, roleOf(column.ref), slug) : null
+      // The registration's sub-role always wins over the played one. A leaf the dictionary knows is named by its own
+      // entry; the catalog label only covers one it does not.
+      subrole: !slug
+        ? subRoleLabel(playedSubRoles?.[roleOf(column.ref)])
+        : known
+          ? null
+          : getSubroleLabel(catalog, roleOf(column.ref), slug)
     };
   });
   if (rows.length === 0) return DASH;
@@ -331,6 +341,7 @@ export default function RegistrationInspectorBody({
   canWriteNotes,
   canModerateNotes,
   careerSignals,
+  playedSubRoles,
   afterRoles,
   linkTarget,
   t
@@ -352,6 +363,8 @@ export default function RegistrationInspectorBody({
   canModerateNotes: boolean;
   /** The registrant's game-career signals; absent when the game collects none, the viewer may not read them or they are not in yet. */
   careerSignals?: CareerUserSignals | null;
+  /** The sub-roles the registrant plays, by role: shown where the registration names none. */
+  playedSubRoles?: SubRolesByRole;
   /** A section of the screen's own, right under the ranks: the balancer's tournament statistics. */
   afterRoles?: ReactNode;
   /** `_blank` where leaving the page would lose work on it (the balancer's unsaved teams). */
@@ -437,6 +450,7 @@ export default function RegistrationInspectorBody({
           discipline={discipline}
           divisionGrid={divisionGrid}
           ontology={ontology}
+          playedSubRoles={playedSubRoles}
         />
       </section>
 

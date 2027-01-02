@@ -16,12 +16,13 @@ import { canSeat, type RoomSelection, type TeamView } from "@/lib/draft/room-mod
 import { playerRoles, roleTopHeroes } from "@/lib/draft/workspace-model";
 import { formatPercent } from "@/lib/format";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useSubRoleLabel } from "@/hooks/useSubRoleLabel";
 import { ratedDimension, roleTint, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { DraftPlayer, DraftRole } from "@/types/draft.types";
 import type { UserDraftCard } from "@/types/user.types";
 import type { DivisionGrid } from "@/types/workspace.types";
-import { formatSubRoleLabel, getHeroIconUrl } from "@/lib/player";
+import { getHeroIconUrl } from "@/lib/player";
 
 import { MIN_WINRATE_MAPS, winrateColor } from "./PlayerCareer";
 
@@ -59,6 +60,7 @@ export function RoleTiles({
   const t = useTranslations("draftRedesign");
   const format = useFormatter();
   const slotLabel = useSlotLabel(ontology);
+  const subRoleLabel = useSubRoleLabel();
   const ratedCode = ontology ? (ratedDimension(ontology)?.code ?? null) : null;
   const roles = playerRoles(player);
   // A one-role game's tile is the player, not a role: no role name, no priority.
@@ -97,7 +99,7 @@ export function RoleTiles({
         // Provenance only when it is NOT the registration itself.
         const source = player.role_sources[role] ?? null;
         const borrowed = rank != null && source != null && source !== "registration" ? source : null;
-        const subRole = formatSubRoleLabel(player.role_sub_roles?.[role]);
+        const subRole = subRoleLabel(player.role_sub_roles?.[role]);
         const heroes = roleTopHeroes(player, role).slice(0, 4);
         const usable = team != null && canSeat(team, role);
         const on = selection?.playerId === player.id && selection.role === role;
@@ -109,6 +111,7 @@ export function RoleTiles({
 
         const title = [
           named ? roleLabel : null,
+          subRole,
           rank ?? "—",
           crestLabel,
           borrowed ? t(`rankSource.${borrowed}`) : null,
@@ -119,12 +122,13 @@ export function RoleTiles({
 
         const content = (
           <>
-            <span className="flex min-w-0 items-center gap-2">
+            {/* A tile too narrow for both moves the rank under the name: the sub-role is never cut. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <PlayerRoleIcon role={role} ontology={ontology} size={20} decorative />
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="flex min-w-0 grow basis-28 flex-wrap items-baseline gap-x-2">
                 {named && <span className="whitespace-nowrap text-ui font-semibold">{roleLabel}</span>}
                 {(priority || subRole) && (
-                  <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg-muted)]">
+                  <span className="min-w-0 wrap-anywhere text-caption text-[color:var(--aqt-fg-muted)]">
                     {[priority ? t(`island.priority.${priority}`) : null, subRole].filter(Boolean).join(", ")}
                   </span>
                 )}
@@ -212,6 +216,10 @@ export function RoleTiles({
         const tileClass =
           "flex min-w-0 flex-col items-stretch gap-2 rounded-lg bg-[color:var(--aqt-overlay-3)] px-3 py-2.5 text-left text-[color:var(--aqt-fg)]";
 
+        const selectLabel = named
+          ? t("island.tile.select", { player: displayName, role: roleLabel })
+          : t("island.tile.selectPlayer", { player: displayName });
+
         if (!interactive) {
           return (
             <div
@@ -229,11 +237,7 @@ export function RoleTiles({
             key={role}
             aria-pressed={on}
             aria-disabled={!usable || undefined}
-            aria-label={
-              named
-                ? t("island.tile.select", { player: displayName, role: roleLabel })
-                : t("island.tile.selectPlayer", { player: displayName })
-            }
+            aria-label={subRole ? `${selectLabel}, ${subRole}` : selectLabel}
             title={title}
             onClick={() => {
               if (usable) onSelectRole(role);

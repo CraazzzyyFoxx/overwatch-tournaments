@@ -261,6 +261,10 @@ OPERATIONS: dict[str, Op] = {
         query=schemas.UserCatalogQueryParams,
         query_params=(_OPTIONAL_DISCIPLINE,),
     ),
+    "rpc.stats.users.sub_roles": Op(
+        response=schemas.UserSubRolesResponse,
+        query_params=(_DISCIPLINE, QueryParam("user_id", "integer", required=True, array=True)),
+    ),
     "rpc.stats.users.compare": Op(
         response=schemas.UserCompareResponse, query=schemas.UserCompareQueryParams, query_params=(_DISCIPLINE,)
     ),

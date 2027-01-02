@@ -1,6 +1,6 @@
 import datetime
 import typing
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from statistics import mean
 
@@ -39,6 +39,7 @@ from shared.services.person_display import load_person_displays
 from shared.services.realtime import Resource, resource_generation
 from shared.services.user_cache import (
     COMPARE_GENERATIONS,
+    SUB_ROLE_GENERATIONS,
     tournament_generations,
     user_generations,
     user_tournament_generations,
@@ -47,6 +48,7 @@ from src import schemas
 from src.core import config
 from src.core.workspace import get_division_grid, get_division_grid_version
 from src.domain.moments import find_moments
+from src.domain.sub_role import classify
 from src.services.discipline_queries import DisciplineQueries
 from src.services.hero.service import heroes as hero_service
 from src.services.statistics.queries import StatisticsQueries, TournamentRanks
@@ -56,6 +58,7 @@ from .queries.compare import COMPARE_METRIC_DEFINITIONS, UserCompareQueries
 from .queries.encounters import UserEncounterQueries
 from .queries.overview import UserOverviewQueries
 from .queries.profile import UserProfileQueries
+from .queries.sub_roles import SubRoleQueries
 
 __all__ = ["UserService", "users"]
 
@@ -100,6 +103,12 @@ _CHARACTER_RECORD_STAT: dict[str, enums.LogStatsName] = {
     enums.HeroClass.damage.name: enums.LogStatsName.HeroDamageDealt,
     enums.HeroClass.support.name: enums.LogStatsName.HealingDealt,
 }
+
+
+#: How far back hero time tells what a player plays, and how long an organizer's sub-role outranks it: past half a year
+#: a label is repeated too seldom to beat the calculation.
+PLAY_WINDOW = datetime.timedelta(days=365)
+LABEL_WINDOW = datetime.timedelta(days=180)
 
 
 _METRIC_DIRECTION_MAP: dict[str, bool] = {
@@ -257,6 +266,7 @@ class UserService(DisciplineQueries):
         self.overview = UserOverviewQueries.of(discipline)
         self.compare = UserCompareQueries.of(discipline)
         self.encounters = UserEncounterQueries.of(discipline)
+        self.sub_roles = SubRoleQueries.of(discipline)
         self.statistics_queries = StatisticsQueries.of(discipline)
 
     @classmethod
@@ -1524,6 +1534,41 @@ class UserService(DisciplineQueries):
                 for hero, hero_maps, hero_maps_won, _lost, _drawn in hero_rows
             ],
             recent_tournaments=list(recent.values()),
+        )
+
+    async def get_sub_roles(
+        self, session: AsyncSession, user_ids: typing.Sequence[int]
+    ) -> schemas.UserSubRolesResponse:
+        """The sub-role each player plays per role: the newest one an organizer gave them, else told from hero time.
+
+        A player with neither is absent; a game without sub-role models has none.
+        """
+        if not discipline(self.discipline).sub_role_models:
+            return schemas.UserSubRolesResponse(users=[])
+        return await self._get_sub_roles_cached(session, ",".join(map(str, sorted(set(user_ids)))))
+
+    @versioned(
+        generations=SUB_ROLE_GENERATIONS,
+        ttl="1h",
+        lock=True,
+        key="backend:user_sub_roles:v1:{self.discipline}:{ids_key:hash}",
+    )
+    async def _get_sub_roles_cached(self, session: AsyncSession, ids_key: str) -> schemas.UserSubRolesResponse:
+        user_ids = [int(user_id) for user_id in ids_key.split(",")]
+        role_models = discipline(self.discipline).sub_role_models
+        now = datetime.datetime.now(datetime.UTC)
+        play = await self.sub_roles.hero_seconds(session, user_ids, roles=role_models.keys(), since=now - PLAY_WINDOW)
+        labels = await self.sub_roles.organizer_labels(
+            session, user_ids, roles=role_models.keys(), since=now - LABEL_WINDOW
+        )
+        found: dict[int, dict[str, str]] = defaultdict(dict)
+        for (user_id, role), seconds in play.items():
+            if (played := classify(seconds, role_models[role])) is not None:
+                found[user_id][role] = played
+        for (user_id, role), label in labels.items():
+            found[user_id][role] = label
+        return schemas.UserSubRolesResponse(
+            users=[schemas.UserSubRoles(user_id=user_id, sub_roles=found[user_id]) for user_id in sorted(found)]
         )
 
     @versioned(

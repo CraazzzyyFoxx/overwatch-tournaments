@@ -380,6 +380,19 @@ DOCS: dict[str, dict] = {
             "are then a 422."
         ),
     },
+    "rpc.stats.users.sub_roles": {
+        "summary": "Sub-roles players play",
+        "description": (
+            "Permission: public; no authentication required. Returns, per role, the sub-role each of 1-200 players "
+            "(repeated `user_id`; none, more or a non-integer is a 422) plays in the required `discipline`. The newest "
+            "sub-role an organizer's roster gave the player on the role in the last 180 days wins and is returned as "
+            "its workspace wrote it. Otherwise it is told from the player's hero time on the role in tournaments of "
+            "the last 365 days: the likelier sub-role from 0.75 confidence, `generalist` below it, nothing for less "
+            "than an hour of play. Covers every workspace; hidden tournaments and hidden workspaces are left out for "
+            "everyone, and mixes never count. A player with nothing to show is absent, and `users` is empty for a "
+            "game without calculated sub-roles. New logs show within the hour."
+        ),
+    },
     "rpc.stats.users.compare": {
         "summary": "Compare users",
         "description": (
