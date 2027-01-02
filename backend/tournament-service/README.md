@@ -196,7 +196,8 @@ Rules per area. `/api/docs` has them per subject:
   - The next individual Swiss round is a second `tournament_standings_jobs` job (operation
     `generate_individual_swiss_round`), queued in the commit of the standings. It holds no lock while
     `balancer-service` forms the teams, and starts over when a corrected result moved the pool meanwhile.
-    While a recalculation is due it ends as `superseded`: that recalculation queues the round again.
+    A correction that arrives while the round is being written waits for it. While a recalculation
+    is due it ends as `superseded`: that recalculation queues the round again.
   - A Swiss search out of budget pairs the round with the fewest rematches instead of stopping
     (under 1 s per call).
   - A job that lost its worker 3 times while running is marked `failed`. A second message of a job another worker

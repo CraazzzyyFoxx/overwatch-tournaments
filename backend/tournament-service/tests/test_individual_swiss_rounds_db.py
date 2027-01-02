@@ -144,7 +144,8 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
                 members[seat_id].append((member_id, is_captain))
             return [(seat.team_id, seat.name, members[seat.id]) for seat in seats]
 
-    async def _confirm(self, encounter_id: int, first: float, second: float) -> None:
+    async def _confirm(self, encounter_id: int, first: float, second: float, *, recalculate: bool = False) -> None:
+        """``recalculate`` requests the standings in the same transaction, as every production path does."""
         async with self.Session() as s:
             encounter = await s.get_one(models.Encounter, encounter_id)
             seats = await active_teams(s, encounter_id)
@@ -160,6 +161,8 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
                 actor_user_id=None,
                 reason="test",
             )
+            if recalculate:
+                await jobs_service.request_standings_recalculation(s, self.tournament_id)
             await s.commit()
 
     async def _run_job(self, job_id: int, *, redelivered: bool = False) -> models.TournamentComputationJob:
@@ -486,10 +489,7 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
         first_match = (await self._round(stage_id, 1))[0]
 
         async def correct(_call: int) -> None:
-            await self._confirm(first_match, 0, 2)
-            async with self.Session() as s:
-                await jobs_service.request_standings_recalculation(s, self.tournament_id)
-                await s.commit()
+            await self._confirm(first_match, 0, 2, recalculate=True)
 
         async with self._balancer(correct):
             self.assertEqual("superseded", (await self._run_job(job_id)).status)
@@ -498,6 +498,46 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
         async with self._balancer() as asked:
             self.assertEqual(2, len(await self._recalculate_and_generate(stage_id)))
         self.assertEqual([{m: row.rank for m, row in (await self._table(stage_id)).items()}], asked)
+
+    async def test_a_correction_during_the_write_waits_for_the_round(self) -> None:
+        """It arrives after the job saw the table is current and before the round is inserted: it may not commit in
+        between, or the round would be seated from ranks already obsolete."""
+        stage_id, job_id = await self._closed_first_round(rank_win_delta=50, rank_loss_delta=30)
+        async with self.Session() as s:
+            await s.execute(sa.update(models.Stage).where(models.Stage.id == stage_id).values(max_rounds=3))
+            await s.commit()
+        first_match = (await self._round(stage_id, 1))[0]
+        ranks = {member: row.rank for member, row in (await self._table(stage_id)).items()}
+        service, corrections = standings_worker.individual_swiss_rounds_service, []
+        due_round = service.due_round
+
+        async def correct_on_the_last_read(session, stage: int):
+            if session.in_transaction():
+                correction = asyncio.create_task(self._confirm(first_match, 0, 2, recalculate=True))
+                corrections.append(correction)
+                await asyncio.wait([correction], timeout=1)
+                self.assertFalse(correction.done(), "the correction committed under the round being written")
+            return await due_round(session, stage)
+
+        async with asyncio.timeout(20), self._balancer() as asked:
+            with patch.object(service, "due_round", correct_on_the_last_read):
+                self.assertEqual("succeeded", (await self._run_job(job_id)).status)
+            self.assertEqual([ranks], asked)
+            (correction,) = corrections
+            await correction
+
+            # The correction came second: the round stays, and the next one is made from the corrected table.
+            round_two = await self._round(stage_id, 2)
+            self.assertEqual(2, len(round_two))
+            self.assertEqual([], await self._recalculate_and_generate(stage_id))
+            self.assertEqual(round_two, await self._round(stage_id, 2))
+            for encounter_id in round_two:
+                await self._confirm(encounter_id, 2, 0)
+            self.assertEqual(2, len(await self._recalculate_and_generate(stage_id)))
+        table = await self._table(stage_id)
+        self.assertEqual({member: row.rank for member, row in table.items()}, asked[1])
+        corrected = {m for m, _ in (await self._seats(first_match))[0][2]}
+        self.assertTrue(all(table[member].losses for member in corrected))
 
     async def test_an_attempt_that_lost_its_claim_cannot_fail_the_job(self) -> None:
         """Attempt 2 is still asking the solver when its message is redelivered and attempt 3, the last, claims the job.
@@ -525,14 +565,18 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
         self.assertEqual(("succeeded", MAX_ATTEMPTS), (job.status, job.attempts))
         self.assertEqual(2, len(await self._round(stage_id, 2)))
 
-    async def test_a_busy_tournament_or_stage_does_not_spend_an_attempt(self) -> None:
+    async def test_a_row_another_writer_holds_does_not_spend_an_attempt(self) -> None:
         stage_id, job_id = await self._closed_first_round()
-        for model, row_id in ((models.Tournament, self.tournament_id), (models.Stage, stage_id)):
+        for column, value in (
+            (models.Tournament.id, self.tournament_id),
+            (models.Stage.id, stage_id),
+            (models.TournamentRecalculationState.tournament_id, self.tournament_id),
+        ):
             async with self._balancer(), self.Session() as writer:
-                await writer.execute(sa.select(model.id).where(model.id == row_id).with_for_update())
+                await writer.execute(sa.select(column).where(column == value).with_for_update())
                 async with asyncio.timeout(10):
                     job = await self._run_job(job_id)
-            self.assertEqual(("pending", 0), (job.status, job.attempts), model.__name__)
+            self.assertEqual(("pending", 0), (job.status, job.attempts), column)
         async with self._balancer():
             self.assertEqual("succeeded", (await self._run_job(job_id)).status)
 

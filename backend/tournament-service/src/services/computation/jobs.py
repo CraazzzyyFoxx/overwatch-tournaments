@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-import sqlalchemy as sa
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -245,17 +244,6 @@ class ComputationJobsService:
         """The job, locked, while the attempt claimed at ``claimed_at`` still owns it; ``None`` once another one does."""
         job = await self.get_job(session, job_id, for_update=True)
         return job if job is not None and job.status == "running" and job.started_at == claimed_at else None
-
-    async def standings_due(self, session: AsyncSession, tournament_id: int) -> bool:
-        """Whether a committed change is not in the standings yet."""
-        state = models.TournamentRecalculationState
-        return bool(
-            await session.scalar(
-                sa.select(state.requested_generation > state.completed_generation).where(
-                    state.tournament_id == tournament_id
-                )
-            )
-        )
 
     async def recover_stale(self, session: AsyncSession) -> int:
         """Send a new message for every active job whose own one is gone; returns how many were stale.
