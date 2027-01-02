@@ -93,7 +93,9 @@ process as its Discord gateway session.
    `Cache-Control: private, no-store` on `/bff/*` responses that carry none, and caches the
    signed-out homepage for 30 s. Such a request reaches the frontend with only what is in the
    cache key: the cookies, the `?discipline=` and the crawler mark listed in the `owt_home_*` maps,
-   so a server component of `/` that reads another cookie needs a map there. Homepage renders go through
+   so a server component of `/` that reads another cookie needs a map there. nginx also compresses
+   everything the frontend sends (`compress: false` there) and keeps the build's `/_next/static`
+   files on disk, for tabs opened before a release too. Homepage renders go through
    the `frontend_home` upstream, capped at 16 concurrent per frontend replica, so a flood on
    `/` that gets past the cache cannot starve the rest of the site. It emits a JSON access log
    (`$uri` only — the WS token must never be logged) carrying `$limit_req_status`, which

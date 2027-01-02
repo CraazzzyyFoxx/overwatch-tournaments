@@ -1068,8 +1068,10 @@ services:
           # At 0.25 cpu it hits CFS throttling under a flood, i.e. the defence
           # fails before the thing it defends; limit_req/limit_conn shared zones
           # are also preallocated, so 64M cannot hold them plus body buffers.
-          cpus: '1.00'
-          # 256M OOM-killed workers in the 2026-09-30 homepage flood.
+          # 2.00 since it compresses the pages and scripts instead of the frontend.
+          cpus: '2.00'
+          # 256M OOM-killed workers in the 2026-09-30 homepage flood. A response
+          # being compressed holds ~0.3 MB, so 500 at once are ~150 MB.
           memory: 768M
         reservations:
           cpus: '0.25'
@@ -1101,8 +1103,9 @@ services:
       # nginx` goes quiet — Grafana is the consumer. Rotation is host-side and
       # must use copytruncate or follow up with `nginx -s reopen`.
       - ./logs/nginx:/var/log/nginx
-      # proxy caches (homepage, OG cards, /media, /_next/image): kept across
-      # container recreation, which every nginx.conf change triggers.
+      # proxy caches (homepage, OG cards, /media, /_next/image, /_next/static;
+      # ~7.8 GB at most, `max_size` in nginx.conf): kept across container
+      # recreation, which every nginx.conf change triggers.
       - nginx-cache:/var/cache/nginx
     # NGINX_CONF_SHA comes from the Makefile: a changed nginx.conf changes this
     # label, which is what makes `make prod-up` recreate nginx onto the new file.
