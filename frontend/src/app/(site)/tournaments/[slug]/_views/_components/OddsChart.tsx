@@ -19,6 +19,8 @@ export interface OddsLine {
 export interface OddsPoint {
   /** How many series had been played. */
   series: number;
+  /** The same, or half a step on where the bracket moved the chances and no series did. */
+  x: number;
   title: Readonly<Record<string, number>>;
 }
 
@@ -57,7 +59,7 @@ export default function OddsChart({
         {/* No `stroke`: recharts' `#ccc` default is what ChartContainer restyles to the themed border. */}
         <CartesianGrid vertical={false} strokeDasharray="3 3" />
         <XAxis
-          dataKey="series"
+          dataKey="x"
           type="number"
           domain={["dataMin", "dataMax"]}
           allowDecimals={false}
@@ -78,8 +80,10 @@ export default function OddsChart({
           content={
             <ChartTooltipContent
               labelFormatter={(_, payload) => {
-                const series = payload[0]?.payload.series;
-                return series === 0 ? t("start") : t("afterSeries", { count: series });
+                const point: OddsPoint | undefined = payload[0]?.payload;
+                if (!point) return null;
+                if (point.x !== point.series) return t("afterChange", { count: point.series });
+                return point.series === 0 ? t("start") : t("afterSeries", { count: point.series });
               }}
               formatter={(value, name, item) => (
                 <>

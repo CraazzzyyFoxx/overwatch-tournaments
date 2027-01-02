@@ -246,6 +246,28 @@ class OddsTests(GroupCase):
         body = await self.odds()
         self.assertEqual(("finished", [], None), (body["state"], body["steps"], body["turning_point"]))
 
+    async def test_finished_without_a_start_shows_the_line_it_kept(self) -> None:
+        """The odds waited for the playoff teams while the group was played."""
+        await self.store("waiting")
+        group = [await self.group_match(0, 1, scores=(2, 0)), await self.group_match(2, 3, scores=(2, 0))]
+        await self.store(start=False, generation=2)
+        await self.step(2, 0.5, 0.2, 0.2, 0.1)
+        last = await self.group_match(1, 0, scores=(2, 1))
+        await self.finish({0: 2, 1: 1, 2: 3, 3: 4})
+        body = await self.odds()
+        self.assertEqual(
+            ("finished", [(group, [0.5, 0.2, 0.2, 0.1]), ([last], [0.0, 1.0, 0.0, 0.0])]),
+            (body["state"], self.line(body)),
+        )
+        self.assertEqual({None}, {team["title_start"] for team in body["teams"]})
+        self.assertEqual((last, 0.2), (body["turning_point"]["encounter_id"], body["turning_point"]["before"]))
+
+        # A correction that leaves no step leaves nothing to show.
+        await self.change(
+            sa.update(models.EncounterTeam).where(models.EncounterTeam.encounter_id == group[0]).values(score=5)
+        )
+        self.assertEqual("none", await self.state())
+
     async def test_finished_without_a_start_shows_nothing(self) -> None:
         await self.play_group()
         await self.store("waiting")

@@ -55,15 +55,12 @@ class OddsService:
                 )
                 for team_id, place in rows
             ]
-            if not start or not teams:
-                return _without_numbers("none")
             champions = [team.team_id for team in teams if team.place == 1]
-            return TournamentOdds(
-                state="finished",
-                teams=teams,
-                updated_at=row.computed_at,
-                **await self._history(session, row, champion_id=champions[0] if len(champions) == 1 else None),
-            )
+            history = await self._history(session, row, champion_id=champions[0] if len(champions) == 1 else None)
+            # Odds that waited for the playoff teams until after the first result have steps and no start.
+            if not teams or not (start or history["steps"]):
+                return _without_numbers("none")
+            return TournamentOdds(state="finished", teams=teams, updated_at=row.computed_at, **history)
         if row.status == "failed":
             return _without_numbers("none")
         if row.status == "waiting":

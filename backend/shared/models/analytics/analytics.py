@@ -262,8 +262,8 @@ class AnalyticsTournamentOdds(db.Base):
 
 
 class AnalyticsTournamentOddsStep(db.Base):
-    """The title chances after each change of a tournament's confirmed results; the chances from before the first one are
-    ``AnalyticsTournamentOdds.start``.
+    """The title chances after each change of a tournament's confirmed results, and after what else moved them since; the
+    chances from before the first one are ``AnalyticsTournamentOdds.start``.
 
     Written with the odds row. A step holds the results it counts first, as they were counted: once one of them is
     corrected or taken back, the step and all later ones are wrong (``shared.domain.title_odds``).
@@ -277,9 +277,10 @@ class AnalyticsTournamentOddsStep(db.Base):
     )
     #: 1, 2, 3... without a gap.
     number: Mapped[int] = mapped_column(Integer(), primary_key=True, autoincrement=False)
-    #: The one its chances were computed from; a change that is no result moves it on.
+    #: The one its chances were computed from.
     generation: Mapped[int] = mapped_column(BigInteger(), nullable=False)
-    #: ``[{encounter_id, winner, teams, scores}]`` confirmed since the previous step, one or several.
+    #: ``[{encounter_id, winner, teams, scores}]`` confirmed since the previous step, one or several; none
+    #: when a pin, a seat or a setting moved the chances. Never two such steps in a row.
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), nullable=False)
     #: ``{team_id: title}`` of every team.
     title: Mapped[dict[str, float]] = mapped_column(JSONB(), nullable=False)

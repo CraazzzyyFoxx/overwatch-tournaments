@@ -5,7 +5,7 @@ tournament page shows how the chances moved and which match turned the tournamen
 
 | What | Where |
 | --- | --- |
-| A step per change of the confirmed results. A correction takes back the steps that counted the old result | `analytics.tournament_odds_step`, `services/live_odds.py` of analytics-service |
+| A step per change of the confirmed results. A correction takes back the steps that counted the old result: everything since becomes one step. A pin, a seat or a setting that moves the chances gets a step without results, credited to no match | `analytics.tournament_odds_step`, `services/live_odds.py` of analytics-service |
 | `steps` and `turning_point` in `GET /api/v1/tournaments/{id}/odds`, under the same rule as the chances: nothing while a prediction is open | `services/odds.py`, `domain/odds.py` of tournament-service |
 | A line chart in "Team chances" for the five teams that came closest to the title, with the turning point under it | `OddsHistory.tsx`, `OddsChart.tsx` |
 | The finish post in Discord names the match that turned the tournament | `services/notifications/finished.py`, `render/notifications.py` of discord-service |
@@ -23,7 +23,8 @@ tournament page shows how the chances moved and which match turned the tournamen
 
 1. After a confirmed series of a live tournament, within half a minute:
    `SELECT number, generation, jsonb_array_length(results) FROM analytics.tournament_odds_step WHERE tournament_id = <id> ORDER BY number`
-   has one more row, and its `generation` is that of `analytics.tournament_odds`.
+   has one more row, and its `generation` is that of `analytics.tournament_odds`. A later recalculation that changes no
+   chance raises only the latter.
 2. While predictions are open, the odds response has empty `steps` and no `turning_point`.
 
 ## Past tournaments have no line
@@ -42,5 +43,6 @@ There is no backfill. The plan loader reads a tournament as it is now, and the s
 
 ## Rollback
 
-Go back to the previous images. The table may stay: the old code does not read it. `alembic downgrade mixstart01` drops it
+Go back to the previous images, in any order: the new page shows the table without the chart while an older
+tournament-service answers it, also in tabs that stay open. The table may stay: the old code does not read it. `alembic downgrade mixstart01` drops it
 together with the steps, which cannot be computed again.

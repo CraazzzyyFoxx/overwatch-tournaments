@@ -131,6 +131,34 @@ describe("OddsHistory", () => {
     ]);
   });
 
+  it("gives a change without a series its own point between two series", async () => {
+    const steps = line([0.5, 0.5], [0.6, 0.4], [0.3, 0.7], [0.2, 0.8]);
+    steps[2].encounter_ids = [];
+    await render(steps);
+    expect(
+      container.querySelector("path.recharts-line-curve")?.getAttribute("d")?.match(/[ML]/g)
+    ).toHaveLength(4);
+
+    const chart = container.querySelector<SVGElement>("svg[role=application]");
+    const heard: (string | undefined)[] = [];
+    await act(async () => chart?.focus());
+    for (let step = 0; step < 4; step++) {
+      heard.push(container.querySelector(".recharts-tooltip-wrapper .font-medium")?.textContent);
+      await act(
+        async () =>
+          void chart?.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+          )
+      );
+    }
+    expect(heard).toEqual([
+      "Before the start",
+      "After 1 series",
+      "After 1 series, the bracket changed",
+      "After 2 series"
+    ]);
+  });
+
   it("draws five of thirty teams by their peak and says how far the others got", async () => {
     const start = Array.from({ length: 30 }, () => 1 / 30);
     const middle = start.map((_, index) => (index === 29 ? 0.4 : index === 7 ? 0.181 : 0.01));

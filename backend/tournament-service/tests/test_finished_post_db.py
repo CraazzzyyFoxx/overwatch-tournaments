@@ -169,7 +169,7 @@ class FinishedPostTests(EncounterLayerCase):
         self.assertEqual(self.tournament_id, post["payload"]["tournament_id"])
         self.assertEqual({"champion": "t0", "runner_up": "t1", "score": "3:2"}, await self.said())
 
-    async def keep_odds(self) -> None:
+    async def keep_odds(self, *, start: bool = True) -> None:
         """What the worker stored after the first semi-final; it has not run since."""
         odds = AnalyticsTournamentOddsRepository()
         title = {str(team_id): chance for team_id, chance in zip(self.teams, (0.5, 0.3, 0.0, 0.2), strict=True)}
@@ -181,7 +181,7 @@ class FinishedPostTests(EncounterLayerCase):
                     "generation": 1,
                     "status": "ready",
                     "teams": [],
-                    "start": {str(team_id): 0.25 for team_id in self.teams},
+                    "start": {str(team_id): 0.25 for team_id in self.teams} if start else None,
                 },
             )
             await odds.record_step(
@@ -205,6 +205,14 @@ class FinishedPostTests(EncounterLayerCase):
             },
             said,
         )
+
+    async def test_the_sentence_needs_no_chances_from_before_the_start(self) -> None:
+        await self.encounter(0, 2, scores=(2, 0))
+        await self.keep_odds(start=False)
+        await self.encounter(1, 0, scores=(2, 3), round_number=2)
+        await self.finish()
+        said = await self.said()
+        self.assertEqual(("t0", 0.5, 1.0), tuple(said[f"turning_{key}"] for key in ("team", "before", "after")))
 
     async def test_odds_that_fail_cost_the_post_only_their_sentence(self) -> None:
         async def fail(session, _tournament_id) -> None:

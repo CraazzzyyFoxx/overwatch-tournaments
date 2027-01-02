@@ -26,7 +26,8 @@ class TeamOdds(BaseModel):
 
 
 class OddsStep(BaseModel):
-    #: The series confirmed since the step before, one or several; empty for the start.
+    #: The series confirmed since the step before, one or several; empty for the start, and where a pin, a seat or a
+    #: setting moved the chances.
     encounter_ids: list[int]
     #: Team id -> its title chance, 0 to 1.
     title: dict[int, float]

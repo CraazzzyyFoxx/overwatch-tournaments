@@ -28,9 +28,10 @@ const COLORS = [
 
 function pointsOf(steps: readonly Schema<"tournament.OddsStep">[]): OddsPoint[] {
   let series = 0;
-  return steps.map((step) => {
+  return steps.map((step, index) => {
     series += step.encounter_ids.length;
-    return { series, title: step.title };
+    const changed = index > 0 && step.encounter_ids.length === 0;
+    return { series, x: changed ? series + 0.5 : series, title: step.title };
   });
 }
 

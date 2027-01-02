@@ -3313,7 +3313,8 @@ It is written until the first result is confirmed and then frozen, with the team
 bracket, played out again after each confirmed series. `generation` names the standings
 recalculation it was computed from, so an older run never replaces a newer one, and `start` keeps the
 chances from before the first series. `tournament_odds_step` keeps how the title chances moved: one row per change of the
-confirmed results, with the results it counts first, so that a corrected one takes its steps back.
+confirmed results, with the results it counts first, so that a corrected one takes its steps back, and a row without
+results where something else moved them.
 
 `player_anomaly` flags a suspicious performance and `anomaly_feedback` records the reviewer's
 verdict, unique per `(tournament, player, kind)` — a reviewed anomaly stays reviewed instead of

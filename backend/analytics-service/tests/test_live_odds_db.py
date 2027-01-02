@@ -313,7 +313,7 @@ async def _steps(session: AsyncSession, field: Field) -> list[Step]:
     ]
 
 
-def test_a_step_is_kept_per_change_of_the_results() -> None:
+def test_a_step_is_kept_per_change_and_only_results_are_credited_to_a_series() -> None:
     async def check(session) -> None:
         field, (a, _, c, _), drawn = await _group_of_four(session)
         await _register_model(session)
@@ -331,21 +331,45 @@ def test_a_step_is_kept_per_change_of_the_results() -> None:
             assert await _steps(session, field) == [(2, [(first.id, a)], await now())]
             one = await now()
 
-            # No result, other chances: the step follows, and there is still one.
-            last.best_of = 1
+            # A generation that moves nothing leaves nothing.
             await _tick(session, field)
-            assert await now() != one
-            assert await _steps(session, field) == [(3, [(first.id, a)], await now())]
-            one = await now()
+            assert await _steps(session, field) == [(2, [(first.id, a)], one)]
+
+            # No result, other chances: a step of its own, and the next such change replaces it.
+            for generation, best_of in ((4, 1), (5, 5)):
+                last.best_of = best_of
+                await _tick(session, field)
+                changed = await now()
+                assert changed != one
+                assert await _steps(session, field) == [(2, [(first.id, a)], one), (generation, [], changed)]
 
             # Two results before the next run are one step.
             await field.confirm(second, 2, 1)
             await field.confirm(third, 1, 1)
             await _tick(session, field)
             assert await _steps(session, field) == [
-                (3, [(first.id, a)], one),
-                (4, [(second.id, c), (third.id, None)], await now()),
+                (2, [(first.id, a)], one),
+                (5, [], changed),
+                (6, [(second.id, c), (third.id, None)], await now()),
             ]
+
+            # A correction keeps the change before it, or takes it along with the result it came after.
+            await reopen(session, second, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            steps = await _steps(session, field)
+            assert steps[:2] == [(2, [(first.id, a)], one), (5, [], changed)]
+            assert steps[2:] == [(7, [(third.id, None)], await now())]
+            await reopen(session, first, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            assert await _steps(session, field) == [(8, [(third.id, None)], await now())]
+
+            # Without a result only the change is left, and with it undone the start alone.
+            await reopen(session, third, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            assert await _steps(session, field) == [(9, [], await now())]
+            last.best_of = 3
+            await _tick(session, field)
+            assert await _steps(session, field) == []
 
     run_rolled_back(check)
 

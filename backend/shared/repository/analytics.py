@@ -285,25 +285,35 @@ class AnalyticsTournamentOddsRepository:
         """Keep ``title``, the chances computed from exactly ``results``. Call it only when :meth:`upsert` wrote the row
         of the same run: that row's lock and its generation guard the steps too.
 
-        Steps that counted a result differently go, and a new one covers every result since. Without a new result the
-        last step gets the chances; without any result there is no step, only the row's ``start``.
+        Steps that counted a result differently go, and a new one covers every result since. Chances that moved without
+        a new result (a pin, a seat, a setting) are no series' doing: they get a step without results, which the next
+        such change replaces.
         """
         step = models.AnalyticsTournamentOddsStep
         stored = await self.steps(session, tournament_id)
         standing = standing_steps(stored, results)
+        fresh = uncounted(standing, results)
+        if not fresh and standing and not standing[-1].results:
+            standing.pop()
         if len(standing) < len(stored):
             await session.execute(
                 sa.delete(step).where(step.tournament_id == tournament_id, step.number > len(standing))
             )
-        row = {"generation": generation, "title": title, "computed_at": sa.func.now()}
-        if fresh := uncounted(standing, results):
-            await session.execute(
-                sa.insert(step).values(tournament_id=tournament_id, number=len(standing) + 1, results=fresh, **row)
+        if not fresh:
+            odds = models.AnalyticsTournamentOdds
+            start = sa.select(odds.start).where(odds.tournament_id == tournament_id)
+            if title == (standing[-1].title if standing else await session.scalar(start)):
+                return
+        await session.execute(
+            sa.insert(step).values(
+                tournament_id=tournament_id,
+                number=len(standing) + 1,
+                generation=generation,
+                results=fresh,
+                title=title,
+                computed_at=sa.func.now(),
             )
-        elif standing:
-            await session.execute(
-                sa.update(step).where(step.tournament_id == tournament_id, step.number == len(standing)).values(**row)
-            )
+        )
 
 
 class AnalyticsMatchQualityRepository(BaseRepository[models.AnalyticsMatchQuality]):

@@ -15,7 +15,7 @@ __all__ = ("OddsPoint", "TurningPoint", "closed", "turning_point")
 class OddsPoint:
     #: Team id, as JSON keeps it -> the chance to win the tournament.
     title: Mapping[str, float]
-    #: What was confirmed since the point before.
+    #: What was confirmed since the point before; nothing when something else moved the chances.
     results: Sequence[Result] = ()
 
 

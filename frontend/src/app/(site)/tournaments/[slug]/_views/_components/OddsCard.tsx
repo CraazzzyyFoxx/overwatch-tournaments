@@ -64,13 +64,15 @@ export function OddsCard({ tournament }: Readonly<{ tournament: Tournament }>) {
   const finished = data.state === "finished";
   const sorted = [...rows].sort(byStanding);
   // One point is no line.
-  const told = data.steps.length > 1;
+  // An older tournament-service answers without them: during a rollback, and to a tab left open across one.
+  const { steps = [], turning_point: turn = null } = data;
+  const told = steps.length > 1;
   return (
     <OverviewSection title={t(finished && !told ? "finishedTitle" : "title")}>
       {told ? (
         <OddsHistory
-          steps={data.steps}
-          turn={data.turning_point}
+          steps={steps}
+          turn={turn}
           teamIds={sorted.map((row) => row.team_id)}
           teams={teams}
           finished={finished}

@@ -201,6 +201,13 @@ describe("OddsCard", () => {
     expect(heads()).toEqual(["Place", "Team", "Before the start"]);
   });
 
+  it("shows the table alone for an older server that sends no steps", async () => {
+    const { state, teams, updated_at } = odds("live", [live(1, 0.6, [1, 2]), live(2, 0.4, [1, 2])]);
+    await render({ state, teams, updated_at } as TournamentOdds);
+    expect(rows()).toHaveLength(2);
+    expect(container.querySelector("figure")).toBeNull();
+  });
+
   it("drops the numbers when a prediction opens, even if the new read fails", async () => {
     await render(odds("live", [live(1, 0.6, [1, 2]), live(2, 0.4, [1, 2])]));
     expect(container.textContent).toContain("60%");
