@@ -34,12 +34,12 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
+from shared.domain.bracket import BracketTemplate
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
 from shared.services.tournament.computation import BracketOperation, request_bracket_job
 from src import schemas
 from src.core import auth
-from src.domain.bracket import BracketTemplate
 from src.rpc._helpers import _dump, _identity, _path_int, _payload, _require_id, _run
 from src.schemas import individual_swiss as individual_swiss_schemas
 from src.services.admin.stage import stage_service

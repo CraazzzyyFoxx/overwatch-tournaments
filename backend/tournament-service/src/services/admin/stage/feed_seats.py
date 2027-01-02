@@ -11,11 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.core.flow_state import FINAL_STATUSES
+from shared.domain.bracket import BracketTemplate, placeholder_bracket, template_to_skeleton
+from shared.domain.flow.compute import ResultRow, compute_filter
 from shared.domain.flow.config import FilterNodeConfig, parse_node_config
-from src.domain.bracket import BracketTemplate, placeholder_bracket, template_to_skeleton
-from src.domain.flow.compute import ResultRow, compute_filter
-from src.domain.stage.seeds import bracket_seeds, collect_item_team_ids
-from src.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
+from shared.domain.stage.seeds import bracket_seeds, collect_item_team_ids
+from shared.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
 from src.services.admin.stage.base import StageServiceBase, _elimination_layout, _seat_sources
 from src.services.admin.stage.bracket import _seed_counts
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES

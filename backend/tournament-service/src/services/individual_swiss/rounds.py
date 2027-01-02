@@ -19,6 +19,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.domain.best_of import best_of_config, resolve_best_of
 from shared.domain.encounter_naming import build_encounter_name
 from shared.domain.roster import PlayerRoster
 from shared.messaging.rpc import request_rpc
@@ -29,7 +30,6 @@ from shared.services.flow_queries import stage_node_status
 from shared.services.roster import roster_engine
 from shared.services.team_format import tournament_slot_shape
 from src.core.broker import optional_broker
-from src.domain.admin.best_of import best_of_config, resolve_best_of
 from src.domain.individual_swiss import (
     PoolError,
     PoolPlayer,

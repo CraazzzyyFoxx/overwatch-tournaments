@@ -1,8 +1,8 @@
 """Raw match-log MVP dominance.
 
-Performance v2 ``impact`` measures *outperformance vs the pre-match win
-expectation* — it deliberately gives little credit to a strong player who wins
-"as expected" on a favoured team. That misses a textbook under-ranked profile:
+Player strength compares a player with everyone who had *the same map result* —
+it deliberately gives little credit to a strong player among other strong
+winners. That misses a textbook under-ranked profile:
 a player who consistently tops the raw per-match scoreboard (the match log's
 ``impact_rank``, i.e. "MVP place") well above their division.
 
@@ -16,10 +16,8 @@ score is 1.0 for a player who is always match MVP, ~0.5 for a median player and
 0.0 for a player who is always last. ``lobby_size`` counts the players that have
 a rank in that match: unscored players (no hero class, too little playtime, no
 baselines) carry no ``impact_rank`` and are not part of the lobby. It is
-consumed by the smurf detector (flag a consistent raw dominator) and as a
-secondary lift for the Shift v2 individual modifier (so such a player actually
-moves, not only gets flagged) — both only once the player has
-:data:`MVP_MIN_MATCHES` logged matches.
+consumed as a secondary lift for the Shift v2 individual modifier, only once
+the player has :data:`MVP_MIN_MATCHES` logged matches.
 """
 
 from __future__ import annotations
@@ -35,7 +33,7 @@ from shared.repository.stats_queries import player_lines, stat_value
 
 __all__ = ("MVP_MIN_MATCHES", "compute_mvp_dominance", "dominance_from_impact_ranks")
 
-# A dominance mean over fewer logged matches is noise: both consumers treat it as neutral below this count.
+# A dominance mean over fewer logged matches is noise: its consumer treats it as neutral below this count.
 MVP_MIN_MATCHES: int = 5
 
 

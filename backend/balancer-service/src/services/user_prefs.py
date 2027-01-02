@@ -39,13 +39,13 @@ class UserMixPrefsService:
         role_settings: Mapping[str, Mapping[str, float]] | None,
         max_result_variants: int | None,
         open_slot_settings: Mapping[str, float] | None,
-        points_per_win: int | None,
+        points_by_discipline: Mapping[str, int],
         rating_mode: str,
         hero_ban_presets: Mapping[str, str],
         formation_defaults: Mapping[str, Mapping[str, Any]],
         mix_rules: Mapping[str, Any] | None,
     ) -> UserBalancerConfig:
-        """Replace the account's settings, splitting them the way the row stores them.
+        """Replace the account's settings, splitting them the way the row stores them. The caller commits.
 
         ``config_json`` is the solver-override blob itself, not a translation of
         one: ``CustomGameService.balance`` passes it straight through. So an
@@ -56,7 +56,8 @@ class UserMixPrefsService:
         recognise can ever be persisted into its input.
 
         Points and rating mode are columns beside the solver blob.
-        Zero points stores as NULL, the single spelling of "off".
+        ``points_by_discipline`` alone is a patch, the games whose number changes: a mix page writes the same map
+        (``CustomGameService.set_points_per_win``), and an old settings tab must not bring back what it once read.
         The per-game ban defaults are a column of their own: they are not solver input.
         The per-game formation defaults are a column of their own as well.
         """
@@ -72,20 +73,12 @@ class UserMixPrefsService:
         payload = normalize_config_payload({key: value for key, value in raw.items() if value is not None})
         fields: dict[str, Any] = {
             "config_json": payload,
-            "points_per_win": points_per_win or None,
             "rating_mode": rating_mode,
             "hero_ban_presets": dict(hero_ban_presets),
             "formation_defaults": {code: dict(value) for code, value in formation_defaults.items()},
         }
-        config = await self.get(session, user_id)
-        if config is None:
-            config = await self.configs.create(session, UserBalancerConfig(user_id=user_id, **fields))
-        else:
-            await self.configs.update_fields(session, config, fields)
-        await session.commit()
-        # expire_on_commit=False keeps attributes (incl. the flushed PK) live after
-        # commit, so no refresh round-trip is needed.
-        return config
+        config = await self.configs.set_points(session, user_id, points_by_discipline)
+        return await self.configs.update_fields(session, config, fields)
 
 
 user_mix_prefs_service = UserMixPrefsService()

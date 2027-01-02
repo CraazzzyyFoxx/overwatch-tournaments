@@ -322,6 +322,7 @@ export function MixRoom({ initialGame, lobbyIndex }: Readonly<{ initialGame: Cus
           starting: mix.startMatch.isPending,
           onRecord: (outcome) => mix.recordOutcome.mutate({ outcome, lobbyIndex }),
           recording: mix.recordOutcome.isPending,
+          onSetPoints: game.host_user_id === currentUserId ? (points) => mix.setPointsPerWin.mutateAsync(points) : null,
           onNextMapChange: (mapId) => mix.setNextMap.mutate({ lobbyIndex, mapId }),
           settingNextMap: mix.setNextMap.isPending
         }}

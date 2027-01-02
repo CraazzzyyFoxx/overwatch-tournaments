@@ -12,10 +12,8 @@ from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.domain.encounter_naming import build_encounter_name_from_ids
-from shared.domain.flow.config import FilterNodeConfig, parse_node_config
-from src.domain.admin.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
-from src.domain.bracket import (
+from shared.domain.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
+from shared.domain.bracket import (
     BracketSkeleton,
     BracketTemplate,
     generate_bracket,
@@ -25,10 +23,12 @@ from src.domain.bracket import (
     template_to_skeleton,
     validate_template,
 )
-from src.domain.bracket.swiss import SwissThresholds, projected_status_count
-from src.domain.stage.seeds import collect_item_team_ids
-from src.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
-from src.domain.stage.seeds import resolve_seeds as _resolve_seeds
+from shared.domain.bracket.swiss import SwissThresholds, projected_status_count
+from shared.domain.encounter_naming import build_encounter_name_from_ids
+from shared.domain.flow.config import FilterNodeConfig, parse_node_config
+from shared.domain.stage.seeds import collect_item_team_ids
+from shared.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
+from shared.domain.stage.seeds import resolve_seeds as _resolve_seeds
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import (
     BRACKET_STAGE_TYPES,
@@ -329,7 +329,7 @@ class StageBracketMixin(StageServiceBase):
         stage.bracket_template = template.model_dump(mode="json")
         # A drawn bronze is the stage's third-place match: pre-game offers its own scope by this flag.
         stage.third_place_match = bool(template_to_skeleton(template).third_place_ids)
-        await self._finish_structure_write(session, stage, notify=True, commit=True, schedule_standings=False)
+        await self._finish_structure_write(session, stage, notify=True, commit=True, schedule_standings=True)
         return await self.get_bracket_template(session, stage_id)
 
     async def clear_bracket_template(self, session: AsyncSession, stage_id: int) -> dict:
@@ -338,7 +338,7 @@ class StageBracketMixin(StageServiceBase):
         await self._lock_stage(session, stage_id)
         await self._assert_no_encounters(session, stage_id)
         stage.bracket_template = None
-        await self._finish_structure_write(session, stage, notify=True, commit=True, schedule_standings=False)
+        await self._finish_structure_write(session, stage, notify=True, commit=True, schedule_standings=True)
         return await self.get_bracket_template(session, stage_id)
 
     async def _bracket_seed_counts(

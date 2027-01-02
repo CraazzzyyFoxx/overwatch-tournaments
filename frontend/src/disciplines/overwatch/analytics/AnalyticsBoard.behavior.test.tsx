@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
 import type { SlotProps } from "@/disciplines/types";
 import { OW_METADATA } from "@/test/discipline-metadata";
-import type { AlgorithmAnalytics, TournamentAnalytics } from "@/types/analytics.types";
+import type { AlgorithmAnalytics, PerformanceV2, TournamentAnalytics } from "@/types/analytics.types";
 
 import AnalyticsBoard from "./AnalyticsBoard";
 
@@ -34,7 +34,8 @@ const api = vi.hoisted(() => ({
   getAlgorithms: vi.fn(),
   getAnalytics: vi.fn(),
   getPerformanceV2: vi.fn(),
-  getStandingsDistribution: vi.fn()
+  getStandingsDistribution: vi.fn(),
+  getPlayerExplanation: vi.fn()
 }));
 vi.mock("@/services/analytics.service", () => ({ default: api }));
 vi.mock("@/hooks/usePermissions", () => ({
@@ -85,12 +86,12 @@ async function settle() {
   }
 }
 
-function board(tournamentId: number, workspaceId: number, canSeeFlags: boolean) {
+function board(tournamentId: number, workspaceId: number, canSeeFlags: boolean, canReadV2: boolean) {
   const props: SlotProps["analytics"] = {
     tournamentId,
     workspaceId,
     metadata: OW_METADATA,
-    canReadV2: false,
+    canReadV2,
     canUpdate: false,
     canSeeFlags,
     ended: true,
@@ -111,11 +112,17 @@ function board(tournamentId: number, workspaceId: number, canSeeFlags: boolean) 
   );
 }
 
-async function render(tournamentId: number, workspaceId: number, query: string, canSeeFlags = false) {
+async function render(
+  tournamentId: number,
+  workspaceId: number,
+  query: string,
+  canSeeFlags = false,
+  canReadV2 = false
+) {
   nav.params = new URLSearchParams(query);
   await act(async () => {
     root ??= createRoot(container);
-    root.render(board(tournamentId, workspaceId, canSeeFlags));
+    root.render(board(tournamentId, workspaceId, canSeeFlags, canReadV2));
   });
   await settle();
 }
@@ -239,6 +246,60 @@ describe("Overwatch analytics board", () => {
     expect(container.textContent).toContain(standings.sortWatch);
     await render(TOURNAMENT, 910_000, `${query}&view=table`, true);
     expect(container.querySelector("table")?.textContent).toContain(colFlags);
+  });
+
+  it("shows a player's strength with its precision, and names the stats behind it", async () => {
+    const { teams } = MAIN.input_old_wire.analytics.body;
+    const player = [...teams].sort((left, right) => (left.placement ?? 99) - (right.placement ?? 99))[0].players[0];
+    const strength: PerformanceV2 = {
+      id: 1,
+      tournament_id: TOURNAMENT,
+      player_id: player.id,
+      algorithm_id: 9,
+      impact_score: 81.4,
+      raw_value: 1.2,
+      confidence: 0.571,
+      log_coverage: 1,
+      local_mean: 0,
+      local_std: 1,
+      local_residual: 1.2,
+      local_zscore: 1.2,
+      local_percentile: 88,
+      local_reference_n: 12,
+      local_band_min_div: null,
+      local_band_max_div: null,
+      top_features: null
+    };
+    api.getAlgorithms.mockResolvedValue(MAIN.input_old_wire.algorithms.body);
+    api.getPerformanceV2.mockResolvedValue([strength]);
+    api.getStandingsDistribution.mockResolvedValue([]);
+    api.getPlayerExplanation.mockResolvedValue({
+      algorithm_id: 9,
+      entity_id: player.id,
+      entity_kind: "player",
+      tournament_id: TOURNAMENT,
+      base_value: 0,
+      contributions: [
+        { feature: "final_blows", shap: 0.9, value: null },
+        { feature: "opp_avg_mu", shap: -0.4, value: 23.1 }
+      ]
+    });
+
+    await render(TOURNAMENT, 910_000, `tournamentId=${TOURNAMENT}&algorithm=2&view=table`, false, true);
+    const { colImpact, precisionTitle } = messages.analytics.standings;
+    const table = container.querySelector("table");
+    expect(table?.textContent).toContain(colImpact);
+    const precision = table?.querySelector(`[title="${precisionTitle}"]`);
+    expect(precision?.textContent).toBe("57%");
+    expect(precision?.parentElement?.textContent).toContain("81");
+
+    act(() => table?.querySelector<HTMLElement>(`button[aria-label="${messages.analytics.explanation.trigger}"]`)?.click());
+    await settle();
+    // A stat of the catalogue by its name; a row from before the recompute names none.
+    const lines = Array.from(document.querySelectorAll("li"), (line) => line.textContent ?? "");
+    expect(lines.some((line) => line.startsWith(messages.matches.stat.finalBlows))).toBe(true);
+    expect(lines.some((line) => line.startsWith(messages.analytics.explanation.otherFeature))).toBe(true);
+    expect(document.body.textContent).not.toContain("opp_avg_mu");
   });
 
   it("explains a figure on a tap, which neither hovers nor focuses it", async () => {

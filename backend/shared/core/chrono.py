@@ -5,7 +5,7 @@ Ids follow creation, not play, so the id alone never orders tournaments in time.
 `*(c.desc() for c in tournament_chrono_key())`.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 
 import sqlalchemy as sa
@@ -19,6 +19,7 @@ from shared.models.tournament.tournament import Tournament
 __all__ = (
     "ChronoKey",
     "ChronoRow",
+    "chrono_days",
     "chrono_sort_key",
     "last_maps",
     "played_at_expr",
@@ -61,6 +62,14 @@ def chrono_sort_key(row: ChronoRow) -> ChronoKey:
     """Python mirror of `tournament_chrono_key()`."""
     start = row.start_date or row.created_at
     return (start, row.end_date or start, row.id)
+
+
+def chrono_days(row: ChronoRow) -> tuple[date, date | None]:
+    """The tournament's first and last day (UTC); ``None``: it has no end date. One is over before another starts when its
+    last day is before the other's first: an end date is often the midnight its last day begins with."""
+    start, end, _ = chrono_sort_key(row)
+    last = None if row.end_date is None else max(start, end).astimezone(UTC).date()
+    return start.astimezone(UTC).date(), last
 
 
 def last_maps() -> sa.Subquery:

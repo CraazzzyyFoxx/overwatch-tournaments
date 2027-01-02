@@ -9,7 +9,6 @@ Writes go through the caller's session; nothing here commits.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Collection
 
 import sqlalchemy as sa
@@ -19,7 +18,6 @@ from shared.models.tournament.stage import SwissBye, SwissStoppedScope
 from shared.repository import SwissByeRepository, SwissStoppedScopeRepository
 
 __all__ = (
-    "bye_rounds_by_scope",
     "clear_swiss_byes",
     "clear_swiss_scope_stopped",
     "mark_swiss_scope_stopped",
@@ -38,23 +36,6 @@ _stopped = SwissStoppedScopeRepository()
 async def swiss_bye_team_ids(session: AsyncSession, stage_id: int, stage_item_id: int | None) -> list[int]:
     """Every team that had a bye in the scope, once per bye, oldest first."""
     return await _byes.team_ids(session, stage_id, stage_item_id)
-
-
-async def bye_rounds_by_scope(
-    session: AsyncSession, stage_ids: Collection[int]
-) -> dict[Scope, list[tuple[int, int | None]]]:
-    """Each group's (team, round) byes. Legacy byes have no round number."""
-    if not stage_ids:
-        return {}
-    result = await session.execute(
-        sa.select(SwissBye.stage_id, SwissBye.stage_item_id, SwissBye.team_id, SwissBye.round).where(
-            SwissBye.stage_id.in_(stage_ids)
-        )
-    )
-    rounds: defaultdict[Scope, list[tuple[int, int | None]]] = defaultdict(list)
-    for stage_id, stage_item_id, team_id, round_number in result:
-        rounds[(stage_id, stage_item_id)].append((team_id, round_number))
-    return dict(rounds)
 
 
 async def record_swiss_bye(

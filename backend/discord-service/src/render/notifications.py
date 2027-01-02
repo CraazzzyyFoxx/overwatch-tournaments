@@ -37,7 +37,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -46,6 +46,7 @@ from shared.services.notifications import NOTIFICATION_KINDS
 from src.discipline_look import DisciplineLook
 from src.interactions.actions import registration_target
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard, DiscordLinkButton
+from src.render.session import day_label
 from src.ui import AMBER, BLUE, GREEN, RED, TEAL, emoji
 
 __all__ = ("DELIVERABLE_KINDS", "TEMPLATES", "deep_link_path", "render_discord")
@@ -70,6 +71,9 @@ _COLORS: dict[str, int] = {
     "registration.opened": TEAL,
     "registration.invite": TEAL,
     "workspace.created": BLUE,
+    "profile.duplicate": AMBER,
+    "profile.merge_confirm": AMBER,
+    "profile.merge_requested": AMBER,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
     "encounter.on_air": AMBER,
@@ -77,6 +81,7 @@ _COLORS: dict[str, int] = {
     "tournament.finished": GREEN,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
+    "mix.soon": AMBER,
     "tournament.tomorrow": TEAL,
     "check_in.closing": AMBER,
     "encounter.soon": AMBER,
@@ -188,6 +193,12 @@ _UPLOAD_LOGS = {
     "en": "Upload the files in the match room. One file per map is enough.",
 }
 
+#: ``profile.merge_requested``: who agreed, by ``confirmed_by_both``.
+_MERGE_CONFIRMATION = {
+    "ru": {True: "Подтверждено с обоих входов", False: "У второго профиля нет своего входа"},
+    "en": {True: "Confirmed from both sign-ins", False: "The other profile has no sign-in of its own"},
+}
+
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
 #: kind's label from the workspace admin screen, or for a favourites kind who
 #: did what (its sentence then names the players, or their place); every kind in
@@ -258,6 +269,24 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Создано сообщество **{workspace_name}**. Проверьте его, чтобы оно появилось в каталоге.",
             ("**Адрес:** {workspace_slug}", "**Владелец:** {owner_name}"),
         ),
+        "profile.duplicate": (
+            "Это тоже вы?",
+            "**{battle_tag}** уже есть в другом профиле. Отвечайте «да», только если профиль ваш: вход станет общим. "
+            "Вопрос ждёт на сайте, в колокольчике.",
+            ("**Профиль:** {player_name}", "**Турниров там:** {tournaments}", "**Последний:** {last_played}"),
+        ),
+        "profile.merge_confirm": (
+            "{player_name} просит объединить ваши профили",
+            "Там вошли через Battle.net как **{battle_tag}**, этот ник указан и у вас. Отвечайте «да», только если оба "
+            "профиля ваши: вход станет общим. Вопрос ждёт на сайте, в колокольчике.",
+            (),
+        ),
+        "profile.merge_requested": (
+            "Просьба объединить профили",
+            "**{player_name}** просит объединить свой профиль с профилем **{other_player_name}**. "
+            "Проверьте, что это один человек.",
+            ("**BattleTag в обоих:** {battle_tag}", "{confirmation}"),
+        ),
         "check_in.opened": (
             "Чек-ин открыт",
             "Открыт чек-ин на **{tournament_name}** — подтвердите участие.",
@@ -312,6 +341,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Драфт начался",
             "Вы капитан в лобби {lobby} микса **{mix_name}**: драфт начался, выбирайте в свой ход.",
             (),
+        ),
+        "mix.soon": (
+            "Микс скоро начнётся",
+            "Микс **{mix_name}** скоро начнётся, вы в составе.",
+            ("**Начало:** {scheduled_at}",),
         ),
     },
     "en": {
@@ -381,6 +415,24 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "**{workspace_name}** was created. Review it so it can appear in the directory.",
             ("**Address:** {workspace_slug}", "**Owner:** {owner_name}"),
         ),
+        "profile.duplicate": (
+            "Is this you too?",
+            "**{battle_tag}** is already in another profile. Say yes only if that profile is yours: you will share one "
+            "sign-in. The question is on the site, in the bell.",
+            ("**Profile:** {player_name}", "**Tournaments there:** {tournaments}", "**Last one:** {last_played}"),
+        ),
+        "profile.merge_confirm": (
+            "{player_name} asks to merge your profiles",
+            "They signed in with Battle.net as **{battle_tag}**, and your profile lists the same BattleTag. Say yes "
+            "only if both profiles are yours: they will share one sign-in. The question is on the site, in the bell.",
+            (),
+        ),
+        "profile.merge_requested": (
+            "Profile merge requested",
+            "**{player_name}** asks to merge their profile with **{other_player_name}**. "
+            "Check that they are the same person.",
+            ("**BattleTag in both:** {battle_tag}", "{confirmation}"),
+        ),
         "check_in.opened": (
             "Check-in opened",
             "Check-in for **{tournament_name}** is open — confirm you are playing.",
@@ -439,6 +491,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "You captain lobby {lobby} of **{mix_name}**: the draft has started — pick on your turn.",
             (),
         ),
+        "mix.soon": (
+            "Mix starts soon",
+            "**{mix_name}** starts soon, and you are in it.",
+            ("**Starts:** {scheduled_at}",),
+        ),
     },
 }
 
@@ -462,6 +519,9 @@ _HEADING_EMOJI: dict[str, str] = {
     "registration.opened": "join",
     "registration.invite": "join",
     "workspace.created": "info",
+    "profile.duplicate": "warn",
+    "profile.merge_confirm": "warn",
+    "profile.merge_requested": "warn",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
     "encounter.on_air": "live",
@@ -469,6 +529,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "tournament.finished": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
+    "mix.soon": "clock",
     "tournament.tomorrow": "clock",
     "check_in.closing": "clock",
     "encounter.soon": "vs",
@@ -512,10 +573,13 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "tournament": "Открыть турнир",
         "sign_up": "Записаться",
         "workspace": "Открыть сообщество",
+        "answer": "Ответить на сайте",
+        "merge": "Открыть объединение",
         "match_room": "Комната матча",
         "pick_ban": "Бан-пик",
         "match": "Матч",
         "mix_room": "Комната лобби",
+        "mix": "Открыть микс",
         "calendar": "В календарь",
         "profile": "Профиль",
     },
@@ -525,10 +589,13 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "tournament": "Open tournament",
         "sign_up": "Sign up",
         "workspace": "Open community",
+        "answer": "Answer on the site",
+        "merge": "Open the merge",
         "match_room": "Match room",
         "pick_ban": "Pick-ban",
         "match": "Match",
         "mix_room": "Lobby room",
+        "mix": "Open the mix",
         "calendar": "Add to calendar",
         "profile": "Profile",
     },
@@ -610,7 +677,7 @@ _MATCH_KINDS = frozenset({"encounter.scheduled", "encounter.soon"})
 _MIX_ROOM_KINDS = frozenset({"mix.ban_room_opened", "mix.draft_started"})
 
 
-def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
+def deep_link_path(kind: str, payload: Mapping[str, Any], *, notification_id: int | None = None) -> str | None:
     """Where the message points, or ``None`` when the kind has no destination.
 
     ``ponytail:`` these paths are duplicated by hand from
@@ -625,8 +692,20 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         if isinstance(custom_game_id, int) and isinstance(lobby, str) and lobby in tuple(LOBBY_LETTERS):
             return f"/balancer/mix/{custom_game_id}/lobby/{lobby}"
         return None
+    if kind == "mix.soon":
+        custom_game_id = payload.get("custom_game_id")
+        return f"/balancer/mix/{custom_game_id}" if isinstance(custom_game_id, int) else None
     if kind == "workspace.created":
         return f"/admin/workspaces/{payload['workspace_id']}"
+    if kind in ("profile.duplicate", "profile.merge_confirm"):
+        # The bell, where the answer is given, has no address of its own; this one also asks a guest to sign in.
+        return "/?settings=profile"
+    if kind == "profile.merge_requested":
+        person = f"/admin/people/{payload['player_id']}"
+        # The merge checks the request itself, so without its id there is only the person to show.
+        if notification_id is None:
+            return person
+        return f"{person}?merge={payload['other_player_id']}&request={notification_id}"
     tournament_id = payload.get("tournament_id")
     if not isinstance(tournament_id, int):
         return None
@@ -646,8 +725,14 @@ def _destination(kind: str) -> str:
         return "sign_up"
     if kind == "workspace.created":
         return "workspace"
+    if kind in ("profile.duplicate", "profile.merge_confirm"):
+        return "answer"
+    if kind == "profile.merge_requested":
+        return "merge"
     if kind in _MIX_ROOM_KINDS:
         return "mix_room"
+    if kind == "mix.soon":
+        return "mix"
     if kind in _PARTICIPANTS_KINDS:
         return "participants"
     return "pregame" if kind in _PREGAME_KINDS else "tournament"
@@ -721,6 +806,9 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
         if isinstance(value, str):
             if key in _DATE_KEYS:
                 fields[key] = _timestamp(value)
+            elif key == "last_played":
+                # A calendar day, so text: Discord would move a timestamp to the reader's timezone.
+                fields[key] = day_label(date.fromisoformat(value), locale, year=True)
             else:
                 fields[key] = _escape(_clip(value.strip(), _REASON_LIMIT if key == "reason" else _NAME_LIMIT))
         else:
@@ -734,6 +822,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
     if kind == "team_invite.answered":
         answer = str(payload.get("answer", ""))
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
+    if kind == "profile.merge_requested":
+        fields["confirmation"] = _MERGE_CONFIRMATION[locale][payload["confirmed_by_both"]]
     if kind == "team_invite.received":
         fields["slot"] = _slot(payload, locale, look)
     if "mvp_place" in payload:
@@ -869,6 +959,7 @@ def render_discord(
     image_url: str | None = None,
     personal: bool = False,
     public: bool = True,
+    notification_id: int | None = None,
 ) -> DiscordCard:
     """The card for one notification, in ``locale``.
 
@@ -879,7 +970,8 @@ def render_discord(
     DM: it adds the small button that opens its reader's way to switch Discord
     DMs off -- a channel post has no single reader. Without ``public`` (the
     tournament or its community is hidden) there is no calendar button: a
-    calendar app has no login, so that feed answers it 404.
+    calendar app has no login, so that feed answers it 404. ``notification_id``
+    is the inbox row behind a DM, for a link that has to name it.
 
     An unknown locale falls back to ``ru`` (the platform default) rather than
     failing a delivery over a settings value; an unknown *kind* raises, because
@@ -927,7 +1019,7 @@ def render_discord(
         onward = _scheduled_links(payload, base, labels, personal=personal)
     else:
         onward = []
-        path = deep_link_path(kind, payload)
+        path = deep_link_path(kind, payload, notification_id=notification_id)
         if path is not None:
             onward.append(DiscordLinkButton(label=labels[_destination(kind)], url=f"{base}{path}", emoji="link"))
         if kind == "tournament.tomorrow" and public:

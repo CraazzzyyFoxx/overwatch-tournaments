@@ -10,6 +10,7 @@ import OverviewRecentEncounters from "@/app/(site)/users/components/overview/Ove
 import OverviewCareerList from "@/app/(site)/users/components/overview/OverviewCareerList";
 import OverviewTeammatesSynergy from "@/app/(site)/users/components/overview/OverviewTeammatesSynergy";
 import OverviewRivals from "@/app/(site)/users/components/overview/OverviewRivals";
+import OverviewMixes from "@/app/(site)/users/components/overview/OverviewMixes";
 import CharacterStatsTable from "@/components/profile/CharacterStatsTable";
 import ProfileWidget from "@/components/profile/ProfileWidget";
 import OverviewAchievementsPreview from "@/app/(site)/users/components/overview/OverviewAchievementsPreview";
@@ -248,6 +249,10 @@ const UserOverviewPage = ({ profile, tournamentId, user, scope, discipline, axis
           <RoleSplitSection {...section} profile={profile} />
         </Suspense>
         <CareerSection user={user} userSlug={userSlug} discipline={discipline} axis={axis} />
+        {/* Nothing while it loads: most players have no mixes. */}
+        <Suspense fallback={null}>
+          <OverviewMixes {...section} />
+        </Suspense>
         <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
           <AchievementsSection user={user} userSlug={userSlug} scope={scope} discipline={discipline} />
         </Suspense>

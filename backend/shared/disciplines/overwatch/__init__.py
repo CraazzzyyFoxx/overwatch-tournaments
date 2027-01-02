@@ -10,6 +10,7 @@ from shared.disciplines.overwatch.ladder import NATIVE_LADDER
 from shared.disciplines.overwatch.play_words import PLAY_WORDS
 from shared.disciplines.overwatch.stats import EVENT_TYPES, STAT_DEFS
 from shared.disciplines.overwatch.sub_role_weights import SUB_ROLE_MODELS
+from shared.disciplines.overwatch.underrated import answered_estimate
 from shared.disciplines.spec import (
     DimensionSpec,
     DisciplineSpec,
@@ -128,7 +129,7 @@ async def _achievement_eligible_keys(
 
 
 def _analytics() -> AnalyticsExports:
-    # Imported on call: the package loads pandas, scikit-learn, LightGBM and XGBoost, which a service that never runs
+    # Imported on call: the package loads pandas and scikit-learn, which a service that never runs
     # analytics must not pay for. The module itself is the exports object.
     from shared.disciplines.overwatch import analytics
 
@@ -261,6 +262,7 @@ SPEC = DisciplineSpec(
     achievement_eligible_keys=_achievement_eligible_keys,
     character_leaderboard=True,
     analytics=_analytics,
+    answered_estimate=answered_estimate,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,
     sub_role_models=SUB_ROLE_MODELS,

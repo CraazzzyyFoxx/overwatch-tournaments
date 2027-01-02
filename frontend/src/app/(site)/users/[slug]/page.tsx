@@ -32,6 +32,7 @@ import ProfileGameTabs from "@/app/(site)/users/components/shared/ProfileGameTab
 import ProfileGameData from "@/app/(site)/users/components/shared/ProfileGameData";
 import ProfileNotPlayed from "@/app/(site)/users/components/shared/ProfileNotPlayed";
 import { blockGameOf, orderPlayerGames } from "@/app/(site)/users/components/shared/profile-games";
+import { MixesCard, readMixRecord } from "@/app/(site)/users/components/overview/OverviewMixes";
 import { tournamentOptions } from "@/app/(site)/users/components/shared/list-utils";
 import { UsersMissingGrid } from "@/app/(site)/users/components/shared/UsersMissingGrid";
 import ProfileScopeUnavailable from "@/app/(site)/users/components/shared/ProfileScopeUnavailable";
@@ -494,8 +495,45 @@ const resolveTabContent = ({
 };
 
 /**
+ * The player's mixes in the page's game, or under "all games" in each of the area's they played one in; `unread` when
+ * a game's could not be read, and nobody can say they played none.
+ */
+const readMixRecords = async (userId: number, view: ProfileView) => {
+  const codes = view.game === null ? (view.init.disciplines ?? []).map((entry) => entry.code) : [view.game];
+  const reads = await Promise.allSettled(codes.map((code) => readMixRecord(userId, code, view.scope)));
+  return {
+    mixes: codes.flatMap((code, index) => {
+      const read = reads[index];
+      return read.status === "fulfilled" && read.value ? [{ code, record: read.value }] : [];
+    }),
+    unread: reads.some((read) => read.status === "rejected")
+  };
+};
+
+/**
+ * No tournament at all to show — a league or one still in progress counts, though its final placement (and therefore
+ * `tournaments_count`) does not exist yet. The tabs about the game itself need none.
+ */
+const isEmptyCareer = (profile: UserProfile, activeTab: UserTab) =>
+  profile.tournaments.length === 0 && activeTab !== "sessions" && activeTab !== "ladder";
+
+/** The tab while the profile body reads: its content, except where the body will have none, so nothing of it is read. */
+const PendingTab = async ({
+  userAndProfile,
+  activeTab,
+  fallback,
+  children
+}: {
+  userAndProfile: Promise<UserAndProfile>;
+  activeTab: UserTab;
+  fallback: React.ReactNode;
+  children: React.ReactNode;
+}) => (isEmptyCareer((await userAndProfile).profile, activeTab) ? fallback : children);
+
+/**
  * The profile body: the tab strip (with its count badges), or — for a player with no tournament in view — one
- * panel: the empty career under "all games", "{player} never played {game}" under a game (spec §6.6).
+ * panel: the empty career under "all games", "{player} never played {game}" under a game (spec §6.6). Whoever played
+ * mixes has those over the panel; they are read before either is drawn, so nothing moves once it is.
  */
 const ProfileBody = async ({
   userAndProfile,
@@ -510,17 +548,36 @@ const ProfileBody = async ({
 }) => {
   const { user, profile, game } = await userAndProfile;
 
-  const showLadder = await hasLadder(userAndProfile, view);
-  // Any tournament at all — including a league or one still in progress, whose
-  // final placement (and therefore `tournaments_count`) does not exist yet. The
-  // tabs about the game itself need none.
-  const needsTournaments = activeTab !== "sessions" && activeTab !== "ladder";
-  const empty =
-    profile.tournaments.length > 0 || !needsTournaments ? null : view.game === null ? (
-      <UserProfileEmpty name={user.name} />
-    ) : (
-      <ProfileNotPlayed player={user.name} game={gameNameOf(view, view.game)} />
-    );
+  const isEmpty = isEmptyCareer(profile, activeTab);
+  const [showLadder, { mixes, unread }] = await Promise.all([
+    hasLadder(userAndProfile, view),
+    isEmpty ? readMixRecords(user.id, view) : { mixes: [], unread: false }
+  ]);
+  const empty = isEmpty ? (
+    <>
+      {mixes.length > 0 ? (
+        <div className="aqt-player mx-auto flex w-full max-w-md flex-col gap-3.5">
+          {mixes.map(({ code, record }) => (
+            <MixesCard
+              key={code}
+              record={record}
+              discipline={code}
+              gameName={view.game === null ? gameNameOf(view, code) : undefined}
+            />
+          ))}
+        </div>
+      ) : null}
+      {view.game === null ? (
+        <UserProfileEmpty name={user.name} />
+      ) : (
+        <ProfileNotPlayed
+          player={user.name}
+          game={gameNameOf(view, view.game)}
+          tournamentsOnly={mixes.length > 0 || unread}
+        />
+      )}
+    </>
+  ) : null;
   if (empty && !showLadder) return empty;
 
   return (
@@ -648,7 +705,13 @@ export default async function UserPage({
             <UserTabsClient activeTab={activeTab}>
               <Suspense fallback={tabContent.fallback}>
                 <TabsContent value={tabContent.value} className="mt-0">
-                  {activeTab === "sessions" ? tabContent.fallback : tabContent.content}
+                  {activeTab === "sessions" ? (
+                    tabContent.fallback
+                  ) : (
+                    <PendingTab userAndProfile={userAndProfile} activeTab={activeTab} fallback={tabContent.fallback}>
+                      {tabContent.content}
+                    </PendingTab>
+                  )}
                 </TabsContent>
               </Suspense>
             </UserTabsClient>

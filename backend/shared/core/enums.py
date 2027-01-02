@@ -188,6 +188,7 @@ class LogStatsName(StrEnum):
     FirstDeaths = "first_deaths"
     UltimateKills = "ultimate_kills"
     SupportKills = "support_kills"
+    FightSwing = "fight_swing"
 
     KD = "kd"  # self calculated
     KDA = "kda"  # self calculated
@@ -221,6 +222,7 @@ class LogStatsName(StrEnum):
     ContribFirstDeaths = "contrib_first_deaths"
     ContribUltimateKills = "contrib_ultimate_kills"
     ContribSupportKills = "contrib_support_kills"
+    ContribFightSwing = "contrib_fight_swing"
 
 
 StatDirection = Literal["asc", "desc"]
@@ -327,7 +329,7 @@ class MixRoleSelectionMode(StrEnum):
 class MixRatingMode(StrEnum):
     """How recording a mix match moves the host's rank book.
 
-    ``points`` is the flat ``points_per_win``; ``ranker`` moves each seat by the
+    ``points`` is the host's flat number for the game; ``ranker`` moves each seat by the
     mix ranker (``balancer-service/src/domain/mix_ranker.py``) and balances on
     the effective rating. The hidden rating is kept up to date in both.
     """

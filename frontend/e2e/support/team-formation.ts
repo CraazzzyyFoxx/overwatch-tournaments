@@ -223,7 +223,7 @@ export type Mix = {
   self_signup: "closed" | "pool" | "benched";
   self_role_edit: boolean;
   matches_count: number;
-  settings: { team_names: Record<string, string>; points_per_win: number };
+  settings: { team_names: Record<string, string>; points_per_win: number; rating_mode: "points" | "ranker" };
   players: MixPlayer[];
 };
 

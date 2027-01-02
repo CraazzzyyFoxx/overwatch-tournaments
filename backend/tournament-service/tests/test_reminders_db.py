@@ -1,4 +1,4 @@
-"""The three reminders to players on the real Postgres: when they go, to whom, and that they go once."""
+"""The reminders to players on the real Postgres: when they go, to whom, and that they go once."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.domain.encounter_scoring import WINS_END_FORMULA
+from shared.services import notifications
+from shared.services.notification_dms import dm_skips
 from src.services.notifications import reminders
 from src.services.notifications.lifecycle import lifecycle_notifier
 from tests._reminder_case import NOW, ReminderCase, minutes
@@ -322,6 +325,240 @@ class EncounterSoonTests(ReminderCase):
                 await self.tick(NOW - minutes(15))
                 self.assertEqual(expected, await self.told(self.kind))
                 await self.change(sa.delete(models.Encounter).where(models.Encounter.id == encounter_id))
+
+
+class MixSoonTests(ReminderCase):
+    kind = "mix.soon"
+
+    async def mix(
+        self,
+        *,
+        starts_at: datetime = NOW + minutes(30),
+        remind_at: datetime | None = NOW,
+        status: str = "draft",
+        signed_up: tuple[tuple[int, float], ...] = ((0, -60),),
+    ) -> int:
+        """A mix of this community; ``signed_up`` is ``(member, minutes from NOW they joined the roster)``."""
+        async with self.Session() as s:
+            rule = models.ScoringRule(
+                workspace_id=self.workspace_id, preset="wins", game_formula="win", end_formula=WINS_END_FORMULA
+            )
+            s.add(rule)
+            await s.flush()
+            game = models.CustomGame(
+                workspace_id=self.workspace_id,
+                scoring_rule_id=rule.id,
+                name="Friday",
+                status=status,
+                starts_at=starts_at,
+                remind_at=remind_at,
+            )
+            s.add(game)
+            await s.flush()
+            s.add_all(
+                models.CustomGamePlayer(
+                    custom_game_id=game.id, workspace_member_id=self.members[index], created_at=NOW + minutes(joined)
+                )
+                for index, joined in signed_up
+            )
+            await s.commit()
+            return game.id
+
+    async def _sign_up(self, mix_id: int, index: int) -> None:
+        await self.change(
+            sa.insert(models.CustomGamePlayer).values(custom_game_id=mix_id, workspace_member_id=self.members[index])
+        )
+
+    async def set_mix(self, mix_id: int, **values: object) -> None:
+        await self.change(sa.update(models.CustomGame).where(models.CustomGame.id == mix_id).values(**values))
+
+    async def test_everyone_signed_up_is_told_half_an_hour_before_and_once(self) -> None:
+        """The bench and whoever stepped away too: they signed up, and it is them the host may call. The worker may
+        have been down at the mark, so any tick before the start still sends."""
+        mix_id = await self.mix(signed_up=((0, -60), (1, -60), (2, 0)))
+        player = models.CustomGamePlayer
+        await self.change(
+            sa.update(player)
+            .where(player.custom_game_id == mix_id, player.workspace_member_id == self.members[1])
+            .values(participation="benched"),
+            sa.update(player)
+            .where(player.custom_game_id == mix_id, player.workspace_member_id == self.members[2])
+            .values(away=True),
+        )
+        await self.tick(NOW - timedelta(seconds=1))
+        self.assertEqual([], await self.told(self.kind))
+        for late in (0, 1, 25):
+            await self.tick(NOW + minutes(late))
+            self.assertEqual(["p0", "p1", "p2"], await self.told(self.kind))
+        payload = (await self.sent(self.kind))[0][1]
+        self.assertEqual(
+            {"custom_game_id": mix_id, "mix_name": "Friday", "scheduled_at": "2026-12-10T15:30:00Z"}, payload
+        )
+
+    async def _tick_held_before_writing(self, during) -> None:
+        """A tick that has picked its mixes and waits with the notifications while ``during()`` runs."""
+        picked, go_on = asyncio.Event(), asyncio.Event()
+        insert_once = notifications._insert_once
+
+        async def held(session, values):
+            if not picked.is_set():
+                picked.set()
+                await go_on.wait()
+            return await insert_once(session, values)
+
+        with patch.object(notifications, "_insert_once", held):
+            tick = asyncio.create_task(self.tick())
+            await asyncio.wait_for(picked.wait(), timeout=30)
+            try:
+                await during()
+            finally:
+                go_on.set()
+                await tick
+
+    async def test_two_ticks_at_once_send_one_reminder_each(self) -> None:
+        await self.mix(signed_up=((0, -60), (1, -60)))
+
+        async def another_tick() -> None:
+            # It neither waits for the first one nor sends beside it.
+            await asyncio.wait_for(self.tick(), timeout=30)
+            self.assertEqual([], await self.told(self.kind))
+
+        await self._tick_held_before_writing(another_tick)
+        await self.tick(NOW + minutes(1))
+        # ``sent`` asserts one delivery event, so one DM, per row.
+        self.assertEqual(["p0", "p1"], await self.told(self.kind))
+
+    async def _change_while_reminding(self, **values: object) -> None:
+        """The host changes the mix after the tick picked it and before it wrote."""
+        mix_id = await self.mix()
+        changes: list[asyncio.Task] = []
+
+        async def change() -> None:
+            changes.append(asyncio.create_task(self.set_mix(mix_id, **values)))
+            done, _pending = await asyncio.wait(changes, timeout=0.5)
+            self.assertEqual(set(), done)
+            # A sign-up goes through meanwhile.
+            await asyncio.wait_for(self._sign_up(mix_id, 3), timeout=30)
+
+        await self._tick_held_before_writing(change)
+        await changes[0]
+
+    async def test_a_close_or_a_new_time_waits_for_a_reminder_being_written(self) -> None:
+        later = {"starts_at": NOW + minutes(150), "remind_at": NOW + minutes(120)}
+        for name, values in (("closed", {"status": "completed"}), ("rescheduled", later)):
+            with self.subTest(name):
+                await self._change_while_reminding(**values)
+                # The reminder came first and was true when it was written; the change says no more by itself.
+                await self.tick(NOW + minutes(1))
+                self.assertEqual(["p0"], await self.told(self.kind))
+                async with self.Session() as s:
+                    await self._forget(s)
+                    await s.commit()
+
+    async def test_a_mix_being_closed_or_moved_is_left_to_the_next_tick(self) -> None:
+        later = {"starts_at": NOW + minutes(150), "remind_at": NOW + minutes(120)}
+        for name, values in (("closed", {"status": "completed"}), ("rescheduled", later)):
+            with self.subTest(name):
+                mix_id = await self.mix()
+                game = models.CustomGame
+                async with self.Session() as host:
+                    # As every host write does: the locked row, then the change.
+                    await host.execute(sa.select(game.id).where(game.id == mix_id).with_for_update())
+                    await host.execute(sa.update(game).where(game.id == mix_id).values(**values))
+                    await asyncio.wait_for(self.tick(), timeout=30)
+                    await host.commit()
+                await self.tick(NOW + minutes(1))
+                self.assertEqual([], await self.told(self.kind))
+
+    async def test_a_waiting_dm_is_dropped_once_the_plan_changed(self) -> None:
+        now = datetime.now(UTC)
+        starts_at = now + minutes(20)
+        mix_id = await self.mix(starts_at=starts_at, remind_at=now - minutes(10), signed_up=((0, -1_000_000),))
+        await self.tick(now)
+        account = self.accounts["p0"]
+
+        async def skipped() -> str | None:
+            async with self.Session() as s:
+                row = await s.scalar(
+                    sa.select(models.Notification).where(models.Notification.recipient_auth_user_id == account)
+                )
+                return (await dm_skips(s, account, [row])).get(row.id)
+
+        self.assertIsNone(await skipped())
+        for name, change in (
+            ("closed", {"status": "completed"}),
+            ("cancelled", {"status": "cancelled"}),
+            ("moved", {"starts_at": starts_at + minutes(60)}),
+            ("cleared", {"starts_at": None}),
+        ):
+            with self.subTest(name):
+                await self.set_mix(mix_id, **change)
+                self.assertEqual("skipped_mix_changed", await skipped())
+                await self.set_mix(mix_id, status="balanced", starts_at=starts_at)
+                self.assertIsNone(await skipped())
+        member, row = models.WorkspaceMember, models.CustomGamePlayer
+        removed = sa.update(member).where(member.id == self.members[0])
+        await self.change(removed.values(removed_at=now))
+        self.assertEqual("skipped_mix_changed", await skipped())
+        await self.change(removed.values(removed_at=None))
+        self.assertIsNone(await skipped())
+        # Off the roster, while somebody else is still on it.
+        await self._sign_up(mix_id, 1)
+        await self.change(
+            sa.delete(row).where(row.custom_game_id == mix_id, row.workspace_member_id == self.members[0])
+        )
+        self.assertEqual("skipped_mix_changed", await skipped())
+        await self._sign_up(mix_id, 0)
+        self.assertIsNone(await skipped())
+        # Unchanged, but it has begun.
+        with patch("shared.repository.notification_recipients.datetime", wraps=datetime) as clock:
+            clock.now.return_value = starts_at
+            self.assertEqual("skipped_mix_changed", await skipped())
+        # The inbox keeps its row whatever became of the message.
+        self.assertEqual(["p0"], await self.told(self.kind))
+
+    async def test_a_moved_start_is_a_new_reminder(self) -> None:
+        mix_id = await self.mix()
+        await self.tick()
+        await self.set_mix(mix_id, starts_at=NOW + minutes(150), remind_at=NOW + minutes(120))
+        await self.tick(NOW + minutes(1))
+        self.assertEqual(1, len(await self.told(self.kind)))
+        await self.tick(NOW + minutes(120))
+        starts = [payload["scheduled_at"] for _account, payload in await self.sent(self.kind)]
+        self.assertEqual(["2026-12-10T15:30:00Z", "2026-12-10T17:30:00Z"], starts)
+        # Back to the time everybody has already been told about.
+        await self.set_mix(mix_id, starts_at=NOW + minutes(30), remind_at=NOW)
+        await self.tick(NOW + minutes(2))
+        self.assertEqual(2, len(await self.told(self.kind)))
+
+    async def test_a_closed_mix_a_start_set_too_late_and_a_start_already_past_say_nothing(self) -> None:
+        await self.mix(status="completed")
+        await self.mix(status="cancelled")
+        await self.mix(starts_at=NOW + minutes(20), remind_at=None)
+        await self.mix(starts_at=NOW, remind_at=NOW - minutes(30))
+        await self.tick()
+        self.assertEqual([], await self.told(self.kind))
+        await self.mix(status="balanced")
+        await self.tick()
+        self.assertEqual(["p0"], await self.told(self.kind))
+
+    async def test_whoever_signed_up_after_the_mark_is_not_reminded(self) -> None:
+        await self.mix(signed_up=((0, -1), (1, 1)))
+        await self.tick(NOW + minutes(2))
+        self.assertEqual(["p0"], await self.told(self.kind))
+
+    async def test_a_member_without_an_account_is_skipped(self) -> None:
+        await self.mix(signed_up=((0, -60), (1, -60)))
+        await self.change(sa.update(models.User).where(models.User.id == self.players[1]).values(auth_user_id=None))
+        await self.tick()
+        self.assertEqual(["p0"], await self.told(self.kind))
+
+    async def test_whoever_was_removed_from_the_community_is_not_reminded(self) -> None:
+        await self.mix(signed_up=((0, -60), (1, -60)))
+        member = models.WorkspaceMember
+        await self.change(sa.update(member).where(member.id == self.members[1]).values(removed_at=NOW))
+        await self.tick()
+        self.assertEqual(["p0"], await self.told(self.kind))
 
 
 class TickTests(ReminderCase):

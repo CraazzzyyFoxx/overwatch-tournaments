@@ -84,6 +84,7 @@ Method groups:
 | Lifecycle | `tournament_copy_sources`, `tournament_archive` | The past tournaments a new one can be copied from; archive / unarchive a completed tournament |
 | Individual Swiss | `get_player_standings`, `get_individual_rounds`, `player_standing_pins_set`, `individual_swiss_lock_qualification` | The personal table and round teams (public reads), organizer pins, and the qualification lock |
 | Podium predictions | `predictions_*` | A tournament's predictions, its table and the community's all-time one (public reads); the caller's own save |
+| Title odds | `odds_get` | Every team's chance to win, computed by `analytics-worker` into `analytics.tournament_odds` and served here, because this service owns the rule for when predictions are open. No number leaves while one is (public read, never cached) |
 | Flow | get_flow, flow_get, flow_apply, flow_node_transition, flow_node_schedule_set | The tournament's node graph with resolved ports and per-node results (public read; admin read adds validation issues and the port catalogue), graph edits under the frozen-node rules, node lifecycle moves and node schedules |
 | Images | `teams.image_*`, `tournaments.image_*`, `regteam_image_*` | Binary upload/delete (base64 on the wire) to S3 |
 | Scrims | `scrim_*` | Ad-hoc room provisioning, claiming and closing |
@@ -259,7 +260,7 @@ which is derived from game-bound `stats.match` observations (only duels count: a
 | `tournament_standings_jobs` | `tournament.compute` | Standings computation job |
 | `division_grid_import_jobs` | `tournament.compute` | Marketplace grid import job |
 | `cache_invalidation_tournament_service` | `cache.invalidation` | A `CacheInvalidatedEvent` from any service's outbox (`cache.invalidated.#`): re-bumps only the shared cache generations whose commit-time bump was lost (5 min message TTL, own DLQ) |
-| `tournament_standings_invalidated` | `tournament.events` | `stats-service`'s door into the standings path (a parsed log landed): requests the same coalesced standings job an in-service write requests |
+| `tournament_standings_invalidated` | `tournament.events` | The other services' door into the standings path (`stats-service`: a parsed log landed; `balancer-service`: ranks were re-exported): requests the same coalesced standings job an in-service write requests |
 | `match.ingested.tournament` | `match.ingested` | Ingest evidence from `stats-service`: the match layer decides (`logs_official`, owner policy) and journals one `match_ingested` receipt (10 min TTL, own DLQ) |
 | `tournament_challonge_push` | `tournament.events` | A confirmed result to push to Challonge; skipped when the encounter's `result_version` moved on or the link is gone, requeued on a transport error, Challonge 429/5xx or a transient database error, dead-lettered otherwise (own channel, `prefetch_count=1`; no transaction is open during the HTTP call) |
 | `tournament_pick_ban_room_open` | `tournament.events` | A mix match started with hero bans (balancer-service's Start match): runs the room healer on its encounter, which opens the room from the preset Start froze on the lobby; idempotent, dead-lettered on failure (10 min TTL) |
@@ -290,7 +291,8 @@ A rejected registration publishes no domain event: nothing consumed one. The reg
 
 Standings have one path: `jobs_service.request_standings_recalculation` creates the job row and its
 `tournament.compute.standings` outbox row in the transaction of whatever moved the inputs — a result
-write, a structure edit, a finished bracket job, an organizer's recompute — coalesced per tournament
+write, a structure or flow edit, a stage node's move, a change of a team's people or their ranks, a finished bracket
+job, an organizer's recompute — coalesced per tournament
 (`idempotency_key` plus a generation counter, and one request per transaction). Nothing in this
 service publishes `tournament.standings.invalidated`; it is only the cross-service door into that
 same call.

@@ -14,7 +14,6 @@ from src.schemas import (
 __all__ = (
     "StandingTeamData",
     "StandingTeamDataWithBuchholzTB",
-    "StandingTeamDataWithRanking",
     "StandingRead",
 )
 
@@ -32,10 +31,6 @@ class StandingTeamData(BaseModel):
 class StandingTeamDataWithBuchholzTB(StandingTeamData):
     buchholz: float
     tb: int
-
-
-class StandingTeamDataWithRanking(StandingTeamData):
-    ranking: int | float
 
 
 class StandingRead(BaseRead):

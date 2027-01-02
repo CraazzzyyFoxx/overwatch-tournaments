@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 REPO_BACKEND_ROOT = Path(__file__).resolve().parents[2]
 BALANCER_SERVICE_ROOT = REPO_BACKEND_ROOT / "balancer-service"
@@ -156,7 +156,11 @@ class _MixSessions:
 
 
 class MixDraftChatAccessTests(IsolatedAsyncioTestCase):
-    """A mix draft room (spec §4.4): watched by anyone, its hosts moderate, its captains write."""
+    """A mix draft room (spec §4.4): watched by anyone, its hosts moderate, its captains write. A hidden community's is
+    ``test_hidden_community_mixes_db``'s."""
+
+    def _session(self) -> Any:
+        return SimpleNamespace(scalar=AsyncMock(return_value=False))  # the community is not hidden
 
     def _access(self) -> chat_access.DraftChatAccess:
         return chat_access.DraftChatAccess(sessions_repo=_MixSessions(), teams_repo=_Teams(SESSION_ID))
@@ -166,18 +170,18 @@ class MixDraftChatAccessTests(IsolatedAsyncioTestCase):
             return auth_user is STAFF and custom_game_id == 77
 
         with patch.object(chat_access, "is_mix_host", hosts):
-            staff = await self._access().resolve(object(), STAFF, ChatRoom.draft(SESSION_ID))
-            captain = await self._access().resolve(object(), CAPTAIN, ChatRoom.draft(SESSION_ID))
+            staff = await self._access().resolve(self._session(), STAFF, ChatRoom.draft(SESSION_ID))
+            captain = await self._access().resolve(self._session(), CAPTAIN, ChatRoom.draft(SESSION_ID))
 
         self.assertEqual(("staff", True, "organizer"), (staff.role, staff.can_moderate, staff.display_name))
         self.assertEqual(("captain", True, "cap_account"), (captain.role, captain.can_write, captain.display_name))
 
-    async def test_anybody_else_watches_a_mix_draft_without_a_visibility_gate(self) -> None:
+    async def test_anybody_else_watches_a_visible_communitys_mix_draft(self) -> None:
         async def no_hosts(*_args: Any) -> bool:
             return False
 
         with patch.object(chat_access, "is_mix_host", no_hosts):
-            anonymous = await self._access().resolve(object(), None, ChatRoom.draft(SESSION_ID))
-            viewer = await self._access().resolve(object(), VIEWER, ChatRoom.draft(SESSION_ID))
+            anonymous = await self._access().resolve(self._session(), None, ChatRoom.draft(SESSION_ID))
+            viewer = await self._access().resolve(self._session(), VIEWER, ChatRoom.draft(SESSION_ID))
 
         self.assertEqual((SPECTATOR_ROLE, SPECTATOR_ROLE), (anonymous.role, viewer.role))

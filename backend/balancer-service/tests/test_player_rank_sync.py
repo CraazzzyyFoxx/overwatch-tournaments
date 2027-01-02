@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 from unittest import IsolatedAsyncioTestCase
 
 import sqlalchemy as sa
@@ -20,6 +21,7 @@ backend_root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(backend_root))
 
 from shared.models.catalog.role import CatalogRole, RoleDimension  # noqa: E402
+from shared.models.platform.outbox import EventOutbox  # noqa: E402
 from shared.models.tenancy.workspace import Workspace, WorkspaceMember  # noqa: E402
 from shared.models.tournament.player_role import PlayerRole  # noqa: E402
 from shared.models.tournament.team import Player, Team  # noqa: E402
@@ -42,6 +44,7 @@ TABLES = (
     RoleDimension.__table__,
     CatalogRole.__table__,
     PlayerRole.__table__,
+    EventOutbox.__table__,
 )
 
 
@@ -53,6 +56,9 @@ class _AsyncSessionShim:
 
     async def scalars(self, statement):  # noqa: ANN001, ANN202
         return self._session.scalars(statement)
+
+    def add(self, row: Any) -> None:
+        self._session.add(row)
 
     async def flush(self) -> None:
         self._session.flush()
@@ -119,6 +125,12 @@ class SyncPlayerRanksTests(IsolatedAsyncioTestCase):
         self.session.close()
         self.engine.dispose()
 
+    def _recalculated(self) -> list[int]:
+        rows = self.session.scalars(
+            sa.select(EventOutbox.payload_json).where(EventOutbox.routing_key == "tournament.standings.invalidated")
+        )
+        return [payload["tournament_id"] for payload in rows]
+
     def _rank(self, player_id: int) -> int | None:
         return self.session.scalar(sa.select(Player.rank).where(Player.id == player_id))
 
@@ -136,10 +148,14 @@ class SyncPlayerRanksTests(IsolatedAsyncioTestCase):
         self.assertEqual(3000, self._rank(1))
         self.assertEqual(2000, self._rank(2))
         self.assertEqual(500, self._rank(3))
+        # The title odds are simulated from the ranks: one request for the tournament, none for the other.
+        self.assertEqual([1], self._recalculated())
 
     async def test_empty_payload_touches_nothing(self) -> None:
         self.assertEqual(0, await sync_player_ranks(self.shim, 11, [_team("A#1")]))
         self.assertEqual(1000, self._rank(1))
+        self.assertEqual(0, await sync_player_ranks(self.shim, 11, [_team("A#1", ("A#1", 1000))]))
+        self.assertEqual([], self._recalculated())
 
     async def test_a_zero_rank_is_no_rank(self) -> None:
         """0 has no meaning: the materialization boundary stores it as NULL, never as a 0."""

@@ -52,7 +52,7 @@ make migrate     # alembic upgrade head внутри app-svc
 
 Локальная база включается профилем `db` в корневом `.env`; без него Compose ждёт внешний PostgreSQL по настройкам из `backend/env/common.env`. Профиль `workers` добавляет долгоживущие воркеры, профиль `monitoring` — экспортеры и сборщики.
 
-Compose-файлов несколько, каждый со своей задачей: `docker-compose.yml` — dev с горячей перезагрузкой, `docker-compose.production.yml` — образы из GHCR и ограничения ресурсов, `docker-compose.monitoring.yml` — отдельный проект мониторинга, `docker-compose.gpu.yml` — override с NVIDIA для `analytics-worker`, `docker-compose.backup.yml` — бэкапы, `docker-compose.test.yml` — эфемерный PostgreSQL для тестов, запускаемых на хосте.
+Compose-файлов несколько, каждый со своей задачей: `docker-compose.yml` — dev с горячей перезагрузкой, `docker-compose.production.yml` — образы из GHCR и ограничения ресурсов, `docker-compose.monitoring.yml` — отдельный проект мониторинга, `docker-compose.backup.yml` — бэкапы, `docker-compose.test.yml` — эфемерный PostgreSQL для тестов, запускаемых на хосте.
 
 Код сервисов примонтирован в dev-контейнеры, и FastStream перезагружает его сам, так что пересборка нужна редко. Фронтенд и шлюз удобнее гонять напрямую:
 

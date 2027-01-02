@@ -154,7 +154,7 @@ class AnalyticsJobCreate(BaseModel):
         default=None,
         description=(
             "For kind=compute: rating algorithm names to recalc (None = all). "
-            "For kind=train_ml: model kinds ['performance','shift','standings']."
+            "For kind=train_ml: model kinds ['shift','standings']."
         ),
     )
     training_workspace_ids: list[int] | None = Field(

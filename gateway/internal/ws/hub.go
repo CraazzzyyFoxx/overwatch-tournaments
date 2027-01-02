@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -536,6 +537,21 @@ func (h *Hub) subscribers(topic string, exclude *Conn) []*Conn {
 		}
 	}
 	return subs
+}
+
+// spectatingTopics snapshots the subscribed topics whose audience hangs on a
+// community's visibility, with the same staleness caveat as SubscribersOf.
+func (h *Hub) spectatingTopics() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	var topics []string
+	for topic := range h.topics {
+		switch family, _, _ := strings.Cut(topic, ":"); family {
+		case "tournament", "encounter", "draft":
+			topics = append(topics, topic)
+		}
+	}
+	return topics
 }
 
 // connsOf snapshots the live connections authenticated as userID, with the

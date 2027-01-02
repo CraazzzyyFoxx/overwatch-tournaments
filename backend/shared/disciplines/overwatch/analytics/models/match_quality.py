@@ -7,15 +7,15 @@ loaded on demand.
 Inputs per ``Encounter``:
 
 - observed ``home_score``, ``away_score`` per match (native team facts, source order)
-- pre-encounter team mu snapshot (from ``opponent_strength``)
-- realised winner + the Standings-v2 ``p_home_wins`` if available
+- the teams' strengths before the tournament and ``p_home_wins`` of the win model, if available
+- realised winner
 
 Outputs per ``Encounter`` (0-100 each, plus weighted ``quality_score``):
 
 - ``competitiveness`` — Shannon entropy of round-score deltas + lead changes
   + final-score-gap component.
 - ``predictability``  — ``1 - |actual - p_home_wins|`` × 100.
-- ``skill_balance``   — ``1 - |home_avg_mu - away_avg_mu| / sigma_pool`` × 100.
+- ``skill_balance``   — ``1 - |home_strength - away_strength| / sigma_pool`` × 100.
 - ``quality_score``   — weighted sum (40/30/30 default).
 """
 
@@ -39,9 +39,8 @@ COMPETITIVENESS_WEIGHT = 0.4
 PREDICTABILITY_WEIGHT = 0.3
 SKILL_BALANCE_WEIGHT = 0.3
 
-# Fallback skill-balance scale (OpenSkill sigma) when no per-tournament mu gap
-# distribution is available to derive one from.
-DEFAULT_SIGMA_POOL = 300.0
+# Skill-balance scale of a field whose gaps give none: no team is rated, or all are equal.
+DEFAULT_SIGMA_POOL = 1.0
 
 
 @dataclass
@@ -108,28 +107,23 @@ def _predictability(home_won: float | None, p_home: float | None) -> float:
     return float(np.clip(1 - abs(home_won - p_home), 0.0, 1.0)) * 100.0
 
 
-def _skill_balance(home_mu: float | None, away_mu: float | None, sigma_pool: float = DEFAULT_SIGMA_POOL) -> float:
-    if _is_missing(home_mu) or _is_missing(away_mu) or sigma_pool <= 0:
+def _skill_balance(home: float | None, away: float | None, sigma_pool: float = DEFAULT_SIGMA_POOL) -> float:
+    if _is_missing(home) or _is_missing(away) or sigma_pool <= 0:
         return 50.0
-    diff = abs(home_mu - away_mu)
+    diff = abs(home - away)
     return float(np.clip(1 - diff / sigma_pool, 0.0, 1.0)) * 100.0
 
 
 def _derive_sigma_pool(gaps: typing.Sequence[float]) -> float:
-    """Skill-balance scale from the field's own mu-gap distribution.
+    """Skill-balance scale from the field's own strength gaps: their 90th percentile.
 
-    A hardcoded 300 makes every encounter with a >300 mu gap collapse to a
-    skill_balance of 0, regardless of how the field is actually spread. Using
-    the 90th percentile of the observed ``|home_mu - away_mu|`` means the most
-    lopsided matches of *this* tournament anchor 0 and even matches anchor 100.
-    The scale is per-tournament, so ``skill_balance`` is a *within-field relative*
-    measure (a 0 in two tournaments need not be the same absolute mu gap), not an
-    absolute one. Falls back to :data:`DEFAULT_SIGMA_POOL` when there are no gaps.
+    The most lopsided matches of *this* tournament anchor 0 and even matches anchor 100, so ``skill_balance`` is relative
+    within a field: a 0 in two tournaments need not be the same gap. Falls back to :data:`DEFAULT_SIGMA_POOL`.
     """
     cleaned = [abs(float(gap)) for gap in gaps if gap is not None and np.isfinite(gap)]
     if not cleaned:
         return DEFAULT_SIGMA_POOL
-    return max(float(np.percentile(cleaned, 90)), 1.0)
+    return float(np.percentile(cleaned, 90)) or DEFAULT_SIGMA_POOL
 
 
 def compute_match_quality(
@@ -143,14 +137,13 @@ def compute_match_quality(
 ) -> pd.DataFrame:
     """Return one row per encounter with the four sub-scores.
 
-    Required columns in ``encounters``: ``encounter_id``, ``home_avg_mu``,
-    ``away_avg_mu``, ``home_won`` (1/0/0.5/NaN), ``p_home_wins`` (optional).
+    Required columns in ``encounters``: ``encounter_id``, ``home_won`` (1/0/0.5/NaN); optional ``home_strength``,
+    ``away_strength``, ``p_home_wins``.
     Required columns in ``match_scores``: ``encounter_id``, ``home_score``,
     ``away_score``.
 
     ``sigma_pool`` controls the skill-balance scale; when omitted it is derived
-    from this field's own ``|home_avg_mu - away_avg_mu|`` distribution instead of
-    a fixed 300 (see :func:`_derive_sigma_pool`).
+    from this field's own strength gaps (see :func:`_derive_sigma_pool`).
     """
     if encounters.empty:
         return pd.DataFrame(
@@ -163,20 +156,16 @@ def compute_match_quality(
             ]
         )
 
-    # Enforce the one-row-per-encounter contract. Upstream LEFT-join merges in
-    # ``build_standings_training_frame`` can fan a single encounter into several
-    # rows; left unguarded those propagate into the writer's INSERT and trip
-    # ``uq_analytics_match_quality (encounter_id, algorithm_id)`` (a delete
-    # before insert can't help — the duplicate is within one INSERT). Dropping
-    # here also keeps the derived ``sigma_pool`` from double-counting mu gaps.
+    # One row per encounter: a repeated one would trip ``uq_analytics_match_quality (encounter_id, algorithm_id)`` within
+    # the writer's INSERT and count its gap twice in ``sigma_pool``.
     encounters = encounters.drop_duplicates(subset="encounter_id", keep="first")
 
     if sigma_pool is None:
         gaps = [
             float(home) - float(away)
             for home, away in zip(
-                encounters.get("home_avg_mu", pd.Series(dtype=float)),
-                encounters.get("away_avg_mu", pd.Series(dtype=float)),
+                encounters.get("home_strength", pd.Series(dtype=float)),
+                encounters.get("away_strength", pd.Series(dtype=float)),
                 strict=False,
             )
             if home is not None and away is not None and not pd.isna(home) and not pd.isna(away)
@@ -199,8 +188,8 @@ def compute_match_quality(
             getattr(row, "p_home_wins", None),
         )
         skill = _skill_balance(
-            getattr(row, "home_avg_mu", None),
-            getattr(row, "away_avg_mu", None),
+            getattr(row, "home_strength", None),
+            getattr(row, "away_strength", None),
             sigma_pool=sigma_pool,
         )
         weighted = competitiveness_weight * comp + predictability_weight * pred + skill_balance_weight * skill

@@ -22,6 +22,7 @@ from shared.core.enums import MapPoolEntryStatus, PickBanKind
 from shared.models.stats.fetch import MatchFetchStatus, MatchSearchStatus
 from shared.models.stats.ingest import IngestJobStatus
 from shared.repository.base import BaseRepository
+from shared.repository.stats_queries import stat_value
 
 __all__ = ("CustomGameRoundRepository",)
 
@@ -226,6 +227,7 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
                 role.role_id,
                 seat.rank,
                 member.rank_delta_applied,
+                member.rank_before,
                 side.score.label("own_score"),
                 other.score.label("other_score"),
             )
@@ -262,15 +264,18 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
         session: AsyncSession,
         *,
         workspace_id: int,
+        custom_game_id: int | None = None,
         encounter_id: int | None = None,
         discipline: str | None = None,
         since: datetime | None = None,
     ) -> Sequence[sa.Row]:
-        """``seat_rows_select`` of this workspace, oldest recorded round first: the leaderboard, the ranker replay and
-        undo all read this. ``since`` windows by when the match was played (``created_at``)."""
+        """``seat_rows_select`` of this workspace, oldest recorded round first: the leaderboard, a mix's evening, the
+        ranker replay and undo all read this. ``since`` windows by when the match was played (``created_at``)."""
         stmt = self.seat_rows_select(workspace_id).order_by(
             models.Encounter.confirmed_at, models.Encounter.id, models.EncounterTeamMember.id
         )
+        if custom_game_id is not None:
+            stmt = stmt.where(models.Encounter.custom_game_id == custom_game_id)
         if encounter_id is not None:
             stmt = stmt.where(models.Encounter.id == encounter_id)
         if discipline is not None:
@@ -278,6 +283,73 @@ class CustomGameRoundRepository(BaseRepository[models.CustomGameRound]):
         if since is not None:
             stmt = stmt.where(models.Encounter.created_at >= since)
         return (await session.execute(stmt)).all()
+
+    async def stat_totals(
+        self, session: AsyncSession, *, custom_game_id: int, discipline: str, codes: Sequence[str]
+    ) -> tuple[dict[int, dict[str, float]], int]:
+        """``member -> {stat: total}`` over a mix's recorded rounds, and how many of them have statistics.
+
+        A round's newest stats match speaks for it, as in :meth:`match_logs`. A match and a player count once at least
+        one of ``codes`` was observed, a zero included; a stat nobody observed is left out. A player's whole-match
+        total is taken where the game's source gives one, else the sum over the characters they played (Deadlock
+        files everything under the hero).
+        """
+        line, match, encounter = models.StatsMatchLine, models.StatsMatch, models.Encounter
+        newest = (
+            sa.select(sa.func.max(match.id))
+            .join(encounter, encounter.id == match.encounter_id)
+            .join(models.CustomGameRound, models.CustomGameRound.encounter_id == encounter.id)
+            .where(encounter.custom_game_id == custom_game_id)
+            .group_by(match.encounter_id)
+        )
+
+        def whole(code: str) -> sa.ColumnElement[float]:
+            value = sa.func.sum(stat_value(line.values, code, discipline=discipline))
+            return sa.func.coalesce(value.filter(line.entity_id.is_(None)), value.filter(line.entity_id.is_not(None)))
+
+        rows = await session.execute(
+            sa.select(line.match_id, line.workspace_member_id, *(whole(code) for code in codes))
+            .where(line.match_id.in_(newest), line.workspace_member_id.is_not(None))
+            .group_by(line.match_id, line.workspace_member_id)
+        )
+        totals: dict[int, dict[str, float]] = {}
+        matches: set[int] = set()
+        for match_id, member_id, *values in rows:
+            for code, value in zip(codes, values, strict=True):
+                if value is not None:
+                    matches.add(match_id)
+                    mine = totals.setdefault(member_id, {})
+                    mine[code] = mine.get(code, 0.0) + value
+        return totals, len(matches)
+
+    async def newest_seat(
+        self, session: AsyncSession, *, workspace_id: int, custom_game_id: int, workspace_member_id: int
+    ) -> sa.Row | None:
+        """The ``seat_rows_select`` row of the newest recorded round of the mix this member played, if any."""
+        return (
+            await session.execute(
+                self.seat_rows_select(workspace_id)
+                .where(
+                    models.Encounter.custom_game_id == custom_game_id,
+                    models.EncounterTeamMember.workspace_member_id == workspace_member_id,
+                )
+                .order_by(models.Encounter.confirmed_at.desc(), models.Encounter.id.desc())
+                .limit(1)
+            )
+        ).first()
+
+    async def ranker_moved(self, session: AsyncSession, encounter_ids: Sequence[int]) -> set[int]:
+        """Which of these rounds the mix ranker moved ranks for."""
+        if not encounter_ids:
+            return set()
+        member = models.CustomGameRoundMember
+        return set(
+            await session.scalars(
+                sa.select(member.encounter_id)
+                .where(member.encounter_id.in_(encounter_ids), member.rank_delta_applied != 0)
+                .distinct()
+            )
+        )
 
     async def hero_bans(self, session: AsyncSession, encounter_ids: Sequence[int]) -> dict[int, list[dict[str, int]]]:
         """``encounter_id -> [{slot, item_id}, ...]``: each round's hero bans in the order they were made (spec §8.4)

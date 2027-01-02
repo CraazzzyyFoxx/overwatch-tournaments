@@ -8,10 +8,11 @@ quadratic in its teams. The reads around them are stubs that each run a real sta
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 import pytest
 import sqlalchemy as sa
@@ -49,8 +50,7 @@ def _run(check) -> None:
 
 
 def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
-    frame = pd.DataFrame({"current_div": [1.0], "next_tournament_div": [2.0]})
-    roles = {"tank": SimpleNamespace(id=1), "support": SimpleNamespace(id=2)}
+    frame = pd.DataFrame({"current_div": [1.0], "next_tournament_div": [2.0], "tournament_id": [1]})
     fits: list[tuple[str, bool]] = []
 
     async def check(session) -> None:
@@ -58,7 +58,7 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
 
         def fit(kind: str):
             def call(df, **kwargs):
-                fits.append((kwargs.get("role", kind), session.in_transaction()))
+                fits.append((kind, session.in_transaction()))
                 return SimpleNamespace(model={}, metrics={}, feature_importance={})
 
             return call
@@ -74,27 +74,26 @@ def test_every_fit_runs_outside_a_transaction(tmp_path) -> None:
                         SimpleNamespace(
                             id=i,
                             start_date=datetime(2026, 1, i, tzinfo=UTC),
-                            end_date=None,
+                            end_date=datetime(2026, 1, i, tzinfo=UTC),
                             created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                            is_finished=True,
                         )
                         for i in (1, 2, 3)
                     ]
                 ),
             ),
-            patch.object(orchestrator, "_build_training_frame", touching(frame)),
+            patch.object(orchestrator, "first_day", touching(date(2026, 1, 3))),
             patch.object(orchestrator, "build_shift_feature_frame", touching(frame)),
-            patch.object(orchestrator, "build_standings_training_frame", touching(frame)),
+            patch.object(orchestrator, "build_series_frame", touching(frame)),
             patch.object(registry_service, "ensure_algorithm", touching(SimpleNamespace(id=1))),
-            patch.object(registry_service, "rated_roles", touching(roles)),
             patch.object(registry_service, "register_artifact", touching(SimpleNamespace(id=1))),
-            patch.object(OW, "train_performance_v2", fit("performance")),
             patch.object(OW, "train_shift_v2", fit("shift")),
-            patch.object(OW, "train_standings_v2", fit("standings")),
+            patch.object(OW, "train_win_model", fit("standings")),
         ):
             await orchestrator.train_all_models(session, 3)
 
     _run(check)
-    assert fits == [("tank", False), ("support", False), ("shift", False), ("standings", False)]
+    assert fits == [("shift", False), ("standings", False)]
 
 
 def test_the_points_and_linear_pass_runs_outside_a_transaction() -> None:
@@ -124,8 +123,8 @@ def test_the_points_and_linear_pass_runs_outside_a_transaction() -> None:
 
 def test_the_standings_simulation_runs_outside_a_transaction() -> None:
     seen: list[bool] = []
-    forecast = pd.DataFrame({"home_team_id": [10, 20], "away_team_id": [20, 10]})
-    model = SimpleNamespace(predict_proba=lambda df: [0.9, 0.1])
+    priors = pd.DataFrame({"team_id": [10, 20], "rank": [3000.0, 2000.0], "elo": [0.0, 0.0]})
+    model = SimpleNamespace(predict_proba=lambda df: [0.9, 0.1], prior=lambda teams: np.zeros(2), spread=1.0)
 
     async def check(session) -> None:
         touching = _touching(session)
@@ -139,7 +138,9 @@ def test_the_standings_simulation_runs_outside_a_transaction() -> None:
             patch.object(runner, "_algorithm_id", touching(1)),
             patch.object(runner.registry_service, "load_active_artifact", touching(SimpleNamespace(storage_uri="s"))),
             patch.object(runner, "load_artifact_or_none", lambda _uri: model),
-            patch.object(runner, "build_standings_forecast_frame", touching(forecast)),
+            patch.object(runner._audits, "ever_confirmed", touching(False)),
+            patch.object(runner, "_predates", touching(True)),
+            patch.object(runner, "build_team_priors", touching(priors)),
             patch.object(OW, "simulate_standings", simulate),
         ):
             assert await runner.run_standings_for_tournament(session, 7, workspace_id=3) == 0

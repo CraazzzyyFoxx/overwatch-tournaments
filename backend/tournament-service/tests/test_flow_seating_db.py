@@ -9,6 +9,7 @@ import sqlalchemy as sa
 from shared.core import enums
 from shared.core.enums import FlowNodeStatus
 from shared.core.errors import BaseAPIException
+from shared.domain.bracket import BracketTemplate
 from shared.models.encounter import Encounter
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.challonge import ChallongeMatchMapping, ChallongeSource
@@ -17,7 +18,6 @@ from shared.models.tournament.stage import Stage, StageItem, StageItemInput
 from shared.models.tournament.standings import Standing
 from shared.services.encounter.participants import place_team, vacate_slot
 from src import schemas
-from src.domain.bracket import BracketTemplate
 from src.services.admin.stage import stage_service
 from src.services.challonge.sync.importer import ImportMixin
 from src.services.flow.engine import flow_engine

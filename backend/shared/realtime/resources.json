@@ -43,6 +43,10 @@
       "scope": "tournament",
       "doc": "The tournament's flow graph and the lifecycle status of its registration, formation and stage nodes."
     },
+    "tournament.odds": {
+      "scope": "tournament",
+      "doc": "Title and place odds of a live tournament. Cached nowhere server-side: they are hidden while predictions are open."
+    },
     "tournament.registrations": {
       "scope": "tournament",
       "doc": "Public participants list and per-registration admin rows."

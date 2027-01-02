@@ -33,6 +33,8 @@ class AnalyticsAnomaly(BaseModel):
     confidence: float | None = None
     reasons: list[str] = Field(default_factory=list)
     encounter_id: int | None = None
+    #: The organizer's answer; the score of an ``underrated`` flag already has it in it.
+    verdict: typing.Literal["confirmed", "dismissed"] | None = None
 
 
 PredictedDirection = typing.Literal["promote", "demote", "flat"]

@@ -9,6 +9,7 @@ import {
   Tournament,
   TournamentFacets,
   TournamentMomentsResponse,
+  TournamentOdds,
   TournamentPlayerStatsResponse,
   TournamentPredictionRow,
   TournamentPredictions,
@@ -319,6 +320,11 @@ export default class tournamentService {
     return apiFetch(`/api/v1/tournaments/${id}/pick-ban/outcomes`).then((response) =>
       response.json()
     );
+  }
+
+  /** Every team's chance to win; no numbers while a prediction is open. */
+  static async getOdds(id: number): Promise<TournamentOdds> {
+    return apiFetch(`/api/v1/tournaments/${id}/odds`).then((response) => response.json());
   }
 
   /** The podium predictions: `mine` is the caller's own. */

@@ -711,7 +711,7 @@ sequenceDiagram
 
 The next sign-in goes through `oauth_connections` / the verified subject — the fast path. Handle matching is no longer needed.
 
-If someone has already linked that virtual player to a different account, the new OAuth flow does **not** steal the player: a second `auth.user` plus a bare `ensure_player` is created. An admin merge takes it from there.
+If someone has already linked that virtual player to a different account, the new OAuth flow does **not** steal the player: a second `auth.user` plus a bare `ensure_player` is created. The person is then asked in the bell whether the other profile is theirs too (`OAuthAccountService._ask_about_duplicates`, `SocialAccountRepository.unproven_twins`); a "yes" (`rpc.identity.player.request_merge`) only notifies the superusers, and when that profile has an account of its own, only after this account has said yes as well (`profile.merge_confirm`; the answer names the notification, so a "yes" to one account is never taken for another that holds the profile since). An admin merge takes it from there.
 
 ### 8.3. An organizer adds a player to the pool, who later registers
 
@@ -757,7 +757,7 @@ Both profiles may have an auth account. The superuser previews an explicit `auth
 - Passwords, email, active status and the superuser flag remain those of the selected account. Roles do not remove denies; a merge cannot delete the current operator or last active platform superuser, or leave workspace ownership incapable of administration. Unsupported mapped cascade-owned data blocks account deletion.
 - Sign-in/account changes, auth deletion and permission/access changes require independent acknowledgements, in addition to confirmation of deleting the source player. Moving OAuth sign-in access also requires permission review. Editing the dialog plan clears all acknowledgements.
 
-Execute rechecks a fingerprint of the auth/resource state under ordered locks. Player references, auth ownership, resource transfers and `UserMergeAudit` commit in one PostgreSQL transaction. The audit records the reviewed policy, acknowledgements, affected auth IDs and revoked session IDs; secret credentials and session IDs are not returned by the public merge DTO.
+Execute rechecks a fingerprint of the auth/resource state under ordered locks. A merge opened from the players' request (`profile.merge_requested`) sends its notification as `request_id`: preview and execute, the latter under the same locks, refuse it with 409 `merge_request_void` unless it is the operator's own, about this source and target, and both still have the accounts that agreed. The request is part of the fingerprint. Player references, auth ownership, resource transfers and `UserMergeAudit` commit in one PostgreSQL transaction. The audit records the reviewed policy, acknowledgements, affected auth IDs and revoked session IDs; secret credentials and session IDs are not returned by the public merge DTO.
 
 Before commit, app-service requires identity-service to blacklist both accounts’ existing session IDs for the access-token lifetime and invalidate their RBAC caches using a strict Redis transaction. An unavailable identity/Redis finalizer rolls back the database merge. A later database commit failure may still leave old sessions revoked; the accounts must sign in again. Refresh tokens and API keys for both accounts are deleted, never transferred. App-service clears RBAC/profile caches again after commit. Authorization propagation remains bounded by the gateway’s existing short credential cache; subsequent Redis outages retain the platform’s existing fail-soft token-validation policy.
 
@@ -796,6 +796,9 @@ explicitly global over its scoped candidate players.
 
 A hidden workspace's tournaments and achievements count in no all-workspaces read about a player, whoever asks. A
 read scoped to that workspace answers its members and superusers; everybody else gets a 404.
+
+The players directory (`/users/overview*`) with every workspace leaves out who plays in hidden workspaces alone. Scoped
+to a hidden workspace it is empty for everyone but its members and superusers.
 
 Hero qualification remains strictly over 60 seconds per match/member/character. Profile and comparison per-10
 rates use match duration, while hero leaderboards use character playtime and require at least 600 seconds.

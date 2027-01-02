@@ -299,6 +299,23 @@ class EncounterResultAuditRepository(BaseRepository[models.EncounterResultAudit]
         session.add(row)
         return row
 
+    async def ever_confirmed(self, session: AsyncSession, tournament_id: int) -> bool:
+        """Whether the tournament ever had a result. A reopened one stays in the journal, so this never turns back."""
+        encounter, audit = models.Encounter, models.EncounterResultAudit
+        confirmed = sa.exists().where(
+            audit.encounter_id == encounter.id, audit.to_result_status == enums.EncounterResultStatus.CONFIRMED
+        )
+        return bool(
+            await session.scalar(
+                sa.select(
+                    sa.exists().where(
+                        encounter.tournament_id == tournament_id,
+                        sa.or_(encounter.status == enums.EncounterStatus.COMPLETED, confirmed),
+                    )
+                )
+            )
+        )
+
     async def list_for_encounter(
         self,
         session: AsyncSession,

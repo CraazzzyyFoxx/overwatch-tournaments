@@ -300,6 +300,8 @@ class DisciplineSpec:
     #: The module's bot lobby for a pickup mix (a bot opens the in-game lobby and reports its match id); ``None`` when
     #: the game has none.
     lobby_bot: LobbyBotSpec | None = field(default=None, compare=False)
+    #: The stats a mix evening's summary shows beside the wins, in this order; empty when it shows none.
+    evening_stats: tuple[str, ...] = ()
     #: Whether players' own clients upload their matches (what ``match_searchers`` depends on); ``None`` when unknown.
     ingest_status: IngestStatusSource | None = field(default=None, compare=False)
     #: Where a player gets the client ``ingest_status`` asks about; ``None`` when the game names none.
@@ -316,6 +318,9 @@ class DisciplineSpec:
     #: The analytics module: ``None`` for a game with no features or models (LoL), which is unsupported by
     #: analytics - never served another game's module.
     analytics: AnalyticsModule | None = field(default=None, compare=False)
+    #: ``answered_estimate(kind, score, verdict)``: a stored flag's score with the organizer's answer in it. Beside
+    #: ``analytics``, not in it: the read service applies it without importing that module. ``None``: no score moves.
+    answered_estimate: Callable[[str, float, str | None], float] | None = field(default=None, compare=False)
     #: ``pick_ban_presets()``: the module's built-in pick/ban rulesets, imported only when called; ``None`` for a game
     #: that offers none.
     pick_ban_presets: Callable[[], tuple[Preset, ...]] | None = field(default=None, compare=False)

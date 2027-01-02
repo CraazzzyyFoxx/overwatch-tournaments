@@ -57,6 +57,7 @@ from src.rpc import (
     flow,
     integrations,
     match_import,
+    odds,
     pick_ban_admin,
     predictions,
     public_rpc,
@@ -155,6 +156,8 @@ ffa.register(broker, logger)
 public_rpc.register(broker, logger)
 # Podium predictions (services/prediction.py): reads, both tables and the caller's save.
 predictions.register(broker, logger)
+# The title odds analytics-service computes, withheld while predictions are open (services/odds.py).
+odds.register(broker, logger)
 # A game's match imported by external id (captain or organizer), forwarded to the stats service.
 match_import.register(broker, logger)
 # Team logo upload/delete (binary body, base64 on the wire).

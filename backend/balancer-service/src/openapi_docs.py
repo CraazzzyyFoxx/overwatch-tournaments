@@ -149,15 +149,15 @@ DOCS: dict[str, dict] = {
     },
     "rpc.balancer.draft.tournament_board": {
         "summary": "Get tournament draft board",
-        "description": "Permission: public; no authentication required. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
+        "description": "Permission: public; no authentication required; a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`. Returns the live draft board snapshot for a tournament's active session, or null when no session is active.",
     },
     "rpc.balancer.draft.session_get": {
         "summary": "Get draft session",
-        "description": "Permission: public; no authentication required. Returns a single draft session by id for spectating.",
+        "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns a single draft session by id for spectating.",
     },
     "rpc.balancer.draft.session_board": {
         "summary": "Get draft session board",
-        "description": "Permission: public; no authentication required. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
+        "description": "Permission: public; no authentication required; a draft of a hidden tournament answers 404 to everyone who may not see it, except holders of its workspace's `team.read`, and a mix draft of a hidden workspace to everyone but its members. Returns the full draft board snapshot (teams, picks, pool) for a given session id.",
     },
     "rpc.balancer.draft.suggestions": {
         "summary": "Get pick suggestions",
@@ -289,13 +289,16 @@ DOCS: dict[str, dict] = {
             "clone_from_game_id the new mix starts from a "
             "previous mix of the same workspace -- its pool (everyone back in the pool), per-seat "
             "role setup, role shape, points per win, team names, solver overrides and co-hosts -- "
-            "but never its balance result, rolled map, match history or status."
+            "but never its balance result, start time, rolled map, match history or status. An optional starts_at "
+            "(ISO 8601 with a zone, 422 for a time already past) says when it begins: the roster is reminded once, 30 "
+            "minutes before."
         ),
     },
     "rpc.balancer.custom.list": {
         "summary": "List custom games",
         "description": (
-            "Permission: public; no authentication required. One keyset page of the workspace's mixes, newest "
+            "Permission: public; no authentication required. A hidden workspace's mixes are listed to its members "
+            "only: anyone else gets an empty page. One keyset page of the workspace's mixes, newest "
             "first: `{items, next_before_id}`. Each item carries the mix's settings and host display name (no "
             "roster), `players_count` (distinct members seated across its recorded matches), `roster_count`, the "
             "most recently played `maps` (at most 4, with `maps_count` for all of them) and every lobby's "
@@ -344,12 +347,13 @@ DOCS: dict[str, dict] = {
     "rpc.balancer.custom.get": {
         "summary": "Get custom game",
         "description": (
-            "Permission: public; no authentication required (a signed-in caller only adds its own remembered "
-            "bot-lobby region). "
+            "Permission: public; no authentication required (a signed-in caller adds its own remembered "
+            "bot-lobby region). A hidden workspace's mix answers 404 to everyone but its members. "
             "Returns one mix with its full lineup: each seat's participation state, role "
             "order, the ranks the balancer would use and which layer each came from. "
             "Resolves ownership from the mix id; an optional workspace_id restricts the read "
             "and returns 404 if the mix belongs to another workspace."
+            " It carries starts_at, when the host plans to begin (null = no set time)."
             " It carries the mix's hero_ban_preset (null = no bans)."
             " It carries hero_fearless (spec §11.4), hero_ban_seconds / hero_pick_seconds (the hero room's clock"
             " per ban / per pick step in seconds; null = the preset's own), hero_free_order (a turn-by-turn pick is"
@@ -366,6 +370,11 @@ DOCS: dict[str, dict] = {
             " A lobby's `state` reads `draft_setup` / `draft_live` while its draft runs, with `draft_session_id`;"
             " a drafted lineup's document carries `source: \"draft\"`. A player in a drafting lobby's pool reads"
             " that lobby as `current_lobby`; an unpicked player who stepped away leaves the pool."
+            " A completed mix that recorded a match carries `evening` (else null): {matches, rank_by, stat_codes,"
+            " stat_matches, players: [{workspace_member_id, display, games, wins, rank_change, stats}]}, players by"
+            " wins, then by their share. rank_by says what moved ranks: `points` (rank_change is then each player's sum),"
+            " `ranker` (rank_change is null for everybody: the amounts are each player's own, see `/me`) or null. stats"
+            " sums stat_codes over the stat_matches matches that have statistics, null for a player with none."
         ),
     },
     "rpc.balancer.custom.update_roster": {
@@ -393,10 +402,13 @@ DOCS: dict[str, dict] = {
     "rpc.balancer.custom.self_get": {
         "summary": "Get my mix seat",
         "description": (
-            "Permission: any authenticated account; workspace membership is NOT required. "
+            "Permission: any authenticated account; workspace membership is NOT required, except in a hidden "
+            "workspace (404). "
             "Returns the caller's own seat in the mix (participation, role order, the ranks the "
             "host's book resolves for them) plus what they may do next: join, leave, edit roles, "
-            "and the blocker code for each. `seat` is null when the caller is not on the roster."
+            "and the blocker code for each. `seat` is null when the caller is not on the roster. "
+            "`seat.last_rank_change` is what their newest match did to their rank and `seat.evening_rank_change` the "
+            "sum over a completed mix (null when nothing moved, or while the mix runs); nobody else reads either."
         ),
     },
     "rpc.balancer.custom.self_current": {
@@ -412,7 +424,8 @@ DOCS: dict[str, dict] = {
         "summary": "Join a mix myself",
         "description": (
             "Permission: any authenticated account with both Discord and Battle.net linked and "
-            "`custom_game.self_join` not denied; workspace membership is created on the way in. "
+            "`custom_game.self_join` not denied; workspace membership is created on the way in, except in a hidden "
+            "workspace: its members only, 404 otherwise. "
             "Seats the caller according to the mix's signup mode (pool or bench) and returns the "
             "same state as the read. Idempotent: an existing row is left untouched, bench included. "
             "403 for an unlinked account, 409 when signup is closed, the mix is over or the roster "
@@ -547,6 +560,15 @@ DOCS: dict[str, dict] = {
         "summary": "Set custom game team names",
         "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Renames the balanced teams by index and returns the refreshed mix.",
     },
+    "rpc.balancer.custom.set_points_per_win": {
+        "summary": "Set the host's points per win for this mix's game",
+        "description": (
+            "Permission: being the mix's host; a co-host or a superuser who is not the host gets 403. Writes one game "
+            "of the host's own points_by_discipline (see /balancer/me/mix-preferences), so every mix of that game "
+            "they host follows it; 0 turns the points off. Applies from the next recorded result: recorded matches "
+            "keep what they applied."
+        ),
+    },
     "rpc.balancer.custom.set_next_map": {
         "summary": "Set custom game next map",
         "description": (
@@ -603,6 +625,17 @@ DOCS: dict[str, dict] = {
             "the mix, so it refuses correctly once signup closes or the mix ends. A mix has one "
             "signup card: posting again deletes the previous one from the channel first. 409 when "
             "the workspace has no mix channel for this game."
+        ),
+    },
+    "rpc.balancer.custom.post_summary": {
+        "summary": "Post custom game summary to Discord",
+        "description": (
+            "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
+            "Queues a completed mix's summary -- who played, their wins and, when points moved ranks, their change -- "
+            "to the mix channel of the mix's game. A mix has one summary there: posting again deletes the previous "
+            "message first, and while one is still on its way nothing is queued. A ranker's amounts are never posted. "
+            "409 for a mix that is not completed, `no_matches` when it recorded nothing, and when the workspace has no "
+            "mix channel for this game."
         ),
     },
     "rpc.balancer.custom.delete_discord_post": {
@@ -710,7 +743,8 @@ DOCS: dict[str, dict] = {
     "rpc.balancer.custom.match_history": {
         "summary": "List custom game matches",
         "description": (
-            "Permission: public; no authentication required. Returns every round recorded for the mix, newest first: "
+            "Permission: public; no authentication required; a hidden workspace's mix answers 404 to everyone but "
+            "its members. Returns every round recorded for the mix, newest first: "
             "its two teams by slot (slot 1 banned first) with name and score, its hero bans {slot, item_id} in order, "
             "whose hero each pick was {slot, member_id, name, item_id} in pick order, "
             "the winning slot (null for a draw), lobby, map, recorder and the rank points it applied, plus its "
@@ -742,7 +776,8 @@ DOCS: dict[str, dict] = {
     "rpc.balancer.custom.rotation": {
         "summary": "Get custom game rotation hints",
         "description": (
-            "Permission: public; no authentication required. Recommends who is owed the next seat and "
+            "Permission: public; no authentication required; a hidden workspace's mix answers 404 to everyone but "
+            "its members. Recommends who is owed the next seat and "
             "who should sit out, computed from this mix's own match history, read-only. The optional "
             "lobby_index query parameter ranks the candidates of one lobby -- whoever is seated in "
             "another lobby or pinned to one is left out -- and splits at that lobby's seat count."
@@ -751,7 +786,8 @@ DOCS: dict[str, dict] = {
     "rpc.balancer.custom.stats": {
         "summary": "Get custom game statistics",
         "description": (
-            "Permission: public; no authentication required. "
+            "Permission: public; no authentication required. A hidden workspace's scoreboard is empty to everyone "
+            "but its members. "
             "Per-member wins/losses/draws, win rate, current streak and the per-role split across "
             "the mixes this workspace has run, best record first. The optional `discipline` query parameter narrows "
             "it to one enabled game (422 `discipline_not_enabled` for another): seats, roles and `identity` (the "
@@ -763,6 +799,17 @@ DOCS: dict[str, dict] = {
             "no longer on the roster) and `form`: their newest results first (in the order they were recorded), at "
             "most 10, each `{outcome, match_id, played_at, recorded_at}`. Top-level `mixes` and `matches` count the "
             "distinct mixes and recorded matches inside the same window. Read-only."
+        ),
+    },
+    "rpc.balancer.custom.player_record": {
+        "summary": "Get a player's mix record",
+        "description": (
+            "Permission: public. One player's record in the mixes of one game: {games, wins, place, ranked, min_games, "
+            "last}. place is their place among the ranked players, null below min_games matches; ranked says how many "
+            "there are. last is their five newest results, newest first: {outcome (win | loss | draw), custom_game_id, "
+            "mix_name, played_at}. Without workspace_id (or with `all`) it covers the verified communities that run "
+            "the game, never a hidden one, whoever asks; a hidden community asked for by id is a 404 to outsiders. "
+            "Zeros and an empty list for somebody who never played. 422 for a missing or unknown `discipline`."
         ),
     },
     "rpc.balancer.custom.close": {
@@ -791,6 +838,15 @@ DOCS: dict[str, dict] = {
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
             "Replaces the mix's name (trimmed, 1-255 characters) and re-renders its live Discord "
             "signup card. Refused once the mix is closed."
+        ),
+    },
+    "rpc.balancer.custom.set_start": {
+        "summary": "Set custom game start time",
+        "description": (
+            "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
+            "Sets or clears (`null`) when the mix starts, and re-renders its live Discord signup card. The roster is "
+            "reminded once, 30 minutes before; a new time is reminded about anew. 422 for a time already past; "
+            "refused once the mix is closed."
         ),
     },
     "rpc.balancer.custom.hard_delete": {

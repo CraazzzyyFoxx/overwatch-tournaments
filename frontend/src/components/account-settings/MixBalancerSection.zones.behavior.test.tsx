@@ -32,7 +32,7 @@ vi.mock("@/services/mix-preferences.service", () => ({
       role_settings: null,
       max_result_variants: null,
       open_slot_settings: null,
-      points_per_win: null,
+      points_by_discipline: {},
       rating_mode: "points",
       hero_ban_presets: { overwatch: "hero_classic" },
       formation_defaults: {},

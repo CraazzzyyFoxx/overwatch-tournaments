@@ -3,7 +3,8 @@
 Each handler rebuilds its query-params model via ``build_query_model`` (or
 pulls ad-hoc scalars with ``_common.q*``), resolves the WorkspaceContext and
 calls one flow. Responses use the default ``exclude_none=False`` serialization.
-Every read about one player calls ``_common.gate_workspace`` first: a hidden workspace is its members' alone.
+Every read about one player calls ``_common.gate_workspace`` first: a hidden workspace is its members' alone. The three
+overview lists are empty there instead (``_common.workspace_visible``).
 The identity reads (directory, search, profile slug) are app-service's ``rpc.app.users.*``.
 """
 
@@ -92,13 +93,28 @@ def _list_game(data: dict[str, Any], *game_bound: str) -> str | None:
     return discipline
 
 
+_NO_PLAYERS = schemas.UserOverviewStats(
+    total_players=0,
+    with_logs_count=0,
+    with_logs_pct=0,
+    avg_tournaments_per_player=0,
+    median_tournaments_per_player=0,
+    active_last_30d=0,
+    active_last_30d_pct=0,
+    flex_count=0,
+    flex_declared_count=0,
+)
+
+
 def register(broker: Any, logger: Any, *, channel: Any) -> None:
     @broker.subscriber("rpc.stats.users.overview", channel=channel)
     async def _overview(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = _list_game(data, "role", "divisions")
-            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             qp = build_query_model(schemas.UserOverviewQueryParams, data.get("query"))
+            if not await c.workspace_visible(session, data):
+                return schemas.UserOverviewResponse(page=qp.page, per_page=qp.per_page, total=0, results=[])
+            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             return await UserService.of(discipline).get_overview(
                 session,
                 schemas.UserOverviewParams.from_query_params(qp),
@@ -113,9 +129,11 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _overview_stats(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = _list_game(data, "role", "divisions")
-            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             # The QueryParams model goes straight to the flow (no from_query_params).
             params = build_query_model(schemas.UserOverviewStatsQueryParams, data.get("query"))
+            if not await c.workspace_visible(session, data):
+                return _NO_PLAYERS
+            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             return await UserService.of(discipline).get_overview_stats(
                 session, params, grid=ws.grid, workspace_id=ws.id
             )
@@ -126,8 +144,10 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     async def _overview_catalog(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             discipline = _list_game(data, "role", "divisions")
-            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             qp = build_query_model(schemas.UserCatalogQueryParams, data.get("query"))
+            if not await c.workspace_visible(session, data):
+                return schemas.UserCatalogResponse(letters=[], total=0, available_letters=[])
+            ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             return await UserService.of(discipline).get_catalog(
                 session,
                 schemas.UserCatalogParams.from_query_params(qp),

@@ -2,9 +2,13 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Archive, CheckCircle2, ExternalLink, Send, Trash2 } from "lucide-react";
+import { Archive, ExternalLink, Send, Trash2 } from "lucide-react";
 
 import { DeleteMixDialog } from "@/app/balancer/mix/_components/DeleteMixDialog";
+import { DiscordPostStatus } from "@/app/balancer/mix/_components/DiscordPostStatus";
+import { MixPointsLine } from "@/app/balancer/mix/_components/MixPointsLine";
+import { MixStartField } from "@/app/balancer/mix/_components/MixStartField";
+import { startPassed, toInstant } from "@/app/balancer/mix/mix-activity";
 import { MAX_LOBBIES, lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
 import { postModeOf, signupPostOf } from "@/app/balancer/mix/pickup-signup";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
@@ -56,6 +60,9 @@ type PickupMixSettingsProps = {
   showsRoles: boolean;
   onSetSelfService: (patch: { self_signup?: MixSelfSignup; self_role_edit?: boolean }) => void;
   savingSelfService: boolean;
+  /** Writes when the mix begins; `null` takes the time away. */
+  onSetStart: (startsAt: string | null) => void;
+  savingStart: boolean;
   onPostSignup: (selfSignup: "pool" | "benched") => void;
   postingSignup: boolean;
   onDeleteDiscordPost: (postId: number) => void;
@@ -67,6 +74,8 @@ type PickupMixSettingsProps = {
   savingBanPreset: boolean;
   onSetDraftSettings: (settings: { team_formation: MixTeamFormation; draft_pick_seconds: number }) => void;
   savingDraftSettings: boolean;
+  /** Writes what a win is worth; `null` for anyone but the host. */
+  onSetPoints: ((points: number) => Promise<unknown>) | null;
   onLobbyCountChange: (lobbyCount: number) => void;
   settingLobbyCount: boolean;
   /** The mix's Discord voices (`PickupVoiceSettings`). */
@@ -84,8 +93,8 @@ type PickupMixSettingsProps = {
  * the next Start plays by, how many lobbies run and in which voices, who else hosts -- and the way to end the mix. The
  * page itself keeps only what an evening is made of: the people, the teams and the results.
  *
- * Every control writes on change; there is nothing to save. What throws something away -- a dropped lobby, a deleted
- * post, the mix itself -- asks first.
+ * Every control writes on change; only the start time, picked in two steps, has a button. What throws something away --
+ * a dropped lobby, a deleted post, the mix itself -- asks first.
  */
 export function PickupMixSettings({
   open,
@@ -94,6 +103,8 @@ export function PickupMixSettings({
   showsRoles,
   onSetSelfService,
   savingSelfService,
+  onSetStart,
+  savingStart,
   onPostSignup,
   postingSignup,
   onDeleteDiscordPost,
@@ -105,6 +116,7 @@ export function PickupMixSettings({
   savingBanPreset,
   onSetDraftSettings,
   savingDraftSettings,
+  onSetPoints,
   onLobbyCountChange,
   settingLobbyCount,
   voice,
@@ -118,6 +130,7 @@ export function PickupMixSettings({
   const th = useTranslations("mixes.header");
   const tTeams = useTranslations("mixes.teams");
   const tVoice = useTranslations("mixes.voice");
+  const tPoints = useTranslations("mixes.points");
   const [closeOpen, setCloseOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const returnFocus = useReturnFocus();
@@ -125,7 +138,16 @@ export function PickupMixSettings({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" variant="panel" className="w-full sm:max-w-[460px]" {...returnFocus}>
+      <SheetContent
+        side="right"
+        variant="panel"
+        className="w-full sm:max-w-[460px]"
+        // Escape in the open points editor cancels that edit, not the whole panel.
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) event.preventDefault();
+        }}
+        {...returnFocus}
+      >
         <SheetHeader variant="panel">
           <SheetTitle>{t("title")}</SheetTitle>
           <SheetDescription>{t("hint")}</SheetDescription>
@@ -137,6 +159,13 @@ export function PickupMixSettings({
             showsRoles={showsRoles}
             saving={savingSelfService}
             onSetSelfService={onSetSelfService}
+          />
+          {/* A new time from anywhere starts the draft over. */}
+          <StartSection
+            key={game.starts_at}
+            startsAt={game.starts_at ?? null}
+            saving={savingStart}
+            onSetStart={onSetStart}
           />
           <DiscordSection
             game={game}
@@ -155,6 +184,9 @@ export function PickupMixSettings({
             savingDraftSettings={savingDraftSettings}
             onSetDraftSettings={onSetDraftSettings}
           />
+          <Section title={tPoints("label")}>
+            <MixPointsLine game={game} onSetPoints={onSetPoints} onLeave={() => onOpenChange(false)} />
+          </Section>
           <LobbiesSection
             lobbyCount={game.lobby_count}
             saving={settingLobbyCount}
@@ -350,6 +382,56 @@ function SignupSection({
   );
 }
 
+/**
+ * When the mix begins. It waits for its button: the day is picked first and lands on noon, which would be refused or
+ * plan the wrong reminder.
+ */
+function StartSection({
+  startsAt,
+  saving,
+  onSetStart
+}: Readonly<{ startsAt: string | null; saving: boolean; onSetStart: (startsAt: string | null) => void }>) {
+  const t = useTranslations("mixes.start");
+  const [draft, setDraft] = useState(startsAt ?? "");
+  const [refused, setRefused] = useState(false);
+  const [timeInvalid, setTimeInvalid] = useState(false);
+  const next = toInstant(draft);
+  const changed = next !== toInstant(startsAt ?? "");
+
+  return (
+    <Section title={t("label")}>
+      <MixStartField
+        value={draft}
+        saved={!changed}
+        disabled={saving}
+        error={timeInvalid ? "time" : refused ? "past" : null}
+        onChange={(value) => {
+          setDraft(value);
+          setRefused(false);
+        }}
+        onInvalidTimeChange={setTimeInvalid}
+      />
+      {changed ? (
+        <Button
+          type="button"
+          variant="accent"
+          size="sm"
+          className="self-start"
+          disabled={saving}
+          onClick={() => {
+            if (timeInvalid) document.getElementById("pickup-start-time")?.focus();
+            else if (startPassed(draft)) setRefused(true);
+            else onSetStart(next);
+          }}
+        >
+          {saving ? <Spinner /> : null}
+          {t(next === null ? "clear" : "save")}
+        </Button>
+      ) : null}
+    </Section>
+  );
+}
+
 const POST_STATUS_TONE: Record<CustomGameDiscordPost["status"], string> = {
   pending: "text-[color:var(--aqt-fg-dim)]",
   deleting: "text-[color:var(--aqt-fg-dim)]",
@@ -405,7 +487,7 @@ function DiscordSection({
     <Section title={t("discord.label")}>
       {hasChannel ? (
         <>
-          <Row label={<SignupPostStatus post={signupPost} />}>
+          <Row label={<DiscordPostStatus post={signupPost} />}>
             <Button
               type="button"
               variant={reposts ? "outline" : "accent"}
@@ -487,54 +569,6 @@ function DiscordSection({
         }}
       />
     </Section>
-  );
-}
-
-/**
- * Where the live signup post stands, beside the button that (re)posts it: `pending` until the bot writes the row, then
- * a link to the message, or the reason Discord refused -- almost always the bot's permissions in the mix channel,
- * which the host fixes and then simply posts again. `lost` is the command that expired in the queue before the bot
- * ever saw it.
- *
- * The `role="status"` region stays mounted while there is nothing to say: screen readers only announce changes to a
- * live region that already existed.
- */
-function SignupPostStatus({ post }: Readonly<{ post: CustomGameDiscordPost | null }>) {
-  const t = useTranslations("mixes.self");
-  const status = post?.status ?? null;
-  const error = post?.error?.trim().replace(/\.$/, "");
-
-  return (
-    <span role="status" className="block text-caption">
-      {status === null ? <span className="text-[color:var(--aqt-fg-dim)]">{t("post.none")}</span> : null}
-      {status === "pending" || status === "deleting" ? (
-        <span className="flex items-center gap-1.5 text-[color:var(--aqt-fg-dim)]">
-          <Spinner className="size-3.5" />
-          {t(`post.${status}`)}
-        </span>
-      ) : null}
-      {status === "posted" ? (
-        <span className="flex items-center gap-1.5 text-[color:var(--aqt-teal)]">
-          <CheckCircle2 className="size-3.5" aria-hidden="true" />
-          {t("post.posted")}
-        </span>
-      ) : null}
-      {status === "failed" || status === "lost" ? (
-        <span className="block space-y-0.5">
-          <span className="flex items-center gap-1.5 text-[color:var(--aqt-rose)]">
-            <AlertTriangle className="size-3.5" aria-hidden="true" />
-            {t(`post.${status}`)}
-          </span>
-          <span className="block text-label text-[color:var(--aqt-fg-muted)]">
-            {status === "lost"
-              ? t("post.lostHint")
-              : error
-                ? `${error}. ${t("post.failedHint")}`
-                : t("post.failedHint")}
-          </span>
-        </span>
-      ) : null}
-    </span>
   );
 }
 

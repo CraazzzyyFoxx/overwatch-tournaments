@@ -301,6 +301,7 @@
       "pickGameAction": "Pick a game in the filter",
       "showAll": "Show all games",
       "notPlayed": "{player} hasn't played {game}",
+      "noTournaments": "{player} hasn't played in {game} tournaments yet",
       "field": "Game",
       "fieldPlaceholder": "Select a game",
       "fieldSearch": "Search game…",
@@ -1336,11 +1337,11 @@
       "groups": {
         "tournament": {
           "label": "Tournaments",
-          "desc": "Check-in opening, and decisions on your registrations."
+          "desc": "Check-in opening, decisions on your registrations, and questions when another profile carries your BattleTag."
         },
         "matches": {
           "label": "Matches",
-          "desc": "Your match being scheduled or moved, your match going on air, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
+          "desc": "Your match being scheduled or moved, your match going on air, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain. A reminder of a mix you signed up for."
         },
         "team": {
           "label": "Teams",
@@ -1351,8 +1352,8 @@
           "desc": "The bot messages you when a community you played in during the last year opens registration."
         },
         "platform": {
-          "label": "New communities",
-          "desc": "The bot messages you when someone creates a community and it needs a review."
+          "label": "Platform",
+          "desc": "The bot messages you when a new community needs a review or someone asks to merge profiles."
         },
         "staff": {
           "label": "For organizers",
@@ -1406,7 +1407,7 @@
       "points": {
         "label": "Points per win",
         "placeholder": "Off",
-        "hint": "Recording who won bumps every winning player's rank by this many points in your own book, and every losing player's down by the same. Leave empty to record results without touching ranks."
+        "hint": "Each game has its own number. Recording who won bumps every winning player's rank by this many points in your own book, and every losing player's down by the same. Leave empty to record results without touching ranks."
       },
       "laneRule": {
         "label": "Deadlock lanes: match lane opponents by strength",
@@ -2305,7 +2306,7 @@
       "colMove2": "Move 2",
       "colMove1": "Move 1",
       "colSignal": "Signal",
-      "colImpact": "Impact",
+      "colImpact": "Strength",
       "colVsLocal": "vs similar",
       "colConfidence": "Confidence",
       "colManual": "Manual",
@@ -2313,6 +2314,7 @@
       "editManualShift": "Edit manual shift",
       "save": "Save changes",
       "localPercentileTitle": "Local percentile {value} / n={n}",
+      "precisionTitle": "Precision: how far to trust the strength. Few maps, low precision.",
       "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}",
       "shiftFailed": "Could not save the manual shift"
     },
@@ -2359,55 +2361,30 @@
       "verdictFailed": "Could not save the verdict"
     },
     "anomalyReason": {
-      "top_impact": "Among the strongest performers in their role",
-      "low_rank": "Registered at a low rank for results this strong",
-      "cohort_overperformance": "Outplayed others of the same role and division",
-      "strong_cohort_outlier": "Far above peers of the same role and division",
-      "raw_mvp_dominance": "Consistently tops the match scoreboard (MVP) for their rank",
+      "strong_team_result": "The team won clearly more maps than it lost",
+      "first_appearance": "First tournament here in this role",
+      "high_strength": "Played better than others with the same results",
+      "low_rank": "One of the lower ranks in the role at this tournament",
       "single_tournament_underperformance": "Played well below their level this tournament",
       "sustained_underperformance": "Consistently below their level across recent tournaments",
       "sharp_recent_drop": "A sharp drop from their usual results",
       "mid_series_drop": "Results dropped sharply mid-series"
     },
+    "underrated": {
+      "raise": "Raise the rank",
+      "right": "The rank is right",
+      "raiseNote": "Noted. The rank itself has not changed: set it in the registrations of the next tournament."
+    },
     "explanation": {
       "trigger": "Why this score?",
       "title": "What drove this score",
-      "subtitle": "The stats that pushed it above or below the average for this role.",
+      "subtitle": "The stats in which the player was furthest above or below everyone with the same map result.",
       "raised": "raised",
       "lowered": "lowered",
       "loading": "Loading…",
       "unavailable": "No explanation available yet.",
       "otherFeature": "Another stat",
       "failed": "Could not load the explanation"
-    },
-    "features": {
-      "final_blows_p10": "Final blows / 10 min",
-      "hero_damage_p10": "Hero damage / 10 min",
-      "all_damage_p10": "All damage / 10 min",
-      "damage_blocked_p10": "Damage blocked / 10 min",
-      "damage_taken_p10": "Damage taken / 10 min",
-      "objective_kills_p10": "Objective kills / 10 min",
-      "solo_kills_p10": "Solo kills / 10 min",
-      "eliminations_p10": "Eliminations / 10 min",
-      "deaths_p10": "Deaths / 10 min",
-      "healing_p10": "Healing / 10 min",
-      "self_healing_p10": "Self-healing / 10 min",
-      "defensive_assists_p10": "Defensive assists / 10 min",
-      "offensive_assists_p10": "Offensive assists / 10 min",
-      "weapon_accuracy": "Weapon accuracy",
-      "critical_hit_accuracy": "Critical-hit accuracy",
-      "ult_economy": "Ult economy",
-      "mu_gap": "Skill gap vs opponent",
-      "opp_avg_mu": "Opponent strength",
-      "team_avg_mu": "Own team strength",
-      "rank": "Registration SR",
-      "won": "Won the map",
-      "score_delta": "Score margin",
-      "is_home": "Played at home",
-      "is_newcomer": "Newcomer",
-      "home_score": "Home score",
-      "away_score": "Away score",
-      "per10minSuffix": " / 10 min"
     },
     "glossary": {
       "confidence": {
@@ -2419,12 +2396,12 @@
         "plain": "An organizer's manual override for this player (0 = none). Set by hand; recalculation never changes it."
       },
       "impact": {
-        "label": "Impact",
-        "plain": "How much better or worse the player did than expected for the match-up — 0–100 within their role."
+        "label": "Strength",
+        "plain": "How the player did on their maps compared with everyone in the tournament who had the same result, 0 to 100 among those who played the same role. The percentage beside it is how far to trust it: few maps, low precision."
       },
       "vs_local": {
         "label": "vs similar players",
-        "plain": "Performance compared to players of the same role and nearby division (0 = average, ＋ above, − below)."
+        "plain": "The same strength against those who played the same role and are of a nearby division (0 = average, ＋ above, − below)."
       },
       "points": {
         "label": "Move signal",
@@ -2476,12 +2453,12 @@
       },
       "why_score": {
         "label": "Why this score",
-        "plain": "The player stats that pushed the impact score up or down the most."
+        "plain": "The player stats that pushed the strength up or down the most."
       },
-      "smurf": {
-        "label": "Possible smurf",
-        "short": "Smurf",
-        "plain": "Playing well above their division — could be a strong player on an under-ranked account."
+      "underrated": {
+        "label": "Rank may be set too low",
+        "short": "Low rank?",
+        "plain": "The chance that at this player's next tournament here the rank is raised by 200 or more beyond the usual change. It is learned from past tournaments; on average it happens to about one player in ten."
       },
       "throw": {
         "label": "Possible throw",
@@ -2529,8 +2506,8 @@
         "plain": "Climb or drop appears only when the model is at least 80% sure the player belongs in a higher or lower division, and the size is the largest move it is that sure of. Otherwise the player holds."
       },
       "impact_percentile": {
-        "label": "Impact percentile",
-        "plain": "Where a player's impact ranks among others in the same role and division — 90 means they beat almost everyone at their level."
+        "label": "Strength percentile",
+        "plain": "Where the player's strength ranks among everyone in the tournament who played the same role: 90 means it is higher than almost all of them."
       }
     },
     "hero": {
@@ -2581,17 +2558,18 @@
         "drop": "Predicted to drop",
         "hold": "Predicted to hold",
         "divMove": "Div {from} → Div {to}",
-        "impact": "Impact",
+        "impact": "Strength",
         "confidence": "Confidence",
-        "impactElite": "elite for this tier",
+        "impactElite": "among the best in the role they played",
         "impactAbove": "above the median",
         "impactMid": "around the median",
         "impactBelow": "below the median",
+        "precision": "precision {pct, number, percent}",
         "confidencePlenty": "plenty of data",
         "confidenceSolid": "solid sample",
         "confidenceThin": "thin sample",
-        "percentileTitle": "Impact percentile",
-        "percentileVs": "vs Div {division} {role}s",
+        "percentileTitle": "Strength percentile",
+        "percentileVs": "vs the tournament, same role played",
         "flagBody": "Automatically raised for review — not a verdict. Tap the ⓘ to see what \"{kind}\" means.",
         "whyTitle": "Why the model says this",
         "roleLine": "{role} · Div {division} · {team}"
@@ -2604,9 +2582,9 @@
       "why": {
         "flag": "Flagged as {kind} — the model is holding its forecast until it sees more.",
         "flagSignal": "Signal strength {score} · still under review.",
-        "climbImpact": "Top-tier impact among Div {division} {role}s this event.",
+        "climbImpact": "Among the strongest in the tournament in the role they played.",
         "climbConfidence": "The model is {pct, number, percent} confident — enough evidence to suggest a climb.",
-        "dropImpact": "Bottom-tier impact for a Div {division} {role}.",
+        "dropImpact": "Among the weakest in the tournament in the role they played.",
         "dropConsistent": "Consistent across {maps} maps, so the model leans toward a drop.",
         "holdInBand": "Performing about where a Div {division} player should — no move expected.",
         "holdThin": "Sample is still thin, so confidence is only {pct, number, percent}.",
@@ -2904,6 +2882,7 @@
       "firstDeaths": "First Deaths",
       "ultimateKills": "Ultimate Kills",
       "supportKills": "Support Kills",
+      "fightSwing": "Decisive kills",
       "heroDamageDealt": "Hero Damage",
       "allDamageDealt": "All Damage",
       "barrierDamageDealt": "Barrier Damage",
@@ -3993,6 +3972,22 @@
         "title": "No standings yet",
         "description": "The table appears once the first round is played."
       }
+    },
+    "odds": {
+      "title": "Team chances",
+      "finishedTitle": "Chances before the start",
+      "team": "Team",
+      "start": "Before the start",
+      "finishedStart": "Title chance",
+      "now": "Now",
+      "place": "Place",
+      "champion": "1st place",
+      "out": "Out, {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "showAll": "Show all {count, plural, one {# team} other {# teams}}",
+      "showLess": "Show less",
+      "hidden": "Chances are hidden while predictions are open.",
+      "waiting": "Chances appear once the playoff teams are known.",
+      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket."
     },
     "predictions": {
       "sectionTitle": "Predictions",
@@ -6821,6 +6816,11 @@
         "score": "Killed this rival {kills, plural, one {# time} other {# times}}, died to them {deaths, plural, one {# time} other {# times}}",
         "hint": "Kills : deaths, only maps with an uploaded log"
       },
+      "mixes": {
+        "title": "Mixes",
+        "rating": "Mix leaderboard",
+        "unranked": "{games} of the {minGames} matches needed for the leaderboard."
+      },
       "leaderboard": {
         "open": "Open lobby leaderboard · {stat}",
         "vsLeader": "Bar = vs leader",
@@ -8622,6 +8622,7 @@
     "already_on_team": "This player is already on another team in this tournament. Remove them from it first.",
     "already_workspace_member": "This account is already a member of the workspace.",
     "analytics_job_running": "Analytics is already being calculated. Wait for it to finish, then start a new run.",
+    "analytics_model_not_trained": "This model is no longer trained.",
     "analytics_unsupported": "Analytics is not calculated for this game.",
     "api_key_expiry_required": "A superuser key needs an expiry. Set a date in the future.",
     "api_key_name_required": "Enter a name for the key.",
@@ -8841,6 +8842,8 @@
     "merge_groups_only": "Only round-robin and Swiss stages made of groups can be merged.",
     "merge_no_groups": "The stages you picked have no groups, so there is nothing to merge.",
     "merge_preview_stale": "The profiles changed after the preview. Run Preview merge again.",
+    "merge_question_void": "This question no longer applies: one of the profiles has changed since.",
+    "merge_request_void": "The sign-in of one of the profiles has changed since this request, or the request is gone. It cannot be used for a merge.",
     "merge_same_player": "The source and the target are the same profile. Select a different target.",
     "merge_sessions_not_closed": "The sign-in service did not end the old sessions, so nothing was merged. Try again in a minute.",
     "merge_source_configs_differ": "The stages you merge have different {kind, select, map {map} other {hero ban}} setups. First set one up for the stage you merge into, in Maps and bans.",
@@ -9820,7 +9823,13 @@
       "working": "Working…",
       "checkedIn": "Checked in",
       "accepted": "You accepted the invite",
-      "declined": "You declined the invite"
+      "declined": "You declined the invite",
+      "mergeYes": "Yes, merge them",
+      "mergeNo": "No, not me",
+      "mergeRequested": "Your request went to the site administrators. They decide: nothing has been merged yet.",
+      "mergeNeedsConfirmation": "Now sign in to the other profile and confirm there. After that the request goes to the site administrators.",
+      "mergeDeclined": "You said this is not you",
+      "mergeFailed": "Could not send the request"
     },
     "floatStack": {
       "label": "Important",
@@ -9879,7 +9888,8 @@
       },
       "mix": {
         "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
-        "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn"
+        "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn",
+        "soon": "<b>{mix_name}</b> starts soon: {scheduled_at}"
       },
       "announcement": {
         "published": "New announcement"
@@ -9898,6 +9908,11 @@
       },
       "workspace": {
         "created": "New community: <b>{workspace_name}</b>. Owner: {owner_name}"
+      },
+      "profile": {
+        "duplicate": "<title>{battle_tag} is already in another profile</title>Profile {player_name}: {tournaments, plural, one {# tournament} other {# tournaments}}{last_played, select, none {} other {, {tournaments, plural, =1 {on } other {the last one on }}{last_played}}}. Is this you too? Say yes only if that profile is yours: you will share one sign-in.",
+        "merge_confirm": "<title>{player_name} asks to merge your profiles</title>They signed in with Battle.net as {battle_tag}, and your profile lists the same BattleTag. Say yes only if both profiles are yours: they will share one sign-in.",
+        "merge_requested": "<b>{player_name}</b> asks to merge their profile with <b>{other_player_name}</b>. Both carry {battle_tag}. {confirmed_by_both, select, true {Confirmed from both sign-ins} other {The other profile has no sign-in of its own}}. Before merging, make sure they are the same person."
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
@@ -10009,7 +10024,8 @@
         },
         "mix": {
           "ban_room_opened": "Mix pick-ban room opened",
-          "draft_started": "Mix draft started"
+          "draft_started": "Mix draft started",
+          "soon": "Mix starts soon"
         },
         "team": {
           "kicked": "Removed from team",
@@ -10177,6 +10193,8 @@
     "create": {
       "title": "Create mix",
       "description": "Start with an empty lineup or copy a previous mix.",
+      "repeatTitle": "Repeat the mix",
+      "repeatDescription": "The lineup and settings are copied. Set a new start time.",
       "name": "Name",
       "namePlaceholder": "Evening mix",
       "nameRequired": "Enter a name for the mix.",
@@ -10204,6 +10222,34 @@
       "noGames": "No games match your search.",
       "gameRequired": "Choose the game this mix is for.",
       "gameUnavailable": "This community has not enabled this game."
+    },
+    "start": {
+      "label": "Start",
+      "date": "Start day",
+      "time": "Time",
+      "hint": "Optional, in your time zone ({zone}). Everyone signed up gets a reminder 30 minutes before.",
+      "soon": "Less than 30 minutes to go, so there is no reminder.",
+      "past": "This time has passed. Pick another one.",
+      "invalidTime": "Enter a time as HH:MM, for example 19:00.",
+      "zone": "In your time zone ({zone}).",
+      "save": "Save time",
+      "clear": "Remove time",
+      "at": "scheduled for {date}",
+      "none": "No start time"
+    },
+    "evening": {
+      "title": "How the evening went",
+      "matches": "{count, plural, one {# match} other {# matches}}",
+      "players": "{count, plural, one {# player} other {# players}}",
+      "player": "Player",
+      "wins": "Wins",
+      "rank": "Rank change",
+      "ownOnly": "The ranker moved the ranks. You see only your own change.",
+      "statsOf": "{count} of {total} matches have statistics.",
+      "repeat": "Repeat the mix",
+      "post": "Send to Discord",
+      "repost": "Send again",
+      "openPost": "Open in Discord"
     },
     "leaderboard": {
       "title": "Leaderboard",
@@ -10323,7 +10369,9 @@
       "openSignup": "Open signup",
       "teamInLobby": "<b>Lobby {letter} · {team}</b>",
       "captain": "captain {name}",
-      "captainYou": "you are the captain"
+      "captainYou": "you are the captain",
+      "lastMatch": "Last match: your rank went from {from} to {to}",
+      "lastMatchRole": "Last match, {role}: your rank went from {from} to {to}"
     },
     "lobbies": {
       "tab": "Lobby {letter}",
@@ -10381,7 +10429,7 @@
     "settings": {
       "title": "Mix settings",
       "open": "Settings",
-      "hint": "Every change is saved at once.",
+      "hint": "Every change is saved at once, the start time with its button.",
       "hosts": "Hosts",
       "change": "Change"
     },
@@ -10835,8 +10883,21 @@
       "imageCopied": "Image copied",
       "imageCopyFailed": "Could not copy the image"
     },
+    "points": {
+      "label": "Points per match",
+      "on": "Per match: winners <win>+{points}</win>, losers <loss>−{points}</loss>",
+      "off": "Matches give no points",
+      "ranker": "The ranker moves the ranks, each player by their own amount",
+      "rankerSettings": "Account settings, Mixes",
+      "change": "Change",
+      "enable": "Turn on",
+      "setBy": "The points are set by the host, {name}",
+      "setByHost": "The points are set by the host",
+      "hint": "From 0 to {max}, 0 turns them off. Applies from the next result in all your mixes of this game."
+    },
     "matchHistory": {
       "title": "Match history",
+      "points": "Winners +{points}, losers −{points}",
       "statistics": "Statistics",
       "logProcessing": "Log processing",
       "logFailed": "Log failed to bind",
@@ -10848,6 +10909,7 @@
       "undoHint": "Removes it from the history",
       "undoTitle": "Undo this match?",
       "undoPoints": "Removes it from the history and moves every player's rank back by {points} points. Players pinned as must-play before it were already released to the pool and stay there.",
+      "undoRanker": "Removes it from the history. The ranker's rank changes are taken back.",
       "undoNoPoints": "Removes it from the history. No rank points were applied.",
       "undoConfirm": "Undo match",
       "whoPlayed": "Who played whom"
@@ -10931,7 +10993,9 @@
       "tickAll": "Could not put everyone in play",
       "hints": "Could not apply the hints",
       "teamName": "Could not rename the team",
+      "points": "Could not change the points per match",
       "rename": "Could not rename the mix",
+      "start": "Could not save the start time",
       "postToDiscord": "Could not send to Discord",
       "transferHost": "Could not transfer the mix to the new host",
       "addCoHost": "Could not add the co-host",
@@ -12137,6 +12201,25 @@
       "teamDraft": "{status, select, paused {The team draft is paused.} other {The team draft is live.}} Manage it from the draft board.",
       "openDraftBoard": "Open draft board"
     },
+    "publish": {
+      "hidden": "This tournament is hidden. Only community admins and people on the preview allowlist can see it.",
+      "action": "Publish",
+      "title": "Publish “{name}”?",
+      "missing": "The setup is not finished, but you can publish anyway:",
+      "ready": "The setup is ready.",
+      "partial": "You cannot see some setup items, so not everything was checked.",
+      "checking": "Checking the setup…",
+      "unchecked": "Could not check the setup.",
+      "visible": "Anyone will be able to open the tournament page, and it will appear in the tournament list.",
+      "communityHidden": "The community is hidden, so only its members will see the tournament.",
+      "communityUnknown": "The tournament will no longer be hidden. If the community is hidden, only its members will see it.",
+      "silent": "Publishing itself sends no messages, neither to Discord nor as notifications.",
+      "openNow": "Registration is already open, so people can sign up right away. Publishing does not announce it.",
+      "later": "Registration is not open yet. Publishing does not open it.",
+      "counted": "Its matches will start to count in profiles and statistics.",
+      "done": "Tournament published",
+      "error": "Could not publish the tournament"
+    },
     "lifecycle": {
       "phases": {
         "setup": "Setup",
@@ -13123,6 +13206,7 @@
       "phaseSchedule": "Phase schedule",
       "divisionGrid": "Division grid",
       "registrationForm": "Registration form",
+      "publish": "Publish the tournament",
       "registrationsReviewed": "Registrations reviewed",
       "approvedDetail": "{approved} approved · {pending} pending",
       "ranksCovered": "Ranks covered",
@@ -13438,13 +13522,13 @@
       "oauthRowLabel": "{provider} connection for {account}",
       "favoritePlayers": "Favourite players",
       "newTournaments": "New tournaments",
-      "newCommunities": "New communities"
+      "newCommunities": "Platform"
     },
     "notifications": {
       "communityInvites": "Registration in communities they played in during the last year",
-      "communityReview": "Someone created a community and it needs a review",
-      "checkInOpening": "Check-in opening, registration decisions",
-      "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
+      "communityReview": "New communities to review, requests to merge profiles",
+      "checkInOpening": "Check-in opening, registration decisions, questions about a second profile",
+      "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain, a mix about to start",
       "teamInvites": "Invites, answers, removals",
       "disputes": "Disputes awaiting a decision; ignores the tournament DM mute",
       "checkInOpened": "Check-in opened",
@@ -13463,6 +13547,7 @@
       "teamRejected": "Team rejected",
       "mixBanRoom": "Mix pick-ban room opened",
       "mixDraft": "Mix draft started",
+      "mixSoon": "Mix starts soon",
       "dmSettingError": "Could not change the DM setting",
       "loadError": "Could not load notification settings.",
       "noDiscord": "No Discord linked. DMs are not sent; the inbox still receives everything.",
@@ -13480,7 +13565,10 @@
       "favoriteLive": "Favourite player streaming",
       "favoritePlaced": "Favourite player placed",
       "tournamentInvite": "Tournament invite",
-      "communityCreated": "New community created"
+      "communityCreated": "New community created",
+      "profileDuplicate": "Question about a second profile",
+      "profileMergeConfirm": "Merge to confirm",
+      "profileMergeRequested": "Profile merge requested"
     },
     "accounts": {
       "noAuthMatches": "No auth accounts match. Clear the filters to see every account.",
@@ -15559,6 +15647,7 @@
       "merging": "Merging…",
       "mergeAndDelete": "Merge and delete source",
       "none": "None",
+      "requested": "At the player's request. {confirmed_by_both, select, true {Confirmed from both sign-ins} other {The other profile has no sign-in of its own}}",
       "previewMismatchSelected": "The preview does not match the selected profiles. Run Preview merge again.",
       "previewMismatchSubmitted": "The preview does not match the submitted account choices. Run Preview merge again.",
       "resolveAuthIssues": "Resolve the auth issues below before merging.",
@@ -16025,13 +16114,15 @@
       "modes": "Modes"
     },
     "commandPalette": {
-      "search": "Search admin pages",
-      "searchPlaceholder": "Search admin pages…",
-      "noMatch": "No pages found.",
+      "search": "Search pages and settings",
+      "searchPlaceholder": "Search pages and settings…",
+      "noMatch": "Nothing found.",
       "views": "Views",
+      "tournamentSettings": "Tournament settings",
+      "accountSettings": "Account settings",
       "ctrlK": "Ctrl K",
-      "resultCount": "{count, plural, one {# page matches “{search}”} other {# pages match “{search}”}}",
-      "available": "{count, plural, one {# page available} other {# pages available}}"
+      "resultCount": "{count, plural, one {# result for “{search}”} other {# results for “{search}”}}",
+      "available": "{count, plural, one {# item available} other {# items available}}"
     },
     "dashboardExtra": {
       "workspaceAdminHome": "{workspace} admin home",

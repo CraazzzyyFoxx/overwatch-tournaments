@@ -14,7 +14,7 @@ import type { DuelSlot } from "@/lib/encounter/seats";
 import type { BracketTemplate, TemplateSlot } from "@/types/admin.types";
 import type { EncounterSlotSource } from "@/types/encounter.types";
 
-/** The backend model's bounds (`shared/services/bracket/template.py`), mirrored. */
+/** The backend model's bounds (`shared/domain/bracket/template.py`), mirrored. */
 const MAX_MATCH_ID = 10_000;
 const MAX_ROUND = 256;
 const MAX_SEEDS = 512;
