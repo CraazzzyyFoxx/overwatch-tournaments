@@ -72,6 +72,19 @@ def test_a_finished_line_ends_with_the_champion_and_only_once() -> None:
     assert turn is not None and (turn.encounter_id, turn.before, turn.after) == (5, 0.4, 1.0)
 
 
+def test_the_end_takes_the_place_of_a_change_no_series_made() -> None:
+    played, changed = (
+        OddsPoint({"1": 0.5, "2": 0.5, "3": 0.0}, [won(5, 2, 1)]),
+        OddsPoint({"1": 0.9, "2": 0.1, "3": 0.0}),
+    )
+    end = {"1": 0.0, "2": 1.0, "3": 0.0}
+    assert closed([START, played, changed], 2, []) == [START, played, OddsPoint(end, [])]
+    # A last series starts from that change, and the start always stays.
+    last = [won(6, 2, 1)]
+    assert closed([START, played, changed], 2, last) == [START, played, changed, OddsPoint(end, last)]
+    assert closed([START], 2, []) == [START, OddsPoint(end, [])]
+
+
 def test_steps_stand_up_to_the_first_result_that_changed() -> None:
     first, second, third = won(1, 1, 2), won(2, 2, 3), won(3, 3, 1)
     steps = [OddsPoint({}, [first]), OddsPoint({}, [second]), OddsPoint({}, [third])]
