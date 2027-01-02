@@ -106,6 +106,8 @@ SOCIAL_ACCOUNT_REFERENCES: tuple[tuple[InstrumentedAttribute, tuple[str, ...] | 
     (models.RankAccountState.social_account_id, (), "last_checked_at"),
     (models.GameAccountProfile.social_account_id, (), "fetched_at"),
 )
+#: PostgreSQL's ``lock_not_available``: a ``NOWAIT`` lock somebody else holds.
+_LOCK_NOT_AVAILABLE = "55P03"
 RANK_HISTORY_KEY = "rank.rank_snapshot.user_id"
 #: Rank records of the game accounts the operator left behind: they go with the source, so they are not in the count above.
 DISCARDED_RANK_HISTORY_KEY = "rank.rank_snapshot.discarded"
@@ -404,6 +406,79 @@ class UserMergeService:
             )
         return schemas.UserMergeRequestSummary(id=request_id, confirmed_by_both=payload["confirmed_by_both"])
 
+    async def _lock_for_merge(self, session: AsyncSession, source_id: int, target_id: int) -> Sequence[int]:
+        """Every lock a merge takes before it writes, in this order, each kind by id; returns the matches the source is
+        observed in.
+
+        1. Running mixes of the communities both are in. A host's write holds its mix while it references the members,
+           and the lobby documents rewritten later must not be overwritten by one that read them earlier.
+        2. Finished tournaments the source played in, then their teams, ``FOR KEY SHARE``. The merge rewrites their
+           results, and inserting those takes this very lock. A delete of either holds it first and then waits for the
+           logs and matches below, so it is settled here, while nothing a delete or an ingest needs is held.
+        3. Both players.
+        4. Logs the source uploaded, then the matches the source is observed in, without waiting: an ingest holds them
+           while it adds a membership, which waits for the player locked above. Held, no match can lose an observation
+           between the two counts of ``execute_merge`` but by the merge.
+        5. Members of both.
+        6. Favorite events about them, before ``notification``: the reminders tick holds these rows while it writes
+           there.
+
+        The auth merge locks its own rows after all of these (``load_auth_merge_state``).
+        """
+        game, member = models.CustomGame, models.WorkspaceMember
+        tournament, team, roster = models.Tournament, models.Team, models.Player
+        job, match, observed = models.IngestJob, models.StatsMatch, models.StatsMatchPlayer
+
+        async def lock(model: Any, *conditions: sa.ColumnElement[bool], **strength: bool) -> Sequence[int]:
+            query = select(model.id).where(*conditions).order_by(model.id).with_for_update(**strength)
+            return (await session.scalars(query)).all()
+
+        await lock(
+            game,
+            game.status.in_(RUNNING_MIX_STATUSES),
+            *(
+                game.workspace_id.in_(select(member.workspace_id).where(member.player_id == player_id))
+                for player_id in (source_id, target_id)
+            ),
+        )
+        played = (
+            select(roster.tournament_id)
+            .join(member, member.id == roster.workspace_member_id)
+            .where(member.player_id == source_id)
+        )
+        finished = await lock(
+            tournament, tournament.id.in_(played), tournament.is_finished.is_(True), read=True, key_share=True
+        )
+        await lock(team, team.tournament_id.in_(finished), read=True, key_share=True)
+        await lock(models.User, models.User.id.in_((source_id, target_id)))
+        try:
+            await lock(job, job.uploader_user_id == source_id, nowait=True)
+            matches = await lock(
+                match,
+                match.id.in_(
+                    select(observed.match_id)
+                    .join(member, member.id == observed.workspace_member_id)
+                    .where(member.player_id == source_id)
+                ),
+                nowait=True,
+            )
+        except sa.exc.DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+                raise
+            raise ApiHTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=[
+                    ApiExc(
+                        code="merge_logs_busy",
+                        msg="A log or a match of the source player is being processed right now. Nothing was merged: "
+                        "try again in a minute.",
+                    )
+                ],
+            ) from exc
+        await lock(member, member.player_id.in_((source_id, target_id)))
+        await lock(models.FavoriteEvent, models.FavoriteEvent.player_id.in_((source_id, target_id)))
+        return matches
+
     async def execute_merge(
         self,
         session: AsyncSession,
@@ -415,71 +490,7 @@ class UserMergeService:
         _validate_merge_pair(request.source_user_id, request.target_user_id)
         auth_result = None
         try:
-            # Before the members: a host's write holds its mix while it references them, and the lobby documents
-            # rewritten below must not be overwritten by one that read them earlier.
-            await session.execute(
-                select(models.CustomGame.id)
-                .where(
-                    models.CustomGame.status.in_(RUNNING_MIX_STATUSES),
-                    *(
-                        models.CustomGame.workspace_id.in_(
-                            select(models.WorkspaceMember.workspace_id).where(
-                                models.WorkspaceMember.player_id == player_id
-                            )
-                        )
-                        for player_id in (request.source_user_id, request.target_user_id)
-                    ),
-                )
-                .order_by(models.CustomGame.id)
-                .with_for_update()
-            )
-            # Consistent ordering serializes competing merges without A->B/B->A deadlocks.
-            await session.execute(
-                select(models.User.id)
-                .where(models.User.id.in_((request.source_user_id, request.target_user_id)))
-                .order_by(models.User.id)
-                .with_for_update()
-            )
-            # The source's logs and matches before the members, as an ingest and a delete take them. Held, no match can
-            # lose an observation between the two counts below but by this merge.
-            await session.execute(
-                select(models.IngestJob.id)
-                .where(models.IngestJob.uploader_user_id == request.source_user_id)
-                .order_by(models.IngestJob.id)
-                .with_for_update()
-            )
-            matches = (
-                await session.scalars(
-                    select(models.StatsMatch.id)
-                    .where(
-                        models.StatsMatch.id.in_(
-                            select(models.StatsMatchPlayer.match_id)
-                            .join(
-                                models.WorkspaceMember,
-                                models.WorkspaceMember.id == models.StatsMatchPlayer.workspace_member_id,
-                            )
-                            .where(models.WorkspaceMember.player_id == request.source_user_id)
-                        )
-                    )
-                    .order_by(models.StatsMatch.id)
-                    .with_for_update()
-                )
-            ).all()
-            await session.execute(
-                select(models.WorkspaceMember.id)
-                .where(
-                    models.WorkspaceMember.player_id.in_((request.source_user_id, request.target_user_id)),
-                )
-                .order_by(models.WorkspaceMember.id)
-                .with_for_update()
-            )
-            # Before the auth merge locks ``notification``: the reminders tick holds these rows while it writes there.
-            await session.execute(
-                select(models.FavoriteEvent.id)
-                .where(models.FavoriteEvent.player_id.in_((request.source_user_id, request.target_user_id)))
-                .order_by(models.FavoriteEvent.id)
-                .with_for_update()
-            )
+            matches = await self._lock_for_merge(session, request.source_user_id, request.target_user_id)
             preview = await self.preview_merge(
                 session,
                 schemas.UserMergePreviewRequest(
