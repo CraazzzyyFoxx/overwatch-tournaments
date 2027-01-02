@@ -728,6 +728,26 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         self.assertIn(str(mix_id), caught.exception.detail[0]["msg"])
         self.assertIsNotNone(await self.session.scalar(sa.select(models.User.id).where(models.User.id == source_id)))
 
+    async def test_what_either_player_hid_stays_hidden(self):
+        """The source's play sessions and broadcasts move onto a profile that shows its own: they must not go public."""
+        self.source.sessions_visible = self.source.stream_visible = False
+        await self.session.flush()
+        target_id = self.target.id
+
+        await self._merge()
+
+        user = models.User
+        self.assertEqual(
+            (False, False),
+            tuple(
+                (
+                    await self.session.execute(
+                        sa.select(user.sessions_visible, user.stream_visible).where(user.id == target_id)
+                    )
+                ).one()
+            ),
+        )
+
     async def _merge_twins(self, *, moved: bool) -> tuple[int, schemas.UserMergeExecuteResponse]:
         """Both players have one Battle.net account; the source's was read a day later and found closed."""
         source, target = (
@@ -781,6 +801,24 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
             operator_auth_user_id=None,
         )
         return target.id, result
+
+    async def test_the_later_read_of_one_game_account_stays(self):
+        """An older public read must not reopen a career its owner has closed since."""
+        account_id, result = await self._merge_twins(moved=True)
+
+        profile, career = models.GameAccountProfile, models.CareerSnapshot
+        self.assertEqual(
+            [False],
+            list(
+                await self.session.scalars(sa.select(profile.is_public).where(profile.social_account_id == account_id))
+            ),
+        )
+        self.assertEqual(
+            ["later"],
+            list(await self.session.scalars(sa.select(career.digest).where(career.social_account_id == account_id))),
+        )
+        self.assertEqual(3, result.affected_counts["rank.rank_snapshot.user_id"])
+        self.assertEqual(0, result.affected_counts["rank.rank_snapshot.discarded"])
 
     async def test_rank_history_of_an_account_left_behind_is_reported_as_deleted(self):
         _, result = await self._merge_twins(moved=False)

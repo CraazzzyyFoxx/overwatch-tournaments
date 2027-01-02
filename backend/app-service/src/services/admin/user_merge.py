@@ -96,14 +96,15 @@ MEMBER_REFERENCES: tuple[Reference, ...] = (
     (models.DraftTeam.captain_workspace_member_id, None),
     (models.DraftPick.picked_by_workspace_member_id, None),
 )
-#: What hangs on a game account that is dropped because the survivor has the same one.
-SOCIAL_ACCOUNT_REFERENCES: tuple[Reference, ...] = (
-    (models.UserRankSnapshot.social_account_id, None),
-    (models.RankFetchLog.social_account_id, None),
-    (models.CareerSnapshot.social_account_id, ("platform", "queue", "character", "season")),
-    (models.PlaySession.social_account_id, ("ended_at", "platform", "queue", "season")),
-    (models.RankAccountState.social_account_id, ()),
-    (models.GameAccountProfile.social_account_id, ()),
+#: What hangs on a game account that is dropped because the survivor has the same one. The third is when a row was read:
+#: both are reads of one game account, so the later one stays, above all its verdict that the career is open or closed.
+SOCIAL_ACCOUNT_REFERENCES: tuple[tuple[InstrumentedAttribute, tuple[str, ...] | None, str | None], ...] = (
+    (models.UserRankSnapshot.social_account_id, None, None),
+    (models.RankFetchLog.social_account_id, None, None),
+    (models.CareerSnapshot.social_account_id, ("platform", "queue", "character", "season"), "captured_at"),
+    (models.PlaySession.social_account_id, ("ended_at", "platform", "queue", "season"), None),
+    (models.RankAccountState.social_account_id, (), "last_checked_at"),
+    (models.GameAccountProfile.social_account_id, (), "fetched_at"),
 )
 RANK_HISTORY_KEY = "rank.rank_snapshot.user_id"
 #: Rank records of the game accounts the operator left behind: they go with the source, so they are not in the count above.
@@ -543,6 +544,9 @@ class UserMergeService:
             # Names are unique: the source's is free only now.
             context.target.name = desired_name
             context.target.avatar_url = desired_avatar_url
+            # A veto outranks every opt-in: what one of the two hid comes along and must not become public.
+            context.target.sessions_visible &= context.source.sessions_visible
+            context.target.stream_visible &= context.source.stream_visible
             await session.flush()
             if (kept := await self._count_observations(session, (context.target.id,))) != observed:
                 raise RuntimeError(f"player merge changed the observed statistics: {observed} became {kept}")
@@ -644,8 +648,8 @@ class UserMergeService:
                 )
                 was_verified = account.is_verified
                 if existing is not None:
-                    for column, unique_with in SOCIAL_ACCOUNT_REFERENCES:
-                        await self._move_rows(session, column, account.id, existing.id, unique_with)
+                    for column, unique_with, read_at in SOCIAL_ACCOUNT_REFERENCES:
+                        await self._move_rows(session, column, account.id, existing.id, unique_with, read_at)
                 # Read the losing row's identity out before handing it to the
                 # repository: ``delete`` flushes, which is also exactly the flush
                 # the promotion below needs — the partial unique index on
@@ -848,28 +852,30 @@ class UserMergeService:
         source_id: int,
         target_id: int,
         unique_with: tuple[str, ...] | None,
+        read_at: str | None = None,
     ) -> None:
         """Hand every row that names ``source_id`` in ``column`` to ``target_id``.
 
         ``unique_with`` is the rest of the unique key ``column`` is part of: where the survivor has a row under the same
-        key, theirs stays and the source's goes. ``None`` when nothing can collide.
+        key, theirs stays and the source's goes, unless the source's is the later by its ``read_at`` column. ``None``
+        when nothing can collide.
         """
         model = column.class_
         if unique_with is not None:
-            kept = sa.orm.aliased(model)
-            await session.execute(
-                sa.delete(model)
-                .where(
-                    column == source_id,
-                    sa.exists()
+            other = sa.orm.aliased(model)
+            same_key = [getattr(other, name).is_not_distinct_from(getattr(model, name)) for name in unique_with]
+            losers = [(source_id, target_id, same_key)]
+            if read_at is not None:
+                losers.insert(0, (target_id, source_id, [*same_key, getattr(other, read_at) > getattr(model, read_at)]))
+            for loser_id, winner_id, conditions in losers:
+                await session.execute(
+                    sa.delete(model)
                     .where(
-                        getattr(kept, column.key) == target_id,
-                        *(getattr(kept, name).is_not_distinct_from(getattr(model, name)) for name in unique_with),
+                        column == loser_id,
+                        sa.exists().where(getattr(other, column.key) == winner_id, *conditions).correlate(model),
                     )
-                    .correlate(model),
+                    .execution_options(synchronize_session=False)
                 )
-                .execution_options(synchronize_session=False)
-            )
         values = {column.key: target_id}
         if hasattr(model, "updated_at"):
             # Whose the row is has changed, not what it says.
