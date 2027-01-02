@@ -105,6 +105,9 @@ SOCIAL_ACCOUNT_REFERENCES: tuple[Reference, ...] = (
     (models.RankAccountState.social_account_id, ()),
     (models.GameAccountProfile.social_account_id, ()),
 )
+RANK_HISTORY_KEY = "rank.rank_snapshot.user_id"
+#: Rank records of the game accounts the operator left behind: they go with the source, so they are not in the count above.
+DISCARDED_RANK_HISTORY_KEY = "rank.rank_snapshot.discarded"
 #: Foreign keys with a step of their own below.
 MOVED_BY_A_STEP = frozenset(
     {
@@ -141,6 +144,8 @@ class MergeContext:
     source_auth_links: int
     target_auth_links: int
     affected_counts: dict[str, int]
+    #: The source's rank records by game account.
+    rank_snapshots: dict[int, int]
 
 
 def empty_affected_counts() -> dict[str, int]:
@@ -166,11 +171,13 @@ def _build_preview_from_context(
         context.source,
         auth_links=context.source_auth_links,
         target_dup_keys=target_dup_keys,
+        rank_snapshots=context.rank_snapshots,
     )
     target_summary = _build_user_summary(
         context.target,
         auth_links=context.target_auth_links,
         target_dup_keys=None,
+        rank_snapshots={},
     )
 
     summary = None
@@ -203,12 +210,13 @@ def _build_user_summary(
     *,
     auth_links: int,
     target_dup_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> schemas.UserMergeUserSummary:
     return schemas.UserMergeUserSummary(
         id=user.id,
         name=user.name,
         avatar_url=user.avatar_url,
-        social_accounts=_build_identity_options(user, target_dup_keys),
+        social_accounts=_build_identity_options(user, target_dup_keys, rank_snapshots),
         auth_links=auth_links,
         auth_user_id=user.auth_user_id,
     )
@@ -216,7 +224,8 @@ def _build_user_summary(
 
 def _build_identity_options(
     user: models.User,
-    duplicate_keys: set[tuple[str, str]] | None = None,
+    duplicate_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> list[schemas.UserMergeIdentityOption]:
     items = []
     for account in sorted(user.social_accounts, key=lambda a: (a.provider, not a.is_primary, a.id)):
@@ -227,6 +236,7 @@ def _build_identity_options(
                 provider=account.provider,
                 value=account.username,
                 duplicate_on_target=duplicate_keys is not None and key in duplicate_keys,
+                rank_snapshots=rank_snapshots.get(account.id, 0),
             )
         )
     return items
@@ -489,6 +499,13 @@ class UserMergeService:
             )
             # Counted under the locks taken above; the steps that count their own rows overwrite theirs below.
             affected_counts = dict(preview.affected_counts)
+            discarded = sum(
+                account.rank_snapshots
+                for account in preview.source.social_accounts
+                if account.id not in request.identity_selection.social_account_ids
+            )
+            affected_counts[RANK_HISTORY_KEY] -= discarded
+            affected_counts[DISCARDED_RANK_HISTORY_KEY] = discarded
             # Move unshared member ids before generic repoint helpers can fabricate
             # target memberships. Existing target members remain a disjoint merge.
             await self._move_source_members(session, source_user_id=context.source.id, target_user_id=context.target.id)
@@ -691,12 +708,19 @@ class UserMergeService:
         source_auth_links = await self._count_auth_links(session, source_user_id)
         target_auth_links = await self._count_auth_links(session, target_user_id)
         affected_counts = await self._count_affected_rows(session, source_user_id)
+        snapshot = models.UserRankSnapshot
+        rank_snapshots = await session.execute(
+            select(snapshot.social_account_id, func.count())
+            .where(snapshot.user_id == source_user_id)
+            .group_by(snapshot.social_account_id)
+        )
         return MergeContext(
             source=source,
             target=target,
             source_auth_links=source_auth_links,
             target_auth_links=target_auth_links,
             affected_counts=affected_counts,
+            rank_snapshots={row[0]: row[1] for row in rank_snapshots},
         )
 
     async def _get_user_for_merge(self, session: AsyncSession, user_id: int) -> models.User:

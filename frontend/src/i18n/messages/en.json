@@ -15701,6 +15701,7 @@
       "achievementOverrides": "Achievement overrides",
       "linkedAccount": "Linked account",
       "rankHistory": "Game rank history",
+      "rankHistoryDiscarded": "{count, plural, one {# rank record} other {# rank records}} of the accounts you left unticked will be deleted with the source profile.",
       "streams": "Streams",
       "recaps": "Year recaps",
       "fanBookmarks": "Favorites of other people",

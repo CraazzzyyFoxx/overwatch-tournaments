@@ -6,7 +6,7 @@ seats on them) to the survivor. Real PostgreSQL; the case rolls back.
 """
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 from uuid import uuid4
 
@@ -727,6 +727,68 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         self.assertEqual("merge_mix_seat_conflict", caught.exception.detail[0]["code"])
         self.assertIn(str(mix_id), caught.exception.detail[0]["msg"])
         self.assertIsNotNone(await self.session.scalar(sa.select(models.User.id).where(models.User.id == source_id)))
+
+    async def _merge_twins(self, *, moved: bool) -> tuple[int, schemas.UserMergeExecuteResponse]:
+        """Both players have one Battle.net account; the source's was read a day later and found closed."""
+        source, target = (
+            models.SocialAccount(user_id=user.id, provider="battlenet", username="twin#1", username_normalized="twin#1")
+            for user in (self.source, self.target)
+        )
+        self.session.add_all([source, target])
+        await self.session.flush()
+        now = datetime.now(UTC)
+        for account, days, digest in ((source, 1, "later"), (target, 2, "earlier")):
+            read_at = now - timedelta(days=days)
+            self.session.add_all(
+                [
+                    models.GameAccountProfile(
+                        discipline="overwatch",
+                        social_account_id=account.id,
+                        fetched_at=read_at,
+                        is_public=digest == "earlier",
+                    ),
+                    models.CareerSnapshot(
+                        discipline="overwatch",
+                        social_account_id=account.id,
+                        character="ana",
+                        stats={},
+                        digest=digest,
+                        captured_at=read_at,
+                    ),
+                ]
+            )
+        self.session.add_all(
+            models.UserRankSnapshot(
+                discipline="overwatch", user_id=self.source.id, social_account_id=source.id, handle="twin#1"
+            )
+            for _ in range(3)
+        )
+        await self.session.flush()
+        preview = await self.merges.preview_merge(
+            self.session,
+            schemas.UserMergePreviewRequest(source_user_id=self.source.id, target_user_id=self.target.id),
+        )
+        self.assertEqual([3], [account.rank_snapshots for account in preview.source.social_accounts])
+        result = await self.merges.execute_merge(
+            self.session,
+            schemas.UserMergeExecuteRequest(
+                source_user_id=self.source.id,
+                target_user_id=self.target.id,
+                preview_fingerprint=preview.preview_fingerprint,
+                field_policy={},
+                identity_selection={"social_account_ids": [source.id] if moved else []},
+            ),
+            operator_auth_user_id=None,
+        )
+        return target.id, result
+
+    async def test_rank_history_of_an_account_left_behind_is_reported_as_deleted(self):
+        _, result = await self._merge_twins(moved=False)
+
+        self.assertEqual(0, result.affected_counts["rank.rank_snapshot.user_id"])
+        self.assertEqual(3, result.affected_counts["rank.rank_snapshot.discarded"])
+        audit = await self.session.get(models.UserMergeAudit, result.audit_id)
+        self.assertEqual(3, audit.affected_counts_json["rank.rank_snapshot.discarded"])
 
     async def test_one_achievement_earned_in_two_encounters_keeps_both(self):
         """A series achievement has one row per encounter: the source's own series is no duplicate of the survivor's."""

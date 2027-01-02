@@ -57,6 +57,8 @@ class UserMergeIdentityOption(BaseModel):
     provider: str
     value: str
     duplicate_on_target: bool = False
+    #: Rank records of this game account on the source: they move with it, or are deleted when it is left behind.
+    rank_snapshots: int = 0
 
 
 class UserMergeUserSummary(BaseModel):
