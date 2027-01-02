@@ -1217,6 +1217,8 @@ export interface UserMergeIdentityOption {
   provider: string;
   value: string;
   duplicate_on_target: boolean;
+  /** Rank records of this game account: they move with it, or are deleted when it is left behind. */
+  rank_snapshots: number;
 }
 
 interface UserMergeUserSummary {

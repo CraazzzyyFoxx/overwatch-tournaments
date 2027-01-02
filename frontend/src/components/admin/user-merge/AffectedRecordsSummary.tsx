@@ -57,22 +57,31 @@ const AFFECTED_RECORD_LABELS: Record<string, AffectedRecordLabel> = {
   "draft.pick.picked_by_workspace_member_id": "draftSeats"
 };
 
+const RANK_HISTORY_KEY = "rank.rank_snapshot.user_id";
+
 export function AffectedRecordsSummary({
   preview,
+  selectedAccountIds,
   targetName
 }: Readonly<{
   preview: UserMergePreviewResponse;
+  selectedAccountIds: number[];
   targetName: string;
 }>) {
   const t = useTranslations("adminPeople.merge");
+  // The rank history of an account left behind is deleted with the source.
+  const discardedRanks = preview.source.social_accounts
+    .filter((account) => !selectedAccountIds.includes(account.id))
+    .reduce((total, account) => total + account.rank_snapshots, 0);
   const affectedEntries = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const [key, count] of Object.entries(preview.affected_counts)) {
+    for (const [key, total] of Object.entries(preview.affected_counts)) {
+      const count = key === RANK_HISTORY_KEY ? total - discardedRanks : total;
       const label = AFFECTED_RECORD_LABELS[key] ? t(AFFECTED_RECORD_LABELS[key]) : key;
       counts.set(label, (counts.get(label) ?? 0) + count);
     }
     return [...counts].filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
-  }, [preview, t]);
+  }, [preview, discardedRanks, t]);
 
   return (
     <div className="space-y-3">
@@ -93,6 +102,9 @@ export function AffectedRecordsSummary({
           <p className="text-sm text-muted-foreground">{t("nothing")}</p>
         )}
       </div>
+      {discardedRanks > 0 ? (
+        <p className="text-sm text-muted-foreground">{t("rankHistoryDiscarded", { count: discardedRanks })}</p>
+      ) : null}
     </div>
   );
 }
