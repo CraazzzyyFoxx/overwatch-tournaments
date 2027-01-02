@@ -93,7 +93,8 @@ const EncounterPage = async (props: { params: Promise<{ id: string }> }) => {
       <ObjectBackdrop src={match.map?.image_path} />
       <header data-over-art="" className="mb-2 grid gap-6 md:pt-3">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-[color:var(--aqt-fg-muted)]">
-          {match.encounter ? (
+          {/* A mix's match has no tournament, and its series no page. */}
+          {match.encounter?.tournament ? (
             <>
               <Link href={`/tournaments/${match.encounter.tournament_id}`} className={CRUMB_LINK}>
                 {match.encounter.tournament.name}

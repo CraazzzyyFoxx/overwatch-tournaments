@@ -71,7 +71,10 @@ describe("match page metadata", () => {
 });
 
 describe("match page header", () => {
-  const render = async (parent: { name: string; image_path: string | null } | null) => {
+  const render = async (
+    parent: { name: string; image_path: string | null } | null,
+    encounter: Record<string, unknown> | null = null
+  ) => {
     getMatch.mockResolvedValue({
       workspace_id: 1,
       discipline: "lol",
@@ -81,7 +84,7 @@ describe("match page header", () => {
       log_name: null,
       raw_status: null,
       raw_available: false,
-      encounter: null,
+      encounter,
       participants: [
         { encounter_team_id: 1, slot: 1, name: "Blue", tournament_team_id: null, team_facts: {} },
         { encounter_team_id: 2, slot: 2, name: "Red", tournament_team_id: null, team_facts: {} }
@@ -98,6 +101,13 @@ describe("match page header", () => {
 
     expect(html).toContain("Howling Abyss");
     expect(html).not.toContain("<img");
+  });
+
+  it("opens a mix's match, which has no tournament to link to", async () => {
+    const html = await render(null, { id: 9, tournament_id: null, tournament: null, stage: null, stage_item: null });
+    expect(html).toContain("Howling Abyss");
+    expect(html).not.toContain("/tournaments/");
+    expect(html).not.toContain("/encounters/");
   });
 
   it("paints no image for a mode that has none", async () => {
