@@ -45,6 +45,7 @@ from shared.tests.encounter_writer_case import EncounterWriterCase  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
+from src.services.mix_discord import MixDiscordService  # noqa: E402
 from src.services.mix_ranker import mix_ranker_service  # noqa: E402
 from src.services.mix_rounds import (  # noqa: E402
     MixMatchDraft,
@@ -759,7 +760,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 self.assertFalse(deleting.done())
                 # ... then goes on to the mix's post (mix -> message). The delete must be queued on the mix, not
                 # holding the post: otherwise the two wait on each other and Postgres aborts one as a deadlock.
-                _game, taken_down = await service.delete_discord_post(host, **self._host(), post_id=post.id)
+                _game, taken_down = await MixDiscordService(mixes=service).delete_discord_post(
+                    host, **self._host(), post_id=post.id
+                )
                 await host.commit()
                 left_over = await deleting
                 await admin.commit()
@@ -1234,7 +1237,7 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
 
         async def click() -> list[str]:
             async with self.Session() as s:
-                _channel_id, commands = await CustomGameService().summary_post(
+                _channel_id, commands = await MixDiscordService().summary_post(
                     s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, actor_user_id=host.id
                 )
                 # The transaction stays open a while, as it does while the commands are queued.

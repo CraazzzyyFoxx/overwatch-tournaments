@@ -79,7 +79,9 @@ from src.rpc import _common as c
 from src.schemas import custom_game as schemas
 from src.services.bot_lobby import bot_lobby_service
 from src.services.custom_game import custom_game_service, mix_channel_id, points_per_win, rating_mode
+from src.services.mix_discord import mix_discord_service
 from src.services.mix_draft import mix_draft_service
+from src.services.mix_voice import mix_voice_service
 
 _SF = db.async_session_maker
 #: Map thumbnails a list row carries; ``maps_count`` says how many more were played.
@@ -1593,7 +1595,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGamePostDiscord, data)
-            channel_id, commands = await custom_game_service.discord_lineup(
+            channel_id, commands = await mix_discord_service.discord_lineup(
                 session,
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
@@ -1621,7 +1623,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGameVoicePatch, data)
-            game = await custom_game_service.set_voice_channels(
+            game = await mix_voice_service.set_voice_channels(
                 session,
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
@@ -1651,7 +1653,7 @@ def register(broker: Any, logger: Any) -> None:
             user = c.active_actor(data)
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
-            return await custom_game_service.voice_options(
+            return await mix_voice_service.voice_options(
                 session,
                 # A list out of the bot's cache: a silent bot is "unreachable" long before the gateway gives up.
                 discord=DiscordClient(broker=broker),
@@ -1674,7 +1676,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = await _voice_workspace_id(session, data, custom_game_id)
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGameVoiceRun, data)
-            return await custom_game_service.voice_move(
+            return await mix_voice_service.voice_move(
                 session,
                 discord=_voice_discord(broker),
                 workspace_id=workspace_id,
@@ -1696,7 +1698,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = await _voice_workspace_id(session, data, custom_game_id)
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGameVoiceRun, data)
-            return await custom_game_service.voice_return(
+            return await mix_voice_service.voice_return(
                 session,
                 discord=_voice_discord(broker),
                 workspace_id=workspace_id,
@@ -1717,7 +1719,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGamePostSignup, data)
-            channel_id, commands = await custom_game_service.signup_post(
+            channel_id, commands = await mix_discord_service.signup_post(
                 session,
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
@@ -1748,7 +1750,7 @@ def register(broker: Any, logger: Any) -> None:
             user = c.active_actor(data)
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
-            channel_id, commands = await custom_game_service.summary_post(
+            channel_id, commands = await mix_discord_service.summary_post(
                 session,
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
@@ -1777,7 +1779,7 @@ def register(broker: Any, logger: Any) -> None:
             user = c.active_actor(data)
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
-            game, commands = await custom_game_service.delete_discord_post(
+            game, commands = await mix_discord_service.delete_discord_post(
                 session,
                 workspace_id=workspace_id,
                 custom_game_id=_game_id(data),
@@ -1808,7 +1810,7 @@ def register(broker: Any, logger: Any) -> None:
 
         async def op(session: Any) -> Any:
             body = schemas.CustomGameDiscordView.model_validate(data or {})
-            return await custom_game_service.discord_view(
+            return await mix_discord_service.discord_view(
                 session,
                 body.custom_game_id,
                 [(lineup.lobby_index, lineup.match_number) for lineup in body.lineups],
@@ -1967,7 +1969,7 @@ def register(broker: Any, logger: Any) -> None:
             lobby = await custom_game_service.lobbies.get(session, game.id, body.lobby_index)
             if lobby.team1_voice_channel_id is not None and lobby.team2_voice_channel_id is not None:
                 try:
-                    await custom_game_service.voice_move(
+                    await mix_voice_service.voice_move(
                         session,
                         discord=_voice_discord(broker),
                         workspace_id=workspace_id,
