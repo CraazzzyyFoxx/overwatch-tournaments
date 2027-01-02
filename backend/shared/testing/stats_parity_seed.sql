@@ -708,7 +708,7 @@ INSERT INTO stats.segment (match_id, segment, kind, attrs) VALUES
 INSERT INTO stats.stat_baseline (id, formula_version, role_id, rank_bucket, stat_id, mean, std, meta, computed_at) VALUES
     (910000, 'p4-frozen-formula', 2, -1, 6, '18000.5', '125.25', '{"fixture": "preserve", "sample_count": 7}', '2026-01-03 12:00:00+00');
 
-DELETE FROM stats.stat_def;
+DELETE FROM stats.stat_def WHERE true;
 INSERT INTO stats.stat_def (id, discipline, code, name, value_format, aggregation, stat_group, sort_order, slot) OVERRIDING SYSTEM VALUE VALUES
     (1, 'overwatch', 'eliminations', 'Eliminations', 'integer', 'sum', NULL, 0, 1),
     (2, 'overwatch', 'final_blows', 'Final blows', 'integer', 'sum', NULL, 1, 2),
