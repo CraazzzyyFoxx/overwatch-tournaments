@@ -41,7 +41,7 @@ const colorClass = (placement: number, field: number): keyof typeof DOT_HUE => {
 const TournamentsPlacementTimeline = ({ tournaments, selectedIds = [], onSelect }: Props) => {
   const tr = useTranslations();
   const valid = tournaments
-    .filter((t) => t.placement && t.count_teams)
+    .filter((t): t is UserTournament & { placement: number } => Boolean(t.placement && t.count_teams))
     .sort((a, b) => a.id - b.id);
   if (valid.length === 0) return null;
 
