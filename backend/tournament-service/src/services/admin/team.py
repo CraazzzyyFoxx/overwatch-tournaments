@@ -16,6 +16,7 @@ from shared.repository import (
     UserRepository,
     resolve_workspace_member_id,
 )
+from shared.services.newcomer_status import load_prior_participation
 from shared.services.ontology import resolve_role_ref
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from src import schemas
@@ -27,14 +28,15 @@ from src.services.tournament.events import (
 
 
 async def _tournament_scope(session: AsyncSession, tournament_id: int) -> sa.Row | None:
-    """The tournament's ``(workspace_id, discipline)``, or ``None`` when it does not exist.
+    """The tournament's workspace, game and place in the chronology, or ``None`` when it does not exist.
 
-    Two columns, not ``tournament_repo.get``: a tournament row loads its grid
+    Columns, not ``tournament_repo.get``: a tournament row loads its grid
     version (and that its tiers) and phase schedule eagerly, four statements
-    for what these roster writes read two columns of.
+    for what these roster writes read a few columns of.
     """
-    query = sa.select(models.Tournament.workspace_id, models.Tournament.discipline).where(
-        models.Tournament.id == tournament_id
+    row = models.Tournament
+    query = sa.select(row.id, row.workspace_id, row.discipline, row.start_date, row.end_date, row.created_at).where(
+        row.id == tournament_id
     )
     return (await session.execute(query)).first()
 
@@ -349,7 +351,17 @@ class AdminTeamService:
         )
         player_data["assignments"] = [] if leaf is None else [assignment_of(leaf)]
 
-        player = await self.player_repo.create(session, models.Player(**player_data))
+        player = models.Player(**player_data)
+        if not {"is_newcomer", "is_newcomer_role"} <= data.model_fields_set:
+            # What the balancer's export stores for everyone else; a flag the organizer sent wins.
+            history = await load_prior_participation(session, tournament=tournament, user_ids=[data.user_id])
+            if "is_newcomer" not in data.model_fields_set:
+                player.is_newcomer = history.is_newcomer(data.user_id)
+            if "is_newcomer_role" not in data.model_fields_set:
+                player.is_newcomer_role = history.is_newcomer_role(
+                    data.user_id, player.role, discipline=tournament.discipline
+                )
+        player = await self.player_repo.create(session, player)
 
         await enqueue_tournament_recalculation(session, team.tournament_id)
         await self._publish_structure_changed(session, team.tournament_id)

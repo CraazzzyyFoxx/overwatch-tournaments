@@ -162,6 +162,8 @@ Rules per area. `/api/docs` has them per subject:
     approved) or `registration.reject` (to rejected or banned). `reg_restore` lands `approved`, so it
     needs `registration.approve` too. `reg_user_rank_history` checks its permission (403) before it
     validates (422).
+  - An admin player create that omits `is_newcomer` / `is_newcomer_role` stores what the balancer's export
+    would (`shared.services.newcomer_status`: who played a tournament before this one); a sent value wins.
   - Sheet sync re-applies only rows whose hash changed. An unchanged run counts nothing and sends no
     invalidation. It keeps ranks the sheet does not map, and one feed never syncs twice at once (the
     second run returns zero counts).
