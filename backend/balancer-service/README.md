@@ -284,7 +284,7 @@ inherits, and each **ranking author's own book**, which overrides canon for that
 nullable `author_user_id` is the discriminator; there is deliberately no `scope` column that could
 disagree with it. `players.set_ranks` picks the layer from the request's `scope`, and the author
 layer is always the caller's own — a foreign book is readable by every workspace member and writable
-by nobody else. Deleting a role from a layer is how inheritance is restored. Reads return both
+by nobody else. An API key writes its owner's book only with `custom_game.update`. Deleting a role from a layer is how inheritance is restored. Reads return both
 dictionaries side by side so a client can tell an inherited number from an overridden one.
 
 Both stored layers and `member_hidden_rating` use catalog `role_id` of the discipline's rated
