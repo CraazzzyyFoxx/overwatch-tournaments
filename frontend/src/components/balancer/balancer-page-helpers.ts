@@ -8,6 +8,7 @@ import type {
 } from "@/types/balancer-admin.types";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 import { getActiveRoleEntries } from "@/components/balancer/workspace-helpers";
+import { splitHandle } from "@/lib/player";
 import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 
 export type { PlayerValidationIssue };
@@ -174,6 +175,19 @@ export function calculateOffRoleCountFromPayload(
     (sum, [roleKey, players]) => sum + players.filter((player) => isOffRole(player, roleKey)).length,
     0
   );
+}
+
+/** What makes the teams equal or not, for a sentence: how far apart their averages are, and who plays off their role. */
+export function explainBalance(teams: InternalBalancePayload["teams"]): { gap: number; offRole: string[] } {
+  const averages = teams.filter((team) => countTeamPlayers(team) > 0).map(calculateTeamAverageValueFromPayload);
+  return {
+    gap: averages.length > 1 ? Math.round(Math.max(...averages) - Math.min(...averages)) : 0,
+    offRole: teams.flatMap((team) =>
+      Object.entries(team.roster).flatMap(([roleKey, players]) =>
+        players.filter((player) => isOffRole(player, roleKey)).map((player) => splitHandle(player.name).name)
+      )
+    )
+  };
 }
 
 /**
