@@ -15,7 +15,8 @@ surface under `/api/auth`.
 - **Run command:** `faststream run serve:app`
 - **Transport:** RabbitMQ request/reply (`rpc.identity.<method>`); no HTTP
 - **Metrics:** Prometheus on `WORKER_METRICS_PORT` (dev 9100 — the compose block sets no
-  override, so it inherits `common.env`; prod 9107, `identity-auth-svc` 9112)
+  override, so it inherits `common.env`; prod 9107, `identity-auth-svc` 9112). The event-loop and DB-pool
+  metrics carry the compose service's name in `service`, picked from `IDENTITY_RPC_ROLE`
 
 See [`../../docs/architecture.md`](../../docs/architecture.md) for the system overview and
 request flow, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the `rpc → services → domain →
