@@ -189,7 +189,7 @@ async def resolve_merge_memberships(
     """Prefer target anchors, then retained source ids, without granting roles.
 
     The enclosing player merge changes a retained source anchor's player_id
-    afterward, inside its own native identity evidence boundary.
+    afterward.
     """
     if not workspace_ids:
         return {}

@@ -23,8 +23,7 @@ from shared.repository.flow_node import FlowNodeRepository
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.encounter.participants import MemberSnapshot, active_teams, place_team, vacate_slot
 from shared.services.realtime import Resource, Scope, emit
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.stats_owner_delete import lock_owner_delete
 from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src import schemas
 from src.services.bracket.advancement import reset_downstream
@@ -641,14 +640,7 @@ class AdminEncounterService:
             target_link.target_encounter_id = source.id
             target_link.target_slot = data.slot
 
-    async def update_match(
-        self,
-        session: AsyncSession,
-        match_id: int,
-        data: schemas.MatchUpdate,
-        *,
-        actor: models.AuthUser | None = None,
-    ) -> MatchReadContext:
+    async def update_match(self, session: AsyncSession, match_id: int, data: schemas.MatchUpdate) -> MatchReadContext:
         binding = (
             await session.execute(
                 select(models.StatsMatch.encounter_game_id, models.StatsMatch.encounter_id).where(
@@ -687,8 +679,6 @@ class AdminEncounterService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=Refusal("stats_match_map_binding_conflict", "stats_match_map_binding_conflict"),
             )
-        scopes = owner_scopes("match", (match_id,))
-        source = "admin" if actor is not None else "system"
         participants = {participant.seat.id: participant for participant in read.participants}
         scores = {}
         for fact in changes.get("team_facts") or ():
@@ -701,7 +691,6 @@ class AdminEncounterService:
             if fact["value"] != participant.team_facts.get("score"):
                 scores[participant.seat.id] = fact["value"]
         if scores:
-            before = await capture_stats_evidence(session, scopes=scopes)
             try:
                 await self.match_repo.set_team_scores(
                     session,
@@ -712,34 +701,8 @@ class AdminEncounterService:
             except ValueError as error:
                 # The discipline declares no ``score`` statistic: nothing to edit, not a server fault.
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
-            after = await capture_stats_evidence(session, scopes=scopes)
-            await stage_stats_evidence(
-                session,
-                operation="stats.score_edit",
-                before=before,
-                after=after,
-                workspace_id=read.match.workspace_id,
-                entity_type="match",
-                entity_id=match_id,
-                source=source,
-                actor=actor,
-            )
         if "duration_s" in changes and changes["duration_s"] != read.match.duration_s:
-            before = await capture_stats_evidence(session, scopes=scopes)
             read.match.duration_s = changes["duration_s"]
-            await session.flush()
-            after = await capture_stats_evidence(session, scopes=scopes)
-            await stage_stats_evidence(
-                session,
-                operation="stats.match_edit",
-                before=before,
-                after=after,
-                workspace_id=read.match.workspace_id,
-                entity_type="match",
-                entity_id=match_id,
-                source=source,
-                actor=actor,
-            )
         if read.encounter.tournament_id is not None:
             await enqueue_tournament_recalculation(session, read.encounter.tournament_id)
         await session.commit()
@@ -774,7 +737,7 @@ class AdminEncounterService:
             and not await self._round_has_other_encounters(session, encounter, position)
         )
         await assert_encounter_correction_allowed(session, encounter)
-        evidence = await capture_owner_delete(session, encounter_id=encounter_id)
+        await lock_owner_delete(session, encounter_id=encounter_id)
         # ``reset_downstream`` mutates ORM state and leaves flushing to its
         # caller, and ``session.delete`` does not flush either: the enqueue
         # below is still the first write of this transaction (same ordering
@@ -786,13 +749,6 @@ class AdminEncounterService:
         if drop_bye_round:
             await remove_swiss_bye_round(session, stage.id, position.stage_item_id, position.round)
         await enqueue_tournament_recalculation(session, tournament_id)
-        await stage_owner_delete(
-            session,
-            evidence,
-            workspace_id=encounter.workspace_id,
-            entity_type="encounter",
-            entity_id=encounter_id,
-        )
         await session.commit()
         # Its awards went by cascade, and ``tournament.encounters`` alone does not reach their rarity.
         await invalidate_after_commit(ACHIEVEMENTS)

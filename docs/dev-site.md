@@ -146,16 +146,14 @@ Build images off-host, one at a time, importing the existing registry cache with
 it. Do not run the frontend compiler on an unstable dev server: the observed Turbopack build
 exceeded a 3 GiB builder limit; the successful off-host build used 2 CPUs / 6 GiB, not server resources.
 Transfer completed immutable images with a checksum and load them sequentially or throttle the
-input stream. Do not overlap image imports, database exports and receipt capture. Build-time
+input stream. Do not overlap image imports and database exports. Build-time
 memory requirements do not change the runtime ceilings above.
 
 For full-data evidence, use one read-only job/connection at a time: low client CPU/memory limits,
 `work_mem=16MB`, `hash_mem_multiplier=1`, JIT off and no parallel PostgreSQL workers. Lower only
 that job's verified database backend to nice 19 / idle I/O priority; never change other database
-processes or shared server settings. A receipt job may additionally cap its own backend's address
-space growth and must fail rather than waive a proof when that budget is exceeded. Decode the
-entire backup payload and verify its checksum before activation. Preserve any interrupted attempt;
-publish new evidence in a new directory instead of overwriting an immutable receipt.
+processes or shared server settings. Decode the entire backup payload and verify its checksum before
+activation.
 
 ## Refreshing the data
 
@@ -164,10 +162,8 @@ running dev database. For P4 the staged database is `owt_dev`; retain `anak_dev`
 Check the dump's revision before choosing migration checkpoints:
 `pg_restore -a -t alembic_version -f - <dump>`.
 
-With all writers to the staged database absent, apply the pinned migration source, complete
-the source/native reconciliation and publish the immutable receipt described in
-[`backend/README.md`](../backend/README.md#p4-statistics-cutover-stats01--stats01a).
-Keep the source dump/checksum, code revision, receipt, verification report and a final backup
+With all writers to the staged database absent, apply the pinned migration source.
+Keep the source dump/checksum, code revision, verification report and a final backup
 whose complete payload has been decoded successfully with `pg_restore --file=/dev/null`.
 Equal table counts alone are not a losslessness proof.
 
@@ -201,7 +197,7 @@ selected new services. Do not use an unqualified `up` that also starts the Disco
 Run at `PROD_SIZE=small` scale (see Deploy / update).
 
 Record the actual source commit, built/running image IDs, effective database/head, Compose
-project, bucket, backup SHA and receipt identity. Set backend `GIT_SHA` to the verified build
+project, bucket and backup SHA. Set backend `GIT_SHA` to the verified build
 revision; a floating `:dev` tag or the service's static version is not release evidence.
 Exercise real API and browser paths after readiness checks.
 

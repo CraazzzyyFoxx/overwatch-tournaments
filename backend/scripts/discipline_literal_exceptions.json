@@ -1472,46 +1472,6 @@
       "remove_when": "identifier is migrated with its data/URL"
     },
     {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "impact_points",
-      "context": "\"impact_points\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "impact_rank",
-      "context": "\"impact_rank\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "overperformance_score",
-      "context": "\"overperformance_score\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
-      "path": "backend/shared/services/stats_evidence.py",
-      "rule": "stat-code",
-      "token": "overperformance_badge",
-      "context": "\"overperformance_badge\",",
-      "count": 1,
-      "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
-      "owner": "P9",
-      "remove_when": "P9 relocates it into shared.disciplines.overwatch"
-    },
-    {
       "path": "backend/stats-service/src/rpc/impact.py",
       "rule": "discipline-code",
       "token": "overwatch",

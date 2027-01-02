@@ -12,9 +12,7 @@ from typing import Any
 import sqlalchemy as sa
 from loguru import logger
 
-from shared import models
 from shared.observability import observe_scheduled_job
-from shared.repository.catalog import CatalogAliasMissRepository
 from shared.repository.stats import IngestJobRepository
 from shared.services.distributed_lock import (
     DistributedLockUnavailable,
@@ -22,7 +20,6 @@ from shared.services.distributed_lock import (
     release_distributed_lock,
 )
 from shared.services.scheduler import IntervalScheduler
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from src.core import db
 from src.core.config import settings
 from src.services.match_logs.binary import binary_match_logs
@@ -35,7 +32,6 @@ BATCH_SIZE = 100
 
 _scheduler = IntervalScheduler(job_id="failed_match_log_retention", label="Failed match-log retention")
 _repo = IngestJobRepository()
-_alias_repo = CatalogAliasMissRepository()
 
 
 async def _try_lock(session: Any, ref: str) -> bool:
@@ -92,47 +88,8 @@ async def purge_expired_failed_logs(
                         continue
                     if not deleted:
                         continue
-                    scopes = owner_scopes("job", (job.id,))
-                    before = await capture_stats_evidence(session, scopes=scopes)
-                    alias = models.CatalogAliasMiss
-                    while True:
-                        ids = list(
-                            await session.scalars(
-                                sa.select(alias.id)
-                                .where(
-                                    alias.last_ingest_job_id == job.id,
-                                )
-                                .order_by(alias.id)
-                                .limit(100)
-                                .with_for_update()
-                            )
-                        )
-                        if not ids:
-                            break
-                        alias_scopes = [scope for row_id in ids for scope in owner_scopes("alias", (row_id,))]
-                        alias_before = await capture_stats_evidence(session, scopes=alias_scopes)
-                        await _alias_repo.clear_ingest_job_references(session, ids)
-                        alias_after = await capture_stats_evidence(session, scopes=alias_scopes)
-                        await stage_stats_evidence(
-                            session,
-                            operation="stats.owner_delete",
-                            before=alias_before,
-                            after=alias_after,
-                            workspace_id=job.workspace_id,
-                            entity_type="ingest_job",
-                            entity_id=job.id,
-                        )
+                    # Alias misses outlive their log: the foreign key empties their reference to it.
                     await _repo.delete_by_ids(session, [job.id])
-                    after = await capture_stats_evidence(session, scopes=scopes)
-                    await stage_stats_evidence(
-                        session,
-                        operation="stats.owner_delete",
-                        before=before,
-                        after=after,
-                        workspace_id=job.workspace_id,
-                        entity_type="ingest_job",
-                        entity_id=job.id,
-                    )
                     purged.append(job.id)
                 await session.commit()
             if purged:

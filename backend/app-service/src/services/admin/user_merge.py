@@ -48,7 +48,6 @@ from shared.schemas.events import WorkspaceMemberChangedEvent
 from shared.schemas.user_merge_auth import AuthMergeResult
 from shared.services import user_cache
 from shared.services.participant_result import write_participant_results
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from src import schemas
 from src.services.admin.auth_merge import apply_auth_merge, preview_auth_merge
 
@@ -465,7 +464,7 @@ class UserMergeService:
                     detail=Refusal("merge_preview_stale", "Merge preview is stale. Refresh preview and try again."),
                 )
             context = await self._load_merge_context(session, request.source_user_id, request.target_user_id)
-            identity_map = await self._stats_identity_map(session, context.source.id, context.target.id)
+            members = await self._member_map(session, context.source.id, context.target.id)
             desired_name = _pick_field_value(request.field_policy.name, context.source.name, context.target.name)
             desired_avatar_url = _pick_field_value(
                 request.field_policy.avatar_url, context.source.avatar_url, context.target.avatar_url
@@ -484,16 +483,7 @@ class UserMergeService:
                     operator_auth_user_id=operator_auth_user_id,
                 )
 
-            stats_captures = await self._capture_stats_merge(
-                session,
-                context.source.id,
-                context.target.id,
-                identity_map,
-            )
-            if await self._stats_conflicts(session, context.source.id, context.target.id):
-                raise HTTPException(
-                    status_code=409, detail=Refusal("stats_member_history_conflict", "stats_member_history_conflict")
-                )
+            observed = await self._count_observations(session, (context.source.id, context.target.id))
             identity_result_raw = await self.apply_identity_selection(
                 session, context.source, context.target, request.identity_selection
             )
@@ -524,42 +514,24 @@ class UserMergeService:
             if auth_result is not None:
                 affected_counts.update(auth_result.transferred_counts)
 
-            # Remove only now-unreferenced duplicate memberships before sealing
-            # their transition; source-user cascades cannot erase unaudited history.
+            # Only duplicate memberships nothing observed refers to are left: the key of ``stats.match_player`` refuses
+            # the rest.
             await session.execute(
                 sa.delete(models.WorkspaceMember).where(
                     models.WorkspaceMember.player_id == context.source.id,
                 )
             )
             await session.flush()
-            stats_audit_ids = []
-            for scopes, before, mapping in stats_captures:
-                after = await capture_stats_evidence(session, scopes=scopes, identity_map=mapping)
-                stats_audit = await stage_stats_evidence(
-                    session,
-                    operation="stats.member_merge",
-                    before=before,
-                    after=after,
-                    workspace_id=None,
-                    entity_type="user",
-                    entity_id=request.target_user_id,
-                    source="admin",
-                    identity_map=mapping,
-                )
-                stats_audit_ids.append(stats_audit.id)
             await self._delete_source_user_row(session, context.source.id)
             # Names are unique: the source's is free only now.
             context.target.name = desired_name
             context.target.avatar_url = desired_avatar_url
             await session.flush()
+            if (kept := await self._count_observations(session, (context.target.id,))) != observed:
+                raise RuntimeError(f"player merge changed the observed statistics: {observed} became {kept}")
 
             snapshot = preview.model_dump(mode="json")
-            snapshot["stats_evidence"] = {
-                "source_user_id": request.source_user_id,
-                "target_user_id": request.target_user_id,
-                "identity_map": identity_map,
-                "audit_ids": stats_audit_ids,
-            }
+            snapshot["members"] = members
             if auth_result is not None:
                 snapshot["auth_execution"] = {
                     "confirm_auth_changes": request.confirm_auth_changes,
@@ -931,30 +903,46 @@ class UserMergeService:
 
         return moved
 
-    async def _stats_identity_map(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict]:
-        member = models.WorkspaceMember
-        rows = (
-            await session.execute(
-                select(member.id, member.workspace_id, member.player_id)
-                .where(
-                    member.player_id.in_((source_id, target_id)),
-                )
-                .order_by(member.workspace_id, member.id)
+    async def _member_map(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict[str, int]]:
+        """Which member each of the source's becomes, for the merge's record: itself where the survivor has none."""
+        source, target = sa.orm.aliased(models.WorkspaceMember), sa.orm.aliased(models.WorkspaceMember)
+        rows = await session.execute(
+            select(
+                source.workspace_id,
+                source.id.label("source_member_id"),
+                func.coalesce(target.id, source.id).label("target_member_id"),
             )
-        ).all()
-        targets = {workspace: member_id for member_id, workspace, user_id in rows if user_id == target_id}
-        return [
-            {
-                "workspace_id": workspace,
-                "source_member_id": member_id,
-                "target_member_id": targets.get(workspace, member_id),
-                "mode": "retain" if workspace in targets else "move",
-                "source_user_id": source_id,
-                "target_user_id": target_id,
-            }
-            for member_id, workspace, user_id in rows
-            if user_id == source_id
-        ]
+            .outerjoin(target, sa.and_(target.workspace_id == source.workspace_id, target.player_id == target_id))
+            .where(source.player_id == source_id)
+            .order_by(source.workspace_id)
+        )
+        return [dict(row) for row in rows.mappings()]
+
+    async def _count_observations(self, session: AsyncSession, player_ids: tuple[int, ...]) -> tuple[int, ...]:
+        """Observed matches, their stat lines and the events these players act in or suffer."""
+        player, event = models.StatsMatchPlayer, models.StatsEvent
+        members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id.in_(player_ids))
+        lines = (
+            select(func.count())
+            .select_from(player)
+            .join(
+                line,
+                sa.and_(line.match_id == player.match_id, line.workspace_member_id == player.workspace_member_id),
+            )
+            .where(player.workspace_member_id.in_(members))
+            for line in (models.StatsMatchLine, models.StatsRoundLine)
+        )
+        row = await session.execute(
+            select(
+                select(func.count()).where(player.workspace_member_id.in_(members)).scalar_subquery(),
+                *(line.scalar_subquery() for line in lines),
+                *(
+                    select(func.count()).where(side.in_(members)).scalar_subquery()
+                    for side in (event.actor_member_id, event.target_member_id)
+                ),
+            )
+        )
+        return tuple(row.one())
 
     async def _stats_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict]:
         source = sa.orm.aliased(models.WorkspaceMember)
@@ -976,71 +964,6 @@ class UserMergeService:
             .order_by(source.workspace_id, observed.match_id)
         )
         return [dict(row) for row in rows.mappings()]
-
-    async def _capture_stats_merge(
-        self,
-        session: AsyncSession,
-        source_id: int,
-        target_id: int,
-        identity_map: list[dict],
-    ) -> list[tuple]:
-        captures = []
-
-        async def capture(owners, mapping):
-            scopes = [scope for kind, key in owners for scope in owner_scopes(kind, (key,))]
-            before = await capture_stats_evidence(session, scopes=scopes, identity_map=mapping)
-            captures.append((scopes, before, mapping))
-
-        # Keep each retain pair together: both owners count against the limit,
-        # while a move has one owner. Every original member appears exactly once.
-        owners, mapping = [], []
-        for entry in identity_map:
-            member_ids = sorted({entry["source_member_id"], entry["target_member_id"]})
-            if len(owners) + len(member_ids) > 100:
-                await capture(owners, mapping)
-                owners, mapping = [], []
-            owners.extend(("member", member_id) for member_id in member_ids)
-            mapping.append(entry)
-        if owners:
-            await capture(owners, mapping)
-
-        # A global player has at most one source member per workspace. A batch
-        # of 100 matches therefore needs at most 100 applicable member mappings.
-        by_workspace = {entry["workspace_id"]: entry for entry in identity_map}
-        player, match = models.StatsMatchPlayer, models.StatsMatch
-        source_members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id == source_id)
-        matches = select(player.match_id).where(player.workspace_member_id.in_(source_members))
-        stream = await session.stream(
-            select(match.id, match.workspace_id)
-            .where(
-                match.id.in_(matches),
-            )
-            .order_by(match.id)
-            .execution_options(yield_per=100)
-        )
-        async for batch in stream.partitions(100):
-            mapping = [by_workspace[workspace_id] for workspace_id in sorted({row.workspace_id for row in batch})]
-            await capture([("match", row.id) for row in batch], mapping)
-        await stream.close()
-
-        # Job hints rewrite only the global uploader pair, never memberships.
-        stream = await session.stream_scalars(
-            select(models.IngestJob.id)
-            .where(
-                models.IngestJob.uploader_user_id == source_id,
-            )
-            .order_by(models.IngestJob.id)
-            .execution_options(yield_per=100)
-        )
-        async for batch in stream.partitions(100):
-            await capture(
-                [("job", job_id) for job_id in batch],
-                [
-                    {"source_user_id": source_id, "target_user_id": target_id},
-                ],
-            )
-        await stream.close()
-        return captures
 
     async def _running_draft_seat_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[int]:
         """Draft sessions still running (setup to paused) that seat both players.

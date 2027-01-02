@@ -21,7 +21,6 @@ from shared.domain.objectiveless_maps import (
 )
 from shared.repository.stats import StatsMatchRepository
 from shared.repository.stats_queries import team_scores
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 __all__ = ("load_producers", "resolve_encounter_maps")
 
@@ -63,7 +62,7 @@ async def resolve_encounter_maps(
     producers: Mapping[int, str],
     replaces: Mapping[int, tuple[int | None, int | None]] | None = None,
 ) -> bool:
-    """Flush score-only changes and evidence; the caller owns the existing commit.
+    """Flush score-only changes; the caller owns the existing commit.
 
     Push/Clash normalization repairs *raw Workshop* observations only. A match is writable when it has no job
     (historical) or its job's producer is ``decoded`` in ``producers`` (see :func:`load_producers`). Canonical
@@ -73,7 +72,7 @@ async def resolve_encounter_maps(
     that game's ``(map_id, mode_id)`` for the match: an operator's bind gives them up in this very transaction, and the
     game's result stands.
 
-    Ingest calls this after staging its reparse, with the same encounter lock
+    Ingest calls this after replacing its observations, with the same encounter lock
     already held. Standalone calls take that lock before any match locks too.
     """
     encounter = await session.scalar(
@@ -228,24 +227,12 @@ async def resolve_encounter_maps(
         sides = by_match[row.id]
         if (sides[0].value, sides[1].value) == score:
             continue
-        scopes = owner_scopes("match", (row.id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
         await repository.set_team_scores(
             session,
             match_id=row.id,
             discipline="overwatch",
             scores={side.encounter_team_id: value for side, value in zip(sides, score, strict=True)},
             replaces=replaces.get(row.id),
-        )
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.score_edit",
-            before=before,
-            after=after,
-            workspace_id=row.workspace_id,
-            entity_type="stats_match",
-            entity_id=row.id,
         )
         changed = True
     return changed

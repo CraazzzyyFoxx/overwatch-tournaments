@@ -27,7 +27,7 @@ from shared.domain.stage_ranking import GROUP_STAGE_TYPES, _scoring, _tiebreak_o
 from shared.repository import TournamentRepository
 from shared.repository.flow_node import FlowNodeRepository
 from shared.services.realtime import Resource
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.stats_owner_delete import lock_owner_delete
 from shared.services.team_format import tournament_slot_shape
 from src import schemas
 from src.domain.individual_swiss import PoolError, PoolPlayer, check_playoff_team_count, teams_per_round
@@ -588,10 +588,7 @@ class StageCrudMixin(StageServiceBase):
 
         if stage.node is not None:
             await flow_node_service.lock_tournament(session, tournament_id)
-        workspace_id = await session.scalar(
-            select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id)
-        )
-        evidence = await capture_owner_delete(session, stage_id=stage_id)
+        await lock_owner_delete(session, stage_id=stage_id)
         # Encounter.stage_id and Standing.stage_id reference Stage with ON DELETE
         # SET NULL, so deleting the stage alone would orphan its matches and
         # standings rather than remove them. Delete that derived data explicitly
@@ -600,7 +597,6 @@ class StageCrudMixin(StageServiceBase):
         await self.encounter_repo.delete_for_stage(session, stage_id)
         await self.standing_repo.delete_for_stage(session, stage_id)
         await self.stage_repo.delete(session, stage)
-        await stage_owner_delete(session, evidence, workspace_id=workspace_id, entity_type="stage", entity_id=stage_id)
         return tournament_id
 
     async def delete_stage(self, session: AsyncSession, stage_id: int) -> None:
@@ -631,23 +627,13 @@ class StageCrudMixin(StageServiceBase):
         stage = await self.get_stage(session, item.stage_id, populate_existing=True)
         _assert_mutable_branches(stage)
         tournament_id = stage.tournament_id
-        workspace_id = await session.scalar(
-            select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id)
-        )
-        evidence = await capture_owner_delete(session, stage_item_id=stage_item_id)
+        await lock_owner_delete(session, stage_item_id=stage_item_id)
         if await self.encounter_repo.delete_for_stage_item(session, stage_item_id):
             await _flow_nodes.release_reopened_stage(session, stage.id)
         await self.standing_repo.delete_for_stage_item(session, stage_item_id)
         await self.stage_item_repo.delete(session, item)
         await enqueue_tournament_recalculation(session, tournament_id)
         await self._publish_structure_changed(session, tournament_id)
-        await stage_owner_delete(
-            session,
-            evidence,
-            workspace_id=workspace_id,
-            entity_type="stage_item",
-            entity_id=stage_item_id,
-        )
         await session.commit()
 
     async def create_stage_item(

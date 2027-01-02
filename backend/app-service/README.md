@@ -183,11 +183,11 @@ Native `stats.match_player`, the observation lines and both actor/target identit
 `StatsMatchRepository.merge_member_history`, within one workspace. Any same-match overlap is a
 409 `stats_member_history_conflict`, never a sum or deduplication. With no target membership, the
 source membership id is retained and its player identity changes; no member is fabricated.
-The original `UserMergeAudit` preview JSON retains complete global/member mappings and stable
-native statistics audit ids.
+The merge counts the observations before and after the move and rolls back on a difference; the
+`UserMergeAudit` preview JSON retains which member each of the source's became.
 
-User/workspace deletion captures native evidence, flushes the deletion and stages its audit in
-the same transaction. Played-member deletion remains refused. Match-log downloads resolve
+User/workspace deletion first locks the tournaments, encounters, games, ingest jobs, matches and members
+it is about to take (`shared/services/stats_owner_delete.py`). Played-member deletion remains refused. Match-log downloads resolve
 `StatsMatch` → `IngestJob.raw_ref` and game → encounter tournament, authorize visibility before
 fetching that actual S3 key, and use the filename only for display.
 

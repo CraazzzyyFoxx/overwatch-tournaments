@@ -1,11 +1,11 @@
-"""The one transaction that publishes a bound document: locks, native replacement, evidence, outbox, done.
+"""The one transaction that publishes a bound document: locks, native replacement, outbox, done.
 
 Lock order, everywhere: encounter -> game -> ingest job -> existing ``stats.match``; only then are ids, basis and the
 claim token validated. Identity advisory locks (materialization) come after these and never lead back to an
 encounter/game lock. Nothing here fetches from S3 or decodes: the caller prepared the document first.
 
-``write_observations`` flushes and never commits: replacement, revision, both audit records, the outbox rows and the
-job's ``done`` transition become visible together or not at all, and a reader sees the complete old or complete new
+``write_observations`` flushes and never commits: replacement, revision, the outbox rows and the job's
+``done`` transition become visible together or not at all, and a reader sees the complete old or complete new
 observation, never a union.
 """
 
@@ -32,7 +32,6 @@ from shared.schemas.events import (
     MatchIngestPlacement,
 )
 from shared.schemas.role import RoleRef
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from src.services.ingest.binding import load_game_seats
 from src.services.ingest.jobs import Claim, is_current_claim
 from src.services.ingest.validation import ValidatedDocument
@@ -240,8 +239,7 @@ async def write_observations(
         or (None not in (game.mode_id, doc.mode_id) and game.mode_id != doc.mode_id)
     ):
         raise StaleTarget("the game is played on another map or mode than the document's")
-    # The match header is immutable. Evidence refuses a reparse that changes the map; the frozen evidence projection
-    # has no mode, so this check is the only guard on it. A mode the match never knew stays unknown.
+    # The match header is immutable, and this check is the only guard on it. A mode the match never knew stays unknown.
     if match is not None and (
         match.map_entity_id != doc.map_id
         or (None not in (match.mode_entity_id, doc.mode_id) and match.mode_entity_id != doc.mode_id)
@@ -269,16 +267,8 @@ async def write_observations(
             raise ValueError("Another source cannot overwrite a historical observation")
         await reparse_observation(session, previous)
     created = match is None
-    match_id = (
-        await session.scalar(sa.text("SELECT nextval(pg_get_serial_sequence('stats.match', 'id'))"))
-        if created
-        else match.id
-    )
-    scopes = owner_scopes("match", (match_id,))
-    before = await capture_stats_evidence(session, scopes=scopes)
     if created:
         match = models.StatsMatch(
-            id=match_id,
             workspace_id=binding.workspace_id,
             discipline=binding.discipline,
             encounter_id=encounter.id,
@@ -300,16 +290,6 @@ async def write_observations(
         match.revision += 1
     match.updated_at = datetime.now(UTC)
     await session.flush()
-    after = await capture_stats_evidence(session, scopes=scopes)
-    await stage_stats_evidence(
-        session,
-        operation="stats.reparse",
-        before=before,
-        after=after,
-        workspace_id=binding.workspace_id,
-        entity_type="stats_match",
-        entity_id=match.id,
-    )
 
     if DISCIPLINES[binding.discipline].derive_match is not None:  # Workshop-log repair: raw-log disciplines only
         await resolve_encounter_maps(

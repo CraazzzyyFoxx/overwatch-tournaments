@@ -9,12 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.repository.base import BaseRepository
-from shared.services.achievement_evidence import (
-    achievement_reference_change,
-    lock_achievement_rules,
-    reserve_reference_ids,
-)
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
+
+#: Rows per statement: asyncpg caps one at 32767 bind parameters.
+_RESULT_BATCH = 1000
+
+
+async def lock_achievement_rules(session: AsyncSession, rule_ids) -> None:
+    """``SELECT … FOR UPDATE`` the rules in id order, before any of their results.
+
+    Deleting a rule locks it and then its results through the cascade. An evaluation that deleted results first and
+    then needed the rule for its inserts would wait in the opposite order.
+    """
+    await session.execute(
+        sa.select(models.AchievementRule.id)
+        .where(models.AchievementRule.id.in_(rule_ids))
+        .order_by(models.AchievementRule.id)
+        .with_for_update()
+    )
 
 
 class DivisionGridRepository(BaseRepository[models.DivisionGrid]):
@@ -38,74 +49,10 @@ class AchievementRuleRepository(BaseRepository[models.AchievementRule]):
         )
         return result.scalars().all()
 
-    async def create(self, session: AsyncSession, instance: models.AchievementRule) -> models.AchievementRule:
-        await session.execute(
-            sa.select(models.Workspace.id).where(models.Workspace.id == instance.workspace_id).with_for_update()
-        )
-        if instance.id is None:
-            instance.id = (await reserve_reference_ids(session, self.model, 1))[0]
-        async with achievement_reference_change(
-            session,
-            kind="rule",
-            ids=[instance.id],
-            workspace_id=instance.workspace_id,
-        ):
-            await super().create(session, instance)
-        return instance
-
-    async def update_fields(self, session: AsyncSession, instance: models.AchievementRule, data: dict):
-        async with achievement_reference_change(
-            session,
-            kind="rule",
-            ids=[instance.id],
-            workspace_id=instance.workspace_id,
-        ):
-            await super().update_fields(session, instance, data)
-        return instance
-
-    async def delete(self, session: AsyncSession, instance: models.AchievementRule) -> None:
-        await lock_achievement_rules(session, [instance.id])
-        rule_ids = sa.select(self.model.id).where(self.model.id == instance.id)
-        await AchievementEvaluationResultRepository().delete_for_rules(session, rule_ids)
-        await AchievementOverrideRepository().delete_for_rule(session, instance.id)
-        async with achievement_reference_change(
-            session,
-            kind="rule",
-            ids=[instance.id],
-            workspace_id=instance.workspace_id,
-        ):
-            await session.execute(sa.delete(self.model).where(self.model.id == instance.id))
-
 
 class AchievementOverrideRepository(BaseRepository[models.AchievementOverride]):
     def __init__(self) -> None:
         super().__init__(models.AchievementOverride)
-
-    async def create(self, session: AsyncSession, instance: models.AchievementOverride) -> models.AchievementOverride:
-        workspace_id = await lock_achievement_rules(session, [instance.achievement_rule_id])
-        if instance.id is None:
-            instance.id = (await reserve_reference_ids(session, self.model, 1))[0]
-        async with achievement_reference_change(session, kind="override", ids=[instance.id], workspace_id=workspace_id):
-            await super().create(session, instance)
-        return instance
-
-    async def delete(self, session: AsyncSession, instance: models.AchievementOverride) -> None:
-        workspace_id = await lock_achievement_rules(session, [instance.achievement_rule_id])
-        async with achievement_reference_change(session, kind="override", ids=[instance.id], workspace_id=workspace_id):
-            await super().delete(session, instance)
-
-    async def delete_for_rule(self, session: AsyncSession, rule_id: int) -> None:
-        workspace_id = await lock_achievement_rules(session, [rule_id])
-        while ids := list(
-            await session.scalars(
-                sa.select(self.model.id)
-                .where(self.model.achievement_rule_id == rule_id)
-                .order_by(self.model.id)
-                .limit(100)
-            )
-        ):
-            async with achievement_reference_change(session, kind="override", ids=ids, workspace_id=workspace_id):
-                await session.execute(sa.delete(self.model).where(self.model.id.in_(ids)))
 
 
 class AchievementEvaluationResultRepository(BaseRepository[models.AchievementEvaluationResult]):
@@ -130,60 +77,29 @@ class AchievementEvaluationResultRepository(BaseRepository[models.AchievementEva
         super().__init__(models.AchievementEvaluationResult)
 
     async def bulk_delete_by_ids(self, session: AsyncSession, ids: Sequence[int]) -> None:
-        for start in range(0, len(ids), 100):
-            chunk = ids[start : start + 100]
-            workspace_id = await lock_achievement_rules(
-                session,
-                sa.select(self.model.achievement_rule_id).where(self.model.id.in_(chunk)),
+        for start in range(0, len(ids), _RESULT_BATCH):
+            chunk = ids[start : start + _RESULT_BATCH]
+            await lock_achievement_rules(
+                session, sa.select(self.model.achievement_rule_id).where(self.model.id.in_(chunk))
             )
-            async with achievement_reference_change(session, kind="evaluation", ids=chunk, workspace_id=workspace_id):
-                await session.execute(sa.delete(self.model).where(self.model.id.in_(chunk)))
+            await session.execute(sa.delete(self.model).where(self.model.id.in_(chunk)))
 
     async def delete_for_rules(self, session: AsyncSession, rule_ids: sa.Select) -> int:
-        """Delete references in bounded, evidenced batches before their rule parents."""
+        """Delete every result of these rules; returns how many went."""
         await lock_achievement_rules(session, rule_ids)
-        removed = 0
-        while ids := list(
-            await session.scalars(
-                sa.select(self.model.id)
-                .where(self.model.achievement_rule_id.in_(rule_ids))
-                .order_by(self.model.id)
-                .limit(100)
-            )
-        ):
-            await self.bulk_delete_by_ids(session, ids)
-            removed += len(ids)
-        return removed
+        result = await session.execute(sa.delete(self.model).where(self.model.achievement_rule_id.in_(rule_ids)))
+        return int(result.rowcount)
 
     async def bulk_upsert_ignore_conflicts(self, session: AsyncSession, values: list[dict]) -> None:
         if not values:
             return
-        workspace_id = await lock_achievement_rules(session, sorted({row["achievement_rule_id"] for row in values}))
-        for start in range(0, len(values), 100):
-            chunk = values[start : start + 100]
-            ids = await reserve_reference_ids(session, self.model, len(chunk))
-            # Keep conflict losers out of the receipt's owner chains.
-            before = {
-                row_id: await capture_stats_evidence(session, scopes=owner_scopes("evaluation", (row_id,)))
-                for row_id in ids
-            }
-            inserted_ids = await session.scalars(
+        await lock_achievement_rules(session, sorted({row["achievement_rule_id"] for row in values}))
+        for start in range(0, len(values), _RESULT_BATCH):
+            await session.execute(
                 pg_insert(self.model)
-                .values([dict(row, id=row_id) for row_id, row in zip(ids, chunk, strict=True)])
+                .values(values[start : start + _RESULT_BATCH])
                 .on_conflict_do_nothing(index_elements=self._DEDUP_INDEX_ELEMENTS)
-                .returning(self.model.id)
             )
-            for row_id in inserted_ids:
-                after = await capture_stats_evidence(session, scopes=owner_scopes("evaluation", (row_id,)))
-                await stage_stats_evidence(
-                    session,
-                    operation="stats.reference_update",
-                    before=before[row_id],
-                    after=after,
-                    workspace_id=workspace_id,
-                    entity_type="achievement_evaluation",
-                    entity_id=row_id,
-                )
 
 
 class EvaluationRunRepository(BaseRepository[models.EvaluationRun]):

@@ -20,7 +20,6 @@ from shared.repository.stats import IngestJobRepository
 from shared.repository.tournament import EncounterRepository, TournamentRepository
 from shared.schemas.events import AchievementEvaluateEvent, ProcessIngestJobEvent, ProcessTournamentLogsEvent
 from shared.services.audit import record_admin_audit
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from src.services.match_logs.realtime import emit_logs_updated
 
 
@@ -128,12 +127,9 @@ class LogRecordsService:
         now: datetime | None = None,
         document_ref: str | None = None,
     ) -> None:
-        scopes = owner_scopes("job", (job.id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
         moment = now or datetime.now(UTC)
         job.status = status
         if document_ref is not None:
-            # Set after the before-capture so the audit chain's before state is the committed one.
             job.document_ref = document_ref
         job.updated_at = moment
         job.error_message = error_message[:ERROR_MESSAGE_LIMIT] if error_message else None
@@ -149,16 +145,6 @@ class LogRecordsService:
         else:
             job.finished_at = moment
         await session.flush()
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.job_transition",
-            before=before,
-            after=after,
-            workspace_id=job.workspace_id,
-            entity_type="ingest_job",
-            entity_id=job.id,
-        )
         await emit_logs_updated(session, job.workspace_id, change=status.value)
         if status == models.IngestJobStatus.PENDING:
             # Every re-pend (retry, tournament requeue, reaper) asks for the work in its own transaction.
@@ -186,20 +172,8 @@ class LogRecordsService:
     async def set_hints(
         self, session: AsyncSession, job: models.IngestJob, *, encounter_id: int, encounter_game_id: int | None
     ) -> None:
-        """Re-point a locked job's encounter hints with its evidence row; the caller owns validation and the commit."""
-        scopes = owner_scopes("job", (job.id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
+        """Re-point a locked job's encounter hints; the caller owns validation and the commit."""
         await self._repo.update_hints(session, job, encounter_id=encounter_id, encounter_game_id=encounter_game_id)
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.job_hint",
-            before=before,
-            after=after,
-            workspace_id=job.workspace_id,
-            entity_type="ingest_job",
-            entity_id=job.id,
-        )
         # ``update_hints`` is a statement update: keep the loaded row (and what the caller reports) in step.
         job.hint_encounter_id = encounter_id
         job.hint_encounter_game_id = encounter_game_id
