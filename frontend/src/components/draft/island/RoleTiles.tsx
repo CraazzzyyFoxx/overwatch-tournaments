@@ -122,12 +122,13 @@ export function RoleTiles({
 
         const content = (
           <>
-            <span className="flex min-w-0 items-center gap-2">
+            {/* A tile too narrow for both moves the rank under the name: the sub-role is never cut. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <PlayerRoleIcon role={role} ontology={ontology} size={20} decorative />
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="flex min-w-0 grow basis-28 flex-wrap items-baseline gap-x-2">
                 {named && <span className="whitespace-nowrap text-ui font-semibold">{roleLabel}</span>}
                 {(priority || subRole) && (
-                  <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg-muted)]">
+                  <span className="min-w-0 wrap-anywhere text-caption text-[color:var(--aqt-fg-muted)]">
                     {[priority ? t(`island.priority.${priority}`) : null, subRole].filter(Boolean).join(", ")}
                   </span>
                 )}
