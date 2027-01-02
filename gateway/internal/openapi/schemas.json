@@ -61586,6 +61586,74 @@
       "title": "NativeSegment",
       "type": "object"
     },
+    "tournament.OddsStep": {
+      "properties": {
+        "encounter_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Encounter Ids",
+          "type": "array"
+        },
+        "title": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Title",
+          "type": "object"
+        }
+      },
+      "required": [
+        "encounter_ids",
+        "title"
+      ],
+      "title": "OddsStep",
+      "type": "object"
+    },
+    "tournament.OddsTurningPoint": {
+      "description": "The series that raised its winner's title chance the most.",
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "number"
+        },
+        "before": {
+          "title": "Before",
+          "type": "number"
+        },
+        "encounter_id": {
+          "title": "Encounter Id",
+          "type": "integer"
+        },
+        "opponent_id": {
+          "title": "Opponent Id",
+          "type": "integer"
+        },
+        "opponent_score": {
+          "title": "Opponent Score",
+          "type": "number"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        },
+        "team_score": {
+          "title": "Team Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "encounter_id",
+        "team_id",
+        "opponent_id",
+        "team_score",
+        "opponent_score",
+        "before",
+        "after"
+      ],
+      "title": "OddsTurningPoint",
+      "type": "object"
+    },
     "tournament.OverallStatistics": {
       "properties": {
         "champions": {
@@ -71492,12 +71560,29 @@
           "title": "State",
           "type": "string"
         },
+        "steps": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.OddsStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
         "teams": {
           "items": {
             "$ref": "#/components/schemas/tournament.TeamOdds"
           },
           "title": "Teams",
           "type": "array"
+        },
+        "turning_point": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.OddsTurningPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "updated_at": {
           "anyOf": [
@@ -71515,7 +71600,9 @@
       "required": [
         "state",
         "teams",
-        "updated_at"
+        "updated_at",
+        "steps",
+        "turning_point"
       ],
       "title": "TournamentOdds",
       "type": "object"

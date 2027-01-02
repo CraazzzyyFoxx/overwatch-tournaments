@@ -9,12 +9,15 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.repository import AnalyticsTournamentOddsRepository
 from shared.services.participant_result import write_participant_results
+from shared.services.stage_encounters import load_results
 from src.services.computation import standings_worker
 from src.services.computation.jobs import jobs_service
 from src.services.flow.lifecycle import flow_node_service
 from src.services.notifications.finished import finished_post_reader
 from src.services.notifications.lifecycle import lifecycle_notifier
+from src.services.odds import odds_service
 from tests._encounter_layer import EncounterLayerCase
 from tests.encounter_seed import add_observed_game
 
@@ -164,6 +167,62 @@ class FinishedPostTests(EncounterLayerCase):
         (post,) = await self.posts()
         self.assertEqual(f"tournament:{self.tournament_id}", post["dedupe_key"])
         self.assertEqual(self.tournament_id, post["payload"]["tournament_id"])
+        self.assertEqual({"champion": "t0", "runner_up": "t1", "score": "3:2"}, await self.said())
+
+    async def keep_odds(self, *, start: bool = True) -> None:
+        """What the worker stored after the first semi-final; it has not run since."""
+        odds = AnalyticsTournamentOddsRepository()
+        title = {str(team_id): chance for team_id, chance in zip(self.teams, (0.5, 0.3, 0.0, 0.2), strict=True)}
+        async with self.Session() as s:
+            await odds.upsert(
+                s,
+                {
+                    "tournament_id": self.tournament_id,
+                    "generation": 1,
+                    "status": "ready",
+                    "teams": [],
+                    "start": {str(team_id): 0.25 for team_id in self.teams} if start else None,
+                },
+            )
+            await odds.record_step(
+                s, self.tournament_id, 1, results=await load_results(s, self.tournament_id), title=title
+            )
+            await s.commit()
+
+    async def test_the_post_names_the_series_that_turned_the_tournament(self) -> None:
+        await self.encounter(0, 2, scores=(2, 0))
+        await self.keep_odds()
+        await self.encounter(1, 0, scores=(2, 3), round_number=2)
+        await self.finish()
+        said = {key: value for key, value in (await self.said()).items() if key.startswith("turning_")}
+        self.assertEqual(
+            {
+                "turning_team": "t0",
+                "turning_opponent": "t1",
+                "turning_score": "3:2",
+                "turning_before": 0.5,
+                "turning_after": 1.0,
+            },
+            said,
+        )
+
+    async def test_the_sentence_needs_no_chances_from_before_the_start(self) -> None:
+        await self.encounter(0, 2, scores=(2, 0))
+        await self.keep_odds(start=False)
+        await self.encounter(1, 0, scores=(2, 3), round_number=2)
+        await self.finish()
+        said = await self.said()
+        self.assertEqual(("t0", 0.5, 1.0), tuple(said[f"turning_{key}"] for key in ("team", "before", "after")))
+
+    async def test_odds_that_fail_cost_the_post_only_their_sentence(self) -> None:
+        async def fail(session, _tournament_id) -> None:
+            await session.execute(sa.text("SELECT 1 / 0"))
+
+        await self.encounter(0, 2, scores=(2, 0))
+        await self.keep_odds()
+        await self.encounter(1, 0, scores=(2, 3), round_number=2)
+        with patch.object(odds_service, "read", fail):
+            await self.finish()
         self.assertEqual({"champion": "t0", "runner_up": "t1", "score": "3:2"}, await self.said())
 
     async def test_a_second_write_of_the_places_repeats_the_key(self) -> None:

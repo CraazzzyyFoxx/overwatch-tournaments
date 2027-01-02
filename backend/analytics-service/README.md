@@ -63,7 +63,8 @@ sets 9108 and is consistent. This is a defect, not a convention.
   frozen strengths are corrected by the series played so far and the rest is played out 1000 times with the engines that
   run it (`src/services/live_odds.py`, `src/domain/odds.py`). One row per tournament in `analytics.tournament_odds`,
   `ready`, `waiting` (who plays on is not known yet), `unsupported` or `failed`; `start` keeps the chances from
-  before the first result. This service only writes them: `rpc.tournament.odds_get` of tournament-service serves them,
+  before the first result. `analytics.tournament_odds_step` keeps the title chances after each change of the results or of the bracket.
+  This service only writes them: `rpc.tournament.odds_get` of tournament-service serves them,
   since it knows when predictions are open.
 - **Model lifecycle** — training, calibration, backtesting, and the
   artifact registry that marks one artifact active per model kind.
@@ -145,7 +146,7 @@ The service publishes no domain events of its own.
 ## Data owned
 
 Writes the whole `analytics` schema: `algorithms`, `player_shift`, `shifts`, `performance`,
-`standings_distribution`, `tournament_odds`, `match_quality`, `player_anomaly`, `anomaly_feedback`,
+`standings_distribution`, `tournament_odds`, `tournament_odds_step`, `match_quality`, `player_anomaly`, `anomaly_feedback`,
 `ml_model_artifact`, and `job`. Every derived row but the odds is keyed on `algorithm_id`, so two
 algorithms can hold different opinions about the same `(tournament, player)` without
 overwriting each other. It also writes `realtime.workspace_event` rows for job progress and

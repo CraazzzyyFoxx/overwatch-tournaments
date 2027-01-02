@@ -1,7 +1,7 @@
 """Add ``notification_preference.tournament_news``: tell me of every registration that opens.
 
 Revision ID: tournews01
-Revises: mixstart01
+Revises: oddsstep01
 
 Off for every account. A constant default is stored in the catalogue, so the table is not rewritten; the lock is held
 for that one catalogue write.
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "tournews01"
-down_revision: str | Sequence[str] | None = "mixstart01"
+down_revision: str | Sequence[str] | None = "oddsstep01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
