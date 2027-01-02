@@ -174,7 +174,15 @@ workspaces alone is not in the directory. Scoped to a hidden workspace they answ
 empty for the rest (`workspace_visible`, `src/rpc/_common.py`). The directory's logs, role and division filters match a
 member by rows of any visible workspace and of the requested one, never of another hidden one (`visible_facts_scope`).
 One achievement of a hidden workspace is a 404 for the rest, and its earners are empty, both like a missing one.
-Achievement rarity and the discipline-wide character averages and win rates still count hidden workspaces.
+Achievement rarity and the discipline-wide character averages and win rates still count hidden workspaces and hidden
+tournaments.
+
+**Hidden tournaments.** An organizer's preview, or the container of a workspace's scrims, counts nowhere in those same
+reads, whatever the scope and the viewer: the cached answers are shared, so its organizers and the player get what
+everybody gets. Lists, totals, opponents, maps, characters, teammates, placements, roles, awards earned there (an
+award's other earnings stay) and the directory's filters all follow `community_history_scope` / `visible_facts_scope`.
+A read of one `tournament_id` is gated by `gate_tournament` instead and answers whoever may see that tournament.
+Mix games are not in a player's history at all: their stats stay inside the mix.
 
 **Semantics.** Profile and achievement match expansions bulk-load bound games and their historical participant slots:
 home/away means slots 1/2, never ingestion source order or today's active seats. `map_index` is the game's position.

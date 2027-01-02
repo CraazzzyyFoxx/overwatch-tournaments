@@ -20,7 +20,7 @@ from shared.repository.stats_queries import player_facts, stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
 from shared.services.search import matching_players
-from shared.services.tournament.visibility import community_scope, visible_facts_scope
+from shared.services.tournament.visibility import community_history_scope, community_scope, visible_facts_scope
 
 
 def team_has_played_encounter(team_id_column: typing.Any = models.Team.id) -> sa.ColumnElement[bool]:
@@ -85,7 +85,7 @@ def _build_eligible_hero_stats_cte(
         stat_value(facts.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=discipline) > 60,
         # Mix stats live only inside the mix (mix encounters have no tournament).
         facts.c.tournament_id.is_not(None),
-        community_scope(facts.c.workspace_id, workspace_id, tournament_id),
+        community_history_scope(facts.c.workspace_id, facts.c.tournament_id, workspace_id, tournament_id),
     ]
     if tournament_id is not None:
         where.append(facts.c.tournament_id == tournament_id)
@@ -215,7 +215,7 @@ def _apply_overview_role_filters(
         models.Player.tournament.has(
             sa.and_(
                 models.Tournament.discipline == discipline,
-                visible_facts_scope(models.Tournament.workspace_id, workspace_id),
+                visible_facts_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
         ),
     ]
@@ -266,7 +266,7 @@ def user_has_logs(user_id: typing.Any, *, discipline: str | None, workspace_id: 
         e.id == m.encounter_id,
         e.tournament_id.is_not(None),
         *([m.discipline == discipline] if discipline is not None else []),
-        visible_facts_scope(m.workspace_id, workspace_id),
+        visible_facts_scope(m.workspace_id, e.tournament_id, workspace_id),
         total_line,
     )
 
@@ -415,7 +415,7 @@ def _compare_user_scope_exists(
         [
             scoped_tournament.id == scoped_player.tournament_id,
             scoped_tournament.is_finished.is_(True),
-            community_scope(scoped_tournament.workspace_id, workspace_id, tournament_id),
+            community_history_scope(scoped_tournament.workspace_id, scoped_tournament.id, workspace_id, tournament_id),
         ]
     )
     return sa.exists(sa.select(1).select_from(scoped_player).select_from(scoped_tournament).where(*filters))

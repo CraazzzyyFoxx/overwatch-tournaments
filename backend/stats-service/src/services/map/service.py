@@ -9,7 +9,7 @@ from shared import models
 from shared.core import pagination
 from shared.repository.stats_reads import duel_matches
 from shared.services.cache_generations import versioned
-from shared.services.tournament.visibility import community_scope
+from shared.services.tournament.visibility import community_history_scope
 from shared.services.user_cache import user_generations
 from src import schemas
 from src.core import config
@@ -282,7 +282,9 @@ class MapService:
                 models.Player.is_substitution.is_(False),
             )
         )
-        in_scope = community_scope(matches.c.workspace_id, workspace_id, params.tournament_id)
+        in_scope = community_history_scope(
+            matches.c.workspace_id, matches.c.tournament_id, workspace_id, params.tournament_id
+        )
         teamless = teamless_seat_ids(user_id).subquery("user_teamless_seats")
         teamless_sides = (
             sa.select(
