@@ -22,7 +22,6 @@ x-e2e-env: &e2e-env
   S3_PUBLIC_URL: https://s3.invalid/aqt
   # Its default is the live OverFast instance.
   OVERFAST_BASE_URL: http://127.0.0.1:9
-  OWT_APPLY_LEGACY_DROP: "1"
   # One login lasts the whole run: the suite holds plain bearer tokens.
   ACCESS_TOKEN_EXPIRE_MINUTES: "720"
   # DEBUG logs every RPC payload (whole division grids): noise and memory.

@@ -1,41 +1,57 @@
-Generic single-database configuration.
+The chain starts at `tournews01`: the whole schema of v2.22.26 and its seed rows, in one revision. It replaced the 231
+revisions `initial_v6` .. `tournews01` in v2.22.27 and kept the id of their head, so every database that was at the head
+has nothing to run: no stamp, no DDL.
 
-Baseline: `initial_v6`. Everything the v5 chain (155 revisions, `a7634c02717d` ..
-`scrim0002`) built is one revision generated from the models, plus the objects no
-model describes (schemas, extensions, invariant CHECKs, coalesced/partial and
-expression indexes, `matches.mv_hero_global_stats`). The chain was squashed
-because it no longer ran from zero: `m3h5i7j1k2l3` created
-`balancer.registration_form` already carrying `built_in_fields_json`, so its own
-child `n4i6j8k2l3m4` died on `ADD COLUMN`.
+Why: some of them imported `shared`, so refactoring that code could break an empty database. The chain before
+(155 revisions, squashed on 2026-08-13) had already stopped running from zero. Code comments and docs still name old
+revisions (`enclayer01`, `legacy01`, ...): read them in tag v2.22.26.
 
-Fresh database: `alembic upgrade head`.
 
-Database that already ran the v5 chain (production, `anak_dev`): stamp, never
-upgrade — the tables are already there.
+A new revision
+--------------
 
-    alembic stamp initial_v6
+As ever: change the model, `alembic revision --autogenerate -m "..."`, review by hand (CONTRIBUTING.md). A branch whose
+revision says `down_revision = "tournews01"` needs no change.
 
-On `dd-new` that runs through a one-off container, because the service images do
-not ship alembic (`POSTGRES_HOST=db_postgres` bypasses pgbouncer, whose
-transaction pooling breaks DDL):
+- Never edit `tournews01_baseline.py`: no existing database would run the change.
+- Import nothing from `shared` in a revision. Copy the constant or the query into it.
 
-    docker run --rm --name owt-mig --network postgres_pg_network \
-      --env-file /root/overwatch-tournaments/backend/env/common.env \
-      -e POSTGRES_HOST=db_postgres -e POSTGRES_PORT=5432 \
-      -v /root/overwatch-tournaments/backend/alembic.ini:/app/alembic.ini:ro \
-      -v /root/overwatch-tournaments/backend/migrations:/app/migrations:ro \
-      -w /app registry.craazzzyyfoxx.me/owt-tournament:latest \
-      /app/.venv/bin/alembic stamp initial_v6
 
-The baseline reproduces production, verified by comparing catalog snapshots of a
-scratch database against `anak_v5`. What it does NOT reproduce is drift that
-predates it and still needs its own revision on top: production columns typed
-`integer` where the models say `BigInteger`, the extra
-`tournament.firstbanrotation` / `tournament.mappoolentrystatus` enum values that
-exist only in the models, and a handful of server defaults on either side.
-`tournament.team.image_url` is the one that already has such a revision
-(`teamimg0001`), which is why the baseline leaves it out of `tournament.team`.
+Which database needs what
+-------------------------
 
-The baseline carries no data either. The global built-in registration/balancer
-status rows the v5 chain seeded (`a7v1w5x6y7z8`) come back in `regstat01`, which
-inserts only the ones a database is missing, so a stamped database keeps its own.
+- Empty: `alembic upgrade head`.
+- At `tournews01` or later (`SELECT version_num FROM alembic_version`): `alembic upgrade head`.
+- Older, a restored dump for example: alembic stops with "Can't locate revision identified by '...'" before it changes
+  anything. Bring it to `tournews01` with the last tag that has the old revisions, then go on with the current code:
+
+      git worktree add ../owt-v2.22.26 v2.22.26
+      cd ../owt-v2.22.26/backend && uv sync
+      DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>:<port>/<database> uv run alembic upgrade head
+
+  With Docker, the same through the images: `IMAGE_TAG=v2.22.26` and `alembic upgrade head` in a one-off `app-svc`. Use
+  port 5432, not pgBouncer. Some old revisions stop and ask for a flag or a script first; their text says which.
+  Or restore a newer dump.
+
+NEVER `alembic stamp tournews01` a database that is not there yet: it would skip every change in between.
+
+
+How the baseline was made, for the next squash
+----------------------------------------------
+
+1. Build database A with the old chain. Take its `pg_dump --schema-only`, put constraints and sequences into their
+   tables, and leave out `alembic_version`, which alembic makes itself.
+2. Build B with the baseline and compare until nothing differs: the two dumps, every catalog, every row, every sequence.
+   Autogenerate (`alembic check`) must report the same for both.
+3. On a copy of A, `alembic upgrade head` must write nothing.
+
+What does not come back by itself:
+
+- `x IN ('a', 'b')` on a varchar. Postgres prints it in a form that parses to another one: write the `IN` again.
+- The order of foreign keys. Postgres fires them in the order they were made, and a dump sorts them by name. With
+  another order a delete can fail that used to cascade.
+- The order of a table's unique indexes: it decides which one a double conflict reports.
+- `stats.stat_def.slot`, which a trigger numbers in the order of the rows.
+
+One difference stays: inside the index `registration.uq_reg_role_entity_role_entity` the old chain's second column is
+still called `hero_id`, the name of the table column before it was renamed. Nothing reads that name.

@@ -65,14 +65,6 @@ missing-argument = "ignore"                    # 7 of 9
 
 # Near-zero rules stay errors everywhere else; these are their only hits today.
 [[overrides]]
-# Series/AcceptedGame are built with their pre-refactor fields (a real bug).
-include = ["migrations/versions/objmap01_objectiveless_map_scores.py"]
-
-[overrides.rules]
-missing-argument = "ignore"
-unknown-argument = "ignore"
-
-[[overrides]]
 # redis-py annotates its commands `Awaitable[T] | T`.
 include = ["identity-service/src/services/session_cache.py", "stream-service/src/services/state.py", "balancer-service/src/core/job_store.py"]
 

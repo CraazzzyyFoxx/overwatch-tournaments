@@ -308,6 +308,9 @@ applies only the revisions newer than it:
 docker exec -i owt-postgres-1 pg_restore -U owt -d owt --no-owner --no-acl < <dump>
 ```
 
+A dump from before `tournews01` stops there with `Can't locate revision`, with nothing changed. Bring it to that
+revision with v2.22.26 first ([`migrations/README`](../backend/migrations/README)).
+
 ### Releases and day-to-day
 
 - `ops/deploy/remote-deploy.sh` and `make prod-up` need nothing extra: the profile comes

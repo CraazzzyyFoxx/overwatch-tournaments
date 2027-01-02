@@ -4,7 +4,6 @@ makes of it (D74-D76)."""
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import logging
 import re
@@ -54,13 +53,6 @@ from src.services.mix_rounds import (  # noqa: E402
     record_mix_result,
     start_mix_match,
 )
-
-_spec = importlib.util.spec_from_file_location(
-    "mixpts01_revision", REPO_BACKEND_ROOT / "migrations" / "versions" / "mixpts01_points_by_discipline.py"
-)
-assert _spec is not None and _spec.loader is not None
-mixpts01 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mixpts01)
 
 
 class _Broker:
@@ -1509,54 +1501,6 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 ({"deadlock": 100}, "ranker", {"mix_comfort_tilt": 0.5}),
                 (row.points_by_discipline, row.rating_mode, row.config_json),
             )
-
-    async def test_the_backfill_gives_each_game_the_number_its_host_last_meant_for_it(self) -> None:
-        accounts = await self._captain_accounts()
-        host, untouched = accounts["m0"], accounts["m1"]
-        async with self.Session() as s:
-            off = models.AuthUser(username=f"off-{self.cg.id}", email=f"off-{self.cg.id}@example.test")
-            s.add(off)
-            await s.flush()
-            self.accounts.append(off.id)
-            (await s.get_one(models.CustomGame, self.cg.id)).host_user_id = host
-            s.add_all(
-                models.UserBalancerConfig(user_id=user, points_per_win=points)
-                for user, points in ((host, 100), (untouched, 25), (off.id, None))
-            )
-            deadlock = models.CustomGame(
-                workspace_id=self.ids["ws"],
-                name="Deadlock",
-                discipline="deadlock",
-                scoring_rule_id=self.cg.scoring_rule_id,
-                host_user_id=host,
-            )
-            s.add(deadlock)
-            await s.commit()
-        await self._record(self._draft(points=30))
-        await self._record(self._draft(points=50))
-        newest = await self._record(self._draft(points=None, winner=None))
-
-        async with self.Session() as s:
-            # The host's newest match was a Deadlock draw: the number they have now is the one they meant for Deadlock.
-            await s.execute(
-                sa.text("UPDATE encounter.encounter SET custom_game_id = :mix, discipline = 'deadlock' WHERE id = :id"),
-                {"mix": deadlock.id, "id": newest},
-            )
-            await s.execute(sa.text(mixpts01.BACKFILL), {"games": list(mixpts01.GAMES)})
-            rows = dict(
-                (
-                    await s.execute(
-                        sa.select(
-                            models.UserBalancerConfig.user_id, models.UserBalancerConfig.points_by_discipline
-                        ).where(models.UserBalancerConfig.user_id.in_([host, untouched, off.id]))
-                    )
-                ).all()
-            )
-            await s.rollback()
-
-        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 100) | {"overwatch": 50}, rows[host])
-        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 25), rows[untouched])
-        self.assertEqual({}, rows[off.id])
 
     async def test_a_side_picked_game_keeps_its_sides_and_takes_its_score(self) -> None:
         match, result = self._draft()
