@@ -244,7 +244,8 @@ or watches the realtime topic above and skips most of the polling.
 Pick deadlines are the server's, not the client's. Each `LIVE` session gets a clock loop that holds
 a Redis lock (`draft:{id}:clock_owner`, 10 s TTL renewed every 3 s), sleeps until the current pick's
 `clock_expires_at`, and fires an autopick when the deadline passes. Manual picks and pauses publish
-a nudge on `draft:{id}:control` so the loop re-reads state instead of waking on a stale deadline.
+a nudge on `draft:{id}:control` so the loop re-reads state instead of waking on a stale deadline. An
+autopick that fails is logged with its session and pick and tried again after 1 s, or at once on a nudge.
 
 Every finalizing write is an optimistic compare-and-set: the update is conditional on both
 `status = 'on_clock'` and the caller's `expected_version`, so exactly one writer's `rowcount` is 1
