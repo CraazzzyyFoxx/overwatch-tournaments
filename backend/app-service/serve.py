@@ -163,7 +163,12 @@ async def start_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        config.settings.worker_metrics_port,
+        service="app-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     await _flush_read_caches()
     # The modules' role ontologies are projected before the first message is served.
     async with db.async_session_maker() as session:

@@ -20,7 +20,7 @@ layering.
 - **Transport:** RabbitMQ request/reply (`rpc.tournament.*`, `rpc.tournament.admin.*`); no HTTP
 - **Metrics:** Prometheus on `WORKER_METRICS_PORT` (dev 9103, prod 9103), including
   `event_loop_lag_seconds`, `db_pool_checked_out|overflow|size|max_overflow` and
-  `scheduler_job_skipped_total` with `service="tournament-svc"`. The same port serves `GET /health`:
+  `scheduler_job_skipped_total` with `service="tournament-svc"` (the first two come from every worker). The same port serves `GET /health`:
   200 once the broker connection is up and the consumers and scheduler run, 503 before that and from
   the start of shutdown (the compose healthcheck probes it)
 

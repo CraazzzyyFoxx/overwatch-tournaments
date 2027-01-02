@@ -93,7 +93,12 @@ async def start_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        config.settings.worker_metrics_port,
+        service="analytics-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     _outbox_drain.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     logger.info("Analytics RPC service (analytics-svc) started")
 

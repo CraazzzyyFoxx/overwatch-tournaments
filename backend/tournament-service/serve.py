@@ -33,11 +33,9 @@ from shared.observability import (
     make_rabbit_broker,
     observe_message_processing,
     observe_scheduled_job,
-    register_db_pool_metrics,
     setup_logging,
     setup_sentry,
     setup_tracing,
-    start_loop_lag_monitor,
     start_worker_metrics_server,
 )
 from shared.quota import close as close_quota
@@ -310,9 +308,12 @@ async def start_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
-    register_db_pool_metrics(db.async_engine, "tournament-svc")
-    start_loop_lag_monitor("tournament-svc")
+    start_worker_metrics_server(
+        config.settings.worker_metrics_port,
+        service="tournament-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     await recover_stale_import_jobs()
     scheduler.add_job(
         recover_stale_import_jobs,

@@ -1,0 +1,51 @@
+# promtool test rules: event-loop and DB-pool alerts of the worker processes. Run as in .github/workflows/ci-monitoring.yml.
+rule_files:
+  - ../rules/services.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: only stalls that keep coming alert, and never analytics-worker's
+    interval: 30s
+    input_series:
+      - series: event_loop_lag_seconds{service="app-svc"}
+        values: "0.01x9 2 0.01x60"
+      - series: event_loop_lag_seconds{service="tournament-svc"}
+        values: "2 0.01x5 2 0.01x5 2 0.01x5 2 0.01x5 2 0.01x5 2 0.01x5 2 0.01x5"
+      - series: event_loop_lag_seconds{service="analytics-worker"}
+        values: "20x60"
+    promql_expr_test:
+      - expr: count by (service) (ALERTS{alertname="EventLoopLagHigh"})
+        eval_time: 6m
+        exp_samples:
+          - labels: '{service="app-svc"}'
+            value: 1
+          - labels: '{service="tournament-svc"}'
+            value: 1
+      - expr: count by (service) (ALERTS{alertname="EventLoopLagHigh", alertstate="firing"})
+        eval_time: 16m
+        exp_samples:
+          - labels: '{service="tournament-svc"}'
+            value: 1
+
+  - name: each engine's pool is judged against its own size
+    interval: 30s
+    input_series:
+      - series: db_pool_checked_out{service="stats-svc", engine="main"}
+        values: "8x30"
+      - series: db_pool_size{service="stats-svc", engine="main"}
+        values: "10x30"
+      - series: db_pool_max_overflow{service="stats-svc", engine="main"}
+        values: "20x30"
+      - series: db_pool_checked_out{service="stats-svc", engine="olap"}
+        values: "8x30"
+      - series: db_pool_size{service="stats-svc", engine="olap"}
+        values: "8x30"
+      - series: db_pool_max_overflow{service="stats-svc", engine="olap"}
+        values: "0x30"
+    promql_expr_test:
+      - expr: count by (service, engine) (ALERTS{alertname="DbPoolNearMax", alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{service="stats-svc", engine="olap"}'
+            value: 1

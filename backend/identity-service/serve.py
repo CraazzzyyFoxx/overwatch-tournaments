@@ -153,7 +153,12 @@ async def setup_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        settings.worker_metrics_port,
+        service="identity-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     await init_redis()
     await s3_client.start()
     if _RUNS_JOBS:
