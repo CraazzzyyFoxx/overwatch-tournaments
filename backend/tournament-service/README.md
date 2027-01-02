@@ -187,6 +187,9 @@ Rules per area. `/api/docs` has them per subject:
   - A standings job diff-writes its rows, so standing ids survive a recompute. A job that changed
     nothing publishes no invalidation and no achievement event. A refused Swiss round or
     requalification is logged and never fails the job.
+  - The next individual Swiss round is a second `tournament_standings_jobs` job (operation
+    `generate_individual_swiss_round`), queued in the commit of the standings. It holds no lock while
+    `balancer-service` forms the teams, and starts over when a corrected result moved the pool meanwhile.
   - A Swiss search out of budget pairs the round with the fewest rematches instead of stopping
     (under 1 s per call).
   - A job that lost its worker 3 times while running is marked `failed`. A second message of a job another worker
@@ -258,7 +261,7 @@ which is derived from game-bound `stats.match` observations (only duels count: a
 | Queue | Exchange | Payload |
 | --- | --- | --- |
 | `tournament_bracket_jobs` | `tournament.compute` | Bracket generation / regeneration job |
-| `tournament_standings_jobs` | `tournament.compute` | Standings computation job |
+| `tournament_standings_jobs` | `tournament.compute` | Standings computation job, or the individual Swiss round it makes due |
 | `division_grid_import_jobs` | `tournament.compute` | Marketplace grid import job |
 | `cache_invalidation_tournament_service` | `cache.invalidation` | A `CacheInvalidatedEvent` from any service's outbox (`cache.invalidated.#`): re-bumps only the shared cache generations whose commit-time bump was lost (5 min message TTL, own DLQ) |
 | `tournament_standings_invalidated` | `tournament.events` | The other services' door into the standings path (`stats-service`: a parsed log landed; `balancer-service`: ranks were re-exported): requests the same coalesced standings job an in-service write requests |

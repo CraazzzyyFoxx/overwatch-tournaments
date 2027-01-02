@@ -274,7 +274,14 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         three times used to mark it failed and leave the standings stale
         (OWT-TOURNAMENTS-R)."""
         job = SimpleNamespace(
-            id=7, status="running", attempts=2, error="old", started_at="now", tournament_id=1, payload_json={}
+            id=7,
+            operation="recalculate",
+            status="running",
+            attempts=2,
+            error="old",
+            started_at="now",
+            tournament_id=1,
+            payload_json={},
         )
         session = SimpleNamespace(
             # The SKIP LOCKED tournament lock finds nothing, the tournament still exists.
