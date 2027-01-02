@@ -21,13 +21,13 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { getApiErrorMessage } from "@/lib/api/error";
-import type { CustomGame } from "@/services/custom-game.service";
+import type { CustomGame, CustomGameListItem } from "@/services/custom-game.service";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
 import type { Workspace } from "@/types/workspace.types";
 
 type PickupCreateMixDialogProps = {
-  games: CustomGame[];
+  games: (CustomGame | CustomGameListItem)[];
   workspaces: Pick<Workspace, "id" | "name" | "disciplines_enabled">[];
   /** The installed games, for their names. */
   disciplines: readonly Pick<DisciplineDescriptor, "code" | "name">[];
@@ -106,7 +106,7 @@ export function PickupCreateMixDialog({
   const nameRef = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
   const source = sourceGames.find((game) => game.id === sourceId);
-  const sourceLabel = (game: CustomGame) =>
+  const sourceLabel = (game: CustomGame | CustomGameListItem) =>
     `${game.name} · ${game.host_display_name ?? `#${game.host_user_id}`}`;
   // A new community or game invalidates the copy source picked for the old one.
   const resetSource = () => {

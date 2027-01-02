@@ -1,15 +1,15 @@
 import { apiFetch } from "@/lib/api/fetch";
 import { scopeQuery, type StatsScope } from "@/lib/site/stats-scope";
-import type { RosterShape } from "@/lib/roster/shape";
 import type { RoleRef } from "@/lib/roster/team-format";
+import type { Narrow, Schema } from "@/types/api";
 import type { DiscordVoicePermission } from "@/types/discord.types";
-import type { PlayerIdentity } from "@/types/identity.types";
-import type { PersonDisplay } from "@/types/user.types";
 import type { MatchImport, MatchImportInput } from "@/types/encounter.types";
-import type { MixRatingMode } from "@/services/mix-preferences.service";
 
 /** Where an effective rank came from, strongest first. */
-export type RankSource = "author" | "workspace" | "native";
+export type RankSource = CustomGamePlayer["rank_sources"][string];
+
+/** Where a lineup row stands: one field, three states, no impossible pair. */
+export type MixParticipation = CustomGamePlayer["participation"];
 
 /**
  * One row of a mix lineup, self-describing so the lineup never has to guess a
@@ -21,66 +21,16 @@ export type RankSource = "author" | "workspace" | "native";
  * is this host's book alone so the sheet can edit it without mistaking an
  * inherited value for their own. There is deliberately no per-mix pin: a rank
  * that only existed inside one mix was invisible everywhere else it mattered.
+ *
+ * `roles` is null only for `role_selection_mode: "all_ranked"`: the server plays whatever the row is ranked for. An
+ * empty list plays nothing. `current_lobby` is derived from each lobby's shown lineup, `lobby_pin` is the host's own tie.
  */
-/** Where a lineup row stands: one field, three states, no impossible pair. */
-export type MixParticipation = "must_play" | "pool" | "benched";
-
-/**
- * How `roles` is read. `all_ranked` means the server derives the playable roles
- * from whatever this row is ranked for (`roles` is `null`); `explicit` means
- * `roles` is the host's own ordered list -- an empty list included, which is
- * "plays nothing" rather than "plays everything".
- */
-type MixRoleSelectionMode = "all_ranked" | "explicit";
-
-export type CustomGamePlayer = {
-  id: number;
-  workspace_member_id: number;
-  /** `players.user.id`: rank history reads the player by it, never by a handle lookup. */
-  player_id: number | null;
-  display_name: string | null;
-  /** The name to show: this mix's game name for the person (the server resolves it). `display_name`/`identity` stay data. */
-  display: PersonDisplay;
-  identity: PlayerIdentity | null;
-  sort_order: number;
-  participation: MixParticipation;
-  role_selection_mode: MixRoleSelectionMode;
-  /** Every role this row has a rank for is treated as equally preferred by
-   * the solver, so `roles`'s order stops mattering as a priority hint --
-   * mirrors the tournament balancer's flex flag (`Player.is_flex`). */
-  is_flex: boolean;
-  /** Stepped away (spec §7.4): in no lobby's seated set until back; the must-play mark waits for them. */
-  away: boolean;
-  /**
-   * Which lobby this player is seated in right now, derived server-side from
-   * the selected variant of each lobby; `null` means waiting for a seat.
-   * Detail reads only.
-   */
-  current_lobby?: number | null;
-  /** The host's own tie to a lobby, independent of where the balance seated them. */
-  lobby_pin?: number | null;
-  /** `null` only when `role_selection_mode === "all_ranked"`. */
-  roles: RoleRef[] | null;
-  ranks: Record<string, number>;
-  rank_sources: Record<string, RankSource>;
-  author_ranks: Record<string, number>;
-};
-
-type CustomGameStatus = "draft" | "balanced" | "completed" | "cancelled";
+export type CustomGamePlayer = Omit<Schema<"balancer.CustomGamePlayerRead">, "roles"> & { roles: RoleRef[] | null };
 
 /**
  * How a match ended. `winner` is a 1-based team number, `null` a draw.
  */
-export type CustomGameOutcome = {
-  winner: 1 | 2 | null;
-};
-
-/** An account with the same write access as the mix's host. */
-type CustomGameCoHost = {
-  /** `auth.user.id` -- the identity every write endpoint addresses, host included. */
-  user_id: number;
-  display_name: string | null;
-};
+export type CustomGameOutcome = Schema<"balancer.CustomGameOutcome">;
 
 /**
  * What the mix itself still carries. Each one is a stored fact with its own
@@ -91,47 +41,19 @@ type CustomGameCoHost = {
  * the host's account (`/api/v1/balancer/me/mix-preferences`); the team format is
  * frozen on the mix and the Discord target belongs to its workspace.
  */
-export type CustomGameSettings = {
-  /**
-   * The rank points a win is worth: the host's own number for this mix's game,
-   * resolved server-side and written by `setPointsPerWin`. Always a number --
-   * `0` is off (and what the ranker reads as), and recording a result then
-   * moves no rank by points.
-   */
-  points_per_win: number;
-  /** How a recorded result moves the ranks: by the number above, or by the ranker's own formula. */
-  rating_mode: MixRatingMode;
-  /** Host overrides keyed by 0-based team index. Absent index = computed default. */
-  team_names: Record<string, string>;
-  /**
-   * The workspace-wide mix channel -- where `postToDiscord` sends the matchup,
-   * and the only channel a mix can post to. Set by workspace admins in the
-   * workspace's Discord settings; `null` means the workspace named none and
-   * there is nothing to post to.
-   */
-  workspace_discord_channel_id: string | null;
-};
+export type CustomGameSettings = Schema<"balancer.CustomGameSettingsRead">;
 
 /**
  * A lobby's stage, derived server-side and never stored (spec §5): `pregame` while a started match's ban room runs;
  * `draft_setup` / `draft_live` while the lobby's captain draft waits or runs.
  */
-export type MixLobbyState = "idle" | "ready" | "pregame" | "live" | "draft_setup" | "draft_live";
+export type MixLobbyState = CustomGameLobby["state"];
 
 /** The bot-created in-game party of a lobby's LIVE match; the bot leaves 15 minutes after `created_at`. */
-export type MixBotLobby = {
-  party_code: string;
-  created_at: string;
-  expires_at: string;
-  /** The match id the party's match started with, once known; null before. */
-  match_id: string | null;
-};
+export type MixBotLobby = Schema<"balancer.CustomGameBotLobbyRead">;
 
 /** `GET .../ingest-status`: per roster `player_id`, `null` = unknown (the source did not answer). */
-export type MixIngestStatus = {
-  window_days: number;
-  players: Record<string, { active: boolean; last_upload_at: string | null } | null>;
-};
+export type MixIngestStatus = Schema<"balancer.CustomGameIngestStatusRead">;
 
 /**
  * One lobby of a mix — the four columns that used to sit on the mix itself
@@ -139,60 +61,7 @@ export type MixIngestStatus = {
  * lobby 0 is an ordinary row rather than a special case, and every further
  * lobby carries its own document, its own pager position and its own next map.
  */
-export type CustomGameLobby = {
-  /** 0-based: 0 = A … 5 = F. Also the offset of this lobby's team names: `lobby_index * 2 + team`. */
-  lobby_index: number;
-  /**
-   * The solver's own document for this lobby's last balance, or `null` before
-   * one. Detail reads only -- `list` rows leave it out (it runs to megabytes).
-   */
-  balance_result?: unknown;
-  /** Which option of this lobby's `balance_result` the mix is showing. */
-  selected_variant_index: number;
-  /** The map this lobby's next match is played on; cleared by recording it. */
-  next_map_id: number | null;
-  /** The in-game lobby's join code the host shared, or `null`. Kept across matches until the host changes it. */
-  lobby_code: string | null;
-  /** The bot's party for this lobby's current live match, or `null`. */
-  bot_lobby?: MixBotLobby | null;
-  /** When this lobby was last balanced, or `null` while it never was. */
-  balanced_at: string | null;
-  /**
-   * The voices this lobby's two teams are moved into (`^\d{1,20}$` snowflakes,
-   * `null` while unpicked). Both list and detail reads carry them: the list is
-   * how the page tells which voices the workspace's other mixes already took.
-   */
-  team1_voice_channel_id: string | null;
-  team2_voice_channel_id: string | null;
-  /**
-   * `false` when this lobby has been balanced and no match of its own has been
-   * recorded since -- the lineup on screen is still unplayed, so anything that
-   * would overwrite it asks first. Detail reads only.
-   */
-  lineup_recorded?: boolean;
-  /** How many matches this lobby has recorded. Both reads: the directory names the game a lobby is on. */
-  matches_count?: number;
-  /** The match this lobby has on the floor -- started, not yet recorded or cancelled; `null` when none. */
-  live_encounter_id: number | null;
-  /**
-   * `live` while a match is on, `pregame` while its bans run, `ready` while a lineup is shown, `idle` otherwise.
-   * Detail reads only.
-   */
-  state?: MixLobbyState;
-  /**
-   * When the match started (Pre-game included), or a live draft's first pick clock: the cards' elapsed clock. Detail
-   * reads only.
-   */
-  live_started_at?: string | null;
-  /** The live match's participations in slot order (slot 1 bans first). Detail reads only. */
-  live_seats?: { id: number; slot: number; name: string }[];
-  /** The ban preset the live match started on (Start froze it); null without bans or a match. Detail reads only. */
-  live_ban_preset?: string | null;
-  /** The lineup team (0/1) that bans first in the next match; null without bans. Detail reads only. */
-  opener_index?: number | null;
-  /** The lobby's running captain draft (setup or live); null otherwise. Detail reads only. */
-  draft_session_id?: number | null;
-};
+export type CustomGameLobby = Schema<"balancer.CustomGameLobbyDetailRead">;
 
 /**
  * One Discord message the platform posted on a mix's behalf -- a
@@ -201,136 +70,30 @@ export type CustomGameLobby = {
  * `lost` is server-derived: still `pending` past the bot queue's TTL, so the
  * command expired before the bot ever saw it.
  */
-export type CustomGameDiscordPost = {
-  id: number;
-  slot: string;
-  kind: "mix.signup" | "mix.lineup" | "mix.summary";
-  status: "pending" | "posted" | "failed" | "deleting" | "lost";
-  /** Jump link once posted; `null` before that or while the workspace has no guild id. */
-  url: string | null;
-  /** Discord's refusal text when the post failed (usually missing channel permissions). */
-  error: string | null;
-  created_at: string;
-};
+export type CustomGameDiscordPost = Narrow<
+  Schema<"balancer.CustomGameDiscordPostRead">,
+  { kind: "mix.signup" | "mix.lineup" | "mix.summary" }
+>;
 
 /** What a finished mix came to, its players in the server's order: by wins, then by their share. */
-export type MixEvening = {
-  matches: number;
-  /**
-   * What moved the ranks. `points`: every `rank_change` is public. `ranker`: none is, and a player reads their own
-   * total in `MixSelfSeat.evening_rank_change`. `null`: nothing moved.
-   */
-  rank_by: MixRatingMode | null;
-  /** The game's stats worth a column; empty while no match has statistics. */
-  stat_codes: string[];
-  /** How many of the matches have statistics. */
-  stat_matches: number;
-  players: {
-    workspace_member_id: number;
-    display: PersonDisplay;
-    games: number;
-    wins: number;
-    rank_change: number | null;
-    stats: Record<string, number> | null;
-  }[];
-};
+export type MixEvening = Schema<"balancer.CustomGameEveningRead">;
 
 /** How a mix's lobbies form their teams by default (spec §4.3). */
-export type MixTeamFormation = "balance" | "draft";
+export type MixTeamFormation = CustomGame["team_formation"];
 
 /** A header write of the mix's hero room: the preset always, the rest only when sent (an omitted one is unchanged). */
-export type HeroRoomPatch = {
-  hero_ban_preset: string | null;
-  hero_fearless?: boolean;
-  hero_ban_seconds?: number | null;
-  hero_pick_seconds?: number | null;
-  hero_free_order?: boolean;
-  hero_captains_only?: boolean;
-};
+export type HeroRoomPatch = Schema<"balancer.CustomGameBanPresetPatch">;
 
-export type CustomGame = {
-  id: number;
-  workspace_id: number;
-  discipline: string;
-  host_user_id: number;
-  /** Extra workspace members who write this mix exactly like the host (see `custom.add_co_host`). */
-  co_hosts: CustomGameCoHost[];
-  host_display_name: string | null;
-  name: string;
-  status: CustomGameStatus;
-  settings: CustomGameSettings;
-  created_at: string | null;
-  /** When the host plans to begin; `null` = not scheduled. Optional only so older fixtures can omit it. */
-  starts_at?: string | null;
-  /** How many lobbies this mix runs at once; 6 is the ceiling (CHECK server-side). */
-  lobby_count: number;
-  /** The viewer's remembered bot-lobby region for this discipline; `null` when none or anonymous. */
-  bot_lobby_region?: string | null;
-  /**
-   * This mix's lobbies, ordered by `lobby_index` -- exactly `lobby_count` of
-   * them. The balance document, the pager position and the next map all live
-   * here now; the mix itself carries none of the three.
-   */
-  lobbies: CustomGameLobby[];
-  /**
-   * The mix's resolved team composition -- the host's own shape preference,
-   * else the workspace default, else the built-in Overwatch 5v5 shape.
-   */
-  roster_shape: RosterShape | null;
-  /** How many matches this mix has recorded -- the list's activity read, without loading the history. */
-  matches_count: number;
-  /** When the newest match was recorded, or `null` while none has been. */
-  last_match_at: string | null;
-  /** Whether players may sign themselves up, and where a signup lands. */
-  self_signup: MixSelfSignup;
-  /** Whether a player on the roster may reorder their own roles and flex. */
-  self_role_edit: boolean;
-  /** The hero ban preset the next Start opens a room on; null = no bans (spec §4.3). */
-  hero_ban_preset: string | null;
-  /** Fearless (spec §11.4): a player never picks a hero they played earlier in this mix. */
-  hero_fearless: boolean;
-  /** The hero room's clock per ban (and protect) / per pick step in seconds (10..600); null = the preset's own. */
-  hero_ban_seconds: number | null;
-  hero_pick_seconds: number | null;
-  /** A turn-by-turn pick is for whichever teammate still without a hero the picker taps; off, lineup order. */
-  hero_free_order: boolean;
-  /** Only a team's captain (or a host) picks its heroes, for any teammate; off, each player also picks their own. */
-  hero_captains_only: boolean;
-  /** How the lobbies form teams by default: the balancer, or a captain draft (spec §4.3). */
-  team_formation: MixTeamFormation;
-  /** A mix draft's pick clock in seconds (10..600). */
-  draft_pick_seconds: number;
-  /**
-   * The voice everyone waits in and is returned to, picked from the
-   * workspace's general voices (`mix_general_voice_channel_ids`).
-   */
-  general_voice_channel_id: string | null;
-  /**
-   * Every Discord message the platform posted for this mix (signup card,
-   * lineup cards), oldest first, minus the ones already deleted. Optional
-   * only so fixtures predating the posts can omit it -- the server always
-   * sends the list.
-   */
-  discord_posts?: CustomGameDiscordPost[];
-  /** A finished mix's results; `null` while it runs, once cancelled and without a recorded match. Detail reads only. */
-  evening?: MixEvening | null;
-  players?: CustomGamePlayer[];
+export type CustomGame = Omit<Schema<"balancer.CustomGameDetailRead">, "discord_posts" | "players"> & {
+  discord_posts: CustomGameDiscordPost[];
+  players: CustomGamePlayer[];
 };
-
-/** A map a mix has played, as the directory row previews it. */
-type MixMapPreview = { name: string; image_path: string | null };
 
 /** A directory row: the mix plus the activity columns only the list read computes. */
-export type CustomGameListItem = CustomGame & {
-  /** Distinct members seated across the mix's recorded rounds. */
-  players_count: number;
-  /** Rows on the mix's current roster -- who signed up, seated or not. */
-  roster_count: number;
-  /** Distinct maps played, most recently played first, at most 4. */
-  maps: MixMapPreview[];
-  /** Every distinct map played; `maps_count - maps.length` is the "+N" past the previews. */
-  maps_count: number;
-};
+export type CustomGameListItem = Narrow<
+  Schema<"balancer.CustomGameRowRead">,
+  { discord_posts: CustomGameDiscordPost[] }
+>;
 
 /** `open` = draft or balanced; `history` = completed or cancelled. */
 type MixListStatus = "open" | "history";
@@ -346,33 +109,30 @@ export type MixListFilter = {
 };
 
 /** One page of the directory, newest first. `next_before_id` is the cursor for the next page, `null` on the last. */
-export type MixListPage = {
-  items: CustomGameListItem[];
-  next_before_id: number | null;
-};
+export type MixListPage = Narrow<
+  Schema<"balancer.CustomGamePageRead">,
+  { items: CustomGameListItem[] }
+>;
 
 /** One voice channel of the workspace's mix category, with the bot's gaps on it. */
-export type MixVoiceChannel = {
-  id: string;
-  name: string;
-  /** `null` when Discord was not asked about it; an empty list means nothing is missing. */
-  missing_permissions: DiscordVoicePermission[] | null;
-};
+export type MixVoiceChannel = Narrow<
+  Schema<"balancer.CustomGameVoiceChannelRead">,
+  { missing_permissions: DiscordVoicePermission[] | null }
+>;
 
 /**
  * The voices a mix may pick, read from the workspace's category. `error` is
  * Discord's own refusal: the category stays configured, it just could not be
  * listed right now.
  */
-export type MixVoiceOptions = {
-  category_id: string | null;
-  category_missing_permissions: DiscordVoicePermission[] | null;
-  /** Voices the workspace calls general -- where players wait and are returned to. */
-  general: MixVoiceChannel[];
-  /** Every other voice of the category: what a lobby's two teams are moved into. */
-  team: MixVoiceChannel[];
-  error: string | null;
-};
+export type MixVoiceOptions = Narrow<
+  Schema<"balancer.CustomGameVoiceOptionsRead">,
+  {
+    category_missing_permissions: DiscordVoicePermission[] | null;
+    general: MixVoiceChannel[];
+    team: MixVoiceChannel[];
+  }
+>;
 
 /** What became of one player in a move or a return. */
 export type MixVoiceStatus =
@@ -385,89 +145,31 @@ export type MixVoiceStatus =
   | "failed";
 
 /** One move or return, player by player. `moved` counts the `moved` rows. */
-export type MixVoiceReport = {
-  moved: number;
-  results: {
-    workspace_member_id: number | null;
-    name: string;
-    status: MixVoiceStatus;
-    channel_id: string | null;
-  }[];
-};
+export type MixVoiceReport = Narrow<
+  Schema<"balancer.CustomGameVoiceReportRead">,
+  { results: Narrow<Schema<"balancer.CustomGameVoiceReportRead">["results"][number], { status: MixVoiceStatus }>[] }
+>;
 
 /** The mix's whole voice setup: the endpoint replaces it rather than patching a field. */
-export type MixVoicePatch = {
-  general_voice_channel_id: string | null;
-  lobbies: {
-    lobby_index: number;
-    team1_voice_channel_id: string | null;
-    team2_voice_channel_id: string | null;
-  }[];
-};
-
-/** One team of a recorded round, by slot (1 = the team that banned first; the lineup's first team in a mix without bans). */
-type CustomGameMatchTeam = { slot: number; name: string; score: number };
+export type MixVoicePatch = Schema<"balancer.CustomGameVoicePatch">;
 
 /**
  * One round recorded by `recordOutcome` -- an encounter owned by the mix. `teams` is in slot order;
  * `winner_slot` is null for a draw. `recorded_by` is the recorder's player id.
  */
-export type CustomGameMatch = {
-  id: number;
-  teams: CustomGameMatchTeam[];
-  winner_slot: number | null;
-  map_id: number | null;
-  map_name: string | null;
-  map_image_path: string | null;
-  recorded_by: number | null;
-  recorded_at: string | null;
-  /** Which lobby of the mix played it (0-based, 0 = A). A one-lobby mix records only 0. */
-  lobby_index: number;
-  /** The rank points this round moved each player by; null for a draw or no adjustment. Undo rolls back by this. */
-  points_per_win_applied: number | null;
-  /** What moved the ranks: the flat points above, or the ranker (each player by their own amount). Null: nothing did. */
-  rank_change: MixRatingMode | null;
-  /** The hero bans, in the order they were made (spec §8.4). */
-  bans: { slot: number; item_id: number }[];
-  /** Each player's hero, in pick order (spec §11.6). */
-  picks: { slot: number; member_id: number; name: string; item_id: number }[];
-  /** The parsed log's stats match bound to this round (newest if several); null while there is none. */
-  stats_match_id: number | null;
-  /** Why a round with no stats yet shows a chip: its newest log or match import is still coming, or could not be bound. */
-  log_state: "processing" | "failed" | null;
-  /**
-   * The round's match looked up by its players (a game whose matches can be found that way): still looking, or given
-   * up so the host files the id by hand. Null otherwise, and once there are stats.
-   */
-  match_search: "searching" | "not_found" | null;
-  /**
-   * Why the search is not done: while `searching` `no_match_yet` | `source_unavailable`; for `not_found`
-   * `no_linked_accounts`, `not_found_in_window`, `ambiguous: <ids>` or the source's own refusal. Null otherwise.
-   */
-  match_search_error: string | null;
-  /** When the next search attempt is due; only while `searching`. */
-  match_search_next_attempt_at?: string | null;
-};
+export type CustomGameMatch = Schema<"balancer.CustomGameMatchRead">;
 
 /** Patch semantics: an omitted key is left untouched on the server. */
-export type CustomGamePlayerPatch = {
-  participation?: MixParticipation;
-  roles?: RoleRef[] | null;
-  is_flex?: boolean;
-  away?: boolean;
-  /**
-   * Which lobby this player is tied to, or `null` for "wherever the balance
-   * puts them". Host-only, and 422 on a mix that runs one lobby.
-   */
-  lobby_pin?: number | null;
-};
+export type CustomGamePlayerPatch = Partial<
+  Pick<CustomGamePlayer, "participation" | "roles" | "is_flex" | "away" | "lobby_pin">
+>;
 
 /**
  * Whether players may sign themselves up, and where they land when they do --
  * one column with exactly three states (`custom_game.self_signup`), so
  * "closed but benched" cannot be expressed at all.
  */
-export type MixSelfSignup = "closed" | "pool" | "benched";
+export type MixSelfSignup = CustomGame["self_signup"];
 
 /**
  * Why a self-action is refused, exactly as `mix_self_policy` names it. The wire
@@ -489,42 +191,17 @@ export type MixSelfBlocker =
   | "role_edit_off";
 
 /** The caller's own roster row, or `null` when they are not in the lineup. */
-export type MixSelfSeat = {
-  participation: MixParticipation;
-  /** `null` is the `all_ranked` mode -- every role this player has a rank for. */
-  roles: RoleRef[] | null;
-  is_flex: boolean;
-  /** The caller's own member id: how the board finds them in a lineup. */
-  workspace_member_id: number;
-  away: boolean;
-  /** Their own team's Discord voice, when the lobby has one and the community a verified guild. */
-  voice_url: string | null;
-  /** Effective rank per role; `null` where no layer answers for it. */
-  ranks: Record<string, number | null>;
-  /** The lobby whose shown lineup seats them, or whose draft pool holds them while it drafts; `null` while waiting. */
-  current_lobby: number | null;
-  /**
-   * How their newest recorded match here moved their rank; `null` when it did not. The two numbers are that match's
-   * own: the host may have edited the rank since, so `ranks` says nothing about them.
-   */
-  last_rank_change: { role: string; before: number; after: number } | null;
-  /** How far the whole finished mix moved their rank; `null` when it did not, or while it runs. Theirs alone to read. */
-  evening_rank_change?: number | null;
-};
+export type MixSelfSeat = Schema<"balancer.CustomGameSeatRead">;
 
 /** What the caller may do, and the first reason they may not. */
-type MixSelfPolicy = {
-  can_join: boolean;
-  can_leave: boolean;
-  can_edit_roles: boolean;
-  can_set_away: boolean;
-  /** `null` exactly when `can_join`. */
-  join_blocker: MixSelfBlocker | null;
-  /** `null` exactly when `can_edit_roles`. */
-  edit_blocker: MixSelfBlocker | null;
-  /** `null` exactly when `can_set_away`. */
-  away_blocker: MixSelfBlocker | null;
-};
+type MixSelfPolicy = Narrow<
+  Schema<"balancer.CustomGameSelfPolicyRead">,
+  {
+    join_blocker: MixSelfBlocker | null;
+    edit_blocker: MixSelfBlocker | null;
+    away_blocker: MixSelfBlocker | null;
+  }
+>;
 
 /**
  * The whole self surface of one mix in a single read (`GET …/me`).
@@ -533,61 +210,27 @@ type MixSelfPolicy = {
  * detail is the same document for every viewer, while this answer is about the
  * caller -- their seat, their missing account links, their permission.
  */
-export type MixSelfState = {
-  custom_game_id: number;
-  name: string;
-  status: CustomGameStatus;
-  self_signup: MixSelfSignup;
-  self_role_edit: boolean;
-  /** How many lobbies the mix runs; with one, `seat.current_lobby` says nothing. */
-  lobby_count: number;
-  seat: MixSelfSeat | null;
-  /** Roles this player would play that no rank layer answers for. */
-  unranked_roles: string[];
-  policy: MixSelfPolicy;
-};
+export type MixSelfState = Narrow<
+  Schema<"balancer.CustomGameSelfRead">,
+  { policy: MixSelfPolicy }
+>;
 
 /** One row of a whole-lineup participation write. */
-export type CustomGameParticipationEntry = {
-  workspace_member_id: number;
-  participation: MixParticipation;
-};
-
-/** A pool member's fairness-rotation verdict for the next map, from `rotation`. */
-type RotationStatus = "must_play" | "should_rest" | "neutral";
+export type CustomGameParticipationEntry = Schema<"balancer.CustomGamePlayerParticipationPatch">;
 
 /** Why a verdict was given (`mix_rotation.RotationReason`), worded by the client
  *  under `mixes.rotation`; the counts it names are the fields beside it. */
-export type RotationReason =
-  | "pool_fits"
-  | "pinned"
-  | "no_history"
-  | "owed_seat"
-  | "default"
-  | "played_streak"
-  | "played_most";
+export type RotationReason = Schema<"balancer.RotationReason">;
 
 /**
  * One roster row's rotation-fairness read, computed server-side from this
  * mix's own map history (see `mix_rotation.recommend_rotation`). Read-only --
  * a host acts on it through the same `participation` field.
  */
-export type RotationRecommendation = {
-  workspace_member_id: number;
-  status: RotationStatus;
-  reason: RotationReason;
-  consecutive_sat: number;
-  consecutive_played: number;
-  games_played: number;
-};
+export type RotationRecommendation = Schema<"balancer.CustomGameRotationRead">;
 
 /** One role's slice of a member's mix record. Absent from `by_role` when that role never played. */
-export type MixRoleTally = {
-  games: number;
-  wins: number;
-  losses: number;
-  draws: number;
-};
+export type MixRoleTally = Schema<"balancer.CustomGameTallyRead">;
 
 /**
  * One workspace member's record across every mix this workspace has run,
@@ -596,32 +239,7 @@ export type MixRoleTally = {
  * since left the roster keeps their rows: the id stays, `display_name` falls
  * to null.
  */
-export type MixMemberStats = {
-  workspace_member_id: number;
-  display_name: string | null;
-  /** A single-game read names the person in that game; an all-games read (discipline null) is canonical-based. */
-  display: PersonDisplay;
-  identity: PlayerIdentity | null;
-  games: number;
-  wins: number;
-  losses: number;
-  draws: number;
-  /** `wins / games` as a share, not a percentage; 0 when nothing was played. */
-  win_rate: number;
-  /** The run from the newest match: `+n` consecutive wins, `-n` losses, 0 after a draw. */
-  streak: number;
-  last_played_at: string | null;
-  /** The global player behind the membership -- what joins one person's records across communities. `null` once the
-   *  member can no longer be resolved. */
-  player_id: number | null;
-  /** The newest results, newest first, at most 10. */
-  form: MixFormEntry[];
-  /**
-   * Only roles with games played -- a seat with no role counts in the totals and in no bucket. `null` across games:
-   * role codes of different games are different roles.
-   */
-  by_role: Record<string, MixRoleTally> | null;
-};
+export type MixMemberStats = Schema<"balancer.CustomGameMemberStatsRead">;
 
 export type MixOutcome = "win" | "loss" | "draw";
 
@@ -629,31 +247,16 @@ export type MixOutcome = "win" | "loss" | "draw";
  * One recorded seat's result. `played_at` is when its match started; `recorded_at` is when its result landed -- the
  * order results read in (two lobbies' matches are recorded in any order). `match_id` breaks a tie.
  */
-export type MixFormEntry = { outcome: MixOutcome; match_id: number; played_at: string; recorded_at: string };
+export type MixFormEntry = Schema<"balancer.CustomGameFormRead">;
 
 /** One player's record in one game's mixes; "all communities" leaves hidden and unverified ones out for everybody. */
-export type MixPlayerRecord = {
-  games: number;
-  wins: number;
-  /** Their place in the rating; `null` below `min_games`. */
-  place: number | null;
-  /** How many players are in the rating. */
-  ranked: number;
-  min_games: number;
-  /** The newest results, newest first, at most 5. */
-  last: { outcome: MixOutcome; custom_game_id: number; mix_name: string; played_at: string }[];
-};
+export type MixPlayerRecord = Schema<"balancer.CustomGamePlayerRecordRead">;
 
 /**
  * `since` echoes back the window the server parsed, so a reader can tell it from all time. `mixes` and `matches`
  * count the mixes and rounds with a recorded result inside that window.
  */
-export type MixStatsResponse = {
-  since: string | null;
-  members: MixMemberStats[];
-  mixes: number;
-  matches: number;
-};
+export type MixStatsResponse = Schema<"balancer.CustomGameStatsRead">;
 
 export const customGameKeys = {
   /** What a mix edit can change, for a workspace: the prefix the realtime echo of every edit drops. */
@@ -1120,7 +723,7 @@ export const customGameService = {
     gameId: number,
     lobbyIndex: number,
     variantIndex: number,
-  ): Promise<{ status: "queued"; channel_id: string }> {
+  ): Promise<Schema<"balancer.CustomGameDiscordQueuedRead">> {
     return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/discord/post`, {
       skipWorkspace: true,
       method: "POST",
@@ -1310,7 +913,7 @@ export const customGameService = {
     workspaceId: number,
     gameId: number,
     selfSignup: "pool" | "benched",
-  ): Promise<{ status: "queued"; channel_id: string }> {
+  ): Promise<Schema<"balancer.CustomGameDiscordQueuedRead">> {
     return apiFetch(
       `/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/discord/signup`,
       { skipWorkspace: true, method: "POST", body: { self_signup: selfSignup } },
@@ -1318,7 +921,7 @@ export const customGameService = {
   },
 
   /** Queues the finished mix's results for the mix channel. A post already standing there is replaced. */
-  postSummary(workspaceId: number, gameId: number): Promise<{ status: "queued"; channel_id: string }> {
+  postSummary(workspaceId: number, gameId: number): Promise<Schema<"balancer.CustomGameDiscordQueuedRead">> {
     return apiFetch(`/api/v1/balancer/workspaces/${workspaceId}/custom-games/${gameId}/discord/summary`, {
       skipWorkspace: true,
       method: "POST",

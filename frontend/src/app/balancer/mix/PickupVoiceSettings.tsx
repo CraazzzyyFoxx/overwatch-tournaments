@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import type {
   CustomGame,
+  CustomGameListItem,
   MixVoiceChannel,
   MixVoiceOptions,
   MixVoicePatch,
@@ -120,7 +121,7 @@ export function PickupVoiceSettings({
 }: Readonly<{
   game: CustomGame;
   /** Every mix of the workspace: which team voices the other open ones hold. */
-  games: CustomGame[];
+  games: CustomGameListItem[];
   options: MixVoiceOptions | undefined;
   optionsLoading: boolean;
   saving: boolean;
