@@ -495,6 +495,7 @@ otherwise _find_existing_auth_user:
   2. otherwise exactly one unowned player by handle
   → if the player already has an auth_user_id — reuse that account
   → if the player has no owner — create an AuthUser and _link_player_if_unowned
+    (its other handles are unproven text and never point at an account)
 otherwise create an AuthUser + ensure_player (bare)
 create oauth_connections
 ```
@@ -527,7 +528,7 @@ Blocked (409 plus a list of workspace names) if the account holds any role **oth
 
 The baseline `player` role does **not** block unlink: it is what every participant holds.
 
-After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`.
+After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`. Its social accounts keep their handles and lose the verified mark and the `provider_user_id` pin, as on account deletion: a proof left behind would hand the player to whoever signs in with that provider next.
 
 ### 6.5. Authenticated OAuth link (attaching a provider)
 
@@ -539,7 +540,7 @@ Not to be confused with a player link. `OAuthAccountService.link_to_user` attach
 
 `claim_subject=True` releases a stale verification/pin from a *different* `players.user` (a deleted account, an admin unlink, an unmerged profile) and attaches the verified social account to *this* auth user's player. Without that release the link "succeeds" while the linker's profile stays empty.
 
-On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Otherwise the apex cookie and the custom-domain cookie are two different people.
+On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Only the domain of a `verified` or `trusted` workspace gets a ticket. Otherwise the apex cookie and the custom-domain cookie are two different people.
 
 ### 6.6. What a link does **not** do
 
@@ -777,7 +778,7 @@ The access token still returns `linked_players` as an array of length 0 or 1 (`L
 
 ### 9.2. Workspace members (app-service)
 
-`WorkspaceMemberRead`: `auth_user_id`, username/email/name, `rbac_roles`. Virtual rows never reach this read model.
+`WorkspaceMemberRead`: `auth_user_id`, username, avatar, `rbac_roles`. `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`: whoever runs a workspace adds any account to it by id, without asking that person. The same holds for the workspace owner (`WorkspaceOwnerRead`) and for identity's account list read with one workspace's grant. Virtual rows never reach this read model.
 
 `WorkspaceMemberCreate`: `auth_user_id` plus an optional `role` (`owner|admin|member`) or `role_ids`.
 

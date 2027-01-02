@@ -42,12 +42,18 @@ from src.services.oauth_accounts import oauth_accounts  # noqa: E402
 from src.services.oauth_providers import oauth_providers  # noqa: E402
 from src.services.oauth_state import oauth_state  # noqa: E402
 from src.services.tickets import LINK_TICKETS  # noqa: E402
+from tests._fakes import FakeDomainWorkspaces  # noqa: E402
 from tests._fakes import FakeRedisClient as _FakeRedisClient  # noqa: E402
 from tests._fakes import make_oauth_info as _oauth_info  # noqa: E402
 
 # Every Redis-backed store in the service (the ticket store AND the state-nonce
 # store the flow claims through) reaches Redis via this one entry point.
 _GET_REDIS = "src.core.cache.get_redis"
+
+
+@pytest.fixture(autouse=True)
+def _reviewed_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces({"tenant.example.com": "trusted"}))
 
 
 def _use_redis(monkeypatch: pytest.MonkeyPatch, client: object) -> object:
@@ -91,7 +97,9 @@ def _install_link_mock(monkeypatch: pytest.MonkeyPatch, *, reason: str | None = 
 
 
 def _run_link(state: str, *, user: object | None, csrf: str | None = "raw-csrf-token"):
-    return asyncio.run(oauth.link(session=None, user=user, provider="discord", code="code", state=state, csrf=csrf))
+    return asyncio.run(
+        oauth.link(session=AsyncMock(), user=user, provider="discord", code="code", state=state, csrf=csrf)
+    )
 
 
 def _issue_link_ticket(guard_hash: str | None = None, *, payload: dict[str, object] | None = None) -> str:
@@ -174,6 +182,20 @@ def test_link_custom_origin_without_guard_hash_never_issues_ticket(monkeypatch: 
     assert exc_info.value.status_code == 400
     link_mock.assert_not_awaited()
     issue_mock.assert_not_awaited()
+
+
+def test_link_refuses_a_domain_nobody_reviewed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever runs the domain could redeem the ticket with their own session and take the visitor's provider account."""
+    _use_redis(monkeypatch, _FakeRedisClient())
+    provider = _install_fake_provider(monkeypatch, _oauth_info())
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces({"tenant.example.com": "unverified"}))
+
+    _guard, guard_hash = _guard_pair()
+    with pytest.raises(HTTPException) as exc_info:
+        _run_link(_link_state(origin="https://tenant.example.com", guard_hash=guard_hash), user=None)
+
+    assert (exc_info.value.status_code, exc_info.value.detail.code) == (403, "custom_domain_unreviewed")
+    provider.exchange_code.assert_not_awaited()
 
 
 def test_link_custom_origin_ignores_any_resolved_user(monkeypatch: pytest.MonkeyPatch) -> None:

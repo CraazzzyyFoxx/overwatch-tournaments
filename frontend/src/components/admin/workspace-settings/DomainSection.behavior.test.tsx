@@ -219,6 +219,18 @@ describe("Workspace settings › Domain", () => {
     );
   });
 
+  it("tells the owner of an unreviewed workspace that nobody can sign in on the domain yet", async () => {
+    getById.mockResolvedValue({ ...VERIFIED, verification_status: "unverified" });
+    await render();
+    expect(container.textContent).toContain("once the platform has reviewed this workspace");
+    await act(async () => root.unmount());
+    container.remove();
+
+    getById.mockResolvedValue({ ...VERIFIED, verification_status: "verified" });
+    await render();
+    expect(container.textContent).not.toContain("once the platform has reviewed this workspace");
+  });
+
   it("re-checks DNS on its own while a domain is pending, and goes live when it passes", async () => {
     getById.mockResolvedValue(PENDING);
     verifyCustomDomain.mockResolvedValue(VERIFIED);

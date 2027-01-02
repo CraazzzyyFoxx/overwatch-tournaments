@@ -154,7 +154,8 @@ def identity_max_count(provider: str, params: dict | None) -> int:
 
 
 #: Server-side defaults, applied when a field carries no explicit
-#: ``validation.regex``. The server is the one place that decides, so a
+#: ``validation.regex``; an account's (``identity_*``) applies next to that
+#: regex too (``validate._check_pattern``). The server is the one place that decides, so a
 #: non-browser writer (sheet sync, admin API) cannot store a malformed handle.
 DEFAULT_PATTERNS: dict[str, str] = {
     identity_key(SocialProvider.BATTLENET): r"([^#]{2,12}#[0-9]{4,})",

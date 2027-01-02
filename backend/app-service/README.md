@@ -38,7 +38,9 @@ layering every backend service follows.
 - **Tenancy** — workspaces, membership and roles, custom domains, and Discord guild claim. Granting
   the workspace `owner` role, or taking it from a member (role update or removal), takes `owner` in
   that workspace or a superuser on top of the `workspace_member.*` permission; otherwise 403 "Only a
-  workspace owner can grant or revoke the owner role". Ownership transfer keeps its own rule.
+  workspace owner can grant or revoke the owner role". Ownership transfer keeps its own rule. Nobody
+  grants a role carrying a permission they do not hold (`shared.rbac.bootstrap.ensure_can_grant`, the
+  rule identity applies to its role writes too); `player`, which every sign-up gets, is exempt.
 - **Notifications** — the inbox and announcements, the operator view of a workspace's
   notifications (without the `favorite.*` kinds, which would tell it who stars whom), the Discord
   DM switches per kind group (all on except `favorites`), and Discord delivery of notification rows

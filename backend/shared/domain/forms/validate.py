@@ -326,8 +326,12 @@ def _pattern_targets(field: FormField, value: Any) -> list[str]:
 
 def _check_pattern(field: FormField, value: Any) -> FieldError | None:
     explicit = field.validation.regex if field.validation else None
-    pattern = explicit or default_pattern(field.key, field.kind)
-    if not pattern:
+    builtin = default_pattern(field.key, field.kind)
+    # On an account field the organizer's regex narrows the provider's own format, never replaces it: a handle the
+    # provider could not have issued must not be stored as one. Elsewhere (``url``) theirs is the only rule.
+    rules = (builtin, explicit) if identity_provider(field.key) else (explicit or builtin,)
+    patterns = [pattern for pattern in rules if pattern]
+    if not patterns:
         return None
     targets = _pattern_targets(field, value)
     if not targets:
@@ -336,12 +340,17 @@ def _check_pattern(field: FormField, value: Any) -> FieldError | None:
     # at save time (where `field` is the schema path). This branch catches a stored
     # row that never went through that check, so all it can name is the answer key.
     try:
-        compiled = compile_handle_pattern(pattern)
+        compiled = [compile_handle_pattern(pattern) for pattern in patterns]
     except InvalidHandlePattern as exc:
         return _err(field.key, ErrorCode.SCHEMA_INVALID, str(exc))
-    message = (field.validation.error_message if field.validation else None) or "Invalid format."
-    bad = next((t for t in targets if compiled.fullmatch(t) is None), None)
-    return None if bad is None else _err(field.key, ErrorCode.INVALID_FORMAT, message, value=bad)
+    bad = next((t for t in targets if any(rule.fullmatch(t) is None for rule in compiled)), None)
+    if bad is None:
+        return None
+    message = field.validation.error_message if field.validation else None
+    # Their message explains their regex: it is no help on a handle that meets it and fails the provider's format.
+    if explicit and compiled[-1].fullmatch(bad) is not None:
+        message = None
+    return _err(field.key, ErrorCode.INVALID_FORMAT, message or "Invalid format.", value=bad)
 
 
 def _is_empty(value: Any) -> bool:

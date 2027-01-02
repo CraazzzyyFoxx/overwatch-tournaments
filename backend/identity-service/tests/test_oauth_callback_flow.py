@@ -40,11 +40,17 @@ from src.services.oauth_state import oauth_state  # noqa: E402
 from src.services.sessions import refresh_tokens  # noqa: E402
 from src.services.tickets import SSO_TICKETS  # noqa: E402
 from tests._fakes import DownRedisClient as _DownRedisClient  # noqa: E402
+from tests._fakes import FakeDomainWorkspaces  # noqa: E402
 from tests._fakes import FakeRedisClient as _FakeRedisClient  # noqa: E402
 
 # Every Redis-backed store in the service (the ticket store AND the state-nonce
 # store the flow claims through) reaches Redis via this one entry point.
 _GET_REDIS = "src.core.cache.get_redis"
+
+
+@pytest.fixture(autouse=True)
+def _reviewed_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces({"tenant.example.com": "trusted"}))
 
 
 def _use_redis(monkeypatch: pytest.MonkeyPatch, client: object) -> object:
@@ -91,7 +97,7 @@ def _install_fake_callback(monkeypatch: pytest.MonkeyPatch, auth_user: SimpleNam
 def _run_callback(state: str, *, csrf: str | None = "raw-csrf-token"):
     return asyncio.run(
         oauth.callback(
-            session=None,
+            session=AsyncMock(),
             provider="discord",
             code="code",
             state=state,
@@ -237,6 +243,39 @@ def test_callback_custom_origin_without_guard_hash_never_issues_ticket(monkeypat
 
     assert exc_info.value.status_code == 400
     issue_mock.assert_not_awaited()
+
+
+@pytest.mark.parametrize("tier", ["verified", "trusted"])
+def test_callback_issues_a_ticket_to_a_reviewed_workspaces_domain(monkeypatch: pytest.MonkeyPatch, tier: str) -> None:
+    _use_redis(monkeypatch, _FakeRedisClient())
+    _install_fake_callback(monkeypatch, _fake_auth_user())
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces({"cup.example.com": tier}))
+
+    _guard, guard_hash = _guard_pair()
+    assert _run_callback(_login_state(origin="https://cup.example.com", guard_hash=guard_hash)).mode == "ticket"
+
+
+@pytest.mark.parametrize("domains", [{"cup.example.com": "unverified"}, {}], ids=["unreviewed", "unproven-or-unknown"])
+def test_callback_refuses_a_domain_nobody_reviewed(monkeypatch: pytest.MonkeyPatch, domains: dict[str, str]) -> None:
+    """Whoever runs the domain could keep the session, so nobody is signed in and no account is created there."""
+    _use_redis(monkeypatch, _FakeRedisClient())
+    handle_callback_mock = _install_fake_callback(monkeypatch, _fake_auth_user())
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces(domains))
+
+    _guard, guard_hash = _guard_pair()
+    with pytest.raises(HTTPException) as exc_info:
+        _run_callback(_login_state(origin="https://cup.example.com", guard_hash=guard_hash))
+
+    assert (exc_info.value.status_code, exc_info.value.detail.code) == (403, "custom_domain_unreviewed")
+    handle_callback_mock.assert_not_awaited()
+
+
+def test_callback_signs_in_on_any_workspaces_platform_subdomain(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_redis(monkeypatch, _FakeRedisClient())
+    _install_fake_callback(monkeypatch, _fake_auth_user())
+    monkeypatch.setattr(oauth, "workspaces", FakeDomainWorkspaces({}))
+
+    assert _run_callback(_login_state(origin="https://new-cup.owt.craazzzyyfoxx.me")).mode == "cookie"
 
 
 # ─── sso_exchange: ticket REDEMPTION ────────────────────────────────────────

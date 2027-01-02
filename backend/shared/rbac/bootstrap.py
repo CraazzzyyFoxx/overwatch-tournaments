@@ -15,7 +15,18 @@ from shared.models.identity.rbac import Permission, Role, user_roles
 from shared.models.tenancy.workspace import Workspace
 from shared.schemas.events import WorkspaceMemberChangedEvent
 
-from .catalog import PERMISSION_CATALOG, WORKSPACE_SYSTEM_ROLE_NAMES, permission_names_for_workspace_role
+from .catalog import (
+    PERMISSION_CATALOG,
+    WORKSPACE_SYSTEM_ROLE_NAMES,
+    PermissionSpec,
+    permission_names_for_workspace_role,
+)
+
+#: What a workspace ``admin`` is withheld. ``AuthUser`` answers an admin yes to everything else, the wildcard of an
+#: owner included, so only these tell full access from an admin's.
+_WITHHELD_FROM_ADMIN = tuple(
+    spec for spec in PERMISSION_CATALOG if spec.name not in permission_names_for_workspace_role("admin")
+)
 
 # Q2: the ``owner`` role is the one grant a role or member permission alone does not cover.
 OWNER_ROLE_CHANGE_FORBIDDEN = Refusal(
@@ -340,6 +351,33 @@ async def ensure_can_change_owner_role(session: AsyncSession, *, actor: Any, wor
     )
     if not holds_owner:
         raise BaseAPIException(status_code=403, detail=OWNER_ROLE_CHANGE_FORBIDDEN)
+
+
+def ensure_can_grant(actor: Any, permissions: Iterable[Permission], workspace_id: int | None) -> None:
+    """403 unless ``actor`` holds every one of ``permissions`` in that scope (``None`` = global).
+
+    The privilege ceiling of every path that writes a role or hands one out (identity's roles, app-service member
+    writes): without it ``role.update`` or ``workspace_member.update`` alone would give somebody, or a second account of
+    one's own, more than the actor has. A superuser, a global admin and a workspace owner hold everything.
+    """
+
+    def holds(permission: Permission | PermissionSpec) -> bool:
+        if workspace_id is None:
+            return actor.has_permission(permission.resource, permission.action)
+        return actor.has_workspace_permission(workspace_id, permission.resource, permission.action)
+
+    if actor.is_superuser or all(map(holds, _WITHHELD_FROM_ADMIN)):
+        return
+    for permission in permissions:
+        if permission.resource == "*" or not holds(permission):
+            raise BaseAPIException(
+                status_code=403,
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied: cannot grant a role carrying a permission you do not hold ({permission.name})",
+                    permission=permission.name,
+                ),
+            )
 
 
 async def workspace_names_blocking_player_unlink(

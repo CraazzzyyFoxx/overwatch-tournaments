@@ -58,12 +58,15 @@ ORM/kernel this service builds on.
   refuses to start without it while either is enabled, and a startup job seals rows still in
   clear and drops every other provider's token). Unlinking the last sign-in method locks the
   account row first, so concurrent unlinks cannot both pass the guard. The OAuth handoff to custom
-  domains is completed via single-use, browser-bound Redis tickets.
+  domains is completed via single-use, browser-bound Redis tickets, minted only for the DNS-proven
+  domain of a `verified` or `trusted` workspace (403 `custom_domain_unreviewed` otherwise); platform
+  subdomains sign in for every workspace.
 - **SSO exchange** — redeems a one-time SSO ticket so a custom-domain OAuth callback can hand
   the session back to the tenant origin without exposing tokens in the redirect.
 - **RBAC** — permissions, roles, role↔permission grants, user↔role assignments, and a
   workspace-scoped `user_permission_deny` overlay (grant-only catalog + deny overrides),
-  administered through the `rpc.identity.rbac.*` method group.
+  administered through the `rpc.identity.rbac.*` method group. A role is created, changed or assigned
+  only with permissions the actor holds (`shared.rbac.bootstrap.ensure_can_grant`).
 - **Workspace membership authz** — resolves and authorizes a user's membership within a
   workspace (tenant), feeding the gateway's ACL decisions.
 - **Multitenancy** — custom-domain / subdomain tenancy: signed OAuth `state`, single-use Redis
@@ -74,7 +77,8 @@ ORM/kernel this service builds on.
 - **Player linking** — attach in-game player profiles to an auth user, unlink, list linked
   players, and set the primary player. A self-service link needs a connected identity whose unique
   handle matches the player's: Discord `username`, BattleTag, Riot ID or Steam account id (display
-  names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
+  names and emails prove nothing). Every link/unlink drops the account's RBAC cache; an unlink also
+  clears the verified marks and provider pins of the player's social accounts.
 - **Duplicate profiles** — a proven BattleTag that another player carries unproven makes the service ask the person
   whether that profile is theirs too (`OAuthAccountService._ask_about_duplicates`); `player.request_merge` passes a
   "yes" to the superusers, after a second "yes" from that profile's own account when it has one. It never merges

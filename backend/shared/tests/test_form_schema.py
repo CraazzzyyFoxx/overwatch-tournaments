@@ -379,6 +379,28 @@ def test_default_patterns_apply_server_side_and_explicit_regex_wins():
     assert next(e for e in r.errors if e.field == "identity_battlenet").msg == "X only"
 
 
+def test_an_organizers_regex_narrows_an_accounts_format_and_never_replaces_it():
+    def battletag(regex):
+        return FormField(
+            key="identity_battlenet", kind="builtin", validation={"regex": regex, "error_message": "Team accounts only"}
+        )
+
+    def refusal(field, handle):
+        errors = normalize_answers(_s(field), {field.key: [handle]}).errors
+        return errors[0].msg if errors else None
+
+    # A looser regex opens nothing, and its message is not shown for a rule that is not its own.
+    assert refusal(battletag(".*"), "not a battletag") == "Invalid format."
+    assert refusal(battletag(".*"), "Player#1234") is None
+    # A stricter one still applies on top, and one equal to the built-in format keeps the organizer's wording.
+    assert refusal(battletag("owt.*"), "Player#1234") == "Team accounts only"
+    assert refusal(battletag("owt.*"), "OwtPlayer#1234") is None
+    assert refusal(battletag("([^#]{2,12}#[0-9]{4,})"), "not a battletag") == "Team accounts only"
+
+    site = FormField(key="site", kind="url", label="S", validation={"regex": "example\\.org/.+"})
+    assert normalize_answers(_s(site), {"site": "example.org/me"}).errors == []
+
+
 def test_unknown_key_and_partial_semantics():
     schema = _s(
         FormField(key="vk", kind="text", label="V", required=True),
