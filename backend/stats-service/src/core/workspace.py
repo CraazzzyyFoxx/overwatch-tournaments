@@ -8,8 +8,8 @@ Usage (need grid/normalizer), from typed-RPC read handlers:
     ws = await resolve_workspace_context(session, workspace_id, discipline=discipline)  # no game: grid is None
     return await flow(..., workspace_id=ws.id, grid=ws.grid, normalizer=ws.normalizer)
 
-Reads about one player filter with ``shared.services.tournament.visibility.community_scope``, which leaves hidden
-workspaces out of the all-workspaces read. Other usage in services:
+Reads about one player filter with ``shared.services.tournament.visibility.community_history_scope``, which leaves
+hidden workspaces out of the all-workspaces read and hidden tournaments out of every one. Other usage in services:
     # For queries that don't already join Tournament
     query = apply_workspace_filter(query, workspace_id, root=models.Encounter)
 """

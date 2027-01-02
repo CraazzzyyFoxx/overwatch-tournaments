@@ -746,9 +746,20 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict[st
     return _legacy_catalog(_json(output))
 
 
-def test_app_readers_preserve_captured_p3_outputs(stats_parity_database: tuple[str, dict[str, int]]) -> None:
-    """Missing scope/grain predicates, changed denominators/ranks or DTOs fail here."""
+def test_app_readers_preserve_captured_p3_outputs(
+    stats_parity_database: tuple[str, dict[str, int]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Missing scope/grain predicates, changed denominators/ranks or DTOs fail here.
+
+    The frozen readers counted the seed's hidden tournament in a player's history, so that one predicate is off here;
+    ``test_hidden_community_profiles_db`` proves it.
+    """
+    from shared.services import achievement_effective
+    from shared.services.tournament import visibility
     from tests.stats_reader_numeric_parity import assert_app_golden
+
+    for module in (visibility, achievement_effective):
+        monkeypatch.setattr(module, "outside_hidden_tournaments", lambda _column: sa.true())
 
     url, ids = stats_parity_database
 
@@ -1398,6 +1409,8 @@ def test_native_reductions_ignore_physical_line_order(
 
     async def run() -> None:
         async with _database_session(url) as session:
+            # Every observation of the player counts, the seed's hidden tournament's too.
+            await session.execute(sa.update(models.Tournament).values(is_hidden=False))
             codes = (enums.LogStatsName.ScopedAccuracy, enums.LogStatsName.WeaponAccuracy)
             definitions = dict(
                 (

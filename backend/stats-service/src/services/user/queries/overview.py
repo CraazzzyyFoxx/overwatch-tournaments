@@ -17,14 +17,14 @@ from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
-from shared.services.achievement_effective import build_effective_achievement_rows_subquery
+from shared.services.achievement_effective import build_effective_achievement_rows_subquery, earned_in_sight
 from shared.services.cache_generations import versioned
 from shared.services.division_grid.access import (
     canonical_division_expr,
     tournament_effective_version_id_expr,
     tournament_grid_versions,
 )
-from shared.services.tournament.visibility import community_scope, visible_facts_scope
+from shared.services.tournament.visibility import community_history_scope, community_scope, visible_facts_scope
 from shared.services.user_cache import TOURNAMENT_DATA
 from src.core import config
 from src.services.discipline_queries import DisciplineQueries
@@ -87,7 +87,7 @@ class UserOverviewQueries(DisciplineQueries):
                 workspace_id=workspace_id,
             ),
             models.Tournament.is_finished.is_(True),
-            community_scope(models.Tournament.workspace_id, workspace_id, tournament_id),
+            community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id, tournament_id),
             *extra,
         ]
         if tournament_id is not None:
@@ -189,7 +189,8 @@ class UserOverviewQueries(DisciplineQueries):
             name="overview_effective_achievement_rows",
         )
         query = sa.select(sa.func.count(sa.distinct(effective_rows.c.achievement_rule_id))).where(
-            effective_rows.c.user_id == user_id_column
+            effective_rows.c.user_id == user_id_column,
+            *([earned_in_sight(effective_rows)] if tournament_id is None else []),
         )
         if workspace_id is None:
             query = query.join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id).where(
@@ -302,7 +303,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 *self.discipline_filter(models.Tournament.discipline),
                 models.Tournament.is_finished.is_(True),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
         )
 
@@ -330,7 +331,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 *self.discipline_filter(models.Tournament.discipline),
                 models.Tournament.is_finished.is_(True),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
             .cte("overview_winrate_seat_maps")
             .prefix_with("MATERIALIZED")
@@ -585,7 +586,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Player.role.isnot(None),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
         )
         latest_roles_subquery = latest_roles_select.subquery()
@@ -649,7 +650,7 @@ class UserOverviewQueries(DisciplineQueries):
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
                 models.Tournament.is_finished.is_(True),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
             .group_by(models.WorkspaceMember.player_id)
         )
@@ -672,10 +673,14 @@ class UserOverviewQueries(DisciplineQueries):
             discipline=self._discipline,
             name="overview_achievement_count_rows",
         )
-        query = sa.select(
-            effective_rows.c.user_id,
-            sa.func.count(sa.distinct(effective_rows.c.achievement_rule_id)).label("achievements_count"),
-        ).group_by(effective_rows.c.user_id)
+        query = (
+            sa.select(
+                effective_rows.c.user_id,
+                sa.func.count(sa.distinct(effective_rows.c.achievement_rule_id)).label("achievements_count"),
+            )
+            .where(earned_in_sight(effective_rows))
+            .group_by(effective_rows.c.user_id)
+        )
         if workspace_id is None:
             query = query.join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id).where(
                 community_scope(AchievementRule.workspace_id, None)
@@ -693,7 +698,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
+        in_scope = community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
 
         placement_query = (
             sa.select(
@@ -841,7 +846,7 @@ class UserOverviewQueries(DisciplineQueries):
                 playtime > 0,
                 # Mix stats live only inside the mix (mix encounters have no tournament).
                 lines.c.tournament_id.is_not(None),
-                community_scope(lines.c.workspace_id, workspace_id),
+                community_history_scope(lines.c.workspace_id, lines.c.tournament_id, workspace_id),
             )
             .group_by(lines.c.player_id, lines.c.entity_id)
         )
@@ -887,7 +892,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
+        in_scope = community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
 
         seat = Seat(name="record_seat")
         sides = (
@@ -944,7 +949,7 @@ class UserOverviewQueries(DisciplineQueries):
         if not user_ids:
             return {}
 
-        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
+        in_scope = community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
         query = (
             sa.select(
                 models.WorkspaceMember.player_id,
@@ -984,7 +989,7 @@ class UserOverviewQueries(DisciplineQueries):
             .where(
                 models.WorkspaceMember.player_id.in_(user_ids),
                 models.Player.is_substitution.is_(False),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
             .distinct()
         )
@@ -1082,7 +1087,7 @@ class UserOverviewQueries(DisciplineQueries):
 
         # Scope the KPI sub-aggregates to the workspace so they stay consistent with
         # the workspace-scoped candidate set (total_players).
-        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
+        in_scope = community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
 
         # Has-logs counts a candidate's logs from every visible workspace; the statistic
         # aggregates apply their own workspace filters.
@@ -1204,7 +1209,9 @@ class UserOverviewQueries(DisciplineQueries):
                         models.Player.is_substitution.is_(False),
                         *([player_role_filter(models.Player, role)] if has_role_filter or role is not None else []),
                         # The scope the division filter reads: a chip counts who picking it finds.
-                        visible_facts_scope(models.WorkspaceMember.workspace_id, workspace_id),
+                        visible_facts_scope(
+                            models.WorkspaceMember.workspace_id, models.Player.tournament_id, workspace_id
+                        ),
                     )
                     .group_by(division_expr)
                     .order_by(division_expr)
