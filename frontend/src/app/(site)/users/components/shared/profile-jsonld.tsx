@@ -51,5 +51,7 @@ export const ProfileJsonLd = ({ user, profile, url }: { user: User; profile: Use
     ]
   };
 
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+  // A player's name is free text: an unescaped `</script>` in it would end this tag and run what follows.
+  const json = JSON.stringify(data).replaceAll("<", "\\u003c");
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 };
