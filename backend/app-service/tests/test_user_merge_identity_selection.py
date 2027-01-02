@@ -38,7 +38,7 @@ class ApplyIdentitySelectionDedupTests(IsolatedAsyncioTestCase):
         target_account = _account(2, provider="discord", username="foo", is_verified=False, is_primary=True)
         source = SimpleNamespace(id=10, social_accounts=[source_account])
         target = SimpleNamespace(id=20, social_accounts=[target_account])
-        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock())
+        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock(), execute=AsyncMock())
         selection = schemas.UserMergeIdentitySelection(social_account_ids=[1])
 
         result = await user_merge.merges.apply_identity_selection(session, source, target, selection)
@@ -55,7 +55,7 @@ class ApplyIdentitySelectionDedupTests(IsolatedAsyncioTestCase):
         target_account = _account(2, provider="discord", username="foo", is_verified=True, provider_user_id="pu2")
         source = SimpleNamespace(id=10, social_accounts=[source_account])
         target = SimpleNamespace(id=20, social_accounts=[target_account])
-        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock())
+        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock(), execute=AsyncMock())
         selection = schemas.UserMergeIdentitySelection(social_account_ids=[1])
 
         result = await user_merge.merges.apply_identity_selection(session, source, target, selection)
@@ -71,7 +71,7 @@ class ApplyIdentitySelectionDedupTests(IsolatedAsyncioTestCase):
         target_account = _account(2, provider="discord", username="foo", is_verified=False)
         source = SimpleNamespace(id=10, social_accounts=[source_account])
         target = SimpleNamespace(id=20, social_accounts=[target_account])
-        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock())
+        session = SimpleNamespace(delete=AsyncMock(), flush=AsyncMock(), execute=AsyncMock())
         selection = schemas.UserMergeIdentitySelection(social_account_ids=[1])
 
         result = await user_merge.merges.apply_identity_selection(session, source, target, selection)

@@ -174,8 +174,11 @@ There are no per-service migrations. All models live in one SQLAlchemy metadata 
 - `achievements` — `override` and `evaluation_result`, only to repoint `workspace_member_id` during a
   merge ([achievements](../../docs/database_erd.md#achievements--achievements)).
 
-Profile merge also repoints `tournament.team.captain_id` and `stats.ingest_job.uploader_user_id`.
-Member-anchored tournament, registration and achievement references follow their resolved member.
+Profile merge also moves every other row that names the player or one of their members, in any schema: the lists
+`PLAYER_REFERENCES` and `MEMBER_REFERENCES` in `src/services/admin/user_merge.py` carry each column with its collision
+rule, and `tests/test_user_merge_coverage.py` fails for a foreign key that is in no list. Member-anchored tournament,
+registration and achievement references follow their resolved member. Both players in the lobby lineups of one running
+mix is a 409 `merge_mix_seat_conflict`.
 Native `stats.match_player`, the observation lines and both actor/target identities in `stats.event` move via
 `StatsMatchRepository.merge_member_history`, within one workspace. Any same-match overlap is a
 409 `stats_member_history_conflict`, never a sum or deduplication. With no target membership, the
