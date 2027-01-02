@@ -26,7 +26,7 @@ interface TeamDetailProps {
   /** The tournament's own role dictionary (its game's metadata): roster order and role glyphs. */
   ontology: RoleOntology;
   /** The tournament's own division grid, which every division here is a number on. */
-  tournamentGrid: DivisionGridVersion | null;
+  tournamentGrid: DivisionGridVersion | null | undefined;
   /** The bracket has several groups, so the header names this team's. */
   showGroup: boolean;
   onSelectPlayer: (playerId: number) => void;

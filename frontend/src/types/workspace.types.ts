@@ -1,10 +1,8 @@
-import type { Narrow, Schema, Written } from "@/types/api";
+import type { Narrow, Schema } from "@/types/api";
 
 /** A tier as a grid editor or a built-in fallback grid holds it: a saved one has every field. */
-export type DivisionTier = Written<
-  Schema<"tournament.DivisionGridTierRead">,
-  "number" | "name" | "rank_min" | "icon_url"
->;
+export type DivisionTier = Pick<Schema<"tournament.DivisionGridTierRead">, "number" | "name" | "rank_min" | "icon_url"> &
+  Partial<Schema<"tournament.DivisionGridTierRead">>;
 
 export interface DivisionGrid {
   tiers: DivisionTier[];
@@ -65,7 +63,7 @@ export type DivisionGridPortableDocument = Schema<"tournament.DivisionGridPortab
 
 /** User-held v1 files carry the old native-range names and have no discipline. */
 export type DivisionGridPortableImportDocument =
-  | DivisionGridPortableDocument
+  | Schema<"tournament.DivisionGridPortableDocumentInput">
   | (Omit<DivisionGridPortableDocument, "schema_version" | "discipline" | "versions"> & {
       schema_version: "division-grid/v1";
       versions: Array<

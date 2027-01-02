@@ -47,7 +47,7 @@ export type FormatSummary = { intro: FormatIntro | null; steps: FormatStep[] };
 /** A step is done when all its stages are, current when it is the first one not done after play began. */
 function withProgress(
   steps: Omit<FormatStep, "state">[],
-  statuses: (readonly (string | null)[])[]
+  statuses: (readonly (string | null | undefined)[])[]
 ): FormatStep[] {
   const done = statuses.map((s) => s.length > 0 && s.every((x) => x === "completed"));
   const started = statuses.some((s) => s.some((x) => x === "completed" || x === "live"));

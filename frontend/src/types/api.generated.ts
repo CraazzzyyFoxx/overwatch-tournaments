@@ -1960,7 +1960,7 @@ export interface components {
              * Applied Config
              * @default null
              */
-            applied_config: {
+            applied_config?: {
                 [key: string]: unknown;
             } | null;
             /** Benched Players */
@@ -2193,7 +2193,7 @@ export interface components {
              * @description Mix soft rules (lane matchup) and their weights; formats a rule does not fit ignore it.
              * @default null
              */
-            mix_rules?: components["schemas"]["balancer.MixRules"] | null;
+            mix_rules?: components["schemas"]["balancer.MixRulesInput"] | null;
             /**
              * Mutation Rate
              * @description Probability that a solution is changed while producing the next generation.
@@ -2579,7 +2579,7 @@ export interface components {
              */
             player_id?: number | null;
             /** @default null */
-            target_role?: components["schemas"]["balancer.RoleRef"] | null;
+            target_role?: components["schemas"]["balancer.RoleRefInput"] | null;
         };
         /** DraftPickRead */
         "balancer.DraftPickRead": {
@@ -2625,7 +2625,7 @@ export interface components {
             /** Player Id */
             player_id: number;
             /** @default null */
-            target_role?: components["schemas"]["balancer.RoleRef"] | null;
+            target_role?: components["schemas"]["balancer.RoleRefInput"] | null;
         };
         /**
          * DraftPickStatus
@@ -2737,7 +2737,7 @@ export interface components {
             /** Registration Id */
             registration_id: number;
             /** @default null */
-            role?: components["schemas"]["balancer.RoleRef"] | null;
+            role?: components["schemas"]["balancer.RoleRefInput"] | null;
         };
         /**
          * DraftPoolSource
@@ -2764,7 +2764,7 @@ export interface components {
             rank_value: number;
             /** Reason */
             reason: string;
-            role: components["schemas"]["balancer.RoleRef"];
+            role: components["schemas"]["balancer.RoleRefInput"];
         };
         /** DraftRoleEditResponse */
         "balancer.DraftRoleEditResponse": {
@@ -3248,7 +3248,7 @@ export interface components {
              * Sub Role
              * @default null
              */
-            sub_role: string | null;
+            sub_role?: string | null;
             /** Uuid */
             uuid: string;
         };
@@ -3367,71 +3367,71 @@ export interface components {
              * Average Total Rating
              * @default null
              */
-            average_total_rating: number | null;
+            average_total_rating?: number | null;
             /**
              * Balance Objective
              * @default null
              */
-            balance_objective: number | null;
+            balance_objective?: number | null;
             /**
              * Balance Objective Norm
              * @default null
              */
-            balance_objective_norm: number | null;
+            balance_objective_norm?: number | null;
             /**
              * Comfort Objective
              * @default null
              */
-            comfort_objective: number | null;
+            comfort_objective?: number | null;
             /**
              * Comfort Objective Norm
              * @default null
              */
-            comfort_objective_norm: number | null;
+            comfort_objective_norm?: number | null;
             /**
              * Composite Score
              * @default null
              */
-            composite_score: number | null;
+            composite_score?: number | null;
             /** @default null */
-            feasibility: components["schemas"]["balancer.FeasibilityReport"] | null;
+            feasibility?: components["schemas"]["balancer.FeasibilityReport"] | null;
             /**
              * Max Total Rating Gap
              * @default null
              */
-            max_total_rating_gap: number | null;
+            max_total_rating_gap?: number | null;
             /**
              * Mix Balancer Fairness
              * @default null
              */
-            mix_balancer_fairness: number | null;
+            mix_balancer_fairness?: number | null;
             /**
              * Mix Balancer Quality Total
              * @default null
              */
-            mix_balancer_quality_total: number | null;
+            mix_balancer_quality_total?: number | null;
             /**
              * Mix Balancer Role Fairness
              * @default null
              */
-            mix_balancer_role_fairness: number | null;
+            mix_balancer_role_fairness?: number | null;
             /**
              * Mix Balancer Role Points
              * @default null
              */
-            mix_balancer_role_points: number | null;
+            mix_balancer_role_points?: number | null;
             /**
              * Mix Balancer Uniformity
              * @default null
              */
-            mix_balancer_uniformity: number | null;
+            mix_balancer_uniformity?: number | null;
             /** Mmr Std Dev */
             mmr_std_dev: number;
             /**
              * Off Role Above Minimum
              * @default null
              */
-            off_role_above_minimum: number | null;
+            off_role_above_minimum?: number | null;
             /**
              * Off Role Count
              * @default 0
@@ -3441,7 +3441,7 @@ export interface components {
              * Off Role Rate
              * @default null
              */
-            off_role_rate: number | null;
+            off_role_rate?: number | null;
             /** Players Per Team */
             players_per_team: number;
             /**
@@ -3453,7 +3453,7 @@ export interface components {
              * Total Rating Std Dev
              * @default null
              */
-            total_rating_std_dev: number | null;
+            total_rating_std_dev?: number | null;
             /** Total Teams */
             total_teams: number;
             /**
@@ -5150,7 +5150,7 @@ export interface components {
             /** Key */
             key: string;
             /** @default null */
-            role?: components["schemas"]["stats.RoleRef"] | null;
+            role?: components["schemas"]["stats.RoleRefInput"] | null;
             /** Team */
             team: string;
         };
@@ -8703,7 +8703,7 @@ export interface components {
             /** Id */
             id: number;
             /** Image Path */
-            image_path: string | null;
+            image_path?: string | null;
             /**
              * Kind
              * @enum {string}
@@ -8712,16 +8712,16 @@ export interface components {
             /** Name */
             name: string;
             /** @default null */
-            parent: components["schemas"]["tournament.CatalogEntityRead"] | null;
+            parent?: components["schemas"]["tournament.CatalogEntityRead"] | null;
             /** Parent Id */
-            parent_id: number | null;
+            parent_id?: number | null;
             /** Slug */
             slug: string;
             /**
              * Updated At
              * @default null
              */
-            updated_at: string | null;
+            updated_at?: string | null;
         };
         /** ChatEnvelope */
         "tournament.ChatEnvelope": {
@@ -8831,16 +8831,16 @@ export interface components {
              * Native Rank Max
              * @default null
              */
-            native_rank_max: number | null;
+            native_rank_max?: number | null;
             /**
              * Native Rank Min
              * @default null
              */
-            native_rank_min: number | null;
+            native_rank_min?: number | null;
             /** Number */
             number: number;
             /** Rank Max */
-            rank_max: number | null;
+            rank_max?: number | null;
             /** Rank Min */
             rank_min: number;
             /** Slug */
@@ -8853,12 +8853,12 @@ export interface components {
         /** DivisionGridVersionRead */
         "tournament.DivisionGridVersionRead": {
             /** Created From Version Id */
-            created_from_version_id: number | null;
+            created_from_version_id?: number | null;
             /**
              * Discipline
              * @default null
              */
-            discipline: string | null;
+            discipline?: string | null;
             /** Grid Id */
             grid_id: number;
             /** Id */
@@ -8866,7 +8866,7 @@ export interface components {
             /** Label */
             label: string;
             /** Published At */
-            published_at: string | null;
+            published_at?: string | null;
             /** Status */
             status: string;
             /** Tiers */
@@ -8929,32 +8929,32 @@ export interface components {
              * Best Of
              * @default null
              */
-            best_of: number | null;
+            best_of?: number | null;
             /**
              * Closeness Max
              * @default null
              */
-            closeness_max: number | null;
+            closeness_max?: number | null;
             /**
              * Closeness Min
              * @default null
              */
-            closeness_min: number | null;
+            closeness_min?: number | null;
             /**
              * Has Logs
              * @default null
              */
-            has_logs: boolean | null;
+            has_logs?: boolean | null;
             /**
              * Is Final
              * @default null
              */
-            is_final: boolean | null;
+            is_final?: boolean | null;
             /**
              * Is Upset
              * @default null
              */
-            is_upset: boolean | null;
+            is_upset?: boolean | null;
             /**
              * Query
              * @default
@@ -8976,22 +8976,22 @@ export interface components {
              * Stage Id
              * @default null
              */
-            stage_id: number | null;
+            stage_id?: number | null;
             /**
              * Stage Item Id
              * @default null
              */
-            stage_item_id: number | null;
+            stage_item_id?: number | null;
             /**
              * Status
              * @default null
              */
-            status: string | null;
+            status?: string | null;
             /**
              * Tournament Id
              * @default null
              */
-            tournament_id: number | null;
+            tournament_id?: number | null;
         };
         /**
          * EncounterGameRead
@@ -9006,30 +9006,30 @@ export interface components {
              * Confirmed At
              * @default null
              */
-            confirmed_at: string | null;
+            confirmed_at?: string | null;
             /** Id */
             id: number;
             /** @default null */
-            map: components["schemas"]["tournament.CatalogEntityRead"] | null;
+            map?: components["schemas"]["tournament.CatalogEntityRead"] | null;
             /**
              * Map Id
              * @default null
              */
-            map_id: number | null;
+            map_id?: number | null;
             /** @default null */
-            mode: components["schemas"]["tournament.CatalogEntityRead"] | null;
+            mode?: components["schemas"]["tournament.CatalogEntityRead"] | null;
             /**
              * Mode Id
              * @default null
              */
-            mode_id: number | null;
+            mode_id?: number | null;
             /** Position */
             position: number;
             /**
              * Result Source
              * @default null
              */
-            result_source: string | null;
+            result_source?: string | null;
             /**
              * Result Version
              * @default 0
@@ -9067,22 +9067,22 @@ export interface components {
              * Placement
              * @default null
              */
-            placement: number | null;
+            placement?: number | null;
             /**
              * Replay Code
              * @default null
              */
-            replay_code: string | null;
+            replay_code?: string | null;
             /**
              * Score
              * @default null
              */
-            score: number | null;
+            score?: number | null;
             /**
              * Starting Side
              * @default null
              */
-            starting_side: string | null;
+            starting_side?: string | null;
         };
         /** EncounterHistogramBucketRead */
         "tournament.EncounterHistogramBucketRead": {
@@ -9100,9 +9100,9 @@ export interface components {
          */
         "tournament.EncounterInsightsRead": {
             /** Avg Closeness */
-            avg_closeness: number | null;
+            avg_closeness?: number | null;
             /** Avg Series Seconds */
-            avg_series_seconds: number | null;
+            avg_series_seconds?: number | null;
             /** Closeness Histogram */
             closeness_histogram: components["schemas"]["tournament.EncounterHistogramBucketRead"][];
             /** Closest */
@@ -9130,7 +9130,7 @@ export interface components {
              * Image Path
              * @default null
              */
-            image_path: string | null;
+            image_path?: string | null;
             /** Name */
             name: string;
         };
@@ -9155,26 +9155,26 @@ export interface components {
              */
             best_of: number;
             /** Challonge Id */
-            challonge_id: number | null;
+            challonge_id?: number | null;
             /** Closeness */
-            closeness: number | null;
+            closeness?: number | null;
             /**
              * Confirmed At
              * @default null
              */
-            confirmed_at: string | null;
+            confirmed_at?: string | null;
             /**
              * Current Map Index
              * @default null
              */
-            current_map_index: number | null;
+            current_map_index?: number | null;
             /** Discipline */
             discipline: string;
             /**
              * Ended At
              * @default null
              */
-            ended_at: string | null;
+            ended_at?: string | null;
             /**
              * Games
              * @default []
@@ -9207,12 +9207,12 @@ export interface components {
              * Played At
              * @default null
              */
-            played_at: string | null;
+            played_at?: string | null;
             /**
              * Result Source
              * @default null
              */
-            result_source: string | null;
+            result_source?: string | null;
             /**
              * Result Status
              * @default none
@@ -9229,7 +9229,7 @@ export interface components {
              * Scheduled At
              * @default null
              */
-            scheduled_at: string | null;
+            scheduled_at?: string | null;
             /**
              * Scoring Preset
              * @default wins
@@ -9246,23 +9246,23 @@ export interface components {
              * @default []
              */
             sources: components["schemas"]["tournament.EncounterSlotSourceRead"][];
-            stage: components["schemas"]["tournament.StageSummaryRead"] | null;
+            stage?: components["schemas"]["tournament.StageSummaryRead"] | null;
             /**
              * Stage Id
              * @default null
              */
-            stage_id: number | null;
-            stage_item: components["schemas"]["tournament.StageItemSummaryRead"] | null;
+            stage_id?: number | null;
+            stage_item?: components["schemas"]["tournament.StageItemSummaryRead"] | null;
             /**
              * Stage Item Id
              * @default null
              */
-            stage_item_id: number | null;
+            stage_item_id?: number | null;
             /**
              * Started At
              * @default null
              */
-            started_at: string | null;
+            started_at?: string | null;
             /** Status */
             status: string;
             /**
@@ -9270,12 +9270,12 @@ export interface components {
              * @default []
              */
             teams: components["schemas"]["tournament.EncounterTeamRead"][];
-            tournament: components["schemas"]["tournament.TournamentRead"] | null;
+            tournament?: components["schemas"]["tournament.TournamentRead"] | null;
             /**
              * Tournament Id
              * @default null
              */
-            tournament_id: number | null;
+            tournament_id?: number | null;
             /** Workspace Id */
             workspace_id: number;
         };
@@ -9286,7 +9286,7 @@ export interface components {
         "tournament.EncounterResultStatus": "none" | "pending_confirmation" | "confirmed" | "disputed";
         /** EncounterSavedViewCreate */
         "tournament.EncounterSavedViewCreate": {
-            filters: components["schemas"]["tournament.EncounterFiltersRead"];
+            filters: components["schemas"]["tournament.EncounterFiltersReadInput"];
             /** Name */
             name: string;
         };
@@ -9376,12 +9376,12 @@ export interface components {
              * Stage Id
              * @default null
              */
-            stage_id: number | null;
+            stage_id?: number | null;
             /**
              * Stage Item Id
              * @default null
              */
-            stage_item_id: number | null;
+            stage_item_id?: number | null;
             /** Status */
             status: string;
             /**
@@ -9415,7 +9415,7 @@ export interface components {
              * Placement
              * @default null
              */
-            placement: number | null;
+            placement?: number | null;
             /**
              * Score
              * @default 0
@@ -9425,16 +9425,16 @@ export interface components {
              * Seed
              * @default null
              */
-            seed: number | null;
+            seed?: number | null;
             /** Slot */
             slot: number;
             /** @default null */
-            team: components["schemas"]["tournament.TeamRead"] | null;
+            team?: components["schemas"]["tournament.TeamRead"] | null;
             /**
              * Team Id
              * @default null
              */
-            team_id: number | null;
+            team_id?: number | null;
         };
         /** FfaColumnRead */
         "tournament.FfaColumnRead": {
@@ -9619,7 +9619,7 @@ export interface components {
              * Ends At
              * @default null
              */
-            ends_at: string | null;
+            ends_at?: string | null;
             /**
              * Phase
              * @enum {string}
@@ -9867,7 +9867,7 @@ export interface components {
             encounter_team_id: number;
             /** Name */
             name: string;
-            result: components["schemas"]["tournament.MatchResultRead"] | null;
+            result?: components["schemas"]["tournament.MatchResultRead"] | null;
             /** Slot */
             slot: number;
             /** Source Position */
@@ -9877,7 +9877,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Tournament Team Id */
-            tournament_team_id: number | null;
+            tournament_team_id?: number | null;
         };
         /**
          * MatchRead
@@ -9892,39 +9892,39 @@ export interface components {
             /** Discipline */
             discipline: string;
             /** Duration S */
-            duration_s: number | null;
+            duration_s?: number | null;
             /** @default null */
-            encounter: components["schemas"]["tournament.EncounterRead"] | null;
+            encounter?: components["schemas"]["tournament.EncounterRead"] | null;
             /** Encounter Game Id */
-            encounter_game_id: number | null;
+            encounter_game_id?: number | null;
             /** Encounter Id */
             encounter_id: number;
             /** Id */
             id: number;
             /** Log Name */
-            log_name: string | null;
+            log_name?: string | null;
             /** @default null */
-            map: components["schemas"]["tournament.CatalogEntityRead"] | null;
+            map?: components["schemas"]["tournament.CatalogEntityRead"] | null;
             /** Map Id */
             map_id: number;
             /** Map Index */
-            map_index: number | null;
+            map_index?: number | null;
             /** @default null */
-            mode: components["schemas"]["tournament.CatalogEntityRead"] | null;
+            mode?: components["schemas"]["tournament.CatalogEntityRead"] | null;
             /**
              * Mode Id
              * @default null
              */
-            mode_id: number | null;
+            mode_id?: number | null;
             /** Participants */
             participants: components["schemas"]["tournament.MatchParticipantRead"][];
             /** Played At */
-            played_at: string | null;
+            played_at?: string | null;
             /** Raw Available */
             raw_available: boolean;
-            raw_status: components["schemas"]["tournament.RawSourceStatus"] | null;
+            raw_status?: components["schemas"]["tournament.RawSourceStatus"] | null;
             /** Updated At */
-            updated_at: string | null;
+            updated_at?: string | null;
             /** Workspace Id */
             workspace_id: number;
         };
@@ -9984,11 +9984,11 @@ export interface components {
          */
         "tournament.MatchResultRead": {
             /** Placement */
-            placement: number | null;
+            placement?: number | null;
             /** Score */
-            score: number | null;
+            score?: number | null;
             /** Starting Side */
-            starting_side: string | null;
+            starting_side?: string | null;
         };
         /** MyPrediction */
         "tournament.MyPrediction": {
@@ -10211,19 +10211,19 @@ export interface components {
              * Canonical
              * @default null
              */
-            canonical: string | null;
+            canonical?: string | null;
             /** Name */
             name: string;
             /**
              * Snapshot
              * @default null
              */
-            snapshot: string | null;
+            snapshot?: string | null;
             /**
              * Tag
              * @default null
              */
-            tag: string | null;
+            tag?: string | null;
         };
         /**
          * PickBanActionInput
@@ -10329,7 +10329,7 @@ export interface components {
         "tournament.PlayerRead": {
             display: components["schemas"]["tournament.PersonDisplayRead"];
             /** Division */
-            division: number | null;
+            division?: number | null;
             /** Id */
             id: number;
             /** Is Newcomer */
@@ -10341,18 +10341,18 @@ export interface components {
             /** Name */
             name: string;
             /** Rank */
-            rank: number | null;
+            rank?: number | null;
             /** Related Player Id */
-            related_player_id: number | null;
+            related_player_id?: number | null;
             /** @default null */
-            role: components["schemas"]["tournament.RoleRef"] | null;
-            team: components["schemas"]["tournament.TeamRead"] | null;
+            role?: components["schemas"]["tournament.RoleRef"] | null;
+            team?: components["schemas"]["tournament.TeamRead"] | null;
             /** Team Id */
             team_id: number;
-            tournament: components["schemas"]["tournament.TournamentRead"] | null;
+            tournament?: components["schemas"]["tournament.TournamentRead"] | null;
             /** Tournament Id */
             tournament_id: number;
-            user: components["schemas"]["tournament.UserRead"] | null;
+            user?: components["schemas"]["tournament.UserRead"] | null;
             /** User Id */
             user_id: number;
         };
@@ -10457,7 +10457,7 @@ export interface components {
              * Amount
              * @default null
              */
-            amount: number | null;
+            amount?: number | null;
             /** Place From */
             place_from: number;
             /** Place To */
@@ -10466,7 +10466,7 @@ export interface components {
              * Text
              * @default null
              */
-            text: string | null;
+            text?: string | null;
         };
         /**
          * PrizePool
@@ -10480,7 +10480,7 @@ export interface components {
              * Amount
              * @default null
              */
-            amount: number | null;
+            amount?: number | null;
             /**
              * Currency
              * @enum {string}
@@ -11281,7 +11281,7 @@ export interface components {
              * Parent
              * @default null
              */
-            parent: string | null;
+            parent?: string | null;
             /** Role */
             role: string;
         };
@@ -11294,7 +11294,7 @@ export interface components {
              * Dimension
              * @default null
              */
-            dimension: string | null;
+            dimension?: string | null;
             /** Draft Rounds */
             draft_rounds: number;
             /** Flex Slots */
@@ -11309,7 +11309,7 @@ export interface components {
              * Source
              * @default null
              */
-            source: ("tournament" | "custom_game" | "workspace" | "preset") | null;
+            source?: ("tournament" | "custom_game" | "workspace" | "preset") | null;
             /** Team Size */
             team_size: number;
         };
@@ -11500,7 +11500,7 @@ export interface components {
              * Display Name
              * @default null
              */
-            display_name: string | null;
+            display_name?: string | null;
             /** Id */
             id: number;
             /**
@@ -11519,7 +11519,7 @@ export interface components {
              * Url
              * @default null
              */
-            url: string | null;
+            url?: string | null;
             /** User Id */
             user_id: number;
             /** Username */
@@ -11550,17 +11550,17 @@ export interface components {
              * Final
              * @default null
              */
-            final: number | null;
+            final?: number | null;
             /**
              * Swiss Eliminate
              * @default null
              */
-            swiss_eliminate: number | null;
+            swiss_eliminate?: number | null;
             /**
              * Swiss Qualify
              * @default null
              */
-            swiss_qualify: number | null;
+            swiss_qualify?: number | null;
         };
         /** StageItemInputRead */
         "tournament.StageItemInputRead": {
@@ -11575,11 +11575,11 @@ export interface components {
             /** Slot */
             slot: number;
             /** Source Result Id */
-            source_result_id: number | null;
+            source_result_id?: number | null;
             /** Stage Item Id */
             stage_item_id: number;
             /** Team Id */
-            team_id: number | null;
+            team_id?: number | null;
         };
         /**
          * StageItemInputType
@@ -11633,12 +11633,12 @@ export interface components {
              * Challonge Id
              * @default null
              */
-            challonge_id: number | null;
+            challonge_id?: number | null;
             /**
              * Challonge Slug
              * @default null
              */
-            challonge_slug: string | null;
+            challonge_slug?: string | null;
             /**
              * De Grand Final Type
              * @default no_reset
@@ -11646,7 +11646,7 @@ export interface components {
              */
             de_grand_final_type: "no_reset" | "with_reset";
             /** Description */
-            description: string | null;
+            description?: string | null;
             /**
              * Has Custom Bracket
              * @default false
@@ -11675,31 +11675,31 @@ export interface components {
              * Node Id
              * @default null
              */
-            node_id: number | null;
+            node_id?: number | null;
             /** Order */
             order: number;
             /** @default null */
-            pairing_mode: components["schemas"]["tournament.StagePairingMode"] | null;
+            pairing_mode?: components["schemas"]["tournament.StagePairingMode"] | null;
             /**
              * Playoff Team Count
              * @default null
              */
-            playoff_team_count: number | null;
+            playoff_team_count?: number | null;
             /**
              * Rank Loss Delta
              * @default null
              */
-            rank_loss_delta: number | null;
+            rank_loss_delta?: number | null;
             /**
              * Rank Win Delta
              * @default null
              */
-            rank_win_delta: number | null;
+            rank_win_delta?: number | null;
             /**
              * Ranking Preset
              * @default null
              */
-            ranking_preset: string | null;
+            ranking_preset?: string | null;
             /** Round Schedule */
             round_schedule: {
                 [key: string]: string;
@@ -11713,22 +11713,22 @@ export interface components {
             seed_ranking: "slot" | "source" | "avg_sr" | "total_sr" | "random" | "cross" | "snake";
             stage_type: components["schemas"]["tournament.StageType"];
             /** @default null */
-            status: components["schemas"]["tournament.FlowNodeStatus"] | null;
+            status?: components["schemas"]["tournament.FlowNodeStatus"] | null;
             /**
              * Swiss Bye Points
              * @default null
              */
-            swiss_bye_points: number | null;
+            swiss_bye_points?: number | null;
             /**
              * Swiss Eliminate Losses
              * @default null
              */
-            swiss_eliminate_losses: number | null;
+            swiss_eliminate_losses?: number | null;
             /**
              * Swiss Qualify Wins
              * @default null
              */
-            swiss_qualify_wins: number | null;
+            swiss_qualify_wins?: number | null;
             /**
              * Third Place Match
              * @default false
@@ -11738,7 +11738,7 @@ export interface components {
              * Tiebreak Order
              * @default null
              */
-            tiebreak_order: string[] | null;
+            tiebreak_order?: string[] | null;
             /** Tournament Id */
             tournament_id: number;
         };
@@ -11754,37 +11754,37 @@ export interface components {
              * Columns
              * @default null
              */
-            columns: components["schemas"]["tournament.ScoringColumnRead"][] | null;
+            columns?: components["schemas"]["tournament.ScoringColumnRead"][] | null;
             /**
              * Draw
              * @default null
              */
-            draw: number | null;
+            draw?: number | null;
             /**
              * Formula
              * @default null
              */
-            formula: string | null;
+            formula?: string | null;
             /**
              * Loss
              * @default null
              */
-            loss: number | null;
+            loss?: number | null;
             /**
              * Placement Points
              * @default null
              */
-            placement_points: number[] | null;
+            placement_points?: number[] | null;
             /**
              * Preset
              * @default null
              */
-            preset: ("wins" | "points") | null;
+            preset?: ("wins" | "points") | null;
             /**
              * Win
              * @default null
              */
-            win: number | null;
+            win?: number | null;
         };
         /** StageSummaryRead */
         "tournament.StageSummaryRead": {
@@ -11793,12 +11793,12 @@ export interface components {
              * Challonge Id
              * @default null
              */
-            challonge_id: number | null;
+            challonge_id?: number | null;
             /**
              * Challonge Slug
              * @default null
              */
-            challonge_slug: string | null;
+            challonge_slug?: string | null;
             /**
              * De Grand Final Type
              * @default no_reset
@@ -11806,7 +11806,7 @@ export interface components {
              */
             de_grand_final_type: "no_reset" | "with_reset";
             /** Description */
-            description: string | null;
+            description?: string | null;
             /**
              * Has Custom Bracket
              * @default false
@@ -11830,31 +11830,31 @@ export interface components {
              * Node Id
              * @default null
              */
-            node_id: number | null;
+            node_id?: number | null;
             /** Order */
             order: number;
             /** @default null */
-            pairing_mode: components["schemas"]["tournament.StagePairingMode"] | null;
+            pairing_mode?: components["schemas"]["tournament.StagePairingMode"] | null;
             /**
              * Playoff Team Count
              * @default null
              */
-            playoff_team_count: number | null;
+            playoff_team_count?: number | null;
             /**
              * Rank Loss Delta
              * @default null
              */
-            rank_loss_delta: number | null;
+            rank_loss_delta?: number | null;
             /**
              * Rank Win Delta
              * @default null
              */
-            rank_win_delta: number | null;
+            rank_win_delta?: number | null;
             /**
              * Ranking Preset
              * @default null
              */
-            ranking_preset: string | null;
+            ranking_preset?: string | null;
             /** Round Schedule */
             round_schedule: {
                 [key: string]: string;
@@ -11868,22 +11868,22 @@ export interface components {
             seed_ranking: "slot" | "source" | "avg_sr" | "total_sr" | "random" | "cross" | "snake";
             stage_type: components["schemas"]["tournament.StageType"];
             /** @default null */
-            status: components["schemas"]["tournament.FlowNodeStatus"] | null;
+            status?: components["schemas"]["tournament.FlowNodeStatus"] | null;
             /**
              * Swiss Bye Points
              * @default null
              */
-            swiss_bye_points: number | null;
+            swiss_bye_points?: number | null;
             /**
              * Swiss Eliminate Losses
              * @default null
              */
-            swiss_eliminate_losses: number | null;
+            swiss_eliminate_losses?: number | null;
             /**
              * Swiss Qualify Wins
              * @default null
              */
-            swiss_qualify_wins: number | null;
+            swiss_qualify_wins?: number | null;
             /**
              * Third Place Match
              * @default false
@@ -11893,7 +11893,7 @@ export interface components {
              * Tiebreak Order
              * @default null
              */
-            tiebreak_order: string[] | null;
+            tiebreak_order?: string[] | null;
             /** Tournament Id */
             tournament_id: number;
         };
@@ -11905,7 +11905,7 @@ export interface components {
         /** StandingRead */
         "tournament.StandingRead": {
             /** Buchholz */
-            buchholz: number | null;
+            buchholz?: number | null;
             /**
              * Bye Rounds
              * @default []
@@ -11917,7 +11917,7 @@ export interface components {
              * Full Buchholz
              * @default null
              */
-            full_buchholz: number | null;
+            full_buchholz?: number | null;
             /** Id */
             id: number;
             /**
@@ -11941,66 +11941,66 @@ export interface components {
              * Progressive Rounds
              * @default null
              */
-            progressive_rounds: {
+            progressive_rounds?: {
                 [key: string]: number;
             } | null;
             /**
              * Ranking Context
              * @default null
              */
-            ranking_context: {
+            ranking_context?: {
                 [key: string]: string | number | null;
             } | null;
             /**
              * Score Differential
              * @default null
              */
-            score_differential: number | null;
+            score_differential?: number | null;
             /**
              * Source Rule Profile
              * @default null
              */
-            source_rule_profile: string | null;
-            stage: components["schemas"]["tournament.StageSummaryRead"] | null;
+            source_rule_profile?: string | null;
+            stage?: components["schemas"]["tournament.StageSummaryRead"] | null;
             /**
              * Stage Id
              * @default null
              */
-            stage_id: number | null;
-            stage_item: components["schemas"]["tournament.StageItemSummaryRead"] | null;
+            stage_id?: number | null;
+            stage_item?: components["schemas"]["tournament.StageItemSummaryRead"] | null;
             /**
              * Stage Item Id
              * @default null
              */
-            stage_item_id: number | null;
+            stage_item_id?: number | null;
             /**
              * Swiss Status
              * @default null
              */
-            swiss_status: ("qualified" | "eliminated") | null;
+            swiss_status?: ("qualified" | "eliminated") | null;
             /** Tb */
-            tb: number | null;
+            tb?: number | null;
             /**
              * Tb Metrics
              * @default null
              */
-            tb_metrics: {
+            tb_metrics?: {
                 [key: string]: number | null;
             } | null;
-            team: components["schemas"]["tournament.TeamRead"] | null;
+            team?: components["schemas"]["tournament.TeamRead"] | null;
             /** Team Id */
             team_id: number;
             /**
              * Tie Group
              * @default null
              */
-            tie_group: number | null;
+            tie_group?: number | null;
             /**
              * Tiebreak Order
              * @default null
              */
-            tiebreak_order: string[] | null;
-            tournament: components["schemas"]["tournament.TournamentRead"] | null;
+            tiebreak_order?: string[] | null;
+            tournament?: components["schemas"]["tournament.TournamentRead"] | null;
             /** Tournament Id */
             tournament_id: number;
             /** Win */
@@ -12133,26 +12133,26 @@ export interface components {
         "tournament.TeamRead": {
             /** Avg Sr */
             avg_sr: number;
-            captain: components["schemas"]["tournament.UserRead"] | null;
+            captain?: components["schemas"]["tournament.UserRead"] | null;
             /** Captain Id */
-            captain_id: number | null;
-            group: components["schemas"]["tournament.TeamGroupRead"] | null;
+            captain_id?: number | null;
+            group?: components["schemas"]["tournament.TeamGroupRead"] | null;
             /** Id */
             id: number;
             /**
              * Image Url
              * @default null
              */
-            image_url: string | null;
+            image_url?: string | null;
             /** Name */
             name: string;
             /** Placement */
-            placement: number | null;
+            placement?: number | null;
             /** Players */
             players: components["schemas"]["tournament.PlayerRead"][];
             /** Total Sr */
             total_sr: number;
-            tournament: components["schemas"]["tournament.TournamentRead"] | null;
+            tournament?: components["schemas"]["tournament.TournamentRead"] | null;
             /** Tournament Id */
             tournament_id: number;
         };
@@ -12258,7 +12258,7 @@ export interface components {
             /** Schedule */
             schedule: components["schemas"]["tournament.FlowNodeScheduleEntry"][];
             /** Stage Id */
-            stage_id: number | null;
+            stage_id?: number | null;
             status: components["schemas"]["tournament.FlowNodeStatus"];
         };
         /** TournamentLinkRead */
@@ -12273,7 +12273,7 @@ export interface components {
              */
             kind: "discord" | "stream" | "vod" | "bracket" | "rules" | "other";
             /** Label */
-            label: string | null;
+            label?: string | null;
             /** Sort Order */
             sort_order: number;
             /** Tournament Id */
@@ -12341,16 +12341,16 @@ export interface components {
              */
             auto_transitions_enabled: boolean;
             /** Challonge Id */
-            challonge_id: number | null;
+            challonge_id?: number | null;
             /** Challonge Slug */
-            challonge_slug: string | null;
+            challonge_slug?: string | null;
             /**
              * Cover Image Url
              * @default null
              */
-            cover_image_url: string | null;
+            cover_image_url?: string | null;
             /** Description */
-            description: string | null;
+            description?: string | null;
             /** Discipline */
             discipline: string;
             /**
@@ -12364,9 +12364,9 @@ export interface components {
              */
             discord_dms_enabled: boolean;
             /** @default null */
-            division_grid_version: components["schemas"]["tournament.DivisionGridVersionRead"] | null;
+            division_grid_version?: components["schemas"]["tournament.DivisionGridVersionRead"] | null;
             /** Division Grid Version Id */
-            division_grid_version_id: number | null;
+            division_grid_version_id?: number | null;
             /**
              * End Date
              * Format: date-time
@@ -12381,7 +12381,7 @@ export interface components {
              * Has Player Stats
              * @default null
              */
-            has_player_stats: boolean | null;
+            has_player_stats?: boolean | null;
             /** Id */
             id: number;
             /**
@@ -12405,7 +12405,7 @@ export interface components {
              * Logo Url
              * @default null
              */
-            logo_url: string | null;
+            logo_url?: string | null;
             /**
              * Logs Official
              * @default false
@@ -12414,36 +12414,36 @@ export interface components {
             /** Name */
             name: string;
             /** Participants Count */
-            participants_count: number | null;
+            participants_count?: number | null;
             /**
              * Pov Stream Delay S
              * @default 0
              */
             pov_stream_delay_s: number;
             /** @default null */
-            prize_pool: components["schemas"]["tournament.PrizePool"] | null;
+            prize_pool?: components["schemas"]["tournament.PrizePool"] | null;
             /**
              * Registrations Count
              * @default null
              */
-            registrations_count: number | null;
+            registrations_count?: number | null;
             /**
              * Roster Locked By Draft
              * @default null
              */
-            roster_locked_by_draft: boolean | null;
+            roster_locked_by_draft?: boolean | null;
             /**
              * Roster Locked By Teams
              * @default null
              */
-            roster_locked_by_teams: boolean | null;
+            roster_locked_by_teams?: boolean | null;
             /** @default null */
-            roster_shape: components["schemas"]["tournament.RosterShapeRead"] | null;
+            roster_shape?: components["schemas"]["tournament.RosterShapeRead"] | null;
             /**
              * Rules
              * @default null
              */
-            rules: string | null;
+            rules?: string | null;
             /** Slug */
             slug: string;
             /**
@@ -12466,7 +12466,7 @@ export interface components {
              * Teams Count
              * @default null
              */
-            teams_count: number | null;
+            teams_count?: number | null;
             /** Workspace Id */
             workspace_id: number;
         };
@@ -12475,9 +12475,9 @@ export interface components {
             /** Id */
             id: number;
             /** Label */
-            label: string | null;
+            label?: string | null;
             /** Logo Url */
-            logo_url: string | null;
+            logo_url?: string | null;
             /** Name */
             name: string;
             /** Sort Order */
@@ -12485,7 +12485,7 @@ export interface components {
             /** Tournament Id */
             tournament_id: number;
             /** Url */
-            url: string | null;
+            url?: string | null;
         };
         /** TournamentStatistics */
         "tournament.TournamentStatistics": {
@@ -13656,7 +13656,7 @@ export interface components {
         /** TeamFormatWrite */
         "app.TeamFormatWrite": {
             /** Dimensions */
-            dimensions?: components["schemas"]["app.FormatDimensionWire"][];
+            dimensions?: components["schemas"]["app.FormatDimensionWireInput"][];
             /** Name */
             name: string;
             /**
@@ -13665,7 +13665,7 @@ export interface components {
              */
             preset_code?: string | null;
             /** Rules */
-            rules?: components["schemas"]["app.FormatRuleWire"][];
+            rules?: components["schemas"]["app.FormatRuleWireInput"][];
             /** Starter Max */
             starter_max: number;
             /** Starter Min */
@@ -13714,7 +13714,7 @@ export interface components {
         /** UserMergeExecuteRequest */
         "app.UserMergeExecuteRequest": {
             /** @default null */
-            auth_policy?: components["schemas"]["app.AuthMergePolicy"] | null;
+            auth_policy?: components["schemas"]["app.AuthMergePolicyInput"] | null;
             /**
              * Confirm Auth Changes
              * @default false
@@ -13820,7 +13820,7 @@ export interface components {
         /** UserMergePreviewRequest */
         "app.UserMergePreviewRequest": {
             /** @default null */
-            auth_policy?: components["schemas"]["app.AuthMergePolicy"] | null;
+            auth_policy?: components["schemas"]["app.AuthMergePolicyInput"] | null;
             /**
              * Request Id
              * @default null
@@ -15201,7 +15201,7 @@ export interface components {
              * Roles
              * @default null
              */
-            roles?: components["schemas"]["balancer.RoleRef"][] | null;
+            roles?: components["schemas"]["balancer.RoleRefInput"][] | null;
         };
         /** CustomGamePlayerRead */
         "balancer.CustomGamePlayerRead": {
@@ -15588,7 +15588,7 @@ export interface components {
              * Roles
              * @default null
              */
-            roles?: components["schemas"]["balancer.RoleRef"][] | null;
+            roles?: components["schemas"]["balancer.RoleRefInput"][] | null;
         };
         /** CustomGameSettingsRead */
         "balancer.CustomGameSettingsRead": {
@@ -16042,7 +16042,7 @@ export interface components {
              * @description Per game (discipline code): how a new mix of that game forms its teams -- 'balance' (the solver) or 'draft' (captains pick) -- and the draft's pick clock in seconds (10..600). A game left out starts with the balancer and 30 seconds.
              */
             formation_defaults: {
-                [key: string]: components["schemas"]["balancer.MixFormationDefault"];
+                [key: string]: components["schemas"]["balancer.MixFormationDefaultInput"];
             };
             /**
              * Hero Ban Presets
@@ -16062,7 +16062,7 @@ export interface components {
              */
             mix_comfort_tilt: number | null;
             /** @description Soft rules of the mix engine (Deadlock lane matchup); null keeps every rule's default. */
-            mix_rules: components["schemas"]["balancer.MixRules"] | null;
+            mix_rules: components["schemas"]["balancer.MixRulesInput"] | null;
             open_slot_settings: components["schemas"]["balancer.MixRoleSettings"] | null;
             /**
              * Points By Discipline
@@ -18617,7 +18617,7 @@ export interface components {
         };
         /** CastStyleCreate */
         "stream.CastStyleCreate": {
-            document: components["schemas"]["stream.CastStyleDocument"];
+            document: components["schemas"]["stream.CastStyleDocumentInput"];
             /** Name */
             name: string;
         };
@@ -18642,7 +18642,7 @@ export interface components {
         /** CastStyleUpdate */
         "stream.CastStyleUpdate": {
             /** @default null */
-            document?: components["schemas"]["stream.CastStyleDocument"] | null;
+            document?: components["schemas"]["stream.CastStyleDocumentInput"] | null;
             /**
              * Name
              * @default null
@@ -19917,7 +19917,7 @@ export interface components {
              * @default null
              */
             rank_value?: number | null;
-            role: components["schemas"]["tournament.RoleRef"];
+            role: components["schemas"]["tournament.RoleRefInput"];
             /**
              * Top Characters
              * @default null
@@ -20110,7 +20110,7 @@ export interface components {
             rank_value: number;
             /** Registration Id */
             registration_id: number;
-            role: components["schemas"]["tournament.RoleRef"];
+            role: components["schemas"]["tournament.RoleRefInput"];
         };
         /** BalancerRegistrationUpdateRequest */
         "tournament.BalancerRegistrationUpdateRequest": {
@@ -21034,7 +21034,7 @@ export interface components {
         };
         /** DivisionGridPortableImportRequest */
         "tournament.DivisionGridPortableImportRequest": {
-            document: components["schemas"]["tournament.DivisionGridPortableDocument"];
+            document: components["schemas"]["tournament.DivisionGridPortableDocumentInput"];
             /**
              * Mode
              * @default library
@@ -21178,7 +21178,7 @@ export interface components {
              */
             name?: string | null;
             /** Tiers */
-            tiers: components["schemas"]["tournament.DivisionGridTierWrite"][];
+            tiers: components["schemas"]["tournament.DivisionGridTierWriteInput"][];
         };
         /** DivisionGridSaveResult */
         "tournament.DivisionGridSaveResult": {
@@ -21252,7 +21252,7 @@ export interface components {
             /** Label */
             label: string;
             /** Tiers */
-            tiers: components["schemas"]["tournament.DivisionGridTierWrite"][];
+            tiers: components["schemas"]["tournament.DivisionGridTierWriteInput"][];
         };
         /** DivisionGridVersionUpdate */
         "tournament.DivisionGridVersionUpdate": {
@@ -21265,7 +21265,7 @@ export interface components {
              * Tiers
              * @default null
              */
-            tiers?: components["schemas"]["tournament.DivisionGridTierWrite"][] | null;
+            tiers?: components["schemas"]["tournament.DivisionGridTierWriteInput"][] | null;
         };
         /** EncounterCreate */
         "tournament.EncounterCreate": {
@@ -21807,7 +21807,7 @@ export interface components {
              */
             only_if_unscheduled?: boolean;
             /** Schedule */
-            schedule: components["schemas"]["tournament.FlowNodeScheduleEntry"][];
+            schedule: components["schemas"]["tournament.FlowNodeScheduleEntryInput"][];
         };
         /** FlowNodeTransition */
         "tournament.FlowNodeTransition": {
@@ -22235,10 +22235,10 @@ export interface components {
         "tournament.MatchReportFormUpsert": {
             /** Built In Fields */
             built_in_fields?: {
-                [key: string]: components["schemas"]["tournament.ReportBuiltInFieldConfig"];
+                [key: string]: components["schemas"]["tournament.ReportBuiltInFieldConfigInput"];
             };
             /** Custom Fields */
-            custom_fields?: components["schemas"]["tournament.ReportCustomFieldDefinition"][];
+            custom_fields?: components["schemas"]["tournament.ReportCustomFieldDefinitionInput"][];
         };
         /**
          * MatchTeamFactIn
@@ -22649,7 +22649,7 @@ export interface components {
              */
             related_player_id?: number | null;
             /** @default null */
-            role?: components["schemas"]["tournament.RoleRef"] | null;
+            role?: components["schemas"]["tournament.RoleRefInput"] | null;
             /** Team Id */
             team_id: number;
             /** Tournament Id */
@@ -22838,7 +22838,7 @@ export interface components {
              */
             related_player_id?: number | null;
             /** @default null */
-            role?: components["schemas"]["tournament.RoleRef"] | null;
+            role?: components["schemas"]["tournament.RoleRefInput"] | null;
         };
         /**
          * PregameGamesSummary
@@ -23184,13 +23184,13 @@ export interface components {
              * @default null
              */
             discipline?: string | null;
-            form_schema: components["schemas"]["tournament.FormSchema"];
+            form_schema: components["schemas"]["tournament.FormSchemaInput"];
             /** Name */
             name: string;
         };
         /** RegistrationFormUpsert */
         "tournament.RegistrationFormUpsert": {
-            form_schema: components["schemas"]["tournament.FormSchema"];
+            form_schema: components["schemas"]["tournament.FormSchemaInput"];
             /**
              * Hide Registrations
              * @default false
@@ -23618,7 +23618,7 @@ export interface components {
         };
         /** StageCreate */
         "tournament.StageCreate": {
-            best_of?: components["schemas"]["tournament.StageBestOf"];
+            best_of?: components["schemas"]["tournament.StageBestOfInput"];
             /**
              * Challonge Id
              * @default null
@@ -23852,7 +23852,7 @@ export interface components {
          *     so that an explicit ``null`` is refused instead of written.
          */
         "tournament.StageUpdate": {
-            best_of?: components["schemas"]["tournament.StageBestOf"];
+            best_of?: components["schemas"]["tournament.StageBestOfInput"];
             /**
              * De Grand Final Type
              * @default no_reset
@@ -24231,7 +24231,7 @@ export interface components {
         /** TeamFormatWrite */
         "tournament.TeamFormatWrite": {
             /** Dimensions */
-            dimensions?: components["schemas"]["tournament.FormatDimensionWire"][];
+            dimensions?: components["schemas"]["tournament.FormatDimensionWireInput"][];
             /** Name */
             name: string;
             /**
@@ -24240,7 +24240,7 @@ export interface components {
              */
             preset_code?: string | null;
             /** Rules */
-            rules?: components["schemas"]["tournament.FormatRuleWire"][];
+            rules?: components["schemas"]["tournament.FormatRuleWireInput"][];
             /** Starter Max */
             starter_max: number;
             /** Starter Min */
@@ -24743,7 +24743,7 @@ export interface components {
              */
             pov_stream_delay_s?: number | null;
             /** @default null */
-            prize_pool?: components["schemas"]["tournament.PrizePool"] | null;
+            prize_pool?: components["schemas"]["tournament.PrizePoolInput"] | null;
             /**
              * Rules
              * @default null
@@ -24888,6 +24888,1898 @@ export interface components {
             requirement?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * MixRules
+         * @description The mix engine's soft rules, one field per rule kind.
+         */
+        "balancer.MixRulesInput": {
+            lane_matchup?: components["schemas"]["balancer.LaneMatchupRuleInput"];
+        };
+        /**
+         * LaneMatchupRule
+         * @description Seat a format's lanes so lane opponents match in strength (``mix.rs`` ``lane_matchup``).
+         *
+         *     Applies only to a format whose preset declares ``lanes`` (Deadlock 6v6).
+         */
+        "balancer.LaneMatchupRuleInput": {
+            /**
+             * Cohesion Weight
+             * @description Penalty per rating point between the players of one lane: strong lane with strong.
+             * @default 0.25
+             */
+            cohesion_weight?: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled?: boolean;
+            /**
+             * Weight
+             * @description Penalty per rating point between lane opponents, each lane compared strongest to strongest.
+             * @default 0.5
+             */
+            weight?: number;
+        };
+        /**
+         * RoleRef
+         * @description ``role`` is the leaf an assignment names; ``parent`` is derived and ignored on input.
+         */
+        "balancer.RoleRefInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Parent
+             * @default null
+             */
+            parent?: string | null;
+            /** Role */
+            role: string;
+        };
+        /**
+         * EncounterFiltersRead
+         * @description A saved view's whole filter state; applying one replaces the page's filters.
+         */
+        "tournament.EncounterFiltersReadInput": {
+            /**
+             * Best Of
+             * @default null
+             */
+            best_of?: number | null;
+            /**
+             * Closeness Max
+             * @default null
+             */
+            closeness_max?: number | null;
+            /**
+             * Closeness Min
+             * @default null
+             */
+            closeness_min?: number | null;
+            /**
+             * Has Logs
+             * @default null
+             */
+            has_logs?: boolean | null;
+            /**
+             * Is Final
+             * @default null
+             */
+            is_final?: boolean | null;
+            /**
+             * Is Upset
+             * @default null
+             */
+            is_upset?: boolean | null;
+            /**
+             * Query
+             * @default
+             */
+            query?: string;
+            /**
+             * Scope
+             * @default all
+             * @enum {string}
+             */
+            scope?: "all" | "my_team";
+            /**
+             * Sort
+             * @default date
+             * @enum {string}
+             */
+            sort?: "date" | "closeness";
+            /**
+             * Stage Id
+             * @default null
+             */
+            stage_id?: number | null;
+            /**
+             * Stage Item Id
+             * @default null
+             */
+            stage_item_id?: number | null;
+            /**
+             * Status
+             * @default null
+             */
+            status?: string | null;
+            /**
+             * Tournament Id
+             * @default null
+             */
+            tournament_id?: number | null;
+        };
+        /**
+         * RoleRef
+         * @description ``role`` is the leaf an assignment names; ``parent`` is derived and ignored on input.
+         */
+        "stats.RoleRefInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Parent
+             * @default null
+             */
+            parent?: string | null;
+            /** Role */
+            role: string;
+        };
+        /**
+         * RoleRef
+         * @description ``role`` is the leaf an assignment names; ``parent`` is derived and ignored on input.
+         */
+        "tournament.RoleRefInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Parent
+             * @default null
+             */
+            parent?: string | null;
+            /** Role */
+            role: string;
+        };
+        /** FormSchema */
+        "tournament.FormSchemaInput": {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version?: 1;
+            /** Sections */
+            sections: components["schemas"]["tournament.FormSectionInput"][];
+        };
+        /** FormSection */
+        "tournament.FormSectionInput": {
+            /**
+             * Description
+             * @default null
+             */
+            description?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["tournament.FormFieldInput"][];
+            /** Key */
+            key: string;
+            /**
+             * Title
+             * @default null
+             */
+            title?: string | null;
+        };
+        /** FormField */
+        "tournament.FormFieldInput": {
+            /**
+             * Editable
+             * @default false
+             */
+            editable?: boolean;
+            /**
+             * Help
+             * @default null
+             */
+            help?: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "builtin" | "text" | "textarea" | "number" | "select" | "multi_select" | "checkbox" | "url" | "date" | "role_ranks";
+            /**
+             * Label
+             * @default null
+             */
+            label?: string | null;
+            /**
+             * Options
+             * @default null
+             */
+            options?: string[] | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Placeholder
+             * @default null
+             */
+            placeholder?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            /** @default null */
+            validation?: components["schemas"]["tournament.FieldValidationInput"] | null;
+            /**
+             * Visibility
+             * @default public
+             * @enum {string}
+             */
+            visibility?: "public" | "organizers";
+            /** @default null */
+            visible_when?: components["schemas"]["tournament.ConditionInput"] | null;
+        };
+        /** FieldValidation */
+        "tournament.FieldValidationInput": {
+            /**
+             * Error Message
+             * @default null
+             */
+            error_message?: string | null;
+            /**
+             * Regex
+             * @default null
+             */
+            regex?: string | null;
+        };
+        /** Condition */
+        "tournament.ConditionInput": {
+            /** Field */
+            field: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "eq" | "neq" | "in" | "truthy";
+            /**
+             * Value
+             * @default null
+             */
+            value?: unknown;
+        };
+        /** FlowNodeScheduleEntry */
+        "tournament.FlowNodeScheduleEntryInput": {
+            /**
+             * Ends At
+             * @default null
+             */
+            ends_at?: string | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "open" | "check_in" | "start";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
+        /**
+         * StageBestOf
+         * @description Series length per encounter: ``final`` (an elimination stage's last round),
+         *     a Swiss decisive match's ``swiss_qualify`` / ``swiss_eliminate`` (the larger
+         *     when it is both), else the round's own ``by_round`` entry, else ``default``.
+         */
+        "tournament.StageBestOfInput": {
+            /** By Round */
+            by_round?: {
+                [key: string]: number;
+            };
+            /**
+             * Default
+             * @default 3
+             */
+            default?: number;
+            /**
+             * Final
+             * @default null
+             */
+            final?: number | null;
+            /**
+             * Swiss Eliminate
+             * @default null
+             */
+            swiss_eliminate?: number | null;
+            /**
+             * Swiss Qualify
+             * @default null
+             */
+            swiss_qualify?: number | null;
+        };
+        /** BracketTemplate */
+        "tournament.BracketTemplateInput": {
+            /** Lower Seeds */
+            lower_seeds: number;
+            /** Matches */
+            matches: components["schemas"]["tournament.TemplateMatchInput"][];
+            /** Upper Seeds */
+            upper_seeds: number;
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** TemplateMatch */
+        "tournament.TemplateMatchInput": {
+            /** Id */
+            id: number;
+            /** Round */
+            round: number;
+            /** Slots */
+            slots: components["schemas"]["tournament.TemplateSlotInput"][];
+        };
+        /** TemplateSlot */
+        "tournament.TemplateSlotInput": {
+            /**
+             * Seed
+             * @default null
+             */
+            seed?: string | null;
+            /** Slot */
+            slot: number;
+            /**
+             * Source Match
+             * @default null
+             */
+            source_match?: number | null;
+            /**
+             * Source Position
+             * @default null
+             */
+            source_position?: number | null;
+        };
+        /**
+         * PrizePool
+         * @description A tournament's prize pool: a total, a split by place, or both.
+         *
+         *     The total is the organizer's own number, never the sum of the places: a pool
+         *     is announced before it is split, so the two may disagree.
+         */
+        "tournament.PrizePoolInput": {
+            /**
+             * Amount
+             * @default null
+             */
+            amount?: number | null;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "RUB" | "USD" | "EUR" | "KZT" | "BYN" | "UAH";
+            /**
+             * Places
+             * @default []
+             */
+            places?: components["schemas"]["tournament.PrizePlaceInput"][];
+        };
+        /**
+         * PrizePlace
+         * @description What one place, or each place of a range (``5``-``8``), wins: money, a described prize or both.
+         */
+        "tournament.PrizePlaceInput": {
+            /**
+             * Amount
+             * @default null
+             */
+            amount?: number | null;
+            /** Place From */
+            place_from: number;
+            /** Place To */
+            place_to: number;
+            /**
+             * Text
+             * @default null
+             */
+            text?: string | null;
+        };
+        /** ReportBuiltInFieldConfig */
+        "tournament.ReportBuiltInFieldConfigInput": {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled?: boolean;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+        };
+        /** ReportCustomFieldDefinition */
+        "tournament.ReportCustomFieldDefinitionInput": {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Placeholder
+             * @default null
+             */
+            placeholder?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            /**
+             * Type
+             * @default text
+             * @constant
+             */
+            type?: "text";
+        };
+        /** FormatDimensionWire */
+        "tournament.FormatDimensionWireInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "informational" | "preference" | "enforced";
+            /**
+             * Player Max Assignments
+             * @default null
+             */
+            player_max_assignments?: number | null;
+            /**
+             * Player Min Assignments
+             * @default null
+             */
+            player_min_assignments?: number | null;
+        };
+        /** FormatRuleWire */
+        "tournament.FormatRuleWireInput": {
+            /**
+             * Hard Max
+             * @default null
+             */
+            hard_max?: number | null;
+            /**
+             * Hard Min
+             * @default null
+             */
+            hard_min?: number | null;
+            /**
+             * Include Descendants
+             * @default true
+             */
+            include_descendants?: boolean;
+            /**
+             * Recommended Max
+             * @default null
+             */
+            recommended_max?: number | null;
+            /**
+             * Recommended Min
+             * @default null
+             */
+            recommended_min?: number | null;
+            role: components["schemas"]["tournament.RoleRefInput"];
+        };
+        /** VoiceSettings */
+        "tournament.VoiceSettingsInput": {
+            /**
+             * Category Id
+             * @default null
+             */
+            category_id?: string | null;
+            /**
+             * Early Teams
+             * @default false
+             */
+            early_teams?: boolean;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled?: boolean;
+            /**
+             * Private
+             * @default false
+             */
+            private?: boolean;
+            /** Staff Role Ids */
+            staff_role_ids?: string[];
+        };
+        /** AuthMergePolicy */
+        "app.AuthMergePolicyInput": {
+            /** Conflict Choices */
+            conflict_choices?: {
+                [key: string]: "source" | "target";
+            };
+            /** Membership Actions */
+            membership_actions?: components["schemas"]["app.AuthMergeMembershipAction"][];
+            /** Oauth Destinations */
+            oauth_destinations?: components["schemas"]["app.AuthMergeOAuthDestination"][];
+            /**
+             * Other Account Action
+             * @default keep
+             * @enum {string}
+             */
+            other_account_action?: "keep" | "delete";
+            /** Surviving Auth User Id */
+            surviving_auth_user_id: number;
+        };
+        /**
+         * MixFormationDefault
+         * @description How a new mix of one game forms its teams (spec §4.3).
+         */
+        "balancer.MixFormationDefaultInput": {
+            /**
+             * Draft Pick Seconds
+             * @default 30
+             */
+            draft_pick_seconds?: number;
+            /**
+             * Team Formation
+             * @default balance
+             * @enum {string}
+             */
+            team_formation?: "balance" | "draft";
+        };
+        /** DivisionGridTierWrite */
+        "tournament.DivisionGridTierWriteInput": {
+            /** Icon Url */
+            icon_url: string;
+            /**
+             * Id
+             * @default null
+             */
+            id?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Native Rank Max
+             * @default null
+             */
+            native_rank_max?: number | null;
+            /**
+             * Native Rank Min
+             * @default null
+             */
+            native_rank_min?: number | null;
+            /** Number */
+            number: number;
+            /** Rank Max */
+            rank_max: number | null;
+            /** Rank Min */
+            rank_min: number;
+            /** Slug */
+            slug: string;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /** DivisionGridPortableDocument */
+        "tournament.DivisionGridPortableDocumentInput": {
+            /**
+             * Description
+             * @default null
+             */
+            description?: string | null;
+            /** Discipline */
+            discipline: string;
+            /** Mappings */
+            mappings?: components["schemas"]["tournament.DivisionGridPortableMappingInput"][];
+            /** Name */
+            name: string;
+            /**
+             * Schema Version
+             * @default division-grid/v2
+             * @constant
+             */
+            schema_version?: "division-grid/v2";
+            /** Slug */
+            slug: string;
+            /** Versions */
+            versions: components["schemas"]["tournament.DivisionGridPortableVersionInput"][];
+        };
+        /** DivisionGridPortableMapping */
+        "tournament.DivisionGridPortableMappingInput": {
+            /** Name */
+            name: string;
+            /** Rules */
+            rules?: components["schemas"]["tournament.DivisionGridPortableMappingRuleInput"][];
+            /** Source Version */
+            source_version: number;
+            /** Target Version */
+            target_version: number;
+        };
+        /** DivisionGridPortableMappingRule */
+        "tournament.DivisionGridPortableMappingRuleInput": {
+            /**
+             * Is Primary
+             * @default false
+             */
+            is_primary?: boolean;
+            /** Source Tier Slug */
+            source_tier_slug: string;
+            /** Target Tier Slug */
+            target_tier_slug: string;
+            /** Weight */
+            weight: number;
+        };
+        /** DivisionGridPortableVersion */
+        "tournament.DivisionGridPortableVersionInput": {
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published";
+            /** Tiers */
+            tiers: components["schemas"]["tournament.DivisionGridTierWriteInput"][];
+            /** Version */
+            version: number;
+        };
+        /** CastStyleDocument */
+        "stream.CastStyleDocumentInput": {
+            colors?: components["schemas"]["stream.CastColorsInput"];
+            /**
+             * Motion
+             * @default true
+             */
+            motion?: boolean;
+            scenes: components["schemas"]["stream.CastScenesInput"];
+            /**
+             * Theme
+             * @default null
+             */
+            theme?: ("sunset" | "poster" | "arena") | null;
+            transition?: components["schemas"]["stream.CastTransitionInput"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /**
+         * CastColors
+         * @description The three colours the shades are made of. ``None`` picks one from the match: a side takes the colour of its
+         *     captain's hero, the event the community's brand colour.
+         */
+        "stream.CastColorsInput": {
+            /**
+             * A
+             * @default null
+             */
+            a?: string | null;
+            /**
+             * B
+             * @default null
+             */
+            b?: string | null;
+            /**
+             * Event
+             * @default null
+             */
+            event?: string | null;
+        };
+        /**
+         * CastScenes
+         * @description ``None`` is drawn as the document's theme has it, and without a theme as the platform's sample has it.
+         */
+        "stream.CastScenesInput": {
+            /** @default null */
+            bans?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            bracket?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            casters?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            draft?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            match?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            pause?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            result?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            rosters?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            soon?: components["schemas"]["stream.CastSceneInput"] | null;
+            /** @default null */
+            teams?: components["schemas"]["stream.CastSceneInput"] | null;
+        };
+        /** CastScene */
+        "stream.CastSceneInput": {
+            /**
+             * Backdrop
+             * @default null
+             */
+            backdrop?: ("sun" | "dusk" | "dots" | "dots-ink" | "dots-paper" | "dots-split" | "beams" | "beams-teams") | null;
+            /**
+             * Background
+             * @default null
+             */
+            background?: string | null;
+            /** Layers */
+            layers: (components["schemas"]["stream.CastTextLayerInput"] | components["schemas"]["stream.CastShapeLayerInput"] | components["schemas"]["stream.CastMediaLayerInput"] | components["schemas"]["stream.CastPictureLayerInput"] | components["schemas"]["stream.CastBansLayerInput"] | components["schemas"]["stream.CastSeriesLayerInput"] | components["schemas"]["stream.CastRosterLayerInput"] | components["schemas"]["stream.CastBoardLayerInput"] | components["schemas"]["stream.CastBracketLayerInput"] | components["schemas"]["stream.CastSponsorsLayerInput"] | components["schemas"]["stream.CastBannerLayerInput"] | components["schemas"]["stream.CastResultLayerInput"] | components["schemas"]["stream.CastMvpLayerInput"] | components["schemas"]["stream.CastPicksLayerInput"] | components["schemas"]["stream.CastCastersLayerInput"] | components["schemas"]["stream.CastTeamsLayerInput"])[];
+        };
+        /**
+         * CastTextLayer
+         * @description A caption. ``{placeholders}`` are filled from the match on air; the list lives in the frontend.
+         */
+        "stream.CastTextLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "text";
+            /** W */
+            w: number;
+            /**
+             * Wrap
+             * @default false
+             */
+            wrap?: boolean;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBox
+         * @description What is behind a layer's content, and the outline the content is cut to.
+         */
+        "stream.CastBoxInput": {
+            /**
+             * Angle
+             * @default 90
+             */
+            angle?: number;
+            /**
+             * Fade
+             * @default none
+             * @enum {string}
+             */
+            fade?: "none" | "left" | "right" | "top" | "bottom";
+            /**
+             * Fade Size
+             * @default 45
+             */
+            fade_size?: number;
+            /**
+             * Fill
+             * @default null
+             */
+            fill?: string | null;
+            /**
+             * Fill To
+             * @default null
+             */
+            fill_to?: string | null;
+            /**
+             * Lean
+             * @default none
+             * @enum {string}
+             */
+            lean?: "none" | "left" | "right" | "both";
+            /**
+             * Mirror
+             * @default false
+             */
+            mirror?: boolean;
+            /**
+             * Radius
+             * @default 0
+             */
+            radius?: number;
+        };
+        /** CastTextStyle */
+        "stream.CastTextStyleInput": {
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align?: "left" | "center" | "right";
+            /**
+             * Color
+             * @default #ffffff
+             */
+            color?: string;
+            /**
+             * Fit
+             * @default shrink
+             * @enum {string}
+             */
+            fit?: "shrink" | "cut";
+            /**
+             * Font
+             * @default onest
+             */
+            font?: string;
+            /**
+             * Glow
+             * @default false
+             */
+            glow?: boolean;
+            /**
+             * Lean
+             * @default false
+             */
+            lean?: boolean;
+            /**
+             * Shadow
+             * @default false
+             */
+            shadow?: boolean;
+            /**
+             * Size
+             * @default 40
+             */
+            size?: number;
+            /**
+             * Spacing
+             * @default 0
+             */
+            spacing?: number;
+            /**
+             * Uppercase
+             * @default false
+             */
+            uppercase?: boolean;
+            /**
+             * Weight
+             * @default 700
+             * @enum {integer}
+             */
+            weight?: 400 | 600 | 700 | 900;
+        };
+        /** CastShapeLayer */
+        "stream.CastShapeLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "shape";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastMediaLayer
+         * @description An uploaded picture or loop.
+         */
+        "stream.CastMediaLayerInput": {
+            /** Asset Id */
+            asset_id: number;
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Fit
+             * @default cover
+             * @enum {string}
+             */
+            fit?: "cover" | "contain";
+            /**
+             * Flip
+             * @default false
+             */
+            flip?: boolean;
+            /**
+             * Focus X
+             * @default 50
+             */
+            focus_x?: number;
+            /**
+             * Focus Y
+             * @default 50
+             */
+            focus_y?: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray?: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "media";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastPictureLayer
+         * @description A picture the platform already has. ``hero_*`` is the captain's most played hero, ``result_map`` the map the
+         *     results are about, ``pick_hero_*`` the two most played heroes of the player just drafted and ``pick_role`` his
+         *     role.
+         */
+        "stream.CastPictureLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Fit
+             * @default cover
+             * @enum {string}
+             */
+            fit?: "cover" | "contain";
+            /**
+             * Flip
+             * @default false
+             */
+            flip?: boolean;
+            /**
+             * Focus X
+             * @default 50
+             */
+            focus_x?: number;
+            /**
+             * Focus Y
+             * @default 50
+             */
+            focus_y?: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray?: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "cover" | "tournament_logo" | "community_logo" | "map" | "hero_a" | "hero_b" | "team_a" | "team_b" | "result_map" | "pick_hero_1" | "pick_hero_2" | "pick_role";
+            /**
+             * Type
+             * @constant
+             */
+            type: "picture";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBansLayer
+         * @description Heroes one side banned on the current map.
+         */
+        "stream.CastBansLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Color
+             * @default a
+             */
+            color?: string;
+            /**
+             * Gap
+             * @default 6
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean?: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "a" | "b";
+            /**
+             * Type
+             * @constant
+             */
+            type: "bans";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastSeriesLayer
+         * @description The series as a strip of maps, each coloured by its winner.
+         */
+        "stream.CastSeriesLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 4
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean?: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "series";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastRosterLayer */
+        "stream.CastRosterLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Captain Color
+             * @default a
+             */
+            captain_color?: string;
+            /**
+             * Gap
+             * @default 6
+             */
+            gap?: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray?: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Look
+             * @default rows
+             * @enum {string}
+             */
+            look?: "rows" | "tiles" | "slants";
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Row
+             * @default null
+             */
+            row?: string | null;
+            /**
+             * Show Heroes
+             * @default true
+             */
+            show_heroes?: boolean;
+            /**
+             * Show Rank
+             * @default true
+             */
+            show_rank?: boolean;
+            /**
+             * Show Role
+             * @default true
+             */
+            show_role?: boolean;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "a" | "b";
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "roster";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBoardLayer
+         * @description Every map of the series with its score and both sides' bans.
+         */
+        "stream.CastBoardLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 10
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean?: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "board";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBracketLayer
+         * @description The stage of the match on air: the site's own bracket, or its table when the stage has no bracket.
+         *
+         *     A table row takes its look from the same fields.
+         */
+        "stream.CastBracketLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Card
+             * @default #14161e
+             */
+            card?: string;
+            /**
+             * Card Asset Id
+             * @default null
+             */
+            card_asset_id?: number | null;
+            /**
+             * Footer
+             * @default true
+             */
+            footer?: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lines
+             * @default #ffffff5c
+             */
+            lines?: string;
+            /**
+             * Live Asset Id
+             * @default null
+             */
+            live_asset_id?: number | null;
+            /**
+             * Live Color
+             * @default #ffffff
+             */
+            live_color?: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Loser Opacity
+             * @default 0.42
+             */
+            loser_opacity?: number;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Paths
+             * @default true
+             */
+            paths?: boolean;
+            /**
+             * Rounds
+             * @default transparent
+             */
+            rounds?: string | null;
+            /**
+             * Rounds Color
+             * @default #ffffff
+             */
+            rounds_color?: string;
+            /**
+             * Score
+             * @default transparent
+             */
+            score?: string;
+            /**
+             * Strip
+             * @default event-soft
+             */
+            strip?: string | null;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "bracket";
+            /** W */
+            w: number;
+            /**
+             * Winner
+             * @default event
+             */
+            winner?: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastSponsorsLayer */
+        "stream.CastSponsorsLayerInput": {
+            /**
+             * Align
+             * @default center
+             * @enum {string}
+             */
+            align?: "left" | "center" | "right";
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 40
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "sponsors";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBannerLayer
+         * @description The plate the caster or the log puts over a scene for a few seconds. Empty the rest of the time.
+         */
+        "stream.CastBannerLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Fill
+             * @default null
+             */
+            fill?: string | null;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "banner";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastResultLayer
+         * @description The players of the last map, the winners first. Without its log, the maps of the series with their scores;
+         *     after the final, the champion's roster.
+         */
+        "stream.CastResultLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 6
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Row
+             * @default #171922
+             */
+            row?: string;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "result";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastMvpLayer
+         * @description The best player of the last map: a portrait and what he did. Nothing without the map's log.
+         */
+        "stream.CastMvpLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Fill
+             * @default null
+             */
+            fill?: string | null;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "mvp";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastPicksLayer
+         * @description The latest picks of the draft, the newest at the top.
+         */
+        "stream.CastPicksLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 8
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Row
+             * @default #171922
+             */
+            row?: string;
+            /**
+             * Rows
+             * @default 5
+             */
+            rows?: number;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "picks";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastCastersLayer
+         * @description Who casts, a frame for each: the avatar until somebody puts a camera over it in OBS.
+         */
+        "stream.CastCastersLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 40
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Look
+             * @default frames
+             * @enum {string}
+             */
+            look?: "frames" | "print" | "slants";
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Row
+             * @default null
+             */
+            row?: string | null;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "casters";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastTeamsLayer
+         * @description Every team of the tournament with its players. What does not fit comes page after page.
+         */
+        "stream.CastTeamsLayerInput": {
+            box?: components["schemas"]["stream.CastBoxInput"];
+            /**
+             * Gap
+             * @default 28
+             */
+            gap?: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked?: boolean;
+            /**
+             * Look
+             * @default cards
+             * @enum {string}
+             */
+            look?: "cards" | "list" | "flags" | "ticker";
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity?: number;
+            /**
+             * Row
+             * @default null
+             */
+            row?: string | null;
+            /**
+             * Row Color
+             * @default #ffffff
+             */
+            row_color?: string;
+            style?: components["schemas"]["stream.CastTextStyleInput"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "teams";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastTransition
+         * @description How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video.
+         */
+        "stream.CastTransitionInput": {
+            /**
+             * Asset Id
+             * @default null
+             */
+            asset_id?: number | null;
+            /**
+             * Switch Ms
+             * @default 750
+             */
+            switch_ms?: number;
+        };
+        /** FormatDimensionWire */
+        "app.FormatDimensionWireInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "informational" | "preference" | "enforced";
+            /**
+             * Player Max Assignments
+             * @default null
+             */
+            player_max_assignments?: number | null;
+            /**
+             * Player Min Assignments
+             * @default null
+             */
+            player_min_assignments?: number | null;
+        };
+        /** FormatRuleWire */
+        "app.FormatRuleWireInput": {
+            /**
+             * Hard Max
+             * @default null
+             */
+            hard_max?: number | null;
+            /**
+             * Hard Min
+             * @default null
+             */
+            hard_min?: number | null;
+            /**
+             * Include Descendants
+             * @default true
+             */
+            include_descendants?: boolean;
+            /**
+             * Recommended Max
+             * @default null
+             */
+            recommended_max?: number | null;
+            /**
+             * Recommended Min
+             * @default null
+             */
+            recommended_min?: number | null;
+            role: components["schemas"]["app.RoleRefInput"];
+        };
+        /**
+         * RoleRef
+         * @description ``role`` is the leaf an assignment names; ``parent`` is derived and ignored on input.
+         */
+        "app.RoleRefInput": {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Parent
+             * @default null
+             */
+            parent?: string | null;
+            /** Role */
+            role: string;
         };
     };
     responses: never;

@@ -97,7 +97,7 @@ export interface ParticipantsPoolProps {
   /** Every registration of the tournament, withdrawn ones included. */
   registrations: readonly Registration[];
   /** Drives which role columns exist; `null` falls back to the declared roles. */
-  rosterShape: RosterShape | null;
+  rosterShape: RosterShape | null | undefined;
   divisionGrid: DivisionGrid;
   heroesMap: Map<string, CatalogEntityChip>;
   /** The owner game's scoped ontology (role names, glyphs, colors); `null` while it loads. */

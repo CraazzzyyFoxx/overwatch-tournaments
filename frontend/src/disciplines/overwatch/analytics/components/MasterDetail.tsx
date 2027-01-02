@@ -36,7 +36,7 @@ interface MasterDetailProps {
   /** The tournament's own role dictionary (its game's metadata), for player role names and glyphs. */
   ontology: RoleOntology;
   /** The tournament's own division grid, which every division here is a number on. */
-  tournamentGrid: DivisionGridVersion | null;
+  tournamentGrid: DivisionGridVersion | null | undefined;
 }
 
 type StandingsView = "list" | "table";

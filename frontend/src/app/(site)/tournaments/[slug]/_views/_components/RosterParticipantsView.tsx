@@ -161,7 +161,7 @@ export function RosterParticipantsView({ tournament }: Readonly<{ tournament: To
       key: "rank",
       label: t("participants.results.rank"),
       numeric: true,
-      sortValue: (row) => row.entry.player.rank,
+      sortValue: (row) => row.entry.player.rank ?? null,
       cell: (row) => (
         <span className="inline-flex items-center justify-end gap-2">
           {row.entry.player.rank != null ? format.number(row.entry.player.rank) : "—"}
@@ -181,7 +181,7 @@ export function RosterParticipantsView({ tournament }: Readonly<{ tournament: To
       label: t("participants.results.team"),
       ascendingFirst: true,
       sortValue: (row) =>
-        finished ? row.entry.team.placement : row.entry.team.name.toLowerCase(),
+        finished ? (row.entry.team.placement ?? null) : row.entry.team.name.toLowerCase(),
       cell: (row) => (
         <span className="flex min-w-0 items-center gap-2">
           {finished ? <PlaceBadge place={row.entry.team.placement} /> : null}

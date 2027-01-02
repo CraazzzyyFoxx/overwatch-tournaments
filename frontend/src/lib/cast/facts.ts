@@ -106,7 +106,7 @@ function seriesOf(teamId: number, encounters: Encounter[]): Series[] {
       won: getEncounterWinner(match) === own.slot,
       own: own.score,
       other: other.score,
-      opponent: { id: other.team_id, name: seatTeam(other)?.name ?? other.name }
+      opponent: { id: other.team_id ?? null, name: seatTeam(other)?.name ?? other.name }
     };
   });
 }
@@ -311,7 +311,7 @@ function playerFacts(
 /** What to say about a match: the most unusual first, not all of it about one player or one team. */
 export function castFacts(source: FactSource, roundLabel: BracketRoundLabelFormatter, t: FactTranslator): CastFact[] {
   const [one, two] = duelSeats(source.match.teams).map((seat) =>
-    seat && seat.team_id !== null ? { id: seat.team_id, name: seatTeam(seat)?.name ?? seat.name } : null
+    seat && seat.team_id != null ? { id: seat.team_id, name: seatTeam(seat)?.name ?? seat.name } : null
   );
   if (!one || !two) return [];
 

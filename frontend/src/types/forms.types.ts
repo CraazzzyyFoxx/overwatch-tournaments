@@ -1,4 +1,4 @@
-import type { Schema, Written } from "@/types/api";
+import type { Schema } from "@/types/api";
 
 /**
  * The registration form schema, mirroring `backend/shared/domain/forms/schema.py`.
@@ -18,17 +18,12 @@ export type Visibility = Schema<"tournament.FormField">["visibility"];
 /** `visible_when`: show this field only while the condition holds. Evaluated
  *  against the RAW answers, client- and server-side, with identical semantics
  *  (`lib/forms/visible-when.ts` mirrors `validate.py::evaluate_condition`). */
-export type Condition = Written<Schema<"tournament.Condition">, "field" | "op">;
+export type Condition = Schema<"tournament.ConditionInput">;
 
-export type FormField = Written<
-  Omit<Schema<"tournament.FormField">, "validation" | "visible_when">,
-  "key" | "kind" | "required" | "visibility" | "params"
-> & {
-  validation?: Partial<Schema<"tournament.FieldValidation">> | null;
-  visible_when?: Condition | null;
-};
+export type FormField = Schema<"tournament.FormFieldInput"> &
+  Pick<Schema<"tournament.FormField">, "required" | "visibility" | "params">;
 
-export type FormSection = Written<Omit<Schema<"tournament.FormSection">, "fields">, "key"> & { fields: FormField[] };
+export type FormSection = Omit<Schema<"tournament.FormSectionInput">, "fields"> & { fields: FormField[] };
 
 export type FormSchema = Omit<Schema<"tournament.FormSchema">, "sections"> & { sections: FormSection[] };
 

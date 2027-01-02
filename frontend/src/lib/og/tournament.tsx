@@ -213,7 +213,7 @@ async function participants(tournament: Tournament, ids: number[]): Promise<Part
       found.set(player.user_id, {
         id: player.user_id,
         name: player.display.name,
-        canonical: player.display.canonical
+        canonical: player.display.canonical ?? null
       });
     }
   }
@@ -226,7 +226,7 @@ async function participants(tournament: Tournament, ids: number[]): Promise<Part
       found.set(entry.user_id, {
         id: entry.user_id,
         name: entry.display.name,
-        canonical: entry.display.canonical
+        canonical: entry.display.canonical ?? null
       });
     }
   }

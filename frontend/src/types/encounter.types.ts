@@ -30,12 +30,14 @@ export type EncounterSummary = Schema<"tournament.EncounterSummaryRead">;
 
 /**
  * A series as the encounter reads serve it. They answer only for a tournament's series, so `tournament_id` is never
- * null here; a match can name a mix's (`MatchEncounter`). `tournament` is null unless the read asked for it.
+ * null here; a match can name a mix's (`MatchEncounter`). `tournament` is absent unless the read asked for it.
  */
-export type Encounter = Narrow<
+export type Encounter = MatchEncounter & { tournament_id: number };
+
+/** The series a match belongs to: a mix's has no tournament. */
+export type MatchEncounter = Narrow<
   Schema<"tournament.EncounterRead">,
   {
-    tournament_id: number;
     result_status: EncounterResultStatus;
     result_source: EncounterResultSource | null;
     matches: Match[];
@@ -45,9 +47,6 @@ export type Encounter = Narrow<
     stage: StageSummary | null;
   }
 >;
-
-/** The series a match belongs to: a mix's has no tournament. */
-export type MatchEncounter = Omit<Encounter, "tournament_id"> & { tournament_id: number | null };
 
 /** One participation's independent report of the finished encounter (`TeamReportRead`). */
 export type CaptainReport = Schema<"tournament.TeamReportRead">;
@@ -131,8 +130,8 @@ export interface EncounterFilters {
   known_only?: boolean;
 }
 
-/** A saved view's filter set (`EncounterFiltersRead`): `sort` is the page's own key, not a column. */
-export type EncounterSavedFilters = Schema<"tournament.EncounterFiltersRead">;
+/** A saved view's filter set, as it is saved and as it is read: `sort` is the page's own key, not a column. */
+export type EncounterSavedFilters = Schema<"tournament.EncounterFiltersReadInput">;
 
 export type EncounterSavedView = Schema<"tournament.EncounterSavedViewRead">;
 

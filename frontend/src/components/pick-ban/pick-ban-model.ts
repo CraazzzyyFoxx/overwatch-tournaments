@@ -109,7 +109,7 @@ export function pickedItemsInOrder(pool: PickBanEntry[]): PickBanEntry[] {
 /** The fields of a `Match` row the series strip reads. */
 export interface SeriesMatchLike {
   map_id: number;
-  map_index: number | null;
+  map_index?: number | null;
 }
 
 /**

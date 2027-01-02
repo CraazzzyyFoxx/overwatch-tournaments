@@ -1,5 +1,4 @@
 import type { Narrow, Schema } from "@/types/api";
-import type { CatalogEntityRead } from "@/types/catalog.types";
 import { DivisionGridVersion } from "@/types/workspace.types";
 
 /** A player's collected game career (`GET /users/{id}/career`); the meta fields are absent until the ladder meta is collected. */
@@ -48,7 +47,7 @@ export type User = Narrow<Schema<"app.UserRead">, { social_accounts: SocialAccou
  * display name, else the game handle visible in scope (Steam: the persona), else the event snapshot, else the canonical
  * name. `canonical` builds the profile link (`null`: nobody to link to); `snapshot` is set only when it differs.
  */
-export type PersonDisplay = Schema<"stats.PersonDisplayRead">;
+export type PersonDisplay = Schema<"tournament.PersonDisplayRead">;
 
 /** A role's record in one game: maps, tournaments and the division it was last rated at (`null`: never rated). */
 export type UserRoleSummary = Schema<"stats.UserRoleSummary">;
@@ -78,7 +77,8 @@ export type UserTournamentSummary = Schema<"stats.UserTournamentSummary">;
  * value (placement, badge) rides on the wire: a discipline's renderer derives them from `viewer.facts` against
  * `member_totals`.
  */
-export type MatchWithUserStats = Narrow<Schema<"stats.MatchReadWithUserStats">, { map: CatalogEntityRead }>;
+export type MatchWithUserStats = Narrow<Schema<"stats.MatchReadWithUserStats">, { map: NonNullable<Schema<"stats.MatchReadWithUserStats">["map"]> }
+>;
 
 export type EncounterWithUserStats = Narrow<Schema<"stats.EncounterReadWithUserStats">, { matches: MatchWithUserStats[] }>;
 

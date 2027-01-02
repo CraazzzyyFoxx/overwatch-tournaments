@@ -183,7 +183,7 @@ export type SlotProps = {
     workspaceId: number;
     metadata: DisciplineMetadata;
     /** The tournament's own division grid, which every division here is a number on. */
-    tournamentGrid: DivisionGridVersion | null;
+    tournamentGrid: DivisionGridVersion | null | undefined;
     /** The viewer may read the permission-gated ML reads of the owner workspace. */
     canReadV2: boolean;
     /** The viewer may recalculate / edit analytics. */

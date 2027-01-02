@@ -87,7 +87,7 @@ export type PlayerStanding = Schema<"tournament.PlayerStandingRead">;
 export type IndividualRound = Schema<"tournament.IndividualRoundRead">;
 
 /** A stage of a tournament that is played out, never a scrim room's: no list of stages has those. */
-export type Stage = Narrow<Schema<"tournament.StageRead">, { node_id: number; status: StageNodeStatus }>;
+export type Stage = StageSummary & Schema<"tournament.StageRead"> & { node_id: number; status: StageNodeStatus };
 
 // ─── Tournament ─────────────────────────────────────────────────────────────
 

@@ -119,6 +119,7 @@ function UserMergeDialogSession({
     if (!targetUser || executePending.current) return;
     const sequence = ++previewSequence.current;
     const submittedRequest = request;
+    const submittedPolicy = authPolicy;
     const firstPreview = !preview;
     resetConfirmations();
     setReviewedRequest(undefined);
@@ -133,7 +134,7 @@ function UserMergeDialogSession({
         return;
       }
       const normalizedPolicy = result.auth_merge?.policy;
-      const { auth_policy: submittedPolicy, ...submittedPair } = submittedRequest;
+      const { auth_policy: _sent, ...submittedPair } = submittedRequest;
       if (submittedPolicy && authPolicyDiverged(submittedPolicy, normalizedPolicy)) {
         setPreviewError(t("previewMismatchSubmitted"));
         return;

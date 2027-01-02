@@ -8,7 +8,7 @@ export type { CatalogKind };
  * every relationship embedded in other payloads. `parent` is the same shape, one level deep (a map's mode).
  * `attrs` carries kind-specific display metadata (`class`, `color`, `in_competitive`, …) and never confers a role.
  */
-export type CatalogEntityRead = Schema<"app.CatalogEntityRead">;
+export type CatalogEntityRead = Schema<"tournament.CatalogEntityRead">;
 
 /** What a portrait or chip needs of an entity — also what a stand-in for a name the catalog does not know carries. */
 export type CatalogEntityChip = Pick<CatalogEntityRead, "name" | "slug" | "image_path" | "attrs">;

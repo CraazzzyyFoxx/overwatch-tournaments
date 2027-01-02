@@ -14,7 +14,7 @@ import { buildTournamentSchedule, phaseTitleKey, type PhaseSegment } from "../_v
 export type PhaseTimelineProps = {
   tournament: Pick<Tournament, "flow_nodes" | "auto_transitions_enabled" | "stages">;
   /** The round a stage being played is on, as the site names it ("round 1 of 5", "Semifinal"). */
-  stageRound?: { nodeId: number | null; name: string } | null;
+  stageRound?: { nodeId: number | null | undefined; name: string } | null;
   /** Viewer clock override for deterministic tests; defaults to the minute clock. */
   now?: number;
   /** Anchor id, so the header chip can deep-link here. */

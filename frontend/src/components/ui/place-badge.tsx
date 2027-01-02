@@ -32,7 +32,7 @@ export function PlaceBadge({
   size = "default",
   className
 }: Readonly<{
-  place: number | null;
+  place: number | null | undefined;
   size?: keyof typeof SIZE_CLASS;
   className?: string;
 }>) {

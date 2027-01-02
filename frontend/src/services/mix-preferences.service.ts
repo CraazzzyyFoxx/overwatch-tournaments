@@ -36,7 +36,7 @@ export const mixPreferencesService = {
   },
 
   /** Replaces the row, `points_by_discipline` aside: every knob travels, `null` clearing it back to the default. */
-  update(preferences: MixBalancerPreferences): Promise<MixBalancerPreferencesRead> {
+  update(preferences: Schema<"balancer.UserMixPreferencesUpsert">): Promise<MixBalancerPreferencesRead> {
     return apiFetch("/api/v1/balancer/me/mix-preferences", {
       method: "PUT",
       body: preferences,

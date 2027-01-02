@@ -58,7 +58,7 @@ export function useCastFacts(state: ReceivedCastState): CastFact[] | null {
     () =>
       Object.fromEntries(
         (match?.teams ?? []).flatMap((seat) =>
-          seat.team_id === null ? [] : [[seat.team_id, activePlayers(seat)] as const]
+          seat.team_id == null ? [] : [[seat.team_id, activePlayers(seat)] as const]
         )
       ),
     [match]

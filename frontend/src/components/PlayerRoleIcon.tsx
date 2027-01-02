@@ -11,7 +11,7 @@ import type { RoleRef } from "@/lib/roster/team-format";
 export default function PlayerRoleIcon({
   role, ontology, size = 24, color, decorative, label, "aria-hidden": ariaHidden
 }: Readonly<{
-  role: RoleRef | string | null;
+  role: RoleRef | string | null | undefined;
   ontology?: RoleOntology | null;
   size?: number;
   color?: string;
@@ -22,7 +22,7 @@ export default function PlayerRoleIcon({
   const t = useTranslations();
   const nameOf = useRoleName();
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
-  const open = role === null || (typeof role === "string" && role.toLowerCase() === "flex");
+  const open = role == null || (typeof role === "string" && role.toLowerCase() === "flex");
   // A game with one rated role names no role anywhere (the single-role rule), so its role has no glyph either.
   if (ontology && !open && !showsRoles(ontology)) return null;
   const ref = typeof role === "string"

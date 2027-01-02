@@ -2885,16 +2885,6 @@
       "path": "frontend/src/types/admin.types.ts",
       "rule": "catalog-label",
       "token": "hero",
-      "context": "kind: \"map\" | \"hero\" | null;",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/types/admin.types.ts",
-      "rule": "catalog-label",
-      "token": "hero",
       "context": "| \"hero\"",
       "count": 1,
       "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
@@ -2944,62 +2934,12 @@
     {
       "path": "frontend/src/types/balancer-admin.types.ts",
       "rule": "ow-prefix",
-      "token": "ow_first",
-      "context": "type RegistrationRankAutofillMode = \"ow_first\" | \"balancer_first\";",
+      "token": "ow_value",
+      "context": "export type RankAutofillOwValue = NonNullable<RegistrationRankAutofillResponse[\"ow_value\"]>;",
       "count": 1,
       "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
       "owner": "P9",
       "remove_when": "identifier is migrated with its data/URL"
-    },
-    {
-      "path": "frontend/src/types/balancer-admin.types.ts",
-      "rule": "ow-prefix",
-      "token": "ow_rank_value",
-      "context": "\"is_declared_active\" | \"rank_source\" | \"ow_rank_value\"",
-      "count": 1,
-      "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
-      "owner": "P9",
-      "remove_when": "identifier is migrated with its data/URL"
-    },
-    {
-      "path": "frontend/src/types/rbac.types.ts",
-      "rule": "identity",
-      "token": "battlenet",
-      "context": "export type OAuthProvider = \"discord\" | \"twitch\" | \"battlenet\" | \"riot\" | \"steam\" | \"google\" | \"github\";",
-      "count": 1,
-      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
-      "owner": "module",
-      "remove_when": "provider is removed"
-    },
-    {
-      "path": "frontend/src/types/rbac.types.ts",
-      "rule": "identity",
-      "token": "riot",
-      "context": "export type OAuthProvider = \"discord\" | \"twitch\" | \"battlenet\" | \"riot\" | \"steam\" | \"google\" | \"github\";",
-      "count": 1,
-      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
-      "owner": "module",
-      "remove_when": "provider is removed"
-    },
-    {
-      "path": "frontend/src/types/rbac.types.ts",
-      "rule": "identity",
-      "token": "steam",
-      "context": "export type OAuthProvider = \"discord\" | \"twitch\" | \"battlenet\" | \"riot\" | \"steam\" | \"google\" | \"github\";",
-      "count": 1,
-      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
-      "owner": "module",
-      "remove_when": "provider is removed"
-    },
-    {
-      "path": "frontend/src/types/tournament.types.ts",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "export type PickBanKind = \"map\" | \"hero\";",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
       "path": "frontend/src/types/tournament.types.ts",

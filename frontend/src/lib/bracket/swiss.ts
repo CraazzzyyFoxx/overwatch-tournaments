@@ -140,8 +140,8 @@ export function swissPools(groups: RoundGroup[]): SwissPools {
 export function projectedSwissEncounters(
   teamCount: number,
   maxRounds: number,
-  qualifyWins: number | null,
-  eliminateLosses: number | null
+  qualifyWins: number | null | undefined,
+  eliminateLosses: number | null | undefined
 ): number {
   if (qualifyWins == null && eliminateLosses == null) {
     // A bye is no encounter; as many rounds as a full circle is a round robin.

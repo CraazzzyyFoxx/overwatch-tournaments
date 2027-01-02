@@ -63,7 +63,7 @@ interface AnalyticsStandingsProps {
   /** The tournament's own role dictionary (its game's metadata): role glyphs, names and roster order. */
   ontology: RoleOntology;
   /** The tournament's own division grid, which every division here is a number on. */
-  tournamentGrid: DivisionGridVersion | null;
+  tournamentGrid: DivisionGridVersion | null | undefined;
   /** Trailing control on the toolbar row (the list/table view toggle). */
   headerEnd?: ReactNode;
   /** The viewer may read the v2 model: the Strength and vs-similar columns exist only then. */
@@ -178,7 +178,7 @@ function TeamRows({
   distribution?: StandingsDistribution;
   performanceByPlayer: Map<number, PerformanceV2>;
   ontology: RoleOntology;
-  tournamentGrid: DivisionGridVersion | null;
+  tournamentGrid: DivisionGridVersion | null | undefined;
   canReadV2: boolean;
   canSeeFlags: boolean;
   canEdit: boolean;

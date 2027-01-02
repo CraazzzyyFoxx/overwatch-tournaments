@@ -2,7 +2,6 @@
 
 import type { Narrow, Schema } from "@/types/api";
 import type { FormField } from "@/types/forms.types";
-import type { RoleRef } from "@/lib/roster/role-ref";
 
 export type DraftStatus = DraftSession["status"];
 
@@ -140,15 +139,13 @@ export interface DraftEventData {
 // Request bodies.
 export type DraftSessionCreateRequest = Schema<"balancer.DraftSessionCreateRequest">;
 
-type DraftPoolCaptainInput = Omit<Schema<"balancer.DraftPoolCaptainInput">, "role"> & { role?: RoleRef | null };
-
 export type DraftCaptainOrder = NonNullable<DraftSeedRequest["captain_order"]>;
 
-export type DraftSeedRequest = Omit<Schema<"balancer.DraftSeedRequest">, "pool_captains"> & { pool_captains?: DraftPoolCaptainInput[] };
+export type DraftSeedRequest = Schema<"balancer.DraftSeedRequest">;
 
 export type DraftSeedResponse = Schema<"balancer.DraftSeedResponse">;
 
-export type DraftRoleEditRequest = Omit<Schema<"balancer.DraftRoleEditRequest">, "role"> & { role: RoleRef };
+export type DraftRoleEditRequest = Schema<"balancer.DraftRoleEditRequest">;
 
 export type DraftRoleEditResponse = Schema<"balancer.DraftRoleEditResponse">;
 

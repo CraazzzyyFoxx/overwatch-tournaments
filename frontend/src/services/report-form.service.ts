@@ -1,7 +1,8 @@
 import { apiFetch } from "@/lib/api/fetch";
+import type { Schema } from "@/types/api";
 import type { MatchReportForm } from "@/types/encounter.types";
 
-type MatchReportFormUpsert = Omit<MatchReportForm, "tournament_id">;
+type MatchReportFormUpsert = Schema<"tournament.MatchReportFormUpsert">;
 
 class ReportFormService {
   async getReportForm(tournamentId: number): Promise<MatchReportForm> {

@@ -1,8 +1,7 @@
-import type { RoleRef } from "@/lib/roster/role-ref";
 import type { SlotCode } from "@/lib/roster/shape";
 import type { Narrow, Schema } from "@/types/api";
 import type { Statistics as BalancerStatistics } from "@/types/balancer.types";
-import type { FormField, FormSchema } from "@/types/forms.types";
+import type { FormField } from "@/types/forms.types";
 import type {
   RegistrationForm,
   SubscriptionOutcome,
@@ -152,11 +151,9 @@ export type RankAutofillOwValue = NonNullable<RegistrationRankAutofillResponse["
 export type RegistrationRankAutofillStage = Schema<"tournament.BalancerRankAutofillStage">;
 
 /** One rank the organizer put on one declared role. */
-export type RegistrationTypedRank = Omit<Schema<"tournament.BalancerRegistrationTypedRank">, "role"> & { role: RoleRef };
+export type RegistrationTypedRank = Schema<"tournament.BalancerRegistrationTypedRank">;
 
-export type RegistrationRankAutofillRequest = Omit<Schema<"tournament.BalancerRegistrationRankAutofillRequest">, "ranks"> & {
-  ranks?: RegistrationTypedRank[] | null;
-};
+export type RegistrationRankAutofillRequest = Schema<"tournament.BalancerRegistrationRankAutofillRequest">;
 
 export type RegistrationRankAutofillRole = Schema<"tournament.BalancerRegistrationRankAutofillRole">;
 
@@ -185,10 +182,10 @@ export type BalanceSaveInput = Omit<Schema<"balancer.BalanceSaveRequest">, "resu
 
 export type AdminRegistrationForm = RegistrationForm;
 
-export type AdminRegistrationFormUpsert = Omit<Schema<"tournament.RegistrationFormUpsert">, "open_profile_scope" | "form_schema"> & {
-  open_profile_scope?: RegistrationForm["open_profile_scope"];
-  form_schema: FormSchema;
-};
+export type AdminRegistrationFormUpsert = Narrow<
+  Schema<"tournament.RegistrationFormUpsert">,
+  { open_profile_scope?: RegistrationForm["open_profile_scope"] }
+>;
 
 /**
  * - `rank_value` is resolved by the roster engine: null for a role it could not rate (`rank_source: "none"`).
@@ -204,7 +201,7 @@ export type AdminRegistrationRole = Schema<"tournament.BalancerRegistrationRoleR
  * `rank_source` or `ow_rank_value` back would be the client asserting the
  * resolver's own output as input.
  */
-export type AdminRegistrationRoleInput = Omit<Schema<"tournament.BalancerRegistrationRoleInput">, "role"> & { role: RoleRef };
+export type AdminRegistrationRoleInput = Schema<"tournament.BalancerRegistrationRoleInput">;
 
 export type BalancerStatus = string;
 
@@ -226,13 +223,9 @@ export type AdminRegistration = Omit<Schema<"tournament.BalancerRegistrationRead
   tournament_history: TournamentHistoryEntry[];
 };
 
-export type AdminRegistrationCreateInput = Omit<Schema<"tournament.BalancerRegistrationCreateRequest">, "roles"> & {
-  roles?: AdminRegistrationRoleInput[];
-};
+export type AdminRegistrationCreateInput = Schema<"tournament.BalancerRegistrationCreateRequest">;
 
-export type AdminRegistrationUpdateInput = Omit<Schema<"tournament.BalancerRegistrationUpdateRequest">, "roles"> & {
-  roles?: AdminRegistrationRoleInput[] | null;
-};
+export type AdminRegistrationUpdateInput = Schema<"tournament.BalancerRegistrationUpdateRequest">;
 
 export type AdminGoogleSheetFeed = Schema<"tournament.BalancerGoogleSheetFeedRead">;
 

@@ -136,7 +136,7 @@ export function buildSampleCastData({
 
   const ban = (index: number): CastHero[] => {
     const hero = at(portraits, index * 5 + 2);
-    return hero ? [{ id: hero.id, name: hero.name, imageUrl: hero.image_path }] : [];
+    return hero ? [{ id: hero.id, name: hero.name, imageUrl: hero.image_path ?? null }] : [];
   };
   const games = [...SCORES, null].map((score, index): CastGame => {
     const map = at(pictured, index * 3);

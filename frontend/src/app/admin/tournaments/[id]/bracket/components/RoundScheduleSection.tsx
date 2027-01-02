@@ -56,8 +56,8 @@ interface RoundScheduleOptions {
  */
 interface ScheduledEncounter {
   id: number;
-  /** `Encounter` types this as `string | Date | null`; `new Date` takes either. */
-  scheduled_at: string | Date | null;
+  /** Null or absent without a planned start. */
+  scheduled_at?: string | Date | null;
 }
 
 /** One editable row: a round of this stage and the matches it holds. */
@@ -86,7 +86,7 @@ interface ScheduleWrite {
   moved: boolean;
 }
 
-function instantOf(value: string | Date | null): number | null {
+function instantOf(value: string | Date | null | undefined): number | null {
   if (value == null) return null;
   const ts = new Date(value).getTime();
   return Number.isNaN(ts) ? null : ts;

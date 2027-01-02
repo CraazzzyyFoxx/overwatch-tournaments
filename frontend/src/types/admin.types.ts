@@ -1,6 +1,5 @@
 // Admin CRUD Types
 
-import type { RoleRef } from "@/lib/roster/role-ref";
 import type { Narrow, Schema } from "@/types/api";
 import type { CatalogEntityRead, CatalogKind } from "@/types/catalog.types";
 
@@ -284,9 +283,9 @@ export type ChallongeTeamSyncResult = Schema<"tournament.ChallongeTeamSyncResult
 
 // ─── Player ──────────────────────────────────────────────────────────────────
 
-export type PlayerCreateInput = Omit<Schema<"tournament.PlayerCreate">, "role"> & { role: RoleRef | null };
+export type PlayerCreateInput = Schema<"tournament.PlayerCreate">;
 
-export type PlayerUpdateInput = Omit<Schema<"tournament.PlayerUpdate">, "role"> & { role?: RoleRef | null };
+export type PlayerUpdateInput = Schema<"tournament.PlayerUpdate">;
 
 export type PlayerSubRole = Schema<"tournament.PlayerSubRoleRead">;
 

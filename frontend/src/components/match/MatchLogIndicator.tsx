@@ -42,7 +42,7 @@ export function RawLogStatus({
   raw_status,
   raw_available,
   variant = "text"
-}: Readonly<{ raw_status: RawSourceStatus | null; raw_available: boolean; variant?: "text" | "icon" }>) {
+}: Readonly<{ raw_status: RawSourceStatus | null | undefined; raw_available: boolean; variant?: "text" | "icon" }>) {
   const t = useTranslations("common.rawLog");
   const status = raw_available ? "available" : raw_status === "available" ? "unverified" : raw_status ?? "none";
   if (variant === "text") return <span>{t(status)}</span>;

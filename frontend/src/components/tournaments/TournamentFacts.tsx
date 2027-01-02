@@ -80,7 +80,7 @@ export function tournamentFacts(
         title: format.dateTime(start, LONG_DAY)
       });
     }
-    if (tournament.registrations_count !== null) {
+    if (tournament.registrations_count != null) {
       facts.push({
         kind: "registrations",
         text: t("workspace.applications", { count: tournament.registrations_count })
@@ -99,7 +99,7 @@ export function tournamentFacts(
       text: t("tournamentsList.card.playersCount", { count: tournament.participants_count })
     });
   }
-  if (tournament.teams_count !== null) {
+  if (tournament.teams_count != null) {
     facts.push({ kind: "teams", text: t("tournamentsList.card.teamsCount", { count: tournament.teams_count }) });
   }
   return facts;

@@ -10,7 +10,7 @@ import { icon } from "./art";
  * A role's glyph as a data URI. Satori has no CSS masks, so the module's own white SVG is tinted here, in the card's
  * colour rather than the role's: a card has one palette.
  */
-export async function roleIcon(ontology: RoleOntology | null, ref: RoleRef | null, color: string): Promise<string | null> {
+export async function roleIcon(ontology: RoleOntology | null, ref: RoleRef | null | undefined, color: string): Promise<string | null> {
   const role = ontology ? findRole(ontology, ref) : null;
   const path = role && ontology ? rolePresentation(ontology.roles, role.id).icon : null;
   if (!path || !ontology) return null;

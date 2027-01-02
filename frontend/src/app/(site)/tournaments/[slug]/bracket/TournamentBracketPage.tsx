@@ -110,7 +110,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     selection;
 
   const stageIdsWithMatches = useMemo(
-    () => new Set((encountersQuery.data?.results ?? []).map((encounter) => encounter.stage_id)),
+    () => new Set((encountersQuery.data?.results ?? []).map((encounter) => encounter.stage_id ?? null)),
     [encountersQuery.data?.results]
   );
 

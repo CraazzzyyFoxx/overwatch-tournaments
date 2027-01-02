@@ -31,7 +31,7 @@ export function useCurrentRanks(userId: number, discipline: string) {
 /** What a portrait needs of a hero key (the career's `character` is the catalog slug). */
 interface HeroFace {
   name: string;
-  image_path: string | null;
+  image_path?: string | null;
 }
 
 /** Hero key → catalog face; a key the catalog does not know draws its key on a neutral tile. */
