@@ -132,6 +132,11 @@ beyond this set is fine; a `core/` module that grew a query or a business rule i
 | is a table | `shared/models/` + an Alembic revision in `backend/migrations/` |
 | is a fact other services must learn about | an event in `shared/schemas/events.py`, sent via the outbox |
 
+The gateway only proves who is calling, so every `rpc.*` handler decides whether they may. One that
+reaches no permission or visibility check fails `backend/tests/test_rpc_authorization.py` until it
+gets one or is listed there with the reason it needs none (public, internal, the caller's own rows,
+checked in a named service).
+
 ## `shared/` vs `src/`, for session-taking code
 
 `shared/domain/` is the easy half (pure logic, two+ consumers). The harder half is
