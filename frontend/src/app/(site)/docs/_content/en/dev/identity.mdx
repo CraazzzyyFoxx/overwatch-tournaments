@@ -138,7 +138,8 @@ Some routes act as you rather than within a workspace permission, and a key's sc
 | Creating a workspace, transferring its ownership | yes | no (403) |
 | A captain's or player's actions: match reports, pick/ban, draft picks, chat messages, team management and invites, scrim rooms, your entry after signing up, your mix seat, predictions, recap | yes | no (403) |
 | Other domain routes (`/api/v1/tournaments`, `/api/v1/admin/...`) | yes | yes, within its scopes |
-| Signing up (`POST .../registration`) and running a mix as its host | yes | yes, as the key's owner |
+| Signing up (`POST .../registration`) | yes | yes, as the key's owner |
+| Running a mix as its host or co-host | yes | yes, when the key's owner runs the mix and the key has the `custom_game.*` scope |
 
 The rule behind the table: a key cannot mint another key, extend a session, touch the account or play on its owner's behalf.
 

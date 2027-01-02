@@ -198,10 +198,11 @@ These are:
 `cmd/gateway` compares the two.
 
 Some account checks stay open to keys, and there a key acts with its owner's standing whatever its
-scopes. Signing up (`POST /api/v1/tournaments/{id}/registration`) and running a mix as its host are
-offered to integrators by the API documentation. Other handlers accept either a permission or the
+scopes. Signing up (`POST /api/v1/tournaments/{id}/registration`) is offered to integrators by the
+API documentation. So is running a mix, where the worker asks a key for the `custom_game.*` scope
+besides its owner hosting the mix. Other handlers accept either a permission or the
 person, and a key needs the permission half: match-log uploads and mix match imports (`log.create` or
-the captain/host), the live match report, closing or listing scrim rooms, deleting a chat message,
+the captain, or the mix's host for a key with `custom_game.update`), the live match report, closing or listing scrim rooms, deleting a chat message,
 roster ranks (the workspace's or the caller's own book).
 
 `DELETE /api/v1/auth/me` forwards an optional JSON body (`{"current_password": ...}`, the re-auth proof identity-svc asks a

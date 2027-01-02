@@ -88,8 +88,9 @@ var RosterRoutes = []edge.RouteSpec{
 	// community's mixes to its members only, and the single-mix read adds the
 	// signed-in viewer's own remembered bot lobby region. Every write below stays
 	// AuthRequired plus host-or-co-host in the worker. That check is by account, yet
-	// the writes are not SessionOnly: the API docs offer running mixes to keys with
-	// custom_game.* scopes. Only the player's own seat (/me) is.
+	// the writes are not SessionOnly: the API docs offer running mixes to keys, of
+	// which the worker also asks the custom_game.* scope. Only the player's own seat
+	// (/me) is.
 	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.list", Path: []string{"workspace_id"}, Query: []string{"discipline", "status", "q", "limit", "before_id"}, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.create", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	// Workspace-wide mix scoreboard, not a per-game read. ServeMux precedence

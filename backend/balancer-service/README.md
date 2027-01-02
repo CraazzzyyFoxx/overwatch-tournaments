@@ -271,6 +271,10 @@ not share a key. The consequences are load-bearing:
   mix has no per-game grant to check); every other mutation re-loads the game and re-checks
   host-or-co-host itself, so a co-host holding only the plain `player` role can still write. A
   superuser (token flag, never an API key) writes every mix.
+- An API key needs both: its owner runs the mix, and the key carries the action's `custom_game.*` scope
+  (`custom_game.delete` to cancel, `custom_game.update` for every other write and for the mix's draft).
+  Keys can only hold scopes their owner has, so a co-host without the workspace `host` role cannot
+  delegate theirs to a key.
 - Reads stop at workspace membership. Watching a mix requires no grant.
 
 ### Rank layers
