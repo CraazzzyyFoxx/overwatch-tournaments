@@ -11,6 +11,7 @@ import sys
 import uuid
 from datetime import UTC, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,9 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.repository.roles import CatalogRoleRepository
+from shared.services.realtime import Resource, resource_generation
+from shared.services.user_cache import invalidate_after_commit
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from shared.testing.cache import configure_test_cache
+from src.core import db
+from src.rpc import users as users_rpc
 from src.services.user.service import UserService
+from tests.conftest import RpcHarness, build_query
 from tests.encounter_seed import add_observed_game, seed_encounter, seed_scoring_rule
 
 OW = "overwatch"
@@ -37,7 +43,7 @@ class UserSubRolesTest(IsolatedAsyncioTestCase):
         self.engine = create_test_async_engine()
         self.connection = await self.engine.connect()
         self.transaction = await self.connection.begin()
-        self.session = AsyncSession(self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint")
+        self.session = self._open()
         self.tag = uuid.uuid4().hex[:10]
         self.map_id = await self._entity("map", f"map-{self.tag}", parent_id=await self._entity("mode", self.tag))
         self.heroes = {
@@ -51,6 +57,9 @@ class UserSubRolesTest(IsolatedAsyncioTestCase):
         await self.transaction.rollback()
         await self.connection.close()
         await self.engine.dispose()
+
+    def _open(self) -> AsyncSession:
+        return AsyncSession(self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint")
 
     async def _entity(self, kind: str, slug: str, **columns: object) -> int:
         entity = models.CatalogEntity
@@ -201,6 +210,52 @@ class UserSubRolesTest(IsolatedAsyncioTestCase):
                 await self._tournament(public, 20, label=("damage", "damage_hitscan"))
                 await self._tournament(public, 10, play={"genji": 7200}, label=("damage", "damage_projectile"), **scope)
                 self.assertEqual({public: {"damage": "hitscan"}}, await self._read(played, labelled, public))
+
+    async def test_who_asks_never_changes_the_answer_and_opening_the_games_does(self) -> None:
+        for target, name in ((users_rpc, "_SF"), (db, "olap_session_maker")):
+            patcher = patch.object(target, name, self._open)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        rpc = RpcHarness().register(users_rpc)
+
+        async def ask(identity: dict, *user_ids: int) -> dict[int, dict[str, str]]:
+            query = build_query({"discipline": OW, "user_id": list(user_ids)})
+            response = await rpc.call("rpc.stats.users.sub_roles", {"query": query, **identity})
+            self.assertTrue(response["ok"], response)
+            return {user["user_id"]: user["sub_roles"] for user in response["data"]["users"]}
+
+        for hidden in ("workspace", "tournament"):
+            with self.subTest(hidden=hidden):
+                workspace = await self._workspace(is_hidden=hidden == "workspace")
+                played, labelled = await self._user(), await self._user()
+                await self._tournament(played, 20, play={"soldier-76": 7200})
+                await self._tournament(labelled, 20, label=("damage", "damage_hitscan"))
+                scope = {"workspace": workspace, "is_hidden": hidden == "tournament"}
+                await self._tournament(played, 10, play={"genji": 7200}, **scope)
+                await self._tournament(labelled, 10, label=("damage", "damage_projectile"), **scope)
+                await self.session.commit()
+
+                superuser = {"user_id": 1, "is_active": True, "is_superuser": True}
+                insider = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": workspace.id}]}
+                # The superuser asks first: the cache hands that answer to everybody after them.
+                for identity in ({"identity": superuser}, {"identity": insider}, {}):
+                    self.assertEqual(
+                        {played: {"damage": "hitscan"}, labelled: {"damage": "hitscan"}},
+                        await ask(identity, played, labelled),
+                    )
+
+                workspace.is_hidden = False
+                await self.session.execute(
+                    sa.update(models.Tournament)
+                    .where(models.Tournament.workspace_id == workspace.id)
+                    .values(is_hidden=False)
+                )
+                await self.session.commit()
+                await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_DETAIL))
+                self.assertEqual(
+                    {played: {"damage": "generalist"}, labelled: {"damage": "projectile"}},
+                    await ask({}, played, labelled),
+                )
 
     async def test_the_newest_label_of_the_last_half_year_wins(self) -> None:
         labelled, expired = await self._user(), await self._user()
