@@ -59,8 +59,9 @@ files, encrypts them and uploads them beside the dumps, so the [second copy](#se
 **The private key is on no server.** Whoever breaks into production, the monitoring host or the bucket can write archives
 but not read them. Losing the key makes every archive worthless, so it lives in two places.
 
-Without a certificate, or when the archive fails, the log says `WARNING: the host's configuration is NOT backed up`, the dumps
-are uploaded all the same, and `BackupConfigMissing` fires.
+The archive is made and uploaded after the dumps. Without a certificate, or when the archive or its upload fails, the log says
+`WARNING: the host's configuration is NOT backed up` and `BackupConfigMissing` fires; the dumps are in the bucket and the run
+counts as good.
 
 ### Set up
 
@@ -81,7 +82,7 @@ install -m 755 /root/overwatch-tournaments/ops/backup/backup.sh /root/pg-backup/
 /root/pg-backup/backup.sh >> /var/log/pg-backup.log 2>&1; tail -n 12 /var/log/pg-backup.log
 ```
 
-The log must say `encrypted the configuration` and `backup ok`. Read every `configuration: … is not there` line: a file that is
+The log must say `backup ok` and then `configuration ok`. Read every `configuration: … is not there` line: a file that is
 somewhere else on this host belongs in `CONFIG_PATHS`.
 
 **3. Open it once.** Do the restore below. An archive nobody has opened is not a backup.
@@ -551,6 +552,6 @@ against it.
 | `BackupWalBaseNever` | the stream runs, but its first base failed: `journalctl -u owt-wal`, then run `wal.sh base` by hand |
 | `BackupWalBaseMissing`, `BackupWalRestoreFailed` | the monitoring host's crontab and `wal.sh` log. `recovery stopped before` or `has no base yet`: run `wal.sh base`, then `wal.sh check` |
 | `BackupRunFailed` | same log; rclone credentials / Postgres container down |
-| `BackupConfigMissing` | same log: no certificate on the host, or what `openssl` or `tar` said. [Host configuration](#host-configuration) |
+| `BackupConfigMissing` | same log: no certificate on the host, or what `tar`, `openssl` or rclone said. [Host configuration](#host-configuration) |
 | `pg_restore -l` failed | truncated dump (disk, interrupted `docker exec`) |
 | `BackupDumpSuspiciouslySmall` | wrong database or empty dump |

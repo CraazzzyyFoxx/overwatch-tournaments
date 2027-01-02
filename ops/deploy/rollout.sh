@@ -110,11 +110,14 @@ busy_queues() {
 # again on their own, and one that fails to is replaced within minutes. Left to the `prod-up` at the end, it would take
 # the connection from copies nothing replaces any more. The API answers 503 until the gateway has reconnected.
 refresh_broker() {
-    local container hash left list copy deadline
+    local container hash image left list copy deadline
     container=$(compose ps --quiet rabbitmq)
     if [ -n "$container" ]; then
+        # The image by id: Compose also recreates the container when its tag names another image on this host by now.
         hash=$(compose config --hash rabbitmq)
-        [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container")" != "${hash##* }" ] || return 0
+        image=$(compose config --images rabbitmq)
+        image=$(docker image inspect -f '{{.Id}}' "$image")
+        [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}}' "$container")" != "${hash##* } $image" ] || return 0
         echo "rabbitmq: about to be recreated, waiting for its queues to empty"
         deadline=$((SECONDS + DRAIN_SECONDS))
         while :; do
