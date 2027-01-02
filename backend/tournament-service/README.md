@@ -189,7 +189,8 @@ Rules per area. `/api/docs` has them per subject:
     requalification is logged and never fails the job.
   - A Swiss search out of budget pairs the round with the fewest rematches instead of stopping
     (under 1 s per call).
-  - A job that was redelivered 3 times while running is marked `failed`.
+  - A job that lost its worker 3 times while running is marked `failed`. A second message of a job another worker
+    started under 5 minutes ago does nothing unless the broker marks it redelivered.
 - **Integrations.**
   - Challonge import and export answer real errors, never a 200 with `{error}`: 404 for an unknown
     tournament, 422 when it has no Challonge source, 409 while an import or export of it is
@@ -360,6 +361,7 @@ lands. Paused steps still never expire.
 | `registration_google_sheet_sync` | 5 min | Pulls due Google Sheets registration feeds |
 | `challonge_active_sync` | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` (default 5); off unless `CHALLONGE_AUTO_SYNC_ENABLED=true` | Pulls Challonge → local for active tournaments |
 | `division_grid_import_recovery` | 5 min (plus once at startup) | Requeues import jobs still `running` 15 minutes after they started (their worker was lost to a restart) |
+| `computation_job_recovery` | 5 min (plus once at startup) | Sends a new message for every `computation_job` still `pending` or `running` that nobody wrote for 5 minutes and no worker is executing (`SKIP LOCKED`) |
 | `realtime_workspace_event_purge` | daily, 04:00 | Deletes `realtime.workspace_event` rows on `tournament:%:bracket`, `%:invalidation` and `%:chat` older than 7 days |
 | `chat_purge` | daily, 04:00 | Deletes `chat_message` rows older than 90 days and `chat_mute` rows whose `muted_until` elapsed over 90 days ago |
 | `event_outbox_purge` | daily, 04:00 | Deletes `published` `public.event_outbox` rows older than 7 days. The table is shared and only this service schedules it; `dead` rows are kept |
@@ -639,13 +641,19 @@ and 4 at `large` (`Makefile`).
   failing match), so an interrupted one rolls back whole and the next tick re-runs it. In-flight RPC
   and compute handlers get the broker's 20 s to finish.
 - **Dead-letter queues** exist for every consumed queue and are declared at startup. There is no
-  automatic DLQ replay; stuck jobs and dead-lettered Challonge pushes need manual inspection (the
-  organizer's manual "push result" re-sends one).
+  automatic DLQ replay; dead-lettered Challonge pushes need manual inspection (the organizer's manual
+  "push result" re-sends one). A message in a compute DLQ needs no replay: its job is either `failed`, and the
+  next request creates a new one, or still active, and the recovery below sends it again.
 - **Outbox retries stop at 20.** A permanently unroutable event backs off to one attempt every 300 s,
   then turns `dead` and leaves the drain's working set; dead rows stay in `event_outbox` for
   inspection. Alerts: `OutboxBacklogOld` (oldest pending row over 5 minutes), `OutboxDeadEvents`.
 - **Stale import-job recovery** runs at startup and every 5 minutes, so a restart mid-import does not
   strand a marketplace grid import for more than 15 minutes.
+- **Stuck computation jobs recover by themselves.** A job whose message or worker is gone (the database dropped
+  while it ran, so nothing could mark it) used to stay `running` and swallow every later request of its scope.
+  `computation_job_recovery` sends it again at startup and every 5 minutes, so it runs within about 10. Each run
+  spends one of its 3 attempts, and the claim after the third marks it `failed`, so a job that kills its worker does
+  not loop. A bracket command over a day old is marked `failed` instead of run.
 - **Cache invalidation.** A write's commit bumps the shared cache generation of every resource it
   staled (Redis `cachegen:*`) before `commit()` returns, so neither the reply nor a client's refetch
   can read the old entry; the realtime publish after it is fire-and-forget, on background tasks

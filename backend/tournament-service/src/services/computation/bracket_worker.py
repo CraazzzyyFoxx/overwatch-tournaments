@@ -14,9 +14,9 @@ from src.services.tournament.events import STRUCTURE_RESOURCES, publish_tourname
 _tournaments = TournamentRepository()
 
 
-async def process_bracket_job(job_id: int) -> None:
+async def process_bracket_job(job_id: int, *, redelivered: bool = False) -> None:
     async with db.async_session_maker() as session:
-        job = await jobs_service.claim_job(session, job_id, kind="bracket")
+        job = await jobs_service.claim_job(session, job_id, kind="bracket", redelivered=redelivered)
     if job is None:
         return
 

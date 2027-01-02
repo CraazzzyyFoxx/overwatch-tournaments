@@ -75,9 +75,9 @@ async def _requeue_contended_job(session, job: models.TournamentComputationJob) 
     await session.commit()
 
 
-async def process_standings_job(job_id: int) -> None:
+async def process_standings_job(job_id: int, *, redelivered: bool = False) -> None:
     async with db.async_session_maker() as session:
-        job = await jobs_service.claim_job(session, job_id, kind="standings")
+        job = await jobs_service.claim_job(session, job_id, kind="standings", redelivered=redelivered)
     if job is None:
         return
 

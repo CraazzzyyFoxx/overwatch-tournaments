@@ -921,6 +921,23 @@ class TournamentComputationJobRepository(BaseRepository[models.TournamentComputa
         result = await session.scalars(query.order_by(models.TournamentComputationJob.id.desc()).limit(limit))
         return result.all()
 
+    async def lock_untouched_since(
+        self, session: AsyncSession, *, statuses: Sequence[str], cutoff: datetime, limit: int
+    ) -> Sequence[models.TournamentComputationJob]:
+        """Lock up to ``limit`` jobs in ``statuses`` whose row nobody wrote since ``cutoff``, oldest first.
+
+        ``SKIP LOCKED`` passes over a job whose worker is executing it (the execution holds the row) and one another
+        replica is looking at."""
+        job = models.TournamentComputationJob
+        result = await session.scalars(
+            self.select()
+            .where(job.status.in_(tuple(statuses)), sa.func.coalesce(job.updated_at, job.created_at) < cutoff)
+            .order_by(job.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        return result.all()
+
     async def delete_finished_before(
         self, session: AsyncSession, *, statuses: Sequence[str], cutoff: datetime, limit: int
     ) -> int:
