@@ -1,5 +1,5 @@
 import type { Formatter } from "@/lib/datetime";
-import type { CustomGameListItem, MixListFilter } from "@/services/custom-game.service";
+import type { CustomGameListItem, MixListFilter, MixListPage } from "@/services/custom-game.service";
 import type { WorkspaceListItem } from "@/types/workspace.types";
 
 /**
@@ -7,6 +7,10 @@ import type { WorkspaceListItem } from "@/types/workspace.types";
  * same cache entry. Open mixes are few (each one has a host running it), so one page of the ceiling covers them.
  */
 export const OPEN_MIXES: MixListFilter = { status: "open", limit: 100 };
+
+/** Which mixes are open and how far each has got: it differs once a result is recorded or undone, or a mix closes. */
+export const progressOf = (page: MixListPage): string =>
+  page.items.map((game) => `${game.id}:${game.matches_count}`).join();
 
 /**
  * Whether a community's mixes are shown among everybody's. Every community is read on its own, so this must stay small:

@@ -35,7 +35,7 @@ import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useGameScope } from "@/hooks/useGameScope";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePermissions } from "@/hooks/usePermissions";
-import { byUrgency, isAbandoned, listsMixes, OPEN_MIXES } from "@/lib/balancer/open-mixes";
+import { byUrgency, isAbandoned, listsMixes, OPEN_MIXES, progressOf } from "@/lib/balancer/open-mixes";
 import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsGameMarks } from "@/lib/site/discipline-scope";
@@ -51,9 +51,6 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 
 /** The communities named beside "when is the next one". */
 const HOSTS = 3;
-
-/** Which mixes are open and how far each has got. */
-const progressOf = (page: MixListPage) => page.items.map((game) => `${game.id}:${game.matches_count}`).join();
 
 /**
  * The mixes hub: the mix that is on now with a way into it, or the last one and when the next is likely; who is
@@ -129,10 +126,12 @@ export default function BalancerPickupListPage() {
           // Of the community's reads only this one is polled: once a mix leaves it or records a match, the history and
           // the scoreboard have moved as well. Whatever is on its way already (this read too) is left alone.
           if (before && progressOf(before) !== progressOf(page)) {
-            void queryClient.invalidateQueries({
-              queryKey: customGameKeys.all(workspace.id),
-              predicate: (query) => query.state.fetchStatus !== "fetching"
-            });
+            for (const moved of [customGameKeys.all(workspace.id), customGameKeys.statsAll(workspace.id)]) {
+              void queryClient.invalidateQueries({
+                queryKey: moved,
+                predicate: (query) => query.state.fetchStatus !== "fetching"
+              });
+            }
           }
           return page;
         },

@@ -61,7 +61,9 @@ from src.domain.mix_ranker import Ranker  # noqa: E402
 from src.domain.mix_self_service import MAX_ROSTER  # noqa: E402
 from src.services import custom_game as custom_game_module
 from src.services.custom_game import _MAX_CO_HOSTS, CustomGameService  # noqa: E402
+from src.services.mix_discord import MixDiscordService  # noqa: E402
 from src.services.mix_rounds import MixResultDraft  # noqa: E402
+from src.services.mix_voice import MixVoiceService  # noqa: E402
 from src.services.workspace_roster import RosterMember  # noqa: E402
 from tests.mix_ranker_fakes import in_memory_ranker  # noqa: E402
 
@@ -539,6 +541,8 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             ranker=self.ranker,
             drafts=self.drafts,
         )
+        self.mix_discord = MixDiscordService(mixes=self.service)
+        self.mix_voice = MixVoiceService(mixes=self.service)
         self.session = _session()
 
         async def resolve_catalog_role(_session, *, code, workspace_id, **_kwargs):
@@ -1776,7 +1780,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = game
         self._channel("555")
 
-        channel_id, commands = await self.service.signup_post(
+        channel_id, commands = await self.mix_discord.signup_post(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -1799,7 +1803,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             with self.subTest(discipline):
                 self.games.get.return_value = _game(discipline=discipline)
 
-                channel_id, _commands = await self.service.signup_post(
+                channel_id, _commands = await self.mix_discord.signup_post(
                     self.session, workspace_id=1, custom_game_id=11, self_signup="pool", actor_user_id=9
                 )
 
@@ -1812,7 +1816,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         )
         self.games.get.return_value = _game(discipline="lol")
 
-        channel_id, _commands = await self.service.signup_post(
+        channel_id, _commands = await self.mix_discord.signup_post(
             self.session, workspace_id=1, custom_game_id=11, self_signup="pool", actor_user_id=9
         )
 
@@ -1824,7 +1828,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game()
         self._channel("555")
 
-        _channel_id, [post] = await self.service.signup_post(
+        _channel_id, [post] = await self.mix_discord.signup_post(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -1847,7 +1851,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         refused = self.messages.add(subject="mix:11", slot="signup", status="failed")
         other_mix = self.messages.add(subject="mix:12", slot="signup", status="posted")
 
-        _channel_id, commands = await self.service.signup_post(
+        _channel_id, commands = await self.mix_discord.signup_post(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -1872,7 +1876,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = game
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.signup_post(
+            await self.mix_discord.signup_post(
                 self.session,
                 workspace_id=1,
                 custom_game_id=11,
@@ -1888,7 +1892,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game()
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.signup_post(
+            await self.mix_discord.signup_post(
                 self.session,
                 workspace_id=1,
                 custom_game_id=11,
@@ -1902,7 +1906,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game(status="completed")
         self.mix_rounds.seats.return_value = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)])
         self._channel("555")
-        return await self.service.summary_post(
+        return await self.mix_discord.summary_post(
             self.session, **{"workspace_id": 1, "custom_game_id": 11, "actor_user_id": 9, **overrides}
         )
 
@@ -1965,7 +1969,9 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
                 self.mix_rounds.seats.return_value = recorded
                 self.workspace_configs.get_by_workspace.return_value = config
                 with self.assertRaises(HTTPException) as ctx:
-                    await self.service.summary_post(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
+                    await self.mix_discord.summary_post(
+                        self.session, workspace_id=1, custom_game_id=11, actor_user_id=9
+                    )
                 self.assertEqual((409, detail), (ctx.exception.status_code, ctx.exception.detail))
         self.assertEqual([], self.messages.rows)
 
@@ -1974,7 +1980,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         by_points = _played(1, [(7, "tank", 3000)], [(8, "tank", 3000)], points=50)
         self.mix_rounds.seats.return_value = by_points
 
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example")
         self.assertEqual(
             {
                 "matches": 1,
@@ -1990,12 +1996,12 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             *by_points,
             *_played(2, [(7, "tank", 3050, 40417)], [(8, "tank", 2950, -40427)]),
         ]
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example")
         self.assertEqual([None, None], [row["rank_change"] for row in view["summary"]["players"]])
         self.assertNotRegex(json.dumps(view), r"\b404[12]7\b")
 
         self.games.get.return_value = _game()
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example")
         self.assertIsNone(view["summary"])
 
     async def test_discord_view_lists_the_roster_at_the_ranks_the_balancer_uses(self) -> None:
@@ -2026,7 +2032,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             (9, "support"): ResolvedRank(2700, "author"),
         }
 
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example/")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example/")
 
         self.assertEqual(
             {key: view[key] for key in ("custom_game_id", "workspace_id", "status", "board_url", "lineups")},
@@ -2068,7 +2074,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         starts_at = datetime(2026, 10, 2, 19, 0, tzinfo=UTC)
         self.games.get.return_value = _game(starts_at=starts_at)
 
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example/")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example/")
 
         self.assertEqual(starts_at.isoformat(), view["signup"]["starts_at"])
 
@@ -2076,7 +2082,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = None
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+            await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example")
         self.assertEqual(ctx.exception.status_code, 404)
 
     async def test_discord_view_names_the_game_and_each_lobbys_stage(self) -> None:
@@ -2093,7 +2099,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.drafts.active_lobby_pools.return_value = {1: (31, "live", frozenset())}
         self.drafts.first_clock_starts.return_value = {31: first_pick}
 
-        view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [], board_url_base="https://owt.example")
 
         self.assertEqual("lol", view["discipline"])
         self.assertEqual(
@@ -2110,7 +2116,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         signup = self.messages.add(subject="mix:11", slot="signup", status="posted")
         lineup = self.messages.add(subject="mix:11", slot="lineup:0:1", status="posted")
 
-        _game_row, commands = await self.service.delete_discord_post(
+        _game_row, commands = await self.mix_discord.delete_discord_post(
             self.session, workspace_id=1, custom_game_id=11, post_id=lineup.id, actor_user_id=9
         )
 
@@ -2125,7 +2131,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         stranger = self.messages.add(subject="mix:12", slot="signup", status="posted")
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.delete_discord_post(
+            await self.mix_discord.delete_discord_post(
                 self.session, workspace_id=1, custom_game_id=11, post_id=stranger.id, actor_user_id=9
             )
         self.assertEqual(ctx.exception.status_code, 404)
@@ -2136,7 +2142,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         row = self.messages.add(subject="mix:11", slot="signup", status="posted")
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.delete_discord_post(
+            await self.mix_discord.delete_discord_post(
                 self.session, workspace_id=1, custom_game_id=11, post_id=row.id, actor_user_id=8
             )
         self.assertEqual(ctx.exception.status_code, 403)
@@ -3234,7 +3240,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.lobby_rows[0] = _lobby(0, balance_result_json={"variants": [{"teams": []}]})
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.discord_lineup(
+            await self.mix_discord.discord_lineup(
                 self.session,
                 workspace_id=1,
                 custom_game_id=11,
@@ -3254,7 +3260,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.mix_rounds.activity_for_lobbies = AsyncMock(return_value={})
         self._channel("555")
 
-        channel_id, _commands = await self.service.discord_lineup(
+        channel_id, _commands = await self.mix_discord.discord_lineup(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -3270,7 +3276,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._channel("555")
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.discord_lineup(
+            await self.mix_discord.discord_lineup(
                 self.session,
                 workspace_id=1,
                 custom_game_id=11,
@@ -3290,7 +3296,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._channel("777")
         older = self.messages.add(subject="mix:11", slot="lineup:0:3", kind="mix.lineup", status="posted")
 
-        channel_id, [command] = await self.service.discord_lineup(
+        channel_id, [command] = await self.mix_discord.discord_lineup(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -3335,7 +3341,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         # Only the first seat's account linked a Discord.
         self._discord_links({1: "111"})
 
-        view = await self.service.discord_view(self.session, 11, [(0, 4)], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [(0, 4)], board_url_base="https://owt.example")
 
         self.assertEqual(
             view["lineups"],
@@ -3368,7 +3374,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.maps.sole_competitive_map.return_value = _row(id=7, name="Summoner's Rift", parent=None, image_path="x")
         self.maps.get_map_with_mode.return_value = _row(id=42, name="Busan", parent=None, image_path="y")
 
-        view = await self.service.discord_view(self.session, 11, [(0, 1)], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [(0, 1)], board_url_base="https://owt.example")
 
         [lineup] = view["lineups"]
         self.assertEqual(
@@ -3386,12 +3392,12 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.mix_rounds.activity_for_lobbies = AsyncMock(return_value={0: (1, datetime(2026, 1, 1, 20, 0))})
 
         async def current(*lineups: tuple[int, int]) -> list[bool]:
-            view = await self.service.discord_view(self.session, 11, lineups, board_url_base="https://owt.example")
+            view = await self.mix_discord.discord_view(self.session, 11, lineups, board_url_base="https://owt.example")
             return [entry["current"] for entry in view["lineups"]]
 
         # Match 1 of lobby A is recorded, match 2 is next; lobby B does not exist.
         self.assertEqual([False, True, False], await current((0, 1), (0, 2), (1, 1)))
-        view = await self.service.discord_view(self.session, 11, [(0, 1)], board_url_base="https://owt.example")
+        view = await self.mix_discord.discord_view(self.session, 11, [(0, 1)], board_url_base="https://owt.example")
         self.assertEqual(
             view["lineups"],
             [
@@ -3426,7 +3432,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game(lobby_count=2)
         self.lobby_rows[1] = _lobby(1)
 
-        game = await self.service.set_voice_channels(
+        game = await self.mix_voice.set_voice_channels(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -3445,7 +3451,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game()
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.set_voice_channels(
+            await self.mix_voice.set_voice_channels(
                 self.session,
                 workspace_id=1,
                 custom_game_id=11,
@@ -3468,7 +3474,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             _channel("3", "Elsewhere", "voice", category_id="20"),
         )
 
-        options = await self.service.voice_options(
+        options = await self.mix_voice.voice_options(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, actor_user_id=9
         )
 
@@ -3484,7 +3490,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._voice_config({}, "5")
         discord = _discord()
 
-        options = await self.service.voice_options(
+        options = await self.mix_voice.voice_options(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, actor_user_id=9
         )
 
@@ -3498,7 +3504,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._voice_config({"mix_voice_category_id": "10"}, "5")
         discord = SimpleNamespace(guild_channels=AsyncMock(side_effect=DiscordUnavailable("down")))
 
-        options = await self.service.voice_options(
+        options = await self.mix_voice.voice_options(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, actor_user_id=9
         )
 
@@ -3511,7 +3517,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.return_value = _game()
         self._voice_config({"mix_voice_category_id": "10"}, "5")
 
-        options = await self.service.voice_options(
+        options = await self.mix_voice.voice_options(
             self.session,
             discord=_discord(_channel("20", "Other", "category")),
             workspace_id=1,
@@ -3545,7 +3551,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             )
         )
 
-        body = await self.service.voice_move(
+        body = await self.mix_voice.voice_move(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
         )
 
@@ -3572,7 +3578,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._voice_reads({"mix_voice_category_id": "10"}, "5", {7: "70", 8: "80"})
         discord = SimpleNamespace(voice_move=AsyncMock(return_value=[]))
 
-        await self.service.voice_move(
+        await self.mix_voice.voice_move(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=None, actor_user_id=9
         )
 
@@ -3589,7 +3595,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         discord = SimpleNamespace(voice_move=AsyncMock())
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.voice_move(
+            await self.mix_voice.voice_move(
                 self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
             )
 
@@ -3602,7 +3608,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._voice_reads({"mix_voice_category_id": "10"}, "5", {7: "70"})
         discord = SimpleNamespace(voice_move=AsyncMock())
 
-        body = await self.service.voice_move(
+        body = await self.mix_voice.voice_move(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
         )
 
@@ -3622,7 +3628,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         discord = SimpleNamespace(voice_move=AsyncMock(side_effect=DiscordUnavailable("down")))
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.voice_move(
+            await self.mix_voice.voice_move(
                 self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
             )
 
@@ -3640,7 +3646,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             )
         )
 
-        body = await self.service.voice_return(
+        body = await self.mix_voice.voice_return(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
         )
 
@@ -3662,7 +3668,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         discord = SimpleNamespace(voice_move=AsyncMock())
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.voice_return(
+            await self.mix_voice.voice_return(
                 self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
             )
 
@@ -3678,7 +3684,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         discord = SimpleNamespace(voice_move=AsyncMock())
 
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.voice_return(
+            await self.mix_voice.voice_return(
                 self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
             )
 
@@ -3690,7 +3696,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self._voice_config({"mix_voice_category_id": "10", "mix_general_voice_channel_ids": ["1"]}, "5")
         discord = SimpleNamespace(voice_move=AsyncMock())
 
-        body = await self.service.voice_return(
+        body = await self.mix_voice.voice_return(
             self.session, discord=discord, workspace_id=1, custom_game_id=11, lobby_index=0, actor_user_id=9
         )
 
@@ -5207,7 +5213,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         )
         self._channel("555")
 
-        await self.service.discord_lineup(
+        await self.mix_discord.discord_lineup(
             self.session,
             workspace_id=1,
             custom_game_id=11,
@@ -5218,9 +5224,9 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
 
         # Lobby B's own slot: its game 3, not the mix's eighth match.
         self.assertEqual("lineup:1:3", self.messages.rows[-1].slot)
-        [lineup] = (await self.service.discord_view(self.session, 11, [(1, 3)], board_url_base="https://owt.example"))[
-            "lineups"
-        ]
+        [lineup] = (
+            await self.mix_discord.discord_view(self.session, 11, [(1, 3)], board_url_base="https://owt.example")
+        )["lineups"]
         self.assertEqual(
             (lineup["current"], lineup["lobby_label"], lineup["team_names"], lineup["voice_target"]),
             (True, "B", {"0": "Red"}, "11-1"),

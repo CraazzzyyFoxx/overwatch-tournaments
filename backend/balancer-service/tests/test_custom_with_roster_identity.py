@@ -21,6 +21,7 @@ for candidate in (str(ROOT), str(SERVICE)):
 from shared.core.enums import MixParticipation, MixRoleSelectionMode  # noqa: E402
 from shared.core.errors import BaseAPIException  # noqa: E402
 from shared.schemas.identity import PersonDisplayRead, PlayerIdentityRead  # noqa: E402
+from shared.schemas.roster_slots import RosterShapeRead  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
 from src.services.workspace_roster import RosterMember  # noqa: E402
@@ -50,7 +51,9 @@ def _service(provider_seen: list) -> CustomGameService:
     service.load_roster = load_roster
     service.discord_target = AsyncMock(return_value=(None, None))
     service.host_config = AsyncMock(return_value=None)
-    service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {}))
+    service.roster_shape = AsyncMock(
+        return_value=RosterShapeRead(slots={}, team_size=0, flex_slots=0, has_role_slots=False, draft_rounds=0)
+    )
     service.roster = SimpleNamespace(
         list_for_game=AsyncMock(
             return_value=[
@@ -118,9 +121,13 @@ class WithRosterIdentityTests(IsolatedAsyncioTestCase):
                 with (
                     patch.object(custom, "custom_game_service", _service(seen)),
                     patch.object(custom, "_discord_posts", AsyncMock(return_value=[])),
-                    patch.object(custom, "_game_settings", AsyncMock(return_value={})),
+                    patch.object(
+                        custom,
+                        "_game_settings",
+                        AsyncMock(return_value=custom._dump_settings({}, None, discipline, None)),
+                    ),
                 ):
-                    body = await custom._with_roster(object(), game)
+                    body = (await custom._with_roster(object(), game)).model_dump()
 
                 self.assertEqual(seen, [provider])
                 self.assertEqual(body["players"][0]["identity"], {"provider": provider, "handle": handle})

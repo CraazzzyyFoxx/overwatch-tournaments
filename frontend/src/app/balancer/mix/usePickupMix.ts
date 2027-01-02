@@ -15,6 +15,7 @@ import {
   type CustomGamePlayer,
   type CustomGamePlayerPatch,
   type HeroRoomPatch,
+  type MixListPage,
   type MixSelfSignup,
   type MixSelfState,
   type MixTeamFormation,
@@ -24,7 +25,7 @@ import {
 import { mixPreferencesKeys } from "@/services/mix-preferences.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 
-import { OPEN_MIXES } from "@/lib/balancer/open-mixes";
+import { OPEN_MIXES, progressOf } from "@/lib/balancer/open-mixes";
 import {
   computeRotationHintPatches,
   participationEntries,
@@ -123,9 +124,18 @@ export function usePickupMix(
   // Every open mix of the workspace, whatever its game: the voice panel names the channels this workspace's OTHER
   // open mixes already took, and voice channels are shared across games. The same page the directory's "now" block
   // reads, so the two share one cache entry.
+  const gamesKey = customGameKeys.list(workspaceId, null, OPEN_MIXES);
   const gamesQuery = useQuery({
-    queryKey: customGameKeys.list(workspaceId, null, OPEN_MIXES),
-    queryFn: ({ signal }) => customGameService.list(workspaceId, null, OPEN_MIXES, { signal }),
+    queryKey: gamesKey,
+    queryFn: async ({ signal }) => {
+      const page = await customGameService.list(workspaceId, null, OPEN_MIXES, { signal });
+      const before = queryClient.getQueryData<MixListPage>(gamesKey);
+      // Every write and every echo reads this list again, so a result recorded or undone anywhere shows here first.
+      if (before && progressOf(before) !== progressOf(page)) {
+        void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) });
+      }
+      return page;
+    },
     select: (page) => page.items,
   });
 

@@ -114,13 +114,13 @@ class PostSignupOutboxTests(IsolatedAsyncioTestCase):
         session = _Session(calls, commit_fails=commit_fails)
         broker = _CapturingBroker()
         custom.register(broker, _FakeLogger())
-        service = AsyncMock()
-        service.signup_post = AsyncMock(return_value=(555, commands if commands is not None else [_post()]))
+        discord = AsyncMock()
+        discord.signup_post = AsyncMock(return_value=(555, commands if commands is not None else [_post()]))
         self.enqueued: list[DiscordCommandEvent] = []
         self.enqueue = AsyncMock(side_effect=self._record(calls))
         with (
             patch.object(custom, "_SF", lambda: session),
-            patch.object(custom, "custom_game_service", service),
+            patch.object(custom, "mix_discord_service", discord),
             patch.object(custom.discord_messages, "enqueue", self.enqueue),
             patch.object(custom, "emit_pickup_mix_changed", AsyncMock()),
         ):
@@ -185,12 +185,14 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.broker = _CapturingBroker()
         custom.register(self.broker, _FakeLogger())
         self.service = AsyncMock()
+        self.discord = AsyncMock()
         self.enqueued: list[DiscordCommandEvent] = []
         self.enqueue = AsyncMock(side_effect=self._record())
         self.emit = AsyncMock()
         patches = (
             patch.object(custom, "_SF", lambda: self.session),
             patch.object(custom, "custom_game_service", self.service),
+            patch.object(custom, "mix_discord_service", self.discord),
             patch.object(custom.discord_messages, "enqueue", self.enqueue),
             patch.object(custom, "emit_pickup_mix_changed", self.emit),
         )
@@ -233,7 +235,7 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(WORKSPACE_ID, self.emit.await_args.args[1])
 
     async def test_the_summary_is_queued_inside_the_transaction(self) -> None:
-        self.service.summary_post = AsyncMock(return_value=(555, [_delete(30), _post(31)]))
+        self.discord.summary_post = AsyncMock(return_value=(555, [_delete(30), _post(31)]))
 
         result = await self.broker.handlers["rpc.balancer.custom.post_summary"](
             {"identity": _identity(), "workspace_id": WORKSPACE_ID, "custom_game_id": GAME_ID}, None
@@ -247,7 +249,7 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
 
     async def test_deleting_a_post_queues_before_the_commit_and_returns_the_mix(self) -> None:
         game = SimpleNamespace(id=GAME_ID)
-        self.service.delete_discord_post = AsyncMock(return_value=(game, [_delete(30)]))
+        self.discord.delete_discord_post = AsyncMock(return_value=(game, [_delete(30)]))
         with patch.object(custom, "_with_roster", AsyncMock(return_value={"id": GAME_ID})) as with_roster:
             result = await self.broker.handlers["rpc.balancer.custom.delete_discord_post"](
                 {
@@ -262,7 +264,7 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual({"id": GAME_ID}, result["data"])
         self.assertEqual(["enqueue", "commit"], self.calls)
-        self.assertEqual(30, self.service.delete_discord_post.await_args.kwargs["post_id"])
+        self.assertEqual(30, self.discord.delete_discord_post.await_args.kwargs["post_id"])
         self.assertIs(game, with_roster.await_args.args[1])
 
     async def test_hard_delete_queues_the_mixs_deletes_in_its_own_transaction(self) -> None:
@@ -312,23 +314,43 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
     async def test_discord_view_needs_no_identity_and_names_lineups_by_slot(self) -> None:
         """The bot is the only caller and acts for nobody: no identity rides the
         request, nothing is written, and each lineup is its row's (lobby, match)."""
-        self.service.discord_view = AsyncMock(return_value={"custom_game_id": GAME_ID})
+        view = {
+            "custom_game_id": GAME_ID,
+            "workspace_id": WORKSPACE_ID,
+            "status": "draft",
+            "board_url": "https://owt.example",
+            "discipline": "overwatch",
+            "signup": {
+                "mix_name": "Scrim",
+                "host_name": None,
+                "self_signup": "pool",
+                "status": "draft",
+                "lobby_count": 1,
+                "starts_at": None,
+                "players": [],
+                "lobbies": [],
+                "updated_at": "2026-10-02T09:30:00+00:00",
+            },
+            "lineups": [],
+            "summary": None,
+        }
+        self.discord.discord_view = AsyncMock(return_value=view)
 
         result = await self.broker.handlers["rpc.balancer.custom.discord_view"](
             {"custom_game_id": GAME_ID, "lineups": [{"lobby_index": 1, "match_number": 3}]}, None
         )
 
-        self.assertEqual({"custom_game_id": GAME_ID}, result["data"])
-        self.assertEqual((GAME_ID, [(1, 3)]), self.service.discord_view.await_args.args[1:])
-        self.assertEqual(custom.config.public_site_url, self.service.discord_view.await_args.kwargs["board_url_base"])
+        self.assertEqual(view, result["data"])
+        self.assertEqual((GAME_ID, [(1, 3)]), self.discord.discord_view.await_args.args[1:])
+        self.assertEqual(custom.config.public_site_url, self.discord.discord_view.await_args.kwargs["board_url_base"])
         self.assertEqual([], self.calls)
 
     async def test_discord_view_rejects_a_malformed_request(self) -> None:
-        self.service.discord_view = AsyncMock()
+        self.discord.discord_view = AsyncMock()
 
         result = await self.broker.handlers["rpc.balancer.custom.discord_view"](
             {"custom_game_id": GAME_ID, "lineups": [{"lobby_index": 0, "match_number": 0}]}, None
         )
 
         self.assertEqual("unprocessable", result["error"]["code"])
-        self.service.discord_view.assert_not_awaited()
+        self.discord.discord_view.assert_not_awaited()

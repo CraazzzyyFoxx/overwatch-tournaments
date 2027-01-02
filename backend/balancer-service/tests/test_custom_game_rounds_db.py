@@ -45,6 +45,7 @@ from shared.tests.encounter_writer_case import EncounterWriterCase  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
+from src.services.mix_discord import MixDiscordService  # noqa: E402
 from src.services.mix_ranker import mix_ranker_service  # noqa: E402
 from src.services.mix_rounds import (  # noqa: E402
     MixMatchDraft,
@@ -759,7 +760,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 self.assertFalse(deleting.done())
                 # ... then goes on to the mix's post (mix -> message). The delete must be queued on the mix, not
                 # holding the post: otherwise the two wait on each other and Postgres aborts one as a deadlock.
-                _game, taken_down = await service.delete_discord_post(host, **self._host(), post_id=post.id)
+                _game, taken_down = await MixDiscordService(mixes=service).delete_discord_post(
+                    host, **self._host(), post_id=post.id
+                )
                 await host.commit()
                 left_over = await deleting
                 await admin.commit()
@@ -1129,7 +1132,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual([{"slot": 1, "item_id": 42}, {"slot": 2, "item_id": 40}], played["bans"])
 
@@ -1234,7 +1239,7 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
 
         async def click() -> list[str]:
             async with self.Session() as s:
-                _channel_id, commands = await CustomGameService().summary_post(
+                _channel_id, commands = await MixDiscordService().summary_post(
                     s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, actor_user_id=host.id
                 )
                 # The transaction stays open a while, as it does while the commands are queued.
@@ -1373,7 +1378,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
         [(match_id,)] = await self._rows("SELECT id FROM stats.match WHERE encounter_id = :id", id=bound)
 
         async with self.Session() as s:
-            rows = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            rows = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual({}, await self.rounds.match_logs(s, []))
 
         self.assertEqual(
@@ -1428,7 +1435,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual(
             [
@@ -1450,7 +1459,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 (newest.role, newest.rank_delta_applied, newest.rank_before, newest.points_per_win_applied),
             )
             # Anybody may read the history: it says the ranker moved ranks, never whose or by how much.
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual("ranker", played["rank_change"])
             self.assertFalse({"40417", "-40427"} & set(re.findall(r"-?\d+", repr(played))))
 
