@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 from shared import models
 from shared.models.stats.match import fact_rows
 from shared.repository.support import AchievementRuleRepository
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, validate_transition
 from shared.testing.stats_access import native_role
 from tests import test_stats_condition_parity as condition_parity
 from tests import test_stats_derived_parity as derived_parity
@@ -56,71 +55,39 @@ async def native_sessions(url):
             await engine.dispose()
 
 
-async def _audit_ids(session):
-    return list(await session.scalars(sa.select(models.AuditLog.id).order_by(models.AuditLog.id)))
-
-
-async def _assert_transitions(session, initial_ids, operations):
-    audits = list(
-        await session.scalars(
-            sa.select(models.AuditLog)
-            .where(
-                models.AuditLog.id > max(initial_ids, default=0),
-                models.AuditLog.action.in_(operations),
-            )
-            .order_by(models.AuditLog.id)
-        )
-    )
-    assert {audit.action for audit in audits} == set(operations)
-    for audit in audits:
-        assert validate_transition(
-            audit.action,
-            audit.before_json["stats_evidence"]["states"],
-            audit.after_json["stats_evidence"]["states"],
-            before_values=audit.before_json.get("stats_values", ()),
-            after_values=audit.after_json.get("stats_values", ()),
-        )
-
-
-def test_native_conditions_and_runner_preserve_full_outputs_and_atomic_evidence(stats_parity_database):
+def test_native_conditions_and_runner_preserve_full_outputs(stats_parity_database):
     url, ids = stats_parity_database
 
     async def exercise():
         async with native_sessions(url) as sf:
             async with sf() as session:
-                initial_ids = await _audit_ids(session)
                 actual = await condition_parity.collect_outputs(session, ids)
                 await condition_parity.assert_condition_golden(session, ids, actual)
                 await session.commit()
-            # A fresh restricted session observes durable runner results and audits.
+            # A fresh restricted session observes durable runner results.
             async with sf() as session:
                 assert (
                     await condition_parity._stored_state(session, ids["workspace"])
                     == actual["runner"]["revoke_deleted"]
                 )
-                await _assert_transitions(session, initial_ids, {"stats.reference_update"})
                 rule = await session.get(models.AchievementRule, ids["rule"])
                 original_dependencies = list(rule.depends_on)
-                original_audits = await _audit_ids(session)
                 await AchievementRuleRepository().update_fields(session, rule, {"depends_on": ["stats.event"]})
                 await session.flush()
                 assert rule.depends_on != original_dependencies
-                assert len(await _audit_ids(session)) > len(original_audits)
                 await session.rollback()
                 await session.refresh(rule)
                 assert rule.depends_on == original_dependencies
-                assert await _audit_ids(session) == original_audits
 
     asyncio.run(exercise())
 
 
-def test_native_baseline_backfill_and_scores_preserve_full_outputs_and_evidence(stats_parity_database):
+def test_native_baseline_backfill_and_scores_preserve_full_outputs(stats_parity_database):
     url, ids = stats_parity_database
 
     async def exercise():
         async with native_sessions(url) as sf:
             async with sf() as session:
-                initial_ids = await _audit_ids(session)
                 actual = await derived_parity.collect_outputs(session, ids)
                 derived_parity.assert_derived_parity(actual)
                 for result in actual["matches"].values():
@@ -134,12 +101,8 @@ def test_native_baseline_backfill_and_scores_preserve_full_outputs_and_evidence(
                 assert await derived_parity._baselines(session) == actual["baseline"]["after"]
                 for name, result in actual["matches"].items():
                     assert await derived_parity._facts(session, [ids[name]]) == result["facts_second"]
-                await _assert_transitions(session, initial_ids, {"stats.baseline_recompute", "stats.derived_backfill"})
-                # The real backfill restores fight assignments, but neither its
-                # data nor its evidence may survive an enclosing rollback.
-                scopes = owner_scopes("match", (ids["match"],))
-                before = await capture_stats_evidence(session, scopes=scopes)
-                before_audits = await _audit_ids(session)
+                # The real backfill restores fight assignments, which must not survive an enclosing rollback.
+                before = await ingest.observations(session, ids["match"])
                 transaction = await session.begin_nested()
                 kill = await session.scalar(
                     sa.select(models.StatsEvent)
@@ -155,22 +118,18 @@ def test_native_baseline_backfill_and_scores_preserve_full_outputs_and_evidence(
                 kill.data = {**kill.data, "fight": -1}
                 await session.flush()
                 assert await derived_parity.BackfillService().backfill_match(session, ids["match"])
-                await session.flush()
-                assert len(await _audit_ids(session)) > len(before_audits)
-                await _assert_transitions(session, before_audits, {"stats.derived_backfill"})
+                await session.refresh(kill)
+                assert kill.data["fight"] != -1
                 await transaction.rollback()
                 session.expire_all()
-                assert await capture_stats_evidence(session, scopes=scopes) == before
-                assert await _audit_ids(session) == before_audits
+                assert await ingest.observations(session, ids["match"]) == before
                 # The backfill cached its hand-built baselines process-wide; the next test must not derive from them.
                 await derived_parity.baseline_module.baseline_service.invalidate_cache(discipline="overwatch")
 
     asyncio.run(exercise())
 
 
-def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomically(
-    stats_parity_database, monkeypatch
-):
+def test_native_ingest_and_reparse_commit_observations_and_outbox_atomically(stats_parity_database, monkeypatch):
     url, _ = stats_parity_database
 
     async def exercise():
@@ -180,8 +139,6 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
             async with native_sessions(url) as sf:
                 env.sf = sf
                 monkeypatch.setattr(ingest.db, "async_session_maker", sf)
-                async with sf() as session:
-                    initial_ids = await _audit_ids(session)
                 first_bytes = ingest.workshop(eliminations=2)
                 first = await ingest.upload(env, first_bytes)
                 assert first.content_hash == hashlib.sha256(first_bytes).hexdigest()
@@ -235,17 +192,6 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                         )
                     ).all()
                     assert seats == list(zip(env.participants, (1, 2), strict=True))
-                    before_reparse_ids = list(
-                        await session.scalars(
-                            sa.select(models.AuditLog.id)
-                            .where(
-                                models.AuditLog.action == "stats.reparse",
-                                models.AuditLog.entity_id == match.id,
-                            )
-                            .order_by(models.AuditLog.id)
-                        )
-                    )
-                    assert before_reparse_ids
 
                 second_bytes = ingest.workshop(eliminations=3)
                 second = await ingest.upload(env, second_bytes)
@@ -253,7 +199,7 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                 assert second.content_hash == hashlib.sha256(second_bytes).hexdigest()
                 assert env.raw.objects[second.raw_ref] == second_bytes
                 # Existing ingestion-test convention: a real DB constraint fails
-                # the final DONE write, after observations/evidence/outbox staged.
+                # the final DONE write, after observations/outbox staged.
                 async with env.admin.begin() as connection:
                     await connection.execute(
                         sa.text(
@@ -267,19 +213,6 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                     assert await ingest.success_events(env) == 1
                     async with sf() as session:
                         assert await derived_parity._facts(session, [match.id]) == before_facts
-                        assert (
-                            list(
-                                await session.scalars(
-                                    sa.select(models.AuditLog.id)
-                                    .where(
-                                        models.AuditLog.action == "stats.reparse",
-                                        models.AuditLog.entity_id == match.id,
-                                    )
-                                    .order_by(models.AuditLog.id)
-                                )
-                            )
-                            == before_reparse_ids
-                        )
                         failed = await session.get(models.IngestJob, second.id)
                         assert failed.status == ingest.STATUS.FAILED and failed.error_message
                 finally:
@@ -295,10 +228,8 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                 assert (replaced.id, replaced.revision, replaced.ingest_job_id) == (match.id, 2, second.id)
                 after = await ingest.snapshot(env, match.id)
                 assert after != before
-                old_states = {state["subset"]: state for state in before}
-                new_states = {state["subset"]: state for state in after}
-                for subset in ("players", "team_scores", "event_body", "event_fight"):
-                    assert old_states[subset] == new_states[subset]
+                for table in ("match_team", "match_player", "event"):
+                    assert before[table] == after[table]
                 assert await ingest.success_events(env) == 2
                 async with sf() as session:
                     after_facts = await derived_parity._facts(session, [match.id])
@@ -318,19 +249,6 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                         ).all()
                     )
                     assert scores == dict(zip(env.participants, (2.0, 0.0), strict=True))
-                    audit = await session.scalar(
-                        sa.select(models.AuditLog)
-                        .where(
-                            models.AuditLog.action == "stats.reparse",
-                            models.AuditLog.entity_id == match.id,
-                        )
-                        .order_by(models.AuditLog.id.desc())
-                        .limit(1)
-                    )
-                    assert audit.before_json["stats_evidence"]["states"] == before
-                    assert audit.after_json["stats_evidence"]["states"] == after
-                    await _assert_transitions(session, initial_ids, {"stats.reparse", "stats.job_transition"})
-                    before_repeat_audits = await _audit_ids(session)
                     assert (await session.get(models.EncounterGame, env.game)).result_version == 0
                     assert all(
                         score is None
@@ -345,6 +263,5 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                 assert await ingest.success_events(env) == 2
                 async with sf() as session:
                     assert await derived_parity._facts(session, [match.id]) == after_facts
-                    assert await _audit_ids(session) == before_repeat_audits
 
     asyncio.run(exercise())

@@ -363,8 +363,7 @@ lists the selected disciplines' ingest queues.
    `match.ingested` outbox event (`match.ingested:{match_id}:{revision}`: placements, the observed map
    and mode — an accepted result fills a game that names neither — and the
    participants the bound roster lacks, observed roles as dimension/role codes), the tournament
-   invalidations, the `done` transition and the two disjoint evidence records
-   (`stats.reparse` for the match, `stats.job_transition` for the job) share one commit. The
+   invalidations and the `done` transition share one commit. The
    header (id, workspace, discipline, game) is never rebound; its map and mode are the latest observation's.
 7. **Failure and result.** Decode, validation or write failures roll back the observation
    transaction, then mark the matching claim `failed` in a separate fenced transition with a
@@ -418,8 +417,8 @@ latest-by-filename database query.
 with `stats.match`, `stats.fact` (the event's name for a match's numeric observations) and `stats.event`; a job
 reaching `done`/`failed`/`awaiting_link` (and a new upload) uses `stats.ingest_job`. Their `event_id` is
 `achievement:<workspace>:<tournament or 0>:<source>:<key>`, unique per emission (`event_outbox.event_id`
-is UNIQUE). Every transition to `pending` stages its ingest request. These durable outbox rows and
-their creation evidence share the writing transaction; both stats processes drain the outbox every
+is UNIQUE). Every transition to `pending` stages its ingest request. These durable outbox rows
+share the writing transaction; both stats processes drain the outbox every
 second. The reaper
 claims stalled `pending`/`processing` jobs with `FOR UPDATE SKIP LOCKED`; only entering processing
 costs an attempt. Exhausted claims become `failed`. `failed` is never retried automatically;
@@ -586,7 +585,7 @@ idempotent (`ow_rank_fetch_log_purge`, `lol_rank_fetch_log_purge`, `deadlock_ran
 | Deadlock rank collection | 60s tick | The same for Deadlock (`deadlock_rank:*` keys, `deadlock.rank_collection` settings): claims up to 1000 due Steam accounts and publishes them as one batched fetch. On by default (seeded by `deadlock01`). |
 | Marvel Rivals rank collection | 60s tick | `marvel_rivals_rank:*` leader and per-account dedup keys, `marvel_rivals.rank_collection` settings. On by default (`marvelrivals01`), registrations only, every 6 h per account. |
 | Match-log stall reaper | `LOG_REAPER_TICK_SECONDS` (300s) | Requeues native jobs dropped by the queue: `pending` older than `LOG_REAPER_PENDING_AFTER_SECONDS` and `processing` older than `LOG_REAPER_PROCESSING_AFTER_SECONDS`. Exhausted attempts become `failed`; awaiting-link is never claimed. Keep the pending threshold above the queue TTL. |
-| Failed match-log retention | 1h tick | Deletes only expired failed jobs whose raw reference is unused by another job or match. A linked match keeps both its job row and raw object, not an orphaned object with no usable reference. Storage deletion failure keeps the row; an upload's raw-key lock prevents concurrent deletion. Alias breadcrumb SET NULL and deleted-owner evidence share the deletion transaction. Invalid/uncompleted uploads are rejected before persistence; processing never deletes raw bytes as validation cleanup. |
+| Failed match-log retention | 1h tick | Deletes only expired failed jobs whose raw reference is unused by another job or match. A linked match keeps both its job row and raw object, not an orphaned object with no usable reference. Storage deletion failure keeps the row; an upload's raw-key lock prevents concurrent deletion. The foreign key empties the alias breadcrumbs of a deleted job. Invalid/uncompleted uploads are rejected before persistence; processing never deletes raw bytes as validation cleanup. |
 | Match fetch | 60s tick (selected disciplines with a `match_fetchers` entry) | Import by external id (`stats.match_fetch`, `src/services/ingest/fetch.py`): per discipline, under that discipline's own Redis lease (`stats:match_fetch:leader:<code>`, shared by every worker selecting it, renewed before each attempt), calls the module's fetcher for up to 20 due `pending` rows. `MatchFetchNotReady` backs off 1, 2, 5, 10, 20, 40 min then hourly, until 24 h after the request (`failed`, `last_error`); `MatchFetchFailed` fails at once. Fetched bytes are stored and queued exactly like an upload (`logs/{tournament}/{sha256}` or `logs/mix/{mix}/{sha256}`, the normal ingest job with the game hint); a workspace's match already stored reuses its job, whatever the source answers now, and a job orphaned by a mix Undo is re-pointed at the request's game and re-pended. Tournament requests come from tournament-service over the internal `rpc.stats.ingest.fetch` / `fetch_list`; a pickup mix round's come over this service's own `rpc.stats.ingest.mix_fetch` / `mix_fetch_list` (`/api/v1/custom-games/{custom_game_id}/matches/{match_id}/match-import`, the mix log upload's audience, `hint_tournament_id` NULL, statistics only). One workspace's match id is reserved for one game (a transaction advisory lock serializes concurrent submissions, the loser gets 409 `match_already_imported`); organizer warnings (`fetch_failed`, `participants_dropped` against the tournament format's starters or the mix round's seats, `banned_character_played`) are derived on the list read. |
 | Match search | 60s tick (selected disciplines with a `match_searchers` entry) | A pickup mix round's match looked up by its players (`stats.match_search`, `src/services/ingest/search.py`), under its own lease `stats:match_search:leader:<code>`. Enrolls one row per round recorded within 24 h. A round whose encounter has a bot-lobby match id (`mix.bot_lobby.match_id`, reported by the game source's bot, see balancer-service) files that id directly through `submit_fetch` (no requester; `found`) and needs no linked account; a round that already has statistics or a filed id ignores it. Otherwise, for up to 20 due rows, the module's searcher is asked for the matches the round's linked accounts (`identity_provider`) played between Start − 5 min and Record. A match fits when every round team has at least half of its linked members on one distinct side and none on another; one another game of the workspace already holds does not. One fit is filed through `submit_fetch` as the round's import (`found`); several end the search (`not_found`, `ambiguous: …`); none backs off like a fetch until 24 h after enrollment (`not_found`). A round with statistics or a pending/done filed id stops (`stopped`); filing an id stops a pending search at once, and an import that failed leaves the round to the search. While a search is `searching`, the mix's match history carries why and when (`no_match_yet` / `source_unavailable`, next attempt). The import's audience restarts it over `rpc.stats.ingest.mix_search` (`POST /api/v1/custom-games/{custom_game_id}/matches/{match_id}/match-search`, 204): the row (created if the round was never enrolled) goes back to `pending` with a fresh 24 h window; 409 `match_search_settled` while the round has statistics or a pending/done import. |
 | Subscription collection | 60s heartbeat | Decides inside the tick whether the admin-configured `interval_seconds` has elapsed (read from the append-only check log), then re-checks entitlements for active tournament participants. |
@@ -608,7 +607,7 @@ Writes:
 - `public.settings` — global key-namespaced settings.
 - As a side effect of ingestion: `players.social_account` for battlenet renames and
   `encounter.team_member` snapshots for real workspace members observed as substitutes.
-- `public.audit_log` and `public.event_outbox` for transactional evidence and follow-up delivery.
+- `public.audit_log` and `public.event_outbox` for operator actions and follow-up delivery.
 - `stats.mv_entity_global_stats` — refreshed by the worker (see [Public reads](#public-reads)).
 
 Reads: native `encounter.*` encounters, participations and games; `tournament.*` bracket/team/player
@@ -734,8 +733,7 @@ uv run python backfill_impact.py [--tournament-id N]
 
 The backfill enumerates Overwatch matches through their own encounter, bound to a game or not, replaces only the
 derived non-character fact codes (kill-feed event counts, decisive kills among them, and every `impact_v3` fact) across all segments, and preserves character/raw facts. Run it after `rpc.stats.impact.recompute_baselines`, which itself needs fitted weights.
-Fight metadata is reassigned as complete JSON values. Each match has its own flush/evidence/commit
-boundary. Objectiveless resolution adjusts native score facts, not accepted live-game results.
+Fight metadata is reassigned as complete JSON values. Each match has its own commit. Objectiveless resolution adjusts native score facts, not accepted live-game results.
 
 Releasing `impact_v3`: the full backfill is a required step, not an optional one. Right after the rollout recompute the
 baselines, run `python backfill_impact.py` in `stats-worker` without a tournament, then re-evaluate the achievements of

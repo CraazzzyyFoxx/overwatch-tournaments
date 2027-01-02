@@ -1068,9 +1068,9 @@ def test_native_admin_no_raw_rows_and_map_conflict(stats_parity_database):
     asyncio.run(exercise())
 
 
-def test_native_admin_edits_keep_narrow_evidence_and_official_results(stats_parity_database):
+def test_native_admin_edits_keep_official_results(stats_parity_database):
     async def exercise():
-        from shared.models import AuditLog, EncounterGameTeam, StatsMatch
+        from shared.models import EncounterGameTeam, StatsMatch
         from src.services.admin.encounter import encounter_service as admin
 
         url, ids = stats_parity_database
@@ -1117,36 +1117,17 @@ def test_native_admin_edits_keep_narrow_evidence_and_official_results(stats_pari
                         .order_by(EncounterGameTeam.encounter_team_id)
                     )
                 ).all() == official
-                audits = (
-                    await session.scalars(
-                        sa.select(AuditLog)
-                        .where(
-                            AuditLog.action.in_(["stats.score_edit", "stats.match_edit"]),
-                            AuditLog.entity_id == ids["match_reversed"],
-                        )
-                        .order_by(AuditLog.id)
-                    )
-                ).all()
-                assert [audit.action for audit in audits] == ["stats.score_edit", "stats.match_edit"]
-                for audit in audits:
-                    before = {state["subset"]: state for state in audit.before_json["stats_evidence"]["states"]}
-                    after = {state["subset"]: state for state in audit.after_json["stats_evidence"]["states"]}
-                    changed = {key for key in before if before[key] != after[key]}
-                    assert changed == (
-                        {"team_scores"} if audit.action == "stats.score_edit" else {"duration", "updated_at"}
-                    )
         finally:
             await engine.dispose()
 
     asyncio.run(exercise())
 
 
-def test_tournament_registry_delete_stages_native_owner_evidence(stats_parity_database):
+def test_tournament_registry_delete_takes_its_matches_and_keeps_the_logs(stats_parity_database):
     async def exercise():
-        import hashlib
         from unittest.mock import patch
 
-        from shared.models import AuditLog, IngestJob, StatsMatch
+        from shared.models import IngestJob, StatsMatch
         from src.services.admin.registry import dispatcher
         from tests._rpc_fakes import FakeSessionMaker, make_identity
 
@@ -1154,22 +1135,6 @@ def test_tournament_registry_delete_stages_native_owner_evidence(stats_parity_da
         engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
         try:
             async with AsyncSession(engine, expire_on_commit=False) as session:
-                session.add_all(
-                    [
-                        IngestJob(
-                            workspace_id=ids["workspace"],
-                            discipline="overwatch",
-                            source_kind="upload",
-                            content_hash=hashlib.sha256(f"native-delete-job-{i}".encode()).hexdigest(),
-                            raw_ref=f"logs/{ids['tournament']}/native-delete-{i}.csv",
-                            filename=f"native-delete-{i}.csv",
-                            status="pending",
-                            hint_tournament_id=ids["tournament"],
-                        )
-                        for i in range(101)
-                    ]
-                )
-                await session.commit()
                 with patch.object(dispatcher, "_session_factory", FakeSessionMaker(session)):
                     result = await dispatcher.do_delete(
                         {
@@ -1183,84 +1148,7 @@ def test_tournament_registry_delete_stages_native_owner_evidence(stats_parity_da
                 job = await session.get(IngestJob, ids["record"])
                 assert job is not None
                 assert job.hint_tournament_id is None and job.hint_encounter_id is None
-                audits = (
-                    await session.scalars(
-                        sa.select(AuditLog).where(
-                            AuditLog.action == "stats.owner_delete",
-                            AuditLog.entity_type == "tournament",
-                            AuditLog.entity_id == ids["tournament"],
-                        )
-                    )
-                ).all()
-                assert len(audits) >= 2
-                for audit in audits:
-                    owners = {
-                        (state["owner_kind"], tuple(state["owner_key"]))
-                        for state in audit.before_json["stats_evidence"]["states"]
-                    }
-                    assert len(owners) <= 100
-                states = [state for audit in audits for state in audit.after_json["stats_evidence"]["states"]]
-                assert any(
-                    state["owner_kind"] == "match"
-                    and state["owner_key"] == [ids["match"]]
-                    and not state["owner_exists"]
-                    for state in states
-                )
-                assert any(
-                    state["owner_kind"] == "job" and state["owner_key"] == [ids["record"]] and state["owner_exists"]
-                    for state in states
-                )
                 assert await session.get(StatsMatch, ids["match_other"]) is not None
-        finally:
-            await engine.dispose()
-
-    asyncio.run(exercise())
-
-
-def test_native_owner_delete_and_evidence_roll_back_together(stats_parity_database):
-    async def exercise():
-        from shared.models import AuditLog, IngestJob, StatsMatch, Tournament
-        from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
-
-        url, ids = stats_parity_database
-        engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
-        try:
-            async with AsyncSession(engine, expire_on_commit=False) as session:
-                with pytest.raises(RuntimeError, match="abort owner deletion"):
-                    async with session.begin():
-                        before = await capture_owner_delete(session, tournament_id=ids["tournament"])
-                        await session.execute(sa.delete(Tournament).where(Tournament.id == ids["tournament"]))
-                        audits = await stage_owner_delete(
-                            session,
-                            before,
-                            workspace_id=ids["workspace"],
-                            entity_type="tournament",
-                            entity_id=ids["tournament"],
-                        )
-                        assert audits
-                        raise RuntimeError("abort owner deletion")
-                assert (
-                    await session.scalar(sa.select(StatsMatch.id).where(StatsMatch.id == ids["match"])) == ids["match"]
-                )
-                assert (
-                    await session.scalar(
-                        sa.select(IngestJob.hint_tournament_id).where(
-                            IngestJob.id == ids["record"],
-                        )
-                    )
-                    == ids["tournament"]
-                )
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(AuditLog)
-                        .where(
-                            AuditLog.action == "stats.owner_delete",
-                            AuditLog.entity_id == ids["tournament"],
-                        )
-                    )
-                    == 0
-                )
         finally:
             await engine.dispose()
 

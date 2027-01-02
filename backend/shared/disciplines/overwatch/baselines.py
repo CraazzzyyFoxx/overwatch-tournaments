@@ -32,7 +32,6 @@ from shared.repository.baselines import StatBaselineRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.repository.stats import StatDefRepository
 from shared.repository.stats_queries import stat_value
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 __all__ = (
     "BaselineInputs",
@@ -288,7 +287,7 @@ class BaselineService:
             logger.debug("impact baselines cache invalidate failed", exc_info=True)
 
     async def recompute(self, session: AsyncSession, *, discipline: str) -> int:
-        """Replace OW formula rows, sealing evidence before the existing commit."""
+        """Replace OW formula rows; commits."""
         if discipline != "overwatch":
             raise ValueError("impact baseline computation is only defined for overwatch")
         if not impact_weights.FITTED:
@@ -296,8 +295,11 @@ class BaselineService:
                 "impact weights are not fitted — run stats-service/fit_impact_weights.py and commit "
                 "shared/disciplines/overwatch/impact_weights.py before recomputing baselines"
             )
-        scopes = owner_scopes("baseline", (discipline, FORMULA_VERSION))
-        before = await capture_stats_evidence(session, scopes=scopes)
+        # One recompute at a time: a second one waits here and then replaces rows it can see.
+        await session.execute(
+            sa.text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"stats:baseline:{discipline}:{FORMULA_VERSION}"},
+        )
         since = datetime.now(UTC) - timedelta(days=BASELINE_WINDOW_DAYS)
         inputs = await load_baseline_inputs(
             session, discipline=discipline, since=since, max_matches=BASELINE_MAX_MATCHES
@@ -326,17 +328,6 @@ class BaselineService:
             for row in rows
         ]
         await self.repo.replace_for_version(session, FORMULA_VERSION, baseline_rows, discipline=discipline)
-        after = await capture_stats_evidence(session, scopes=scopes)
-        if before != after:
-            await stage_stats_evidence(
-                session,
-                operation="stats.baseline_recompute",
-                before=before,
-                after=after,
-                workspace_id=None,
-                entity_type="stats_baseline",
-                entity_id=None,
-            )
         await session.commit()
         await self.invalidate_cache(discipline=discipline)
         return len(rows)

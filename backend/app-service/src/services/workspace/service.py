@@ -40,7 +40,7 @@ from shared.schemas.events import WorkspaceMemberChangedEvent
 from shared.services.audit import record_audit
 from shared.services.division_grid.provisioning import provision_default_grids
 from shared.services.settings_provider import settings_provider
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.stats_owner_delete import lock_owner_delete
 from shared.tenancy.hostnames import RESERVED_SUBDOMAINS, normalize_custom_domain
 
 __all__ = [
@@ -346,16 +346,8 @@ class WorkspaceService:
         )
         affected = await session.scalars(sa.union(members, holders))
         await stage_rbac_change(session, affected, change="workspace_deleted", workspace_id=workspace.id)
-        captures = await capture_owner_delete(session, workspace_id=workspace.id)
+        await lock_owner_delete(session, workspace_id=workspace.id)
         await self.workspace_repo.delete(session, workspace)
-        await stage_owner_delete(
-            session,
-            captures,
-            workspace_id=workspace.id,
-            entity_type="workspace",
-            entity_id=workspace.id,
-            source="admin",
-        )
 
     # --- members ------------------------------------------------------------
 

@@ -352,9 +352,7 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   `awaiting_link`. Baselines and the entity global-statistics MV also live in `stats`.
   A match stores its own mode (the document's `mode`, else the map's catalog parent); statistics,
   map filters, achievements and Push/Clash detection read that column, never the map's parent.
-  Complete cutover receipts and narrow transaction-bound audit chains distinguish unchanged,
-  review-required and unexplained data. Membership creation is absent→present only; identity
-  changes require the original merge mapping. See the [cutover/operator notes](../backend/README.md#p4-statistics-cutover-stats01).
+  See the [read and write notes](../backend/README.md#native-statistics).
 - **Canonical ingest (P5).** One strict `owt.match/1` document (`shared/schemas/match_doc.py`) is the only input of
   `stats-service`: producers post it with a workspace API key holding `stats.ingest` (`POST /api/v1/stats/matches`,
   raw bytes relayed by the gateway), the Overwatch Workshop decoder is a module that emits the same document, and
@@ -483,10 +481,6 @@ Old and new code therefore work side by side for a few minutes, so migrations, R
 must be additive. A release that cannot be needs a maintenance window: set `DEPLOY_FREEZE=true`, push the
 tag, then on the host `export IMAGE_TAG=<tag>`, `make maint-on`, check the tag out, `make prod-migrate`,
 `make prod-up PROD_SIZE=<the host's size>`, `make maint-off`.
-
-The `stats01` maintenance cutover is an exception: this ordinary rolling sequence is insufficient.
-All writers must be drained for reviewed preparation, upgrade and immutable initial receipt capture;
-backup/restore rehearsal and the later deletion gate remain explicit release prerequisites.
 
 Nothing builds on the server and no self-hosted runner takes part. A pushed tag is built only when
 all four gates succeeded; one that was cancelled or ran out of time stops the release. `workflow_dispatch`

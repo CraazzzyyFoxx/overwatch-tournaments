@@ -101,26 +101,11 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
                 )
             return result
 
-    async def _audit_ids(self) -> list[int]:
-        async with self.Session() as session:
-            return list(
-                (
-                    await session.execute(
-                        sa.text(
-                            "SELECT id FROM audit_log WHERE action='stats.vocabulary_project' "
-                            "AND after_json->'stats_evidence'->'states' @> CAST(:owner AS jsonb) ORDER BY id"
-                        ),
-                        {"owner": '[{"owner_kind":"vocabulary","owner_key":["' + self.tag + '"]}]'},
-                    )
-                ).scalars()
-            )
-
-    async def test_existing_only_and_concurrent_projections_do_not_consume_identity_or_audit_ids(self) -> None:
-        sequences, audits = await self._sequences(), await self._audit_ids()
+    async def test_existing_only_and_concurrent_projections_do_not_consume_identity(self) -> None:
+        sequences = await self._sequences()
         await self._project(self.spec)
         await asyncio.gather(*(self._project(self.spec) for _ in range(4)))
         self.assertEqual(sequences, await self._sequences())
-        self.assertEqual(audits, await self._audit_ids())
         async with self.Session() as session:
             self.assertEqual(self.graph["stat_ids"], await StatDefRepository().ids(session, discipline=self.tag))
             self.assertEqual(self.graph["event_ids"], await EventTypeRepository().ids(session, discipline=self.tag))
@@ -132,10 +117,8 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
             event_types=(EventTypeSpec("kill", "Elimination"),),
         )
         sequences = await self._sequences()
-        old_audits = await self._audit_ids()
         await self._project(renamed)
         self.assertEqual(sequences, await self._sequences())
-        self.assertGreater(len(await self._audit_ids()), len(old_audits))
         added = replace(
             renamed,
             stat_defs=(*renamed.stat_defs, StatDefSpec("new", "New")),
@@ -192,7 +175,6 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
                 {"fight": 1},
                 await session.scalar(sa.select(models.StatsEvent.data).where(models.StatsEvent.match_id == match.id)),
             )
-        self.assertGreater(len(await self._audit_ids()), 0)
 
     async def test_a_stat_can_neither_move_nor_disappear(self) -> None:
         stat = models.StatDef.__table__
@@ -206,32 +188,6 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(DBAPIError, "keeps its slot"):
                     async with session.begin_nested():
                         await session.execute(statement)
-
-    async def test_projection_and_evidence_rollback_together(self) -> None:
-        before = await self._audit_ids()
-        async with self.Session() as session:
-            await StatDefRepository().project_module(
-                session, replace(self.spec, stat_defs=(StatDefSpec("points", "No"),))
-            )
-            staged = (
-                await session.execute(
-                    sa.select(models.AuditLog.after_json)
-                    .where(models.AuditLog.action == "stats.vocabulary_project")
-                    .order_by(models.AuditLog.id.desc())
-                    .limit(1)
-                )
-            ).scalar_one()
-            self.assertEqual("stats.vocabulary_project", staged["stats_evidence"]["operation"])
-            self.assertIn(self.tag, staged["stats_evidence"]["states"][0]["owner_key"])
-            await session.rollback()
-        self.assertEqual(before, await self._audit_ids())
-        async with self.Session() as session:
-            self.assertEqual(
-                "Points",
-                await session.scalar(
-                    sa.select(models.StatDef.name).where(models.StatDef.id == self.graph["stat_ids"]["points"])
-                ),
-            )
 
 
 class DeclaredVocabularyProjectionTests(IsolatedAsyncioTestCase):

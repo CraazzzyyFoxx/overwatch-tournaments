@@ -163,12 +163,7 @@ The backend type check is `ty` against `backend/ty-gate.toml`: every rule is an 
 ones listed there, which already had hits when the gate landed (their counts are beside them). Fix
 a listed rule's hits, then delete its line. The backend suites run in CI against a real Postgres
 (the `docker-compose.test.yml` container, as a service), so DB-integration tests run there rather
-than skip. The exception is the historical migration cutover proofs in `backend/tests`
-(`test_stats01_*`, `test_enclayer01_*`, `test_discipline01*_upgrade`, …): the parts that rebuild
-scratch databases at old revisions take hours, so they skip unless
-`shared.testing.db.migration_proofs_enabled()` — `OWT_MIGRATION_PROOFS=1` on that ephemeral test
-Postgres. Their tests that need no scratch database still run.
-CI proves the current chain with `alembic upgrade head` instead. `next build` runs only on
+than skip. CI proves the migration chain with `alembic upgrade head`. `next build` runs only on
 `master`, not on pull requests — do not run it locally to test a change; `bun run typecheck` and
 `bun run lint` are the fast signal.
 

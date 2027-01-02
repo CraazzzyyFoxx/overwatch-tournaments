@@ -1,4 +1,4 @@
-"""Native stats writes. Repositories flush; services own revisions, evidence scopes and commit boundaries."""
+"""Native stats writes. Repositories flush; services own revisions and commit boundaries."""
 
 from __future__ import annotations
 
@@ -30,9 +30,6 @@ UPLOAD_SOURCE_KINDS = frozenset({"upload", "discord", "manual"})
 
 
 async def _project_vocabulary(session: AsyncSession, spec: DisciplineSpec, *, kind: str) -> None:
-    # Runtime import avoids repository -> audit service -> repository initialization cycles.
-    from shared.services.stats_evidence import capture_stats_evidence, stage_stats_evidence
-
     table = models.StatDef.__table__ if kind == "stat" else models.EventType.__table__
     declarations = spec.stat_defs if kind == "stat" else spec.event_types
     declared = {}
@@ -72,27 +69,12 @@ async def _project_vocabulary(session: AsyncSession, spec: DisciplineSpec, *, ki
     changes.extend(
         (code, {"active": False}) for code, row in existing.items() if code not in declared and row["active"]
     )
-    for offset in range(0, len(changes), 100):
-        batch = changes[offset : offset + 100]
-        scopes = [("vocabulary", (spec.code, kind, code), "definition") for code, _ in batch]
-        before = await capture_stats_evidence(session, scopes=scopes)
-        for code, values in batch:
-            if code in existing:
-                await session.execute(sa.update(table).where(table.c.id == existing[code]["id"]).values(**values))
-            else:
-                # Existing rows NEVER reach nextval: ON CONFLICT would consume a SMALLINT identity on each startup.
-                await session.execute(sa.insert(table).values(discipline=spec.code, code=code, **values))
-        await session.flush()
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.vocabulary_project",
-            before=before,
-            after=after,
-            workspace_id=None,
-            entity_type="stats_vocabulary",
-            entity_id=None,
-        )
+    for code, values in changes:
+        if code in existing:
+            await session.execute(sa.update(table).where(table.c.id == existing[code]["id"]).values(**values))
+        else:
+            # Existing rows NEVER reach nextval: ON CONFLICT would consume a SMALLINT identity on each startup.
+            await session.execute(sa.insert(table).values(discipline=spec.code, code=code, **values))
 
 
 class StatDefRepository:
@@ -547,7 +529,7 @@ class StatsMatchRepository:
         events: Sequence[dict],
         replaces: tuple[int | None, int | None] | None = None,
     ) -> None:
-        """Validate the complete replacement before the first DELETE. Caller owns revision/evidence/commit."""
+        """Validate the complete replacement before the first DELETE. Caller owns revision and commit."""
         if match.encounter_game_id is None:
             raise ValueError("new observations require a proven encounter game")
         teams = _rows(models.StatsMatchTeam.__table__, teams, match.id)
@@ -781,6 +763,33 @@ class StatsMatchRepository:
         return len(owned)
 
 
+def verified_content_hash(content_hash: str | None, raw_status: str, inspected_sha256: str | None) -> str | None:
+    """Validate an actual inspection result without rewriting a known source hash."""
+    if inspected_sha256 is not None and (
+        not isinstance(inspected_sha256, str)
+        or len(inspected_sha256) != 64
+        or any(c not in "0123456789abcdef" for c in inspected_sha256)
+    ):
+        raise ValueError("inspection requires a real SHA-256 digest")
+    if raw_status == "missing" and inspected_sha256 is not None:
+        raise ValueError("missing raw source cannot have inspected bytes")
+    if raw_status in {"available", "conflict"}:
+        if inspected_sha256 is None:
+            raise ValueError("raw verification requires inspected bytes")
+        if content_hash is not None and (
+            len(content_hash) != 64 or any(c not in "0123456789abcdefABCDEF" for c in content_hash)
+        ):
+            raise ValueError("known source hash is not SHA-256")
+        matches = content_hash is not None and content_hash.lower() == inspected_sha256
+        if raw_status == "available":
+            if content_hash is not None and not matches:
+                raise ValueError("known source hash is immutable")
+            return content_hash if content_hash is not None else inspected_sha256
+        if content_hash is None or matches:
+            raise ValueError("conflict requires different bytes from a known source hash")
+    return content_hash
+
+
 def stalled_conditions(
     *,
     now: datetime,
@@ -821,9 +830,7 @@ class IngestJobRepository:
         raw_status: models.RawSourceStatus,
         inspected_sha256: str | None,
     ) -> models.IngestJob:
-        """Apply an inspected source result; the caller captures/stages evidence and commits."""
-        from shared.services.stats_evidence import verified_content_hash
-
+        """Apply an inspected source result; the caller commits."""
         with session.no_autoflush:
             job = await self.get_for_update(session, job_id, workspace_id=workspace_id)
             if job is None:
@@ -898,8 +905,6 @@ class IngestJobRepository:
         The key is ``(workspace, source_kind, external_id)`` when an external id is present, otherwise
         ``(workspace, content_hash)`` -- the two partial unique indexes. The caller owns the commit.
         """
-        from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
-
         job, tournament, encounter, game = models.IngestJob, models.Tournament, models.Encounter, models.EncounterGame
         if (
             not isinstance(content_hash, str)
@@ -1026,14 +1031,9 @@ class IngestJobRepository:
             )
         if existing is not None:
             return existing, False
-        # Reserve the real identity so evidence can capture its absence before INSERT.
-        job_id = await session.scalar(sa.text("SELECT nextval(pg_get_serial_sequence('stats.ingest_job', 'id'))"))
-        scopes = owner_scopes("job", (job_id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
         inserted = await session.scalar(
             pg_insert(job)
             .values(
-                id=job_id,
                 workspace_id=workspace_id,
                 discipline=discipline,
                 source_kind=source_kind,
@@ -1062,18 +1062,7 @@ class IngestJobRepository:
         if inserted is None:
             existing = (await session.scalars(sa.select(job).where(*key_filter).with_for_update())).one()
             return await reuse_or_conflict(existing), False
-        await session.flush()
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.job_transition",
-            before=before,
-            after=after,
-            workspace_id=workspace_id,
-            entity_type="ingest_job",
-            entity_id=job_id,
-        )
-        return (await session.scalars(sa.select(job).where(job.id == job_id))).one(), True
+        return (await session.scalars(sa.select(job).where(job.id == inserted))).one(), True
 
     async def get_for_update(
         self,

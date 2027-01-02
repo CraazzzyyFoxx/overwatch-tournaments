@@ -110,12 +110,6 @@ include = ["shared/tests/test_sentry_noise_filters.py"]
 missing-typed-dict-key = "ignore"
 
 [[overrides]]
-include = ["tests/test_stats01_preflight_sql.py"]
-
-[overrides.rules]
-invalid-context-manager = "ignore"
-
-[[overrides]]
 include = ["balancer-service/tests/test_draft_schemas.py"]
 
 [overrides.rules]

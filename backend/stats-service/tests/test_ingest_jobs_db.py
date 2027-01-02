@@ -220,16 +220,6 @@ def test_semantic_failure_persists_failed_job_diagnostics_and_never_charges_twic
             ("character", "no-hero"): (1, job_id),
             ("role", "player_role:no_role"): (1, job_id),
         }
-        assert (await counts(env))["audit"] > before["audit"]
-        async with env.sf() as session:
-            transitions = (
-                await session.scalars(
-                    sa.select(models.AuditLog.action).where(
-                        models.AuditLog.entity_type == "ingest_job", models.AuditLog.entity_id == job_id
-                    )
-                )
-            ).all()
-        assert transitions.count("stats.job_transition") == 2  # created pending, then failed in the same transaction
 
         # The structured error survives the real read serializer.
         async with env.sf() as session:
@@ -390,15 +380,6 @@ def test_claim_fencing_survives_reaper_reset_and_budget_reset_to_the_same_attemp
         assert final.status == DONE and final.document_ref == "stats/documents/final.json"
         async with env.sf() as session:
             assert not await jobs.finish_claim(session, claim3, FAILED)  # a finished claim cannot finish twice
-            actions = (
-                await session.scalars(
-                    sa.select(models.AuditLog.action).where(
-                        models.AuditLog.entity_type == "ingest_job", models.AuditLog.entity_id == job_id
-                    )
-                )
-            ).all()
-        # created, claim1, reaper, claim2, failed, retry, claim3, done -- every transition has job evidence
-        assert actions.count("stats.job_transition") == 8
 
     run(ingest_database, scenario)
 

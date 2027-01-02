@@ -63,9 +63,6 @@ APPROVED_DIRECT_WRITE_FILES = {
     "tournament-service/src/services/bracket/usability.py",
     # Flow recompute: one batched delete/update/insert of ``flow_node_result`` rows per node, diffed in place.
     "tournament-service/src/services/flow/engine.py",
-    # League merge (spec 15.3): set-based re-point of every tournament-keyed table from the day tournaments to the target,
-    # collision deletes, grant overrides and queued runs, all in one operator-run transaction.
-    "tournament-service/src/services/flow/league_merge.py",
     # Tournament copy: the rows of another tournament's setup cloned table by table, one batch each, with their ids
     # remapped between the batches, all in the transaction that creates the tournament.
     "tournament-service/src/services/admin/tournament_copy.py",

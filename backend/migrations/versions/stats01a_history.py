@@ -7,20 +7,82 @@ DDL. No receipt or audit is replaced, and no raw availability is inferred.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import math
+from datetime import UTC, datetime
 from pathlib import Path
 
 import sqlalchemy as sa
 from alembic import op
 
-from scripts.stats01_reconcile import _projection_digest
-from shared.services.stats_evidence import encode_value
-
 revision = "stats01a"
 down_revision = "stats01"
 branch_labels = None
 depends_on = None
+
+
+def encode_value(value):
+    """The frozen semantic codec: exact floats, UTC timestamps, no JSON object that reads as either."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("non-finite semantic value")
+        return {"$float": value.hex()}
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            raise ValueError("naive semantic timestamp")
+        return {"$timestamp": value.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")}
+    if isinstance(value, (list, tuple)):
+        return [encode_value(item) for item in value]
+    if isinstance(value, dict) and all(isinstance(key, str) for key in value):
+        encoded = {key: encode_value(item) for key, item in value.items()}
+        return {"$object": encoded} if {"$float", "$timestamp", "$object"} & value.keys() else encoded
+    raise ValueError(f"unsupported semantic type: {type(value).__name__}")
+
+
+def _ordered_projection(bind, query):
+    """Keep database float/timestamp types; JSON row wrapping would lose -0.0."""
+    with bind.execute(sa.text(f"{query} LIMIT 0")) as result:
+        description = [(column[0], column[1]) for column in result.cursor.description]
+    columns, scalars, jsons, float_ties = [], [], [], []
+    for name, oid in description:
+        column = 'p."' + name.replace('"', '""') + '"'
+        columns.append(column)
+        if oid in {114, 3802}:  # PostgreSQL JSON / JSONB.
+            jsons.append(f'{column}::jsonb::text COLLATE "C" NULLS FIRST')
+            columns.append(f"{column} IS NULL")
+            scalars.append(f"({column} IS NULL)")
+        else:
+            collate = ' COLLATE "C"' if oid in {18, 19, 25, 1042, 1043} else ""
+            scalars.append(f"{column}{collate} NULLS FIRST")
+            if oid in {700, 701}:
+                float_ties.append(f"""encode(float8send({column}::double precision),'hex') COLLATE "C" NULLS FIRST""")
+    return ", ".join(columns), ", ".join(scalars + jsons + float_ties)
+
+
+def _projection_digest(bind, query, scope):
+    """``(row count, sha256)`` of the query's rows in a total order."""
+    columns, ordering = _ordered_projection(bind, query)
+    digest, count = hashlib.sha256(), 0
+
+    def add(value):
+        raw = json.dumps(
+            encode_value(value), ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        digest.update(len(raw).to_bytes(8, "big"))
+        digest.update(raw)
+
+    add(["stats01-semantic/2", scope[0], list(scope[1]), scope[2]])
+    with bind.execute(
+        sa.text(f"SELECT {columns} FROM ({query}) p ORDER BY {ordering}").execution_options(yield_per=1000)
+    ) as cursor:
+        for row in cursor:
+            add(list(row))
+            count += 1
+    return count, digest.hexdigest()
 
 
 def transfer_revision():

@@ -8,13 +8,12 @@ from aio_pika.exceptions import ChannelNotFoundEntity, ChannelPreconditionFailed
 from loguru import logger
 from prometheus_client import Counter, Gauge
 from pydantic import BaseModel
-from sqlalchemy import case, delete, func, or_, select, text
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.messaging.config import EXCHANGES_BY_NAME
 from shared.models.platform.outbox import EventOutbox
 from shared.observability.worker import observe_scheduled_job
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 PENDING_STATUSES = ("pending", "failed")
 #: Publishes refused over the event itself after which a row is parked as ``dead``: kept for inspection, never drained
@@ -120,8 +119,7 @@ async def enqueue_outbox_event(
 ) -> EventOutbox:
     """Stage ``event`` in the caller's transaction; the drain publishes it after commit.
 
-    ``flush=False`` only adds the row, for a caller that enqueues a batch and flushes once. A ``changed_tables``
-    payload flushes regardless: its stats evidence is captured around the inserted row.
+    ``flush=False`` only adds the row, for a caller that enqueues a batch and flushes once.
     """
     payload = _event_payload(event)
     resolved_event_id = str(event_id or payload.get("event_id") or "")
@@ -137,25 +135,9 @@ async def enqueue_outbox_event(
         status="pending",
         attempts=0,
     )
-    before = None
-    if "changed_tables" in payload:
-        row.id = await session.scalar(text("SELECT nextval(pg_get_serial_sequence('event_outbox', 'id'))"))
-        scopes = owner_scopes("outbox", (row.id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
     session.add(row)
-    if flush or before is not None:
+    if flush:
         await session.flush()
-    if before is not None:
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.reference_update",
-            before=before,
-            after=after,
-            workspace_id=payload.get("workspace_id"),
-            entity_type="event_outbox",
-            entity_id=row.id,
-        )
     return row
 
 

@@ -1,5 +1,8 @@
 # Multi-game P1 catalog: release note and cutover runbook
 
+> Production passed this cutover on 2026-10-23 ([release note](./releases/2026-10-23-prod-cutover.md)). The scripts and
+> migration proofs this page names left the repository afterwards; the last tag that has them is `v2.22.26`.
+
 P1 replaces the application reads and writes of `overwatch.hero`, `overwatch.map` and
 `overwatch.gamemode` with `catalog.entity`. The cutover revision is `discipline01`, after
 `mixround01`. Overwatch and League of Legends declare their catalog kinds and sync sources through
