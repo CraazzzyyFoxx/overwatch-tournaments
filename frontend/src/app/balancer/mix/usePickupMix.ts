@@ -34,6 +34,7 @@ import {
   waitingQueuePosition,
   type PickupRecordOutcomeInput,
 } from "@/app/balancer/mix/pickup-lineup";
+import { pickupMixTopic } from "@/app/balancer/mix/_hooks/useScoreboardPollMs";
 import { summaryPostOf } from "@/app/balancer/mix/pickup-signup";
 import { voiceFailures, voiceRefusal } from "@/app/balancer/mix/pickup-voice";
 import { botLobbyRefusal } from "@/app/balancer/mix/pickup-bot-lobby";
@@ -246,7 +247,7 @@ export function usePickupMix(
 
   // A finished mix is in no list read here, so its deletion, results and all, is known by this event alone. A lost
   // connection may have missed one: coming back flushes too.
-  useRealtimeCoalescedRefetch<{ change?: string }>(`workspace:${workspaceId}:pickup_mix`, {
+  useRealtimeCoalescedRefetch<{ change?: string }>(pickupMixTopic(workspaceId), {
     minDelayMs: 250,
     jitterMs: 2_500,
     onEvent: (event, schedule) => {
