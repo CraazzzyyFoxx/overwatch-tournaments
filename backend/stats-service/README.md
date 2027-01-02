@@ -568,7 +568,7 @@ on subscribe, so a missed signal self-heals, and the actual log data stays gated
 The jobs below are APScheduler interval jobs guarded by a Redis leader lock, so only one replica acts
 per tick. Each rank collector also runs a fetch-log purge without a lock, because its delete is
 idempotent (`ow_rank_fetch_log_purge`, `lol_rank_fetch_log_purge`, `deadlock_rank_fetch_log_purge` and
-`marvel_rivals_rank_fetch_log_purge`, daily, 7-day retention).
+`marvel_rivals_rank_fetch_log_purge`; at startup and then daily, 7-day retention, 5000 rows per transaction).
 
 | Job | Cadence | What it does |
 | --- | --- | --- |

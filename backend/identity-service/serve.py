@@ -164,7 +164,7 @@ async def setup_worker() -> None:
         # Seals Discord/Twitch tokens still stored in clear and drops the rest; refuses to start without the key.
         async with db.async_session_maker() as session:
             await oauth_accounts.seal_stored_tokens(session)
-        _purge_scheduler.start(purge_expired_refresh_tokens, seconds=24 * 60 * 60)
+        _purge_scheduler.start(purge_expired_refresh_tokens, seconds=24 * 60 * 60, run_now=True)
         # ponytail: unlocked, every replica refreshes (idempotent writes, ~1 request per 100 accounts each); add a
         # leader lock if identity scales out far.
         _steam_names_scheduler.start(refresh_steam_display_names, seconds=24 * 60 * 60, run_now=True)

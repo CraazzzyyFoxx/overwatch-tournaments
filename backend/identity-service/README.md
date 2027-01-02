@@ -267,7 +267,7 @@ process. Every role logs `JWT public key …` at startup — it must equal the g
   within 15 minutes lock it for 15 minutes: 429 before the password is checked; success
   clears the count. A Redis outage disables the lock (logged, `identity_redis_degraded_total`),
   never sign-in. Outcomes: `identity_login_total`, `identity_refresh_total`.
-- **Refresh-token purge.** Daily, tokens expired more than 30 days ago are deleted 5000 rows
+- **Refresh-token purge.** At startup and then daily, tokens expired more than 30 days ago are deleted 5000 rows
   per transaction over the `expires_at` index.
 - **Cross-domain tickets.** SSO tickets live 60s, pending-link tickets 120s, both in Redis,
   both single-use via `GETDEL`, and both bound to a hashed host-only guard cookie so a ticket
