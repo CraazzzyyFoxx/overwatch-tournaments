@@ -412,9 +412,11 @@ class UserMergeService:
 
         1. Running mixes of the communities both are in. A host's write holds its mix while it references the members,
            and the lobby documents rewritten later must not be overwritten by one that read them earlier.
-        2. Finished tournaments the source played in, then their teams, ``FOR KEY SHARE``. The merge rewrites their
-           results, and inserting those takes this very lock. A delete of either holds it first and then waits for the
-           logs and matches below, so it is settled here, while nothing a delete or an ingest needs is held.
+        2. Tournaments the source played or was placed in, then their teams and any team the source captains,
+           ``FOR NO KEY UPDATE``. The merge rewrites results there, as another merge and the standings worker do: the
+           lock all of them take first makes them queue (the worker hands its job back) instead of meeting at the
+           result rows and the members. A delete of either row holds it and then waits for the logs and matches below,
+           so it is settled here, while nothing a delete or an ingest needs is held.
         3. Both players.
         4. Logs the source uploaded, then the matches the source is observed in, without waiting: an ingest holds them
            while it adds a membership, which waits for the player locked above. Held, no match can lose an observation
@@ -427,6 +429,7 @@ class UserMergeService:
         """
         game, member = models.CustomGame, models.WorkspaceMember
         tournament, team, roster = models.Tournament, models.Team, models.Player
+        node, node_result = models.FlowNode, models.FlowNodeResult
         job, match, observed = models.IngestJob, models.StatsMatch, models.StatsMatchPlayer
 
         async def lock(model: Any, *conditions: sa.ColumnElement[bool], **strength: bool) -> Sequence[int]:
@@ -446,10 +449,14 @@ class UserMergeService:
             .join(member, member.id == roster.workspace_member_id)
             .where(member.player_id == source_id)
         )
-        finished = await lock(
-            tournament, tournament.id.in_(played), tournament.is_finished.is_(True), read=True, key_share=True
+        placed = (
+            select(node.tournament_id)
+            .join(node_result, node_result.node_id == node.id)
+            .join(member, member.id == node_result.workspace_member_id)
+            .where(member.player_id == source_id)
         )
-        await lock(team, team.tournament_id.in_(finished), read=True, key_share=True)
+        affected = await lock(tournament, tournament.id.in_(played.union(placed)), key_share=True)
+        await lock(team, sa.or_(team.tournament_id.in_(affected), team.captain_id == source_id), key_share=True)
         await lock(models.User, models.User.id.in_((source_id, target_id)))
         try:
             await lock(job, job.uploader_user_id == source_id, nowait=True)
