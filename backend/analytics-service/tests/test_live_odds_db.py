@@ -302,6 +302,130 @@ def test_every_result_and_correction_moves_the_odds_and_the_chances_before_the_s
     run_rolled_back(check)
 
 
+Step = tuple[int, list[tuple[int, int | None]], dict[str, float]]
+
+
+async def _steps(session: AsyncSession, field: Field) -> list[Step]:
+    """``(generation, [(encounter, winner)], title)`` of every stored step, in order."""
+    return [
+        (step.generation, [(one["encounter_id"], one["winner"]) for one in step.results], step.title)
+        for step in await odds_repo.steps(session, field.tournament.id)
+    ]
+
+
+def test_a_step_is_kept_per_change_of_the_results() -> None:
+    async def check(session) -> None:
+        field, (a, _, c, _), drawn = await _group_of_four(session)
+        await _register_model(session)
+        first, second, third, *_, last = drawn
+
+        async def now() -> dict[str, float]:
+            return {str(row["team_id"]): row["title"] for row in (await _odds(session, field)).teams}
+
+        with _trained(session):
+            await _tick(session, field)
+            assert await _steps(session, field) == []  # the start is in the odds row
+
+            await field.confirm(first, 2, 0)
+            await _tick(session, field)
+            assert await _steps(session, field) == [(2, [(first.id, a)], await now())]
+            one = await now()
+
+            # No result, other chances: the step follows, and there is still one.
+            last.best_of = 1
+            await _tick(session, field)
+            assert await now() != one
+            assert await _steps(session, field) == [(3, [(first.id, a)], await now())]
+            one = await now()
+
+            # Two results before the next run are one step.
+            await field.confirm(second, 2, 1)
+            await field.confirm(third, 1, 1)
+            await _tick(session, field)
+            assert await _steps(session, field) == [
+                (3, [(first.id, a)], one),
+                (4, [(second.id, c), (third.id, None)], await now()),
+            ]
+
+    run_rolled_back(check)
+
+
+def test_a_corrected_or_revoked_result_takes_back_the_steps_that_counted_it() -> None:
+    async def check(session) -> None:
+        field, (a, b, c, d), drawn = await _group_of_four(session)
+        await _register_model(session)
+        first, second, third, *_ = drawn
+
+        async def counted() -> list[list[tuple[int, int | None]]]:
+            steps = await _steps(session, field)
+            assert not steps or steps[-1][2] == {
+                str(row["team_id"]): row["title"] for row in (await _odds(session, field)).teams
+            }
+            return [results for _, results, _ in steps]
+
+        with _trained(session):
+            await _tick(session, field)
+            for encounter in (first, second, third):
+                await field.confirm(encounter, 2, 0)
+                await _tick(session, field)
+            assert await counted() == [[(first.id, a)], [(second.id, c)], [(third.id, a)]]
+            kept = (await _steps(session, field))[0]
+
+            # The winner stays, the score does not: the chances rest on the maps too.
+            await reopen(session, second, actor_user_id=None, reason="wrong score")
+            await field.confirm(second, 2, 1)
+            await _tick(session, field)
+            assert await counted() == [[(first.id, a)], [(second.id, c), (third.id, a)]]
+            assert (await _steps(session, field))[0] == kept
+
+            # Taken back with nothing after it: the step before holds the chances of now.
+            for encounter in (second, third):
+                await reopen(session, encounter, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            assert await counted() == [[(first.id, a)]]
+
+            await field.confirm(second, 0, 2)
+            await _tick(session, field)
+            await reopen(session, first, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            assert await counted() == [[(second.id, d)]]
+
+            await reopen(session, second, actor_user_id=None, reason="not played")
+            await _tick(session, field)
+            assert await counted() == []
+
+    run_rolled_back(check)
+
+
+def test_only_the_run_whose_odds_are_written_keeps_a_step() -> None:
+    async def check(session) -> None:
+        field = await Field(session).open()
+        await field.recalculated()
+        store, tournament_id = live_odds.live_odds_service.store, field.tournament.id
+
+        def result(encounter_id: int) -> dict[str, Any]:
+            return {"encounter_id": encounter_id, "winner": 1, "teams": [1, 2], "scores": [2.0, 0.0]}
+
+        def teams(title: float) -> list[dict[str, Any]]:
+            return [{"team_id": 1, "title": title}, {"team_id": 2, "title": 1 - title}]
+
+        await store(session, tournament_id, 5, "ready", teams=teams(0.6), results=[result(1)])
+        five = (5, [(1, 1)], {"1": 0.6, "2": 0.4})
+        assert await _steps(session, field) == [five]
+        # An older run that ends late, one that failed, and one the tournament moved on from.
+        await store(session, tournament_id, 4, "ready", teams=teams(0.9), results=[])
+        await store(session, tournament_id, 6, "failed")
+        outdated = await store(
+            session, tournament_id, 7, "ready", teams=teams(0.9), results=[result(1), result(2)], snapshot=99
+        )
+        assert outdated == "outdated"
+        assert await _steps(session, field) == [five]
+        await store(session, tournament_id, 7, "ready", teams=teams(0.9), results=[result(1), result(2)])
+        assert await _steps(session, field) == [five, (7, [(2, 1)], {"1": 0.9, "2": pytest.approx(0.1)})]
+
+    run_rolled_back(check)
+
+
 def test_a_crash_waits_for_the_next_result_and_holds_up_nobody() -> None:
     async def check(session) -> None:
         broken, _, _ = await _group_of_four(session)
