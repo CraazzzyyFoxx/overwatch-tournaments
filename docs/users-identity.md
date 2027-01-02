@@ -539,7 +539,7 @@ Not to be confused with a player link. `OAuthAccountService.link_to_user` attach
 
 `claim_subject=True` releases a stale verification/pin from a *different* `players.user` (a deleted account, an admin unlink, an unmerged profile) and attaches the verified social account to *this* auth user's player. Without that release the link "succeeds" while the linker's profile stays empty.
 
-On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Otherwise the apex cookie and the custom-domain cookie are two different people.
+On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Only the domain of a `verified` or `trusted` workspace gets a ticket. Otherwise the apex cookie and the custom-domain cookie are two different people.
 
 ### 6.6. What a link does **not** do
 

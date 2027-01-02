@@ -224,6 +224,17 @@ class FakeOAuthConnections:
         return len(gone)
 
 
+class FakeDomainWorkspaces:
+    """Stands in for ``WorkspaceRepository``: the DNS-proven custom domains, each with its workspace's tier."""
+
+    def __init__(self, tiers: dict[str, str]) -> None:
+        self._tiers = tiers
+
+    async def get_by_verified_custom_domain(self, session: Any, domain: str) -> models.Workspace | None:
+        tier = self._tiers.get(domain)
+        return models.Workspace(custom_domain=domain, verification_status=tier) if tier else None
+
+
 class FakeSocialAccounts:
     """Stands in for ``SocialAccountRepository``."""
 

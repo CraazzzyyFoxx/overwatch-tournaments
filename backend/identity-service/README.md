@@ -58,7 +58,9 @@ ORM/kernel this service builds on.
   refuses to start without it while either is enabled, and a startup job seals rows still in
   clear and drops every other provider's token). Unlinking the last sign-in method locks the
   account row first, so concurrent unlinks cannot both pass the guard. The OAuth handoff to custom
-  domains is completed via single-use, browser-bound Redis tickets.
+  domains is completed via single-use, browser-bound Redis tickets, minted only for the DNS-proven
+  domain of a `verified` or `trusted` workspace (403 `custom_domain_unreviewed` otherwise); platform
+  subdomains sign in for every workspace.
 - **SSO exchange** — redeems a one-time SSO ticket so a custom-domain OAuth callback can hand
   the session back to the tenant origin without exposing tokens in the redirect.
 - **RBAC** — permissions, roles, role↔permission grants, user↔role assignments, and a

@@ -97,7 +97,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.identity.oauth_callback": {
         "summary": "OAuth callback",
-        "description": "Permission: public; no authentication required — the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 422 if provider/code/state are missing.",
+        "description": "Permission: public; no authentication required — the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 403 `custom_domain_unreviewed` when the flow started on a custom domain whose workspace is not `verified` or `trusted`; 422 if provider/code/state are missing.",
     },
     "rpc.identity.sso_exchange": {
         "summary": "Redeem SSO ticket",
@@ -113,7 +113,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.identity.oauth_link": {
         "summary": "Link OAuth provider",
-        "description": "Permission: public entry point; a bearer is optional and resolved best-effort — a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead.",
+        "description": "Permission: public entry point; a bearer is optional and resolved best-effort — a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead, unless its workspace is not `verified` or `trusted` (403 `custom_domain_unreviewed`).",
     },
     "rpc.identity.link_complete": {
         "summary": "Complete custom-domain OAuth link",
