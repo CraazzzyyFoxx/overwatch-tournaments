@@ -13,9 +13,10 @@
 #   GHCR_USER   GitHub actor for `docker login ghcr.io`
 #   GHCR_TOKEN  the workflow's own GITHUB_TOKEN -- valid for that run only
 #   PULL_ONLY   true -> pull the tag's images and exit, touching nothing else
+#   ROLLBACK    true -> an older tag: leave the schema at the revision it is at
 #
-# Manual run (rollback without GitHub):
-#   TAG=v1.2.3 PROD_SIZE=medium bash ops/deploy/remote-deploy.sh
+# Manual run (rollback without GitHub, from a checkout that has this mode):
+#   TAG=v1.2.3 ROLLBACK=true PROD_SIZE=medium bash ops/deploy/remote-deploy.sh
 # GHCR_TOKEN may be omitted once the packages are public.
 
 set -euo pipefail
@@ -84,20 +85,26 @@ docker run --rm -v "${REPO_DIR}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" "${NG
 # project ships is additive, so old code tolerates the new schema, while new
 # code cannot tolerate the old one.
 #
-# Under the lock ops/backup/backup.sh holds: an ALTER TABLE queues behind a
-# running pg_dump, and every read queues behind the ALTER.
-#
-# `-T` and `</dev/null`: `run` attaches the container to this script's stdin
-# otherwise, and when the script itself arrives on stdin the container swallows
-# the rest of it.
-flock -w 900 /run/lock/owt-db.lock \
-    docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
+# A rollback has none to run, and could not: alembic in the older image stops at
+# a revision it has no file for.
+if [ "${ROLLBACK:-false}" = "true" ]; then
+    echo "rollback to ${TAG}: migrations skipped, the schema stays at the newer revision the database is at"
+else
+    # Under the lock ops/backup/backup.sh holds: an ALTER TABLE queues behind a
+    # running pg_dump, and every read queues behind the ALTER.
+    #
+    # `-T` and `</dev/null`: `run` attaches the container to this script's stdin
+    # otherwise, and when the script itself arrives on stdin the container swallows
+    # the rest of it.
+    flock -w 900 /run/lock/owt-db.lock \
+        docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
 
-# Statements prepared before the migration would fail on a retyped column until
-# their pgBouncer backend is recycled: RECONNECT the bundled pooler (`db`
-# profile only; never fatal, see the Makefile target). Only a successful
-# migration gets here (`set -e`).
-make prod-pgbouncer-reconnect </dev/null
+    # Statements prepared before the migration would fail on a retyped column until
+    # their pgBouncer backend is recycled: RECONNECT the bundled pooler (`db`
+    # profile only; never fatal, see the Makefile target). Only a successful
+    # migration gets here (`set -e`).
+    make prod-pgbouncer-reconnect </dev/null
+fi
 
 # The bot's Discord emoji, from the NEW image: uploads whatever names this
 # release added, skips the rest. Not fatal -- a missing emoji only falls back to
@@ -120,6 +127,6 @@ make prod-rollout PROD_SIZE="${PROD_SIZE}" </dev/null
 docker compose -f "${COMPOSE_FILE}" ps --format '{{.Service}}|{{.State}}|{{.Health}}' | sort
 
 # Dangling layers only. Previous releases' images stay on disk, which is what
-# makes a rollback (re-run the workflow with the old tag) a local restart rather
-# than a re-download.
+# makes a rollback (the workflow with the old tag and `rollback`) a local restart
+# rather than a re-download.
 docker image prune -f >/dev/null

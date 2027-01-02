@@ -1,4 +1,4 @@
-# Production host: sizing and bundled Postgres
+# Production host: sizing, releases and bundled Postgres
 
 What machine the production stack needs, and how to run it on a host with no database of
 its own: `docker-compose.production.yml` ships PostgreSQL 19 + pgBouncer behind the `db`
@@ -18,10 +18,15 @@ Where the numbers come from:
 - **CPU.** `PROD_SIZE=small` is calibrated on a 4 CPU / 8 GB box, and `large` needs 8
   cores ([`Makefile`](../Makefile)). One FastStream process is one event loop, so extra
   cores only pay off through replicas (`PROD_SIZE`), not through bigger limits.
-- **RAM.** With `db` + `telemetry` the container memory reservations add up to ~4.6 GB at
-  `small` (~5.9 GB at `large`). The limits add up to ~18 GB — ceilings, not usage. The two
+- **RAM.** With `db` + `telemetry` the container memory reservations add up to ~5.4 GB at
+  `small` (~6.6 GB at `large`). The limits add up to ~19 GB — ceilings, not usage. The two
   big swings are `analytics-worker` training (up to `ANALYTICS_WORKER_MEMORY`, default
   `4G`) and Postgres (`POSTGRES_MEMORY`, default `2G`).
+- **Training gives way.** `analytics-worker` gets an eighth of a normal container's CPU share
+  while the cores are busy, no swap above its memory limit, and is the first the kernel kills
+  when the host runs out of memory. Its limit and its swap limit both follow
+  `ANALYTICS_WORKER_MEMORY`. The CPU `reservations` in the Compose file have no effect
+  outside Swarm.
 - **Disk.** One release's image set is ~9 GB unpacked, and earlier releases stay on disk for
   rollback until the daily [`disk-cleanup.md`](./disk-cleanup.md) job removes them.
   Container logs are capped at 150 MB each. On top of that: the Postgres data, up to 2 GB
@@ -44,6 +49,129 @@ ANALYTICS_WORKER_MEMORY=3G
 
 nginx publishes plain HTTP on `${APP_BIND:-127.0.0.1}:${APP_PORT}`; TLS is terminated outside
 the stack, in front of it. See the `nginx` service comment in `docker-compose.production.yml`.
+
+## Roll back a release
+
+The older images go back in front of the newer schema: migrations are additive, so the older code works with it.
+
+1. Read the release's own notes in [`releases/`](./releases/), if it has any. A few releases change data in a way the
+   older code cannot live with, and say what to do first.
+2. Make sure the repo variable `DEPLOY_FREEZE` is not `true`, or the images are only pulled.
+3. Start the workflow **from `master`**, with the tag to go back to:
+
+   ```bash
+   gh workflow run deploy-production.yml --ref master -f tag=<older tag> -f rollback=true
+   ```
+
+It builds nothing, runs no migration and prints `rollback to <tag>: migrations skipped, the schema stays at the newer
+revision the database is at`. Then it replaces the copies like any release. Without GitHub, on the host, from a checkout
+of v2.22.27 or newer:
+
+```bash
+cd /root/overwatch-tournaments
+TAG=<older tag> ROLLBACK=true PROD_SIZE=medium bash ops/deploy/remote-deploy.sh
+```
+
+To go forward again deploy a newer tag as usual: alembic continues from where the database is.
+
+- **Without `rollback`** the deploy of an older tag stops with `Can't locate revision`, before anything is replaced.
+- **The chain starts at `tournews01`.** v2.22.27 replaced all earlier migrations by one baseline with that id, the head of
+  v2.22.26. So an image up to v2.22.26 knows no later revision, and a newer image cannot downgrade below `tournews01`:
+  the `alembic downgrade` steps in the notes of older releases need the image of v2.22.26.
+- **Back to v2.22.26 or older** also recreates RabbitMQ, at the end of the deploy and with empty queues: their Compose
+  file gives it no fixed name. Check the queues first, as [below](#rabbitmq).
+
+## RabbitMQ
+
+Its data directory is named after the container's host name, `rabbitmq` since v2.22.27. Before, every new container got a
+random name: it started empty and left the old queues behind in `/var/lib/rabbitmq/mnesia/rabbit@<12 characters>`.
+
+A release recreates the container only when its config or image changed. `ops/deploy/rollout.sh` does that first, under the
+old copies:
+
+1. It waits up to 2 minutes for the work queues to be empty. RPC queues and dead letters (`*.dlq`) do not count. If work is
+   left, it lists it and stops, with everything still running as before.
+2. It recreates the container and waits until it is healthy. Every `/api` request fails with 503 from the stop until the
+   gateway has reconnected. Expect 15 to 45 seconds (an estimate from the code: stop and start take about 10 s each, the
+   gateway retries after 1, 2, 4, 8 and 16 s). Pages without data and cached ones keep working.
+3. The workers reconnect within seconds and declare their exchanges, queues and bindings again by themselves, and so does the
+   gateway its reply queue. The rollout replaces all of them right afterwards anyway.
+
+**The first release with the fixed name, v2.22.27, starts an empty broker once.** What is still queued then is lost, and
+so is everything in the dead-letter queues. From then on a new container keeps both.
+
+Before pushing the tag, at a quiet time (no tournament, draft or log import running), on the host:
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+$C exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | awk '$2 + 0 > 0'
+$C exec -T rabbitmq ls /var/lib/rabbitmq/mnesia
+```
+
+- A work queue with messages and consumers: wait until it is empty.
+- A work queue with messages and **no** consumers would stop the release. Start its worker, or decide that the messages may go.
+- `*.dlq`: failed messages nobody processes again. Look at what you still need in the management UI now.
+
+If the release stopped with `still queued after 120s`, the images are pulled and the migrations are applied. Wait and run
+the workflow again, or give the messages up:
+
+```bash
+export IMAGE_TAG=<tag>
+DROP_QUEUES=true make prod-rollout PROD_SIZE=medium
+```
+
+Afterwards every work queue must have a consumer. Nothing may be printed (`analytics` queues have none while
+`ANALYTICS_WORKER_REPLICAS=0`):
+
+```bash
+$C exec -T rabbitmq rabbitmqctl -q list_queues name consumers | awk '$2 == "0" && $1 !~ /\.dlq$/'
+```
+
+Then delete the directories of earlier containers. `rabbit@rabbitmq` and its companions are the ones in use:
+
+```bash
+$C exec -T rabbitmq sh -c 'cd /var/lib/rabbitmq/mnesia && ls -d rabbit@* | grep -v "^rabbit@rabbitmq" | xargs -r rm -rf; ls'
+```
+
+## A new host
+
+The server is gone and everything has to run on another one. You need the private key of the
+[configuration archive](./backup-rustfs.md#host-configuration), the S3 credentials and access to the DNS zone. Nobody has
+timed the whole way; write the time here when somebody does.
+
+1. **The machine.** [Requirements](#host-requirements) above. Install Docker Engine with Compose v2, `git`, `make`, `python3`,
+   `openssl`, and the TLS proxy the old host had (HAProxy).
+2. **The configuration.** On your own machine fetch the newest `config-*.tar.gz.cms`, decrypt it and copy the files over
+   ([commands](./backup-rustfs.md#restore-the-configuration)). Put each file where it was: paths in the archive are absolute.
+   Keep `/var/spool/cron/crontabs/root` for step 7.
+3. **The code.**
+
+   ```bash
+   git clone https://github.com/CraazzzyyFoxx/overwatch-tournaments.git /root/overwatch-tournaments
+   cd /root/overwatch-tournaments && git checkout --detach <the tag that was running>
+   mkdir -p logs/gateway && chmod 777 logs/gateway
+   ```
+
+   Then put `.env`, `backend/env/*.env` and `proxy/xray.json` from the archive into it. The running tag is the newest GitHub
+   Release.
+4. **The database.** Restore `/root/postgres` with its Compose file and pgBouncer's configuration, then the data: to the last
+   change from the [WAL stream](./backup-rustfs.md#restore-the-database-is-gone), or the [newest dump](./backup-rustfs.md#restore).
+   With the bundled Postgres instead: [First boot](#first-boot).
+5. **The stack.** Log in to GHCR if the packages are private, then
+
+   ```bash
+   export IMAGE_TAG=<the tag>
+   make prod-pull && make prod-up PROD_SIZE=medium
+   ```
+6. **The way in.** Start the TLS proxy with its configuration, point DNS (and DDoS-Guard, if it is in front) to the new
+   address, and check `https://<site>/health`, signing in and one tournament page. Certificates:
+   [`workspace-domains.md`](./workspace-domains.md#2-tls--https). Uploaded files are in S3 and need nothing.
+7. **What ran beside it.** The crontab (`crontab <file>`), `/root/pg-backup` with `s3.env` and `config-backup.crt`, the
+   [WAL stream's account and slot](./backup-rustfs.md#install), OverFast (`/root/overfast-api`, not in the archive unless added
+   to `CONFIG_PATHS`). Set the secrets `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` of the GitHub environment to the new
+   host, and `SOURCE_HOST` and `known_hosts` on the monitoring host.
+8. **Run one backup** by hand and see that it ends with `backup ok`.
 
 ## Bundled Postgres (profile `db`)
 

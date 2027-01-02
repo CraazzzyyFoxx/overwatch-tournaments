@@ -1,4 +1,4 @@
-# Backups: Postgres dumps to S3 and the WAL stream
+# Backups: Postgres dumps to S3, the host's configuration and the WAL stream
 
 `ops/backup/backup.sh` dumps every database to an S3 bucket through rclone, from cron on the production
 host:
@@ -32,6 +32,7 @@ behind the `ALTER`, so a run and a release's migration take turns on `/run/lock/
 s3://$BUCKET/<prefix>/<host>/<YYYY-MM-DD>/
   globals-<stamp>.sql.gz
   <db>-<stamp>.dump
+  config-<stamp>.tar.gz.cms      daily run only, encrypted
 ```
 
 `<host>` is `HOSTTAG`. Every non-template, connectable database except `postgres` is dumped
@@ -40,6 +41,66 @@ s3://$BUCKET/<prefix>/<host>/<YYYY-MM-DD>/
 
 Each dump is checked with `pg_restore -l` from the image the database container runs before upload. Older objects
 under `<prefix>/<host>/` are deleted (`rclone delete --min-age`).
+
+---
+
+## Host configuration
+
+No dump holds what the host itself needs: the env files with their secrets, the proxies, the Compose file of the database,
+the crontab. Without `OAUTH_TOKEN_ENCRYPTION_KEY` even the restored OAuth tokens stay closed. The daily run packs these
+files, encrypts them and uploads them beside the dumps, so the [second copy](#second-copy) has them too.
+
+| | |
+|---|---|
+| What | `CONFIG_PATHS` in `s3.env`: files, directories and globs, separated by spaces. By default `.env`, `backend/env/*.env` and `proxy/xray.json` of the checkout, `s3.env`, `/etc/haproxy/haproxy.cfg`, `/root/edge`, `/root/postgres`, `/var/spool/cron/crontabs`. A path that is not there is named in the log |
+| Never | PostgreSQL data directories (recognised by `PG_VERSION`), `*.dump`, `*.sql`, `*.sql.gz`, files of 1 MB and more |
+| Encryption | `openssl cms`, AES-256, to the certificate `CONFIG_CERT` (default: `config-backup.crt` beside `backup.sh`). tar writes straight into openssl, nothing unencrypted touches the disk |
+
+**The private key is on no server.** Whoever breaks into production, the monitoring host or the bucket can write archives
+but not read them. Losing the key makes every archive worthless, so it lives in two places.
+
+Without a certificate, or when the archive fails, the log says `WARNING: the host's configuration is NOT backed up`, the dumps
+are uploaded all the same, and `BackupConfigMissing` fires.
+
+### Set up
+
+**1. Your own machine.** `openssl` asks for a passphrase. Keep `owt-config-backup.key` and the passphrase in the password
+manager and a second copy of both offline, then delete the file here:
+
+```bash
+openssl req -x509 -newkey rsa:4096 -days 36500 -subj '/CN=owt-config-backup' \
+  -keyout owt-config-backup.key -out config-backup.crt
+scp config-backup.crt root@<production>:/root/pg-backup/config-backup.crt
+```
+
+**2. Production.** `/root/pg-backup/backup.sh` is a hand-made copy: bring it up to date, then run it once.
+
+```bash
+cp -p /root/pg-backup/backup.sh /root/pg-backup/backup.sh.old
+install -m 755 /root/overwatch-tournaments/ops/backup/backup.sh /root/pg-backup/backup.sh
+/root/pg-backup/backup.sh >> /var/log/pg-backup.log 2>&1; tail -n 12 /var/log/pg-backup.log
+```
+
+The log must say `encrypted the configuration` and `backup ok`. Read every `configuration: … is not there` line: a file that is
+somewhere else on this host belongs in `CONFIG_PATHS`.
+
+**3. Open it once.** Do the restore below. An archive nobody has opened is not a backup.
+
+### Restore the configuration
+
+On your own machine, with `s3.env` there or the file copied from the monitoring host's `MIRROR_DIR/pg/<host>/<day>/`:
+
+```bash
+set -a; . ./s3.env; set +a
+docker run --rm --env-file ./s3.env -v "$PWD:/data" rclone/rclone \
+  copy "tw:$BUCKET/pg/<host>/<YYYY-MM-DD>/" /data --include "config-*.cms"
+mkdir -m 700 restored
+openssl cms -decrypt -binary -inform DER -in config-<stamp>.tar.gz.cms -inkey owt-config-backup.key |
+  tar -xzf - -C restored
+find restored -type f
+```
+
+`restored/` holds every secret in the clear: delete it when the files are where they belong.
 
 ---
 
@@ -432,7 +493,8 @@ chmod 600 ops/backup/s3.env
 
 Keys: `RCLONE_CONFIG_TW_*` (the rclone remote `tw`), `BUCKET`. `CONTAINER`, `PGSUPER` and
 `HOSTTAG` override the Postgres container, superuser and S3 prefix; for the bundled Postgres
-see [`production-host.md`](./production-host.md).
+see [`production-host.md`](./production-host.md). `CONFIG_CERT` and `CONFIG_PATHS`:
+[Host configuration](#host-configuration).
 
 ---
 
@@ -506,5 +568,6 @@ Stop on any `MergeError` or deferred-constraint `IntegrityError` and record the 
 | `BackupWalBaseNever` | the stream runs, but its first base failed: `journalctl -u owt-wal`, then run `wal.sh base` by hand |
 | `BackupWalBaseMissing`, `BackupWalRestoreFailed` | the monitoring host's crontab and `wal.sh` log. `recovery stopped before` or `has no base yet`: run `wal.sh base`, then `wal.sh check` |
 | `BackupRunFailed` | same log; rclone credentials / Postgres container down |
+| `BackupConfigMissing` | same log: no certificate on the host, or what `openssl` or `tar` said. [Host configuration](#host-configuration) |
 | `pg_restore -l` failed | truncated dump (disk, interrupted `docker exec`) |
 | `BackupDumpSuspiciouslySmall` | wrong database or empty dump |
