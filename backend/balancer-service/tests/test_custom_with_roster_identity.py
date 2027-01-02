@@ -49,7 +49,7 @@ def _service(provider_seen: list) -> CustomGameService:
     service = CustomGameService.__new__(CustomGameService)
     service.load_roster = load_roster
     service.discord_target = AsyncMock(return_value=(None, None))
-    service.host_points_per_win = AsyncMock(return_value=0)
+    service.host_config = AsyncMock(return_value=None)
     service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {}))
     service.roster = SimpleNamespace(
         list_for_game=AsyncMock(
@@ -78,6 +78,7 @@ def _service(provider_seen: list) -> CustomGameService:
         live_seats=AsyncMock(return_value={}),
     )
     service.draft_lobbies = AsyncMock(return_value={})
+    service.evening = AsyncMock(return_value=None)
     service.ban_opener = AsyncMock(return_value=None)
     service.player_roles = SimpleNamespace(roles_for_players=AsyncMock(return_value={}))
     service.ranks = SimpleNamespace(list_layer_rows=AsyncMock(return_value=[]), resolve=AsyncMock(return_value={}))
@@ -108,6 +109,7 @@ class WithRosterIdentityTests(IsolatedAsyncioTestCase):
                     hero_pick_seconds=None,
                     hero_free_order=False,
                     hero_captains_only=False,
+                    starts_at=None,
                     team_formation="balance",
                     draft_pick_seconds=30,
                     general_voice_channel_id=None,

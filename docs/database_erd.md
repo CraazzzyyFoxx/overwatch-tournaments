@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`reopen01`** (227 revisions in `backend/migrations/versions/`).
+Alembic head: **`mixstart01`** (229 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -2511,6 +2511,7 @@ erDiagram
         bigint user_id FK,UK
         jsonb config_json
         int points_per_win "nullable"
+        jsonb points_by_discipline
         varchar(16) rating_mode
         jsonb hero_ban_presets
         jsonb formation_defaults
@@ -2762,6 +2763,8 @@ erDiagram
         int hero_pick_seconds "nullable"
         boolean hero_free_order
         boolean hero_captains_only
+        timestamptz starts_at "nullable"
+        timestamptz remind_at "nullable"
     }
     MIX_LOBBY {
         bigint custom_game_id PK,FK
@@ -2807,6 +2810,7 @@ erDiagram
         bigint workspace_member_id PK,FK
         boolean busy
         int rank_delta_applied "nullable"
+        int rank_before "nullable"
     }
     MIX_TEAM_NAME {
         bigint custom_game_id PK,FK

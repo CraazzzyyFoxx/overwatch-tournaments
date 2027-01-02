@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { CheckCircle2, Circle, Lock, Minus, type LucideIcon } from "lucide-react";
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { StatusPill } from "@/components/kit/StatusPill";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -28,12 +29,19 @@ const STATE_LABEL_KEY = {
   "no-access": "states.noAccess"
 } as const satisfies Record<Exclude<ChecklistState, "info">, string>;
 
-function ChecklistRow({ item }: Readonly<{ item: ChecklistItem }>) {
+function ChecklistRow({ item, onPublish }: Readonly<{ item: ChecklistItem; onPublish?: () => void }>) {
   const t = useTranslations("adminTournament.lifecycle");
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border/50 py-2 last:border-b-0">
       <div className="min-w-0">
-        {item.href && item.state !== "no-access" ? (
+        {/* The publish row leads to this very page: it opens the dialog, or is plain text for who may not publish. */}
+        {item.key === "publish" && onPublish ? (
+          <span className="text-sm">
+            <Button type="button" variant="link" size="inline" onClick={onPublish}>
+              {item.label}
+            </Button>
+          </span>
+        ) : item.href && item.state !== "no-access" && item.key !== "publish" ? (
           <Link href={item.href} className="text-sm hover:underline">
             {item.label}
           </Link>
@@ -70,8 +78,14 @@ function ChecklistRow({ item }: Readonly<{ item: ChecklistItem }>) {
  */
 export function LifecycleChecklist({
   items,
-  isLoading
-}: Readonly<{ items: ChecklistItem[]; isLoading: boolean }>) {
+  isLoading,
+  onPublish
+}: Readonly<{
+  items: ChecklistItem[];
+  isLoading: boolean;
+  /** Opens the publish dialog; absent for whoever may not publish. */
+  onPublish?: () => void;
+}>) {
   const t = useTranslations("adminTournament.lifecycle");
   const groups = PHASE_KEYS
     .map((phase) => ({ phase, rows: items.filter((item) => item.phase === phase) }))
@@ -99,7 +113,7 @@ export function LifecycleChecklist({
                 <h3 className={eyebrowClass("muted")}>{t(`phases.${group.phase}`)}</h3>
                 <div className="mt-1">
                   {group.rows.map((item) => (
-                    <ChecklistRow key={item.key} item={item} />
+                    <ChecklistRow key={item.key} item={item} onPublish={onPublish} />
                   ))}
                 </div>
               </section>

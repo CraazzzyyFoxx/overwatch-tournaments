@@ -148,6 +148,167 @@ class UserMergeAuthTransactionTests(IsolatedAsyncioTestCase):
         self.assertEqual(409, caught.exception.status_code)
         await self.assert_original_ownership()
 
+    async def test_an_account_changed_since_the_preview_makes_it_stale(self):
+        """Either player's: what the superuser reviewed, and compared with an approval, is whose sign-ins these are."""
+        players = {"source": self.ids["donor"], "target": self.ids["survivor"]}
+        for who in players:
+            with self.subTest(who):
+                request = await self.request(
+                    confirm_auth_changes=True, confirm_auth_deletion=True, confirm_permission_changes=True
+                )
+                column = sa.update(models.User).where(models.User.id == self.ids[who])
+                await self.session.execute(column.values(auth_user_id=None))
+                await self.session.commit()
+
+                with self.assertRaises(BaseAPIException) as caught:
+                    await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+                self.assertEqual(409, caught.exception.status_code)
+                self.assertEqual("merge_preview_stale", caught.exception.detail.code)
+
+                await self.session.execute(column.values(auth_user_id=players[who]))
+                await self.session.commit()
+                await self.assert_original_ownership()
+
+    async def operator(self):
+        account = models.AuthUser(email=f"{uuid4().hex}@test.invalid", username=uuid4().hex, is_superuser=True)
+        self.session.add(account)
+        await self.session.commit()
+        return account.id
+
+    async def asked(self, operator, *, kind="profile.merge_requested", **payload):
+        """The operator's notification that the players of this test agreed to be merged; ``None`` drops a key."""
+        payload = {
+            "player_id": self.ids["source"],
+            "other_player_id": self.ids["target"],
+            "auth_user_id": self.ids["donor"],
+            "other_auth_user_id": self.ids["survivor"],
+            "confirmed_by_both": True,
+            **payload,
+        }
+        notification = models.Notification(
+            kind=kind,
+            audience="user",
+            recipient_auth_user_id=operator,
+            payload_json={key: value for key, value in payload.items() if value is not None},
+        )
+        self.session.add(notification)
+        await self.session.commit()
+        return notification.id
+
+    async def relink(self, who, account):
+        await self.session.execute(
+            sa.update(models.User).where(models.User.id == self.ids[who]).values(auth_user_id=account)
+        )
+        await self.session.commit()
+
+    async def preview_requested(self, request_id, operator, **pair):
+        return await self.merges.preview_merge(
+            self.session,
+            schemas.UserMergePreviewRequest(
+                **{"source_user_id": self.ids["source"], "target_user_id": self.ids["target"], **pair},
+                request_id=request_id,
+            ),
+            operator_auth_user_id=operator,
+        )
+
+    async def assert_void(self, call):
+        with self.assertRaises(BaseAPIException) as caught:
+            await call
+        self.assertEqual((409, "merge_request_void"), (caught.exception.status_code, caught.exception.detail.code))
+
+    async def test_a_requested_merge_runs_only_as_the_requested_one(self):
+        operator = await self.operator()
+        request_id = await self.asked(operator)
+
+        async def reviewed():
+            pair = {
+                "source_user_id": self.ids["source"],
+                "target_user_id": self.ids["target"],
+                "request_id": request_id,
+            }
+            preview = await self.merges.preview_merge(
+                self.session,
+                schemas.UserMergePreviewRequest(**pair, auth_policy=self.policy),
+                operator_auth_user_id=operator,
+            )
+            self.assertEqual({"id": request_id, "confirmed_by_both": True}, preview.request.model_dump())
+            return schemas.UserMergeExecuteRequest(
+                **pair,
+                preview_fingerprint=preview.preview_fingerprint,
+                auth_policy=preview.auth_merge.policy,
+                field_policy={},
+                identity_selection={},
+                confirm_auth_changes=True,
+                confirm_auth_deletion=True,
+                confirm_permission_changes=True,
+            )
+
+        async def accept(_result):
+            return None
+
+        async def execute(request):
+            return await self.merges.execute_merge(
+                self.session, request, operator_auth_user_id=operator, auth_finalizer=accept
+            )
+
+        # Leaving the request out would make it a merge by hand that nobody reviewed as one.
+        request = await reviewed()
+        with self.assertRaises(BaseAPIException) as caught:
+            await execute(request.model_copy(update={"request_id": None}))
+        self.assertEqual("merge_preview_stale", caught.exception.detail.code)
+
+        for who, account in (("source", self.ids["donor"]), ("target", self.ids["survivor"])):
+            with self.subTest(changed_since_the_preview=who):
+                request = await reviewed()
+                await self.relink(who, None)
+                await self.assert_void(execute(request))
+                await self.relink(who, account)
+        await self.assert_original_ownership()
+
+        done = await execute(await reviewed())
+        self.assertEqual(self.ids["target"], done.surviving_target_user_id)
+
+    async def test_a_request_is_good_only_for_its_reader_its_players_and_their_accounts(self):
+        operator, colleague = await self.operator(), await self.operator()
+        good = await self.asked(operator)
+        self.assertEqual(good, (await self.preview_requested(good, operator)).request.id)
+        self.assertIsNone((await self.preview_requested(None, operator)).request)
+
+        await self.assert_void(self.preview_requested(good, colleague))
+        await self.assert_void(self.preview_requested(good, None))
+        await self.assert_void(
+            self.preview_requested(good, operator, source_user_id=self.ids["target"], target_user_id=self.ids["source"])
+        )
+        for wrong in (
+            {"kind": "profile.merge_confirm"},
+            {"player_id": self.ids["source"] + 10**6},
+            {"other_player_id": self.ids["target"] + 10**6},
+            {"auth_user_id": colleague},
+            {"other_auth_user_id": colleague},
+            {"other_auth_user_id": None, "confirmed_by_both": False},
+        ):
+            with self.subTest(wrong):
+                await self.assert_void(self.preview_requested(await self.asked(operator, **wrong), operator))
+
+        # Taken out of the inbox, and gone altogether.
+        self.session.add(
+            models.NotificationRead(auth_user_id=operator, notification_id=good, deleted_at=datetime.now(UTC))
+        )
+        await self.session.commit()
+        await self.assert_void(self.preview_requested(good, operator))
+        await self.session.execute(sa.delete(models.Notification).where(models.Notification.id == good))
+        await self.session.commit()
+        await self.assert_void(self.preview_requested(good, operator))
+
+    async def test_a_request_about_a_profile_without_a_sign_in_dies_when_somebody_claims_it(self):
+        operator = await self.operator()
+        await self.relink("target", None)
+        request_id = await self.asked(operator, other_auth_user_id=None, confirmed_by_both=False)
+        self.assertIs(False, (await self.preview_requested(request_id, operator)).request.confirmed_by_both)
+
+        await self.relink("target", self.ids["survivor"])
+        await self.assert_void(self.preview_requested(request_id, operator))
+
     async def test_identity_outage_rolls_back_player_auth_resources_and_audit(self):
         request = await self.request(
             confirm_auth_changes=True, confirm_auth_deletion=True, confirm_permission_changes=True

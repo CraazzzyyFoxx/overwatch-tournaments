@@ -492,6 +492,34 @@ func TestAuthedFields_StampsClientMeta(t *testing.T) {
 	}
 }
 
+func TestPlayerRequestMerge_NamesThePlayerAndNeedsABearer(t *testing.T) {
+	for bearer, status := range map[string]int{"Bearer acc": http.StatusOK, "": http.StatusUnauthorized} {
+		caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{"needs_confirmation":true}}`)}
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/player/merge-request/7?question_id=31", nil)
+		r.SetPathValue("player_id", "7")
+		r.Header.Set("Authorization", bearer)
+		w := httptest.NewRecorder()
+		newHandler(caller).PlayerRequestMerge(w, r)
+
+		if w.Code != status {
+			t.Fatalf("bearer %q: status = %d, want %d", bearer, w.Code, status)
+		}
+		if bearer == "" {
+			if caller.gotQueue != "" {
+				t.Fatalf("an anonymous call reached %s", caller.gotQueue)
+			}
+			continue
+		}
+		var req map[string]any
+		if err := json.Unmarshal(caller.gotBody, &req); err != nil {
+			t.Fatal(err)
+		}
+		if caller.gotQueue != queuePlayerRequestMerge || req["player_id"] != "7" || req["question_id"] != "31" || req["access_token"] != "acc" {
+			t.Fatalf("rpc %s got %v", caller.gotQueue, req)
+		}
+	}
+}
+
 func TestAuthedAllQuery_StampsClientMetaOutsideQuery(t *testing.T) {
 	caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{"results":[],"total":0,"page":1,"per_page":25}}`)}
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/rbac/sessions?page=1", nil)

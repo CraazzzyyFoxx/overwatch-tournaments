@@ -126,6 +126,13 @@ describe("notification destinations", () => {
     expect(notificationHref({ ...created, payload: { workspace_id: "../8" } })).toBeNull();
   });
 
+  it("opens a requested merge on the asking person's admin page", () => {
+    const requested = { ...item, kind: "profile.merge_requested" };
+    const payload = { player_id: 5, other_player_id: 9 };
+    expect(notificationHref({ ...requested, id: 77, payload })).toBe("/admin/people/5?merge=9&request=77");
+    expect(notificationHref({ ...requested, payload: { ...payload, other_player_id: "9&tab=x" } })).toBeNull();
+  });
+
   it("opens the prediction table for a settled prediction", () => {
     const settled = { ...item, kind: "predictions.settled" };
     expect(notificationHref({ ...settled, payload: { tournament_id: 42 } })).toBe(
@@ -158,6 +165,17 @@ describe("notification destinations", () => {
       ).toBeNull();
       expect(platformHref({ ...item, kind, payload: { lobby: "B" } })).toBeNull();
     }
+  });
+
+  it("opens the mix that starts soon on the platform host", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://platform.test");
+    const { notificationHref: platformHref } = await import("@/lib/notifications/href");
+    const soon = { ...item, kind: "mix.soon", workspace_id: 5 };
+    expect(platformHref({ ...soon, payload: { custom_game_id: 12, mix_name: "Friday" } })).toBe(
+      "https://platform.test/balancer/mix/12"
+    );
+    expect(platformHref({ ...soon, payload: { custom_game_id: "12" } })).toBeNull();
   });
 
   it("rejects malformed IDs instead of coercing wire values into routes", () => {

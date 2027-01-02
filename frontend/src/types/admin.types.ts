@@ -1189,6 +1189,8 @@ export interface UserMergePreviewRequest {
   source_user_id: number;
   target_user_id: number;
   auth_policy?: AuthMergePolicy | null;
+  /** The operator's own `profile.merge_requested` notification this merge carries out; none for a merge by hand. */
+  request_id?: number | null;
 }
 
 export interface UserMergeFieldPolicy {
@@ -1244,6 +1246,8 @@ export interface UserMergePreviewResponse {
   field_options: UserMergeFieldOptions;
   preview_fingerprint: string;
   auth_merge: AuthMergePreview | null;
+  /** The request behind the merge, as the server checked it. */
+  request: { id: number; confirmed_by_both: boolean } | null;
 }
 
 interface UserMergeIdentityResult {

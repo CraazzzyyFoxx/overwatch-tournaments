@@ -58,7 +58,7 @@ const GAME = {
   self_signup: "closed",
   self_role_edit: false,
   hero_ban_preset: null,
-  settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null },
+  settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null },
 } as unknown as CustomGame;
 
 function tick() {

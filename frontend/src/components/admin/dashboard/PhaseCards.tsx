@@ -217,7 +217,8 @@ function ChecklistBody({ card }: Readonly<{ card: DashboardTournamentCard }>) {
     {
       basePath: `/admin/tournaments/${card.id}`,
       status: card.status as TournamentStatus,
-      hasChallongeSource: card.has_challonge_source
+      hasChallongeSource: card.has_challonge_source,
+      isHidden: card.is_hidden
     },
     tChecklist
   );

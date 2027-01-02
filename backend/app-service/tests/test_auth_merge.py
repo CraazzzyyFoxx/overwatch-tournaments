@@ -615,6 +615,35 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual({self.donor.id, self.survivor.id}, set(result.affected_auth_user_ids))
 
+    async def _platform_news_left(self, *, survivor_is_superuser: bool) -> set[str]:
+        """The kinds the survivor holds after a deleted superuser's account was merged into it."""
+        self.session.add(
+            models.AuthUser(email="third@merge.test", username="merge-third", is_superuser=True, is_active=True)
+        )
+        self.donor.is_superuser = True
+        self.survivor.is_superuser = survivor_is_superuser
+        self.session.add_all(
+            models.Notification(
+                audience="user", recipient_auth_user_id=self.donor.id, kind=kind, dedupe_key="news:1", payload_json={}
+            )
+            for kind in ("profile.merge_requested", "workspace.created", "check_in.opened")
+        )
+        await self.session.flush()
+        await self.apply(await self.preview())
+        row = models.Notification
+        return set(
+            await self.session.scalars(sa.select(row.kind).where(row.recipient_auth_user_id == self.survivor.id))
+        )
+
+    async def test_an_ordinary_survivor_does_not_get_a_superusers_requests(self):
+        self.assertEqual({"check_in.opened"}, await self._platform_news_left(survivor_is_superuser=False))
+
+    async def test_a_superuser_survivor_gets_them(self):
+        self.assertEqual(
+            {"profile.merge_requested", "workspace.created", "check_in.opened"},
+            await self._platform_news_left(survivor_is_superuser=True),
+        )
+
     async def test_news_both_accounts_were_told_stays_once(self):
         """``uq_notification_dedupe``: the donor's copy cannot join the survivor's; what only the donor heard moves."""
 

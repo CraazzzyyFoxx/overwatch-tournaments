@@ -43,6 +43,7 @@ from shared.schemas.user_merge_auth import (
     AuthMergeResult,
     AuthMergeRole,
 )
+from shared.services.notifications import NOTIFICATION_KIND_GROUPS
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 
 
@@ -346,16 +347,21 @@ def _build_plan(
         for row in state.rows.get(notifications, [])
         if row["recipient_auth_user_id"] == survivor_id and row["dedupe_key"] is not None
     }
-    # The survivor was told the same thing: one row per event and recipient (``uq_notification_dedupe``).
-    repeated = [
+    # Dropped: what the survivor was told too (``uq_notification_dedupe``: one row per event and recipient), and a
+    # superuser's news about other people, which a survivor who is none must not read.
+    privileged = survivor_id in accounts and accounts[survivor_id]["is_superuser"]
+    dropped = [
         row
         for row in state.rows.get(notifications, [])
         if donor_id is not None
         and row["recipient_auth_user_id"] == donor_id
-        and (row["kind"], row["dedupe_key"]) in told
+        and (
+            (row["kind"], row["dedupe_key"]) in told
+            or (not privileged and NOTIFICATION_KIND_GROUPS.get(row["kind"]) == "platform")
+        )
     ]
-    repeated_ids = {row["id"] for row in repeated}
-    plan.deletes.extend((notifications, row) for row in repeated)
+    dropped_ids = {row["id"] for row in dropped}
+    plan.deletes.extend((notifications, row) for row in dropped)
 
     for table, (owner, key_columns, payload_columns) in RESOURCES.items():
         groups = {}
@@ -363,8 +369,8 @@ def _build_plan(
         rows = state.rows.get(table, [])
         if table is models.NotificationRead.__table__:
             # The marks on a dropped row go with it; the survivor's own copy keeps the survivor's own state.
-            plan.deletes.extend((table, row) for row in rows if row["notification_id"] in repeated_ids)
-            rows = [row for row in rows if row["notification_id"] not in repeated_ids]
+            plan.deletes.extend((table, row) for row in rows if row["notification_id"] in dropped_ids)
+            rows = [row for row in rows if row["notification_id"] not in dropped_ids]
         if table is models.Prediction.__table__:
             # A prediction is its places together: the survivor's wins whole, so two people's picks never mix.
             predicted = {(row["tournament_id"], row["round"]) for row in rows if row[owner] == survivor_id}
@@ -492,7 +498,7 @@ def _build_plan(
             continue
         transferred = 0
         for row in state.rows.get(table, []):
-            if table is notifications and row["id"] in repeated_ids:
+            if table is notifications and row["id"] in dropped_ids:
                 continue
             changes = {name: survivor_id for name in columns if row[name] == donor_id}
             if changes:

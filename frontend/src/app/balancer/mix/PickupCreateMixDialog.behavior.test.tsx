@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dialog } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import messages from "@/i18n/messages/en.json";
 import type { CustomGame } from "@/services/custom-game.service";
+import { pressEnter } from "@/test/press-enter";
 
 import { PickupCreateMixDialog } from "./PickupCreateMixDialog";
 
@@ -33,6 +34,7 @@ function sampleGame(id: number, name: string): CustomGame {
     status: "completed",
     settings: {
       points_per_win: 0,
+      rating_mode: "points",
       team_names: {},
       workspace_discord_channel_id: null
     },
@@ -72,11 +74,13 @@ async function mount(
       name: string,
       cloneFromGameId: number | null,
       workspaceId: number,
-      discipline: string
+      discipline: string,
+      startsAt: string | null
     ) => Promise<unknown>;
     onClose?: () => void;
     scopedWorkspaceId?: number | null;
     fixedDiscipline?: string | null;
+    repeat?: CustomGame;
   } = {}
 ) {
   const container = document.createElement("div");
@@ -102,6 +106,7 @@ async function mount(
             ]}
             fixedDiscipline={props.fixedDiscipline === undefined ? "overwatch" : props.fixedDiscipline}
             scopedWorkspaceId={props.scopedWorkspaceId === undefined ? 1 : props.scopedWorkspaceId}
+            repeat={props.repeat}
             creating={props.creating ?? false}
             onCreate={onCreate}
             onClose={onClose}
@@ -166,8 +171,34 @@ describe("PickupCreateMixDialog", () => {
     await typeInto(input, "Friday Scrim");
     await submit(scope);
 
-    expect(onCreate).toHaveBeenCalledWith("Friday Scrim", null, 1, "overwatch");
+    expect(onCreate).toHaveBeenCalledWith("Friday Scrim", null, 1, "overwatch", null);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the picked local time as an instant, and never one already past", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 2, 12, 0) });
+    try {
+      const { scope, onCreate } = await mount([]);
+      const time = scope.querySelector("#pickup-start-time") as HTMLInputElement;
+
+      await typeInto(time, "11:00");
+      await submit(scope);
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(document.activeElement?.id).toBe("pickup-start");
+      expect(scope.textContent).toContain("This time has passed.");
+
+      await typeInto(time, "19:00");
+      await submit(scope);
+      expect(onCreate).toHaveBeenCalledWith(
+        expect.any(String),
+        null,
+        1,
+        "overwatch",
+        new Date("2027-01-02T19:00").toISOString()
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("requires choosing a source mix if 'From a previous mix' is selected", async () => {
@@ -187,6 +218,73 @@ describe("PickupCreateMixDialog", () => {
     expect(scope.textContent).toContain("Choose a previous mix.");
   });
 
+  it("sends the time as typed when Enter submits it, and stops at one that is not a time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 2, 9, 0) });
+    try {
+      const { scope, onCreate } = await mount([]);
+      const time = scope.querySelector("#pickup-start-time") as HTMLInputElement;
+      await typeInto(time, "12:00");
+
+      await typeInto(time, "2575");
+      await pressEnter(time);
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(scope.querySelector('[role="alert"]')?.textContent).toContain("Enter a time as HH:MM");
+      expect(document.activeElement?.id).toBe("pickup-start-time");
+      expect(time.getAttribute("aria-invalid")).toBe("true");
+
+      // Emptied, it is not the noon that still stands behind it either.
+      await typeInto(time, "");
+      await pressEnter(time);
+      expect(onCreate).not.toHaveBeenCalled();
+
+      await typeInto(time, "1930");
+      await pressEnter(time);
+      expect(onCreate.mock.calls.map((call) => call[4])).toEqual([new Date("2027-01-02T19:30").toISOString()]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not call a time passed because the text before it was not one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 2, 9, 0) });
+    try {
+      const { scope, onCreate } = await mount([]);
+      const time = scope.querySelector("#pickup-start-time") as HTMLInputElement;
+      const leave = () =>
+        act(async () => {
+          time.focus();
+          time.blur();
+        });
+      await typeInto(time, "12:00");
+      await typeInto(time, "2575");
+      await leave();
+      await submit(scope);
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(scope.textContent).toContain("Enter a time as HH:MM");
+
+      // The same noon again: the picker has no change to report.
+      await typeInto(time, "1200");
+      await leave();
+      expect(scope.textContent).not.toContain("This time has passed");
+      expect(scope.textContent).not.toContain("Enter a time as HH:MM");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("repeats one mix: its lineup is not a choice, and the new one starts without a time", async () => {
+    const game = { ...sampleGame(12, "Old Scrim"), starts_at: "2026-01-01T19:00:00Z" };
+    const { scope, onCreate } = await mount([game], { repeat: game });
+
+    expect(scope.querySelector("h2")?.textContent).toBe("Repeat the mix");
+    expect(scope.querySelectorAll('[role="radio"]')).toHaveLength(0);
+    expect(scope.querySelector("#pickup-clone-from")).toBeNull();
+    expect((scope.querySelector("#pickup-start-time") as HTMLInputElement).value).toBe("");
+
+    await submit(scope);
+    expect(onCreate).toHaveBeenCalledWith(expect.any(String), 12, 1, "overwatch", null);
+  });
+
   it("keeps entered data and displays error when submission fails", async () => {
     const onCreate = vi.fn().mockRejectedValue(new Error("Network exploded"));
     const { scope, onClose } = await mount([], { onCreate });
@@ -196,7 +294,7 @@ describe("PickupCreateMixDialog", () => {
     await typeInto(input, "Kept Name");
     await submit(scope);
 
-    expect(onCreate).toHaveBeenCalledWith("Kept Name", null, 1, "overwatch");
+    expect(onCreate).toHaveBeenCalledWith("Kept Name", null, 1, "overwatch", null);
     expect(onClose).not.toHaveBeenCalled();
     const keptInput = scope.querySelector('input[name="name"]') as HTMLInputElement;
     expect(keptInput.value).toBe("Kept Name");
@@ -224,7 +322,7 @@ describe("PickupCreateMixDialog", () => {
     await pick(scope, "pickup-workspace", "Alpha");
     expect(scope.querySelector("#pickup-clone-from")).toBeNull();
     await submit(scope);
-    expect(onCreate).toHaveBeenCalledWith(expect.any(String), null, 1, "overwatch");
+    expect(onCreate).toHaveBeenCalledWith(expect.any(String), null, 1, "overwatch", null);
   });
 
   it("names the directory's game and offers no other", async () => {
@@ -232,7 +330,7 @@ describe("PickupCreateMixDialog", () => {
     expect(scope.querySelector('#pickup-discipline[role="combobox"]')).toBeNull();
     expect(scope.querySelector("#pickup-discipline")?.textContent).toBe("League of Legends");
     await submit(scope);
-    expect(onCreate).toHaveBeenCalledWith(expect.any(String), null, 1, "lol");
+    expect(onCreate).toHaveBeenCalledWith(expect.any(String), null, 1, "lol", null);
   });
 
   it("refuses a directory game the community has not enabled", async () => {

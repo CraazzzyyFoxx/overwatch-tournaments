@@ -275,6 +275,25 @@ func TestIsMixRoomMemberSQL(t *testing.T) {
 	if tournamentID, isMix, err := draftOwner(cupDraft); err != nil || isMix || tournamentID != cup {
 		t.Fatalf("draftSessionOwnerSQL(tournament) = (%d, %v, %v), want (%d, false, nil)", tournamentID, isMix, err, cup)
 	}
+	community := func(query string, id int64) (int64, bool) {
+		var workspaceID int64
+		var hidden bool
+		if err := tx.QueryRow(ctx, query, id).Scan(&workspaceID, &hidden); err != nil {
+			t.Fatal(err)
+		}
+		return workspaceID, hidden
+	}
+	for _, want := range []bool{false, true} {
+		if _, err := tx.Exec(ctx, `UPDATE workspace SET is_hidden = $2 WHERE id = $1`, ws, want); err != nil {
+			t.Fatal(err)
+		}
+		if id, hidden := community(mixEncounterWorkspaceSQL, encounter); id != ws || hidden != want {
+			t.Fatalf("mixEncounterWorkspaceSQL = (%d, %v), want (%d, %v)", id, hidden, ws, want)
+		}
+		if id, hidden := community(mixDraftWorkspaceSQL, mixDraft); id != ws || hidden != want {
+			t.Fatalf("mixDraftWorkspaceSQL = (%d, %v), want (%d, %v)", id, hidden, ws, want)
+		}
+	}
 	runsDraft := func(session, user int64) bool {
 		var is bool
 		if err := tx.QueryRow(ctx, isDraftSessionMixHostSQL, session, user).Scan(&is); err != nil {

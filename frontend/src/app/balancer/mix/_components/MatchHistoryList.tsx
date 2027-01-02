@@ -210,26 +210,38 @@ function MatchHistoryRow({
           </span>
           {large ? null : <StatusDot className={cn("inline-block", teamAccent(1).bar)} />}
         </div>
+        {/* The points take a line of their own where the map's name would otherwise be cut for them. */}
         <div
           className={cn(
-            "mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-[color:var(--aqt-fg-dim)]",
+            "mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 text-[color:var(--aqt-fg-dim)]",
             large ? "text-caption" : "text-label"
           )}
         >
-          {showMap ? (
-            <>
-              <span className="truncate">{match.map_name ?? tRoom("noMap")}</span>
-              <span aria-hidden="true">&middot;</span>
-            </>
-          ) : null}
-          <span className="shrink-0">{formatRelative(format, match.recorded_at)}</span>
-          {match.stats_match_id == null && match.log_state != null ? (
-            <>
-              <span aria-hidden="true">&middot;</span>
-              <span className={cn("shrink-0", match.log_state === "failed" && "text-[color:var(--aqt-rose-text)]")}>
-                {tHistory(match.log_state === "failed" ? "logFailed" : "logProcessing")}
+          <div className="flex min-w-0 items-center gap-1.5">
+            {showMap ? (
+              <>
+                <span className="truncate">{match.map_name ?? tRoom("noMap")}</span>
+                <span aria-hidden="true">&middot;</span>
+              </>
+            ) : null}
+            <span className="shrink-0">{formatRelative(format, match.recorded_at)}</span>
+            {match.stats_match_id == null && match.log_state != null ? (
+              <>
+                <span aria-hidden="true">&middot;</span>
+                <span className={cn("shrink-0", match.log_state === "failed" && "text-[color:var(--aqt-rose-text)]")}>
+                  {tHistory(match.log_state === "failed" ? "logFailed" : "logProcessing")}
+                </span>
+              </>
+            ) : null}
+          </div>
+          {match.rank_change === "points" && match.points_per_win_applied != null ? (
+            <p className="font-semibold tabular-nums">
+              <span className="sr-only">{tHistory("points", { points: match.points_per_win_applied })}</span>
+              <span aria-hidden="true">
+                <span className="text-success">+{match.points_per_win_applied}</span> /{" "}
+                <span className="text-danger">−{match.points_per_win_applied}</span>
               </span>
-            </>
+            </p>
           ) : null}
         </div>
         {large ? (
@@ -323,9 +335,11 @@ function MatchHistoryRow({
             intent={{
               title: tHistory("undoTitle"),
               description:
-                match.points_per_win_applied != null
-                  ? tHistory("undoPoints", { points: match.points_per_win_applied })
-                  : tHistory("undoNoPoints"),
+                match.rank_change === "ranker"
+                  ? tHistory("undoRanker")
+                  : match.points_per_win_applied != null
+                    ? tHistory("undoPoints", { points: match.points_per_win_applied })
+                    : tHistory("undoNoPoints"),
               confirmLabel: tHistory("undoConfirm"),
               tone: "danger"
             }}

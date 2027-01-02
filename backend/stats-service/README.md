@@ -166,8 +166,15 @@ per-user maps read filters by `mode_id` and expands `parent` / `character_stats`
 and achievement rules of hidden workspaces out of the all-workspaces scope for every viewer: `community_scope`
 (`shared/services/tournament/visibility.py`). Scoped to a hidden workspace it answers its members and superusers and is
 a 404 for the rest: `gate_workspace` (`src/rpc/_common.py`), before the cached read. An all-time character record set in
-a tournament the public may not see is not shown (`best_all` is null). The users overview, the champion/win-rate boards,
-achievement rarity and earners, and the discipline-wide character averages and win rates still count hidden workspaces.
+a tournament the public may not see is not shown (`best_all` is null).
+
+The lists follow the same split: the users overview with its stats and catalog, the achievements list and the
+champion/win-rate boards. Over all workspaces they leave hidden ones out, rows and counts, so a player of hidden
+workspaces alone is not in the directory. Scoped to a hidden workspace they answer its members and superusers and are
+empty for the rest (`workspace_visible`, `src/rpc/_common.py`). The directory's logs, role and division filters match a
+member by rows of any visible workspace and of the requested one, never of another hidden one (`visible_facts_scope`).
+One achievement of a hidden workspace is a 404 for the rest, and its earners are empty, both like a missing one.
+Achievement rarity and the discipline-wide character averages and win rates still count hidden workspaces.
 
 **Semantics.** Profile and achievement match expansions bulk-load bound games and their historical participant slots:
 home/away means slots 1/2, never ingestion source order or today's active seats. `map_index` is the game's position.

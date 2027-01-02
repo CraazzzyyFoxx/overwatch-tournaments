@@ -286,6 +286,8 @@ class DisciplineSpec:
     #: The module's bot lobby for a pickup mix (a bot opens the in-game lobby and reports its match id); ``None`` when
     #: the game has none.
     lobby_bot: LobbyBotSpec | None = field(default=None, compare=False)
+    #: The stats a mix evening's summary shows beside the wins, in this order; empty when it shows none.
+    evening_stats: tuple[str, ...] = ()
     #: Whether players' own clients upload their matches (what ``match_searchers`` depends on); ``None`` when unknown.
     ingest_status: IngestStatusSource | None = field(default=None, compare=False)
     #: Where a player gets the client ``ingest_status`` asks about; ``None`` when the game names none.

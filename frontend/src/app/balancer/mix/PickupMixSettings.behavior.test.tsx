@@ -6,13 +6,17 @@
 //  2. the Discord button says what it will do, and a post's state or refusal is readable here and nowhere else;
 //  3. a rule shows only for a step the preset takes, and a clock writes once, when its field is left;
 //  4. what throws something away (a lobby, a post, the mix) asks first;
-//  5. closing the sheet hands focus back to the button that opened it.
+//  5. closing the sheet hands focus back to the button that opened it;
+//  6. the start time alone waits for its button.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
 import { act, useState, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/i18n/messages/en.json";
 import type { CustomGame, CustomGameDiscordPost } from "@/services/custom-game.service";
+import { pressEnter } from "@/test/press-enter";
 
 import { PickupMixSettings } from "./PickupMixSettings";
 
@@ -61,6 +65,7 @@ vi.mock("@/services/pickBan.service", () => {
 const spies = {
   onOpenChange: vi.fn(),
   onSetSelfService: vi.fn(),
+  onSetStart: vi.fn(),
   onPostSignup: vi.fn(),
   onDeleteDiscordPost: vi.fn(),
   onSetBanPreset: vi.fn(),
@@ -68,6 +73,7 @@ const spies = {
   onSetHeroClocks: vi.fn(),
   onSetHeroPickers: vi.fn(),
   onSetDraftSettings: vi.fn(),
+  onSetPoints: vi.fn(async (_: number) => {}),
   onLobbyCountChange: vi.fn(),
   onOpenAccess: vi.fn(),
   onCloseMix: vi.fn()
@@ -98,7 +104,7 @@ function game(overrides: Partial<CustomGame> = {}): CustomGame {
     hero_pick_seconds: null,
     hero_free_order: false,
     hero_captains_only: false,
-    settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: "555" },
+    settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: "555" },
     ...overrides
   } as CustomGame;
 }
@@ -136,6 +142,7 @@ function Settings({ game: currentGame, ...props }: SettingsProps & { game: Custo
       game={currentGame}
       showsRoles
       savingSelfService={false}
+      savingStart={false}
       postingSignup={false}
       deletingDiscordPost={false}
       savingBanPreset={false}
@@ -156,7 +163,9 @@ async function render(node: ReactNode) {
   await act(async () => {
     createRoot(container).render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        {node}
+        <NextIntlClientProvider locale="en" messages={messages}>
+          {node}
+        </NextIntlClientProvider>
       </QueryClientProvider>
     );
   });
@@ -275,6 +284,68 @@ describe("PickupMixSettings signup", () => {
   });
 });
 
+describe("PickupMixSettings start time", () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(19, 0, 0, 0);
+
+  async function typeTime(value: string) {
+    const field = document.querySelector<HTMLInputElement>("#pickup-start-time");
+    if (!field) throw new Error("Expected the time field");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("is saved with its button, as one instant, and only once it differs", async () => {
+    await mount(game({ starts_at: tomorrow.toISOString() }));
+    expect(byName(document, "Save time")).toBeNull();
+
+    await typeTime("20:30");
+    expect(spies.onSetStart).not.toHaveBeenCalled();
+    await click(byName(document, "Save time"));
+
+    const half = new Date(tomorrow);
+    half.setHours(20, 30);
+    expect(spies.onSetStart.mock.calls).toEqual([[half.toISOString()]]);
+
+    await typeTime("19:00");
+    expect(byName(document, "Save time")).toBeNull();
+  });
+
+  it("is taken away with null", async () => {
+    await mount(game({ starts_at: tomorrow.toISOString() }));
+
+    await click(labelled("Remove time"));
+    await click(byName(document, "Remove time"));
+
+    expect(spies.onSetStart.mock.calls).toEqual([[null]]);
+  });
+
+  it("takes a compact time on Enter, and saves none while the text is not a time", async () => {
+    await mount(game({ starts_at: tomorrow.toISOString() }));
+    const enter = () => pressEnter(document.querySelector<HTMLInputElement>("#pickup-start-time")!);
+
+    await typeTime("2030");
+    await enter();
+    expect(byName(document, "Save time")).not.toBeNull();
+
+    await typeTime("2575");
+    await enter();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Enter a time as HH:MM");
+    await click(byName(document, "Save time"));
+    expect(spies.onSetStart).not.toHaveBeenCalled();
+  });
+
+  it("does not call a start that has come a mistake, nor promise a reminder it may not have", async () => {
+    await mount(game({ starts_at: "2026-01-02T19:00:00+00:00" }));
+    expect(document.body.textContent).not.toContain("This time has passed");
+    expect(document.body.textContent).toContain("In your time zone");
+    expect(document.body.textContent).not.toContain("reminder");
+  });
+});
+
 // The bot answers asynchronously, so this is how a host learns a post landed -- or why it did not.
 describe("PickupMixSettings Discord", () => {
   const status = () => document.querySelector('[role="status"]')?.textContent;
@@ -328,7 +399,7 @@ describe("PickupMixSettings Discord", () => {
     await mount(
       game({
         self_signup: "pool",
-        settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null }
+        settings: { points_per_win: 0, rating_mode: "points", team_names: {}, workspace_discord_channel_id: null }
       })
     );
 
@@ -397,6 +468,36 @@ describe("PickupMixSettings Discord", () => {
     await mount(game({ discord_posts: [post({ status: "deleting" })] }));
 
     expect(labelled<HTMLButtonElement>("Delete “Signup post” from Discord")?.disabled).toBe(true);
+  });
+});
+
+describe("PickupMixSettings points per match", () => {
+  it("edits the number here too, and Escape leaves the edit, not the panel", async () => {
+    await mount(game());
+    await click(byName(document, "Turn on"));
+    const field = document.querySelector<HTMLInputElement>("form input");
+    expect(field?.value).toBe("50");
+
+    await act(async () => {
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector("form input")).toBeNull();
+    expect(spies.onOpenChange).not.toHaveBeenCalled();
+
+    await click(byName(document, "Turn on"));
+    await act(async () => document.querySelector("form")?.requestSubmit());
+    expect(spies.onSetPoints.mock.calls).toEqual([[50]]);
+  });
+
+  it("makes room for the account settings", async () => {
+    await mount(
+      game({
+        settings: { points_per_win: 0, rating_mode: "ranker", team_names: {}, workspace_discord_channel_id: null }
+      })
+    );
+
+    await click(byName(document, "Account settings, Mixes"));
+    expect(spies.onOpenChange).toHaveBeenCalledWith(false);
   });
 });
 

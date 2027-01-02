@@ -13,7 +13,13 @@ for candidate in (str(REPO_BACKEND_ROOT), str(BALANCER_SERVICE_ROOT)):
 
 
 from shared.schemas.identity import PersonDisplayRead  # noqa: E402
-from src.domain.mix_stats import FORM_LENGTH, SeatOutcome, aggregate_mix_stats, outcome_for  # noqa: E402
+from src.domain.mix_stats import (  # noqa: E402
+    FORM_LENGTH,
+    SeatOutcome,
+    aggregate_mix_stats,
+    outcome_for,
+    rating_place,
+)
 from src.services.custom_game import _stats_display  # noqa: E402
 from src.services.workspace_roster import RosterMember  # noqa: E402
 
@@ -172,3 +178,18 @@ def test_equal_records_fall_back_to_member_id() -> None:
 
 def test_no_seats_is_an_empty_scoreboard() -> None:
     assert aggregate_mix_stats([]) == []
+
+
+def test_the_rating_place_is_the_sites_own_order() -> None:
+    """Wins, then the share, then the bigger sample, then the site's text key (``p:10`` before ``p:9``)."""
+    tallies = [(9, 6, 3), (10, 6, 3), (4, 4, 3), (5, 8, 4), (6, 3, 0), (7, 3, 0), (8, 4, 0)]
+
+    assert [rating_place(tallies, player)[0] for player in (5, 4, 10, 9, 8, 6, 7)] == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_a_player_below_the_minimum_has_no_place_and_counts_for_nobody() -> None:
+    tallies = [(1, 2, 2), (2, 3, 1), (3, 5, 0)]
+
+    assert rating_place(tallies, 1) == (None, 2)
+    assert rating_place(tallies, 2) == (1, 2)
+    assert rating_place(tallies, 404) == (None, 2)

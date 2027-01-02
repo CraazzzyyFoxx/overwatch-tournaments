@@ -138,6 +138,15 @@ class RenderDiscordTests(TestCase):
             "workspace_name": "Org",
             "workspace_slug": "org",
             "owner_name": "R",
+            "player_id": 11,
+            "player_name": "Nova",
+            "other_player_id": 12,
+            "other_player_name": "Nova#2145",
+            "battle_tag": "Nova#2145",
+            "tournaments": 24,
+            "confirmed_by_both": True,
+            "auth_user_id": 21,
+            "other_auth_user_id": 22,
         }
 
         for locale in ("ru", "en"):
@@ -340,11 +349,23 @@ class RenderDiscordTests(TestCase):
             "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
             "workspace.created": "/admin/workspaces/7",
+            "profile.merge_requested": "/admin/people/11",
         }
-        payload = {"tournament_id": 3, "encounter_id": 5, "workspace_id": 7}
+        payload = {
+            "tournament_id": 3,
+            "encounter_id": 5,
+            "workspace_id": 7,
+            "player_id": 11,
+            "other_player_id": 12,
+        }
 
         for kind, expected in cases.items():
             self.assertEqual(deep_link_path(kind, payload), expected, kind)
+        # The merge dialog needs the request itself, which only its inbox row's id names.
+        self.assertEqual(
+            deep_link_path("profile.merge_requested", payload, notification_id=77),
+            "/admin/people/11?merge=12&request=77",
+        )
 
     def test_an_invite_names_the_community_and_offers_the_sign_up_and_the_way_out(self) -> None:
         """The names come from the payload, so the card reads the same once the community is deleted."""
@@ -384,6 +405,50 @@ class RenderDiscordTests(TestCase):
             self.assertIn("kate\\_", card.details)
             self.assertEqual([f"{SITE}/admin/workspaces/7", "notifications.menu:all"], _targets(card))
 
+    def test_a_duplicate_profile_is_asked_about_on_the_site(self) -> None:
+        payload = {"player_id": 12, "player_name": "Nova_", "battle_tag": "Nova_#2145", "tournaments": 24}
+        for locale in ("ru", "en"):
+            card = render_discord(
+                "profile.duplicate",
+                {**payload, "last_played": "2025-03-01"},
+                locale=locale,
+                site_url=SITE,
+                personal=True,
+            )
+
+            self.assertIn("**Nova\\_\\#2145**", card.text)
+            self.assertIn("24", card.details)
+            self.assertIn({"ru": "только если профиль ваш", "en": "only if that profile is yours"}[locale], card.text)
+            self.assertIn("Nova\\_", card.details)
+            self.assertIn({"ru": "1 марта 2025", "en": "March 1, 2025"}[locale], card.details)
+            self.assertEqual([], card.answers)
+            self.assertEqual([f"{SITE}/?settings=profile", "notifications.menu:all"], _targets(card))
+
+            undated = render_discord("profile.duplicate", payload, locale=locale, site_url=SITE, personal=True)
+            self.assertEqual(2, len(undated.details.splitlines()))
+
+    def test_a_merge_is_confirmed_on_the_site_and_the_superuser_reads_by_whom(self) -> None:
+        asker = {"player_id": 11, "player_name": "Nova_", "battle_tag": "Nova#2145"}
+        confirm = render_discord("profile.merge_confirm", asker, locale="ru", site_url=SITE, personal=True)
+        self.assertIn("Nova\\_ просит объединить ваши профили", confirm.text)
+        self.assertIn("**Nova\\#2145**", confirm.text)
+        self.assertEqual([], confirm.answers)
+        self.assertEqual([f"{SITE}/?settings=profile", "notifications.menu:all"], _targets(confirm))
+
+        request = {**asker, "other_player_id": 12, "other_player_name": "Old", "auth_user_id": 21}
+        for locale, both, one in (
+            ("ru", "Подтверждено с обоих входов", "У второго профиля нет своего входа"),
+            ("en", "Confirmed from both sign-ins", "The other profile has no sign-in of its own"),
+        ):
+            for confirmed, expected in ((True, both), (False, one)):
+                card = render_discord(
+                    "profile.merge_requested",
+                    {**request, "confirmed_by_both": confirmed},
+                    locale=locale,
+                    site_url=SITE,
+                )
+                self.assertEqual(expected, card.details.splitlines()[-1])
+
     def test_a_mix_captains_dm_links_the_lobby_room(self) -> None:
         """R3-3: one sentence for the captain and one button, the lobby's own room -- the inbox's href."""
         payload = {"custom_game_id": 12, "mix_name": "Friday *mix*", "lobby": "B"}
@@ -402,6 +467,22 @@ class RenderDiscordTests(TestCase):
         self.assertEqual("/balancer/mix/12/lobby/B", deep_link_path("mix.draft_started", payload))
         for broken in ({"custom_game_id": 12, "lobby": "AB"}, {"lobby": "B"}, {"custom_game_id": 12}):
             self.assertIsNone(deep_link_path("mix.ban_room_opened", broken), broken)
+
+    def test_a_mix_reminder_shows_the_readers_own_time_and_opens_the_mix(self) -> None:
+        payload = {"custom_game_id": 12, "mix_name": "Friday *mix*", "scheduled_at": DEADLINE}
+
+        ru = render_discord("mix.soon", payload, locale="ru", site_url=SITE, personal=True)
+        en = render_discord("mix.soon", payload, locale="en", site_url=SITE)
+
+        self.assertIn("Микс **Friday \\*mix\\*** скоро начнётся, вы в составе.", ru.text)
+        self.assertIn("**Friday \\*mix\\*** starts soon, and you are in it.", en.text)
+        self.assertEqual(f"**Начало:** <t:{DEADLINE_UNIX}:F> (<t:{DEADLINE_UNIX}:R>)", ru.details)
+        self.assertEqual(
+            [("Открыть микс", f"{SITE}/balancer/mix/12")],
+            [(button.label, button.url) for button in ru.rows[-1] if button.type == "link"],
+        )
+        for broken in ({}, {"custom_game_id": "12"}):
+            self.assertIsNone(deep_link_path("mix.soon", broken), broken)
 
     def test_links_are_absolute_and_only_a_dm_offers_the_way_out(self) -> None:
         """A channel post has no single reader whose DMs could be switched off."""
@@ -696,6 +777,7 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
             kind=kind,
             status="pending",
             workspace_id=WORKSPACE,
+            notification_id=77 if channel == "discord_dm" else None,
             payload_json={"tournament_id": 3, "tournament_name": "Cup"} if payload is None else payload,
         )
         return await render(_AsyncSessionShim(self.session), row, broker=None)
@@ -763,6 +845,18 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
                 self.session.execute(sa.update(table).values(is_hidden=True))
                 self.assertEqual(["Открыть турнир", "Уведомления"], await labels())
                 self.session.execute(sa.update(table).values(is_hidden=False))
+
+    async def test_a_merge_request_links_its_own_inbox_row(self) -> None:
+        payload = {
+            "player_id": 11,
+            "player_name": "Nova",
+            "other_player_id": 12,
+            "other_player_name": "Old",
+            "battle_tag": "Nova#2145",
+            "confirmed_by_both": True,
+        }
+        link = (await self.render(kind="profile.merge_requested", payload=payload)).card.rows[-1][0]
+        self.assertTrue(link.url.endswith("/admin/people/11?merge=12&request=77"), link.url)
 
     async def test_a_payload_that_fills_no_card_is_nothing_to_show(self) -> None:
         """A publisher bug fails the same way on every retry: not a requeue loop."""

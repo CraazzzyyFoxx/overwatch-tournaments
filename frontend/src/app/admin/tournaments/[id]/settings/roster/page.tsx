@@ -118,6 +118,7 @@ function RosterForm({
           <SettingGroup id="bench" title={t("bench.title")} description={t("bench.description")}>
             <SettingRow
               htmlFor={`${ids}-max-substitutes`}
+              anchor="settings-max-substitutes"
               label={t("team.maxSubstitutes")}
               hint={t("team.maxSubstitutesHint")}
             >

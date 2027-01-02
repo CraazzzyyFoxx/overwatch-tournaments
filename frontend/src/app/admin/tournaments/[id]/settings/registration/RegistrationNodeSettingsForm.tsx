@@ -46,6 +46,7 @@ export function RegistrationNodeSettingsForm({
           </SettingRow>
           <SettingRow
             htmlFor={`${ids}-auto-approve`}
+            anchor="settings-auto-approve"
             label={tStatus("autoApproveLabel")}
             hint={tStatus("autoApproveHint")}
           >
@@ -58,6 +59,7 @@ export function RegistrationNodeSettingsForm({
           </SettingRow>
           <SettingRow
             htmlFor={`${ids}-allow-late`}
+            anchor="settings-allow-late"
             label={tStatus("late")}
             hint={
               <>
@@ -73,7 +75,12 @@ export function RegistrationNodeSettingsForm({
               onCheckedChange={(next) => patch({ allow_late_registration: next })}
             />
           </SettingRow>
-          <SettingRow htmlFor={`${ids}-check-in`} label={tStatus("checkInLabel")} hint={tStatus("checkInHint")}>
+          <SettingRow
+            htmlFor={`${ids}-check-in`}
+            anchor="settings-check-in"
+            label={tStatus("checkInLabel")}
+            hint={tStatus("checkInHint")}
+          >
             <Switch
               id={`${ids}-check-in`}
               checked={form.check_in}
@@ -84,7 +91,12 @@ export function RegistrationNodeSettingsForm({
         </SettingGroup>
 
         <SettingGroup id="intake" title={t("intake.title")}>
-          <SettingRow htmlFor={`${ids}-intake`} label={t("intake.label")} hint={t("intake.hint")}>
+          <SettingRow
+            htmlFor={`${ids}-intake`}
+            anchor="settings-intake"
+            label={t("intake.label")}
+            hint={t("intake.hint")}
+          >
             <Select
               value={form.intake}
               disabled={disabled}
@@ -104,6 +116,7 @@ export function RegistrationNodeSettingsForm({
         <SettingGroup id="capacity" title={t("capacity.title")}>
           <SettingRow
             htmlFor={`${ids}-max-participants`}
+            anchor="settings-max-participants"
             label={t("display.maxParticipants")}
             hint={t("display.maxParticipantsHint")}
           >

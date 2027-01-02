@@ -21,6 +21,8 @@ import {
   type MixVoicePatch,
   type MixVoiceReport,
 } from "@/services/custom-game.service";
+import { mixPreferencesKeys } from "@/services/mix-preferences.service";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 
 import { OPEN_MIXES } from "@/app/balancer/mix/pickup-chrome";
 import {
@@ -30,12 +32,19 @@ import {
   waitingQueuePosition,
   type PickupRecordOutcomeInput,
 } from "@/app/balancer/mix/pickup-lineup";
+import { summaryPostOf } from "@/app/balancer/mix/pickup-signup";
 import { voiceFailures, voiceRefusal } from "@/app/balancer/mix/pickup-voice";
 import { botLobbyRefusal } from "@/app/balancer/mix/pickup-bot-lobby";
 import {
   workspacePlayerKeys,
   workspacePlayerService,
 } from "@/services/workspace-player.service";
+
+/**
+ * How often the mix is read again while its results are on their way to Discord. A command the bot never takes expires
+ * after five minutes and nothing announces that: only a new read says `lost`.
+ */
+const POSTING_REFRESH_MS = 5_000;
 
 export type PickupPlayerPatchInput = {
   workspaceMemberId: number;
@@ -120,6 +129,7 @@ export function usePickupMix(
     select: (page) => page.items,
   });
 
+  const accountId = useAuthProfileStore((state) => state.user?.id ?? null);
   const selectedGameId = pickedGameId;
   const patchKey = [...customGameKeys.one(workspaceId, selectedGameId ?? 0), "patch-player"];
 
@@ -138,6 +148,9 @@ export function usePickupMix(
     },
     initialData: options.initialGame,
     enabled: selectedGameId != null,
+    // After a failed read the last answer still says pending: the next focus or event asks again, not a timer.
+    refetchInterval: ({ state }) =>
+      state.status === "success" && summaryPostOf(state.data!)?.status === "pending" ? POSTING_REFRESH_MS : false,
   });
 
   /** The permanent match history for the selected mix, newest first. */
@@ -179,7 +192,7 @@ export function usePickupMix(
    * auth and the panel has nothing to show them.
    */
   const mySeatQuery = useQuery({
-    queryKey: customGameKeys.me(workspaceId, selectedGameId ?? 0),
+    queryKey: customGameKeys.me(workspaceId, selectedGameId ?? 0, accountId),
     queryFn: () => customGameService.getMySeat(workspaceId, selectedGameId as number),
     enabled: selectedGameId != null && options.seatEnabled === true,
   });
@@ -353,10 +366,29 @@ export function usePickupMix(
     },
   });
 
+  /** What a win is worth: the host's own number for this mix's game, theirs alone to write. */
+  const setPointsPerWin = useMutation({
+    mutationFn: (points: number) => customGameService.setPointsPerWin(workspaceId, selectedGameId as number, points),
+    onSuccess: (game) => {
+      applyGame(game);
+      // The account settings, opened next, would still show the old number.
+      queryClient.removeQueries({ queryKey: mixPreferencesKeys.all });
+    },
+    meta: { errorTitle: tFailed("points"), retrySafe: true },
+  });
+
   const renameMix = useMutation({
     mutationFn: (name: string) => customGameService.rename(workspaceId, selectedGameId as number, name),
     onSuccess: applyGame,
     meta: { errorTitle: tFailed("rename"), retrySafe: true },
+  });
+
+  /** When the mix begins; `null` takes the time away. */
+  const setStart = useMutation({
+    mutationFn: (startsAt: string | null) =>
+      customGameService.setStart(workspaceId, selectedGameId as number, startsAt),
+    onSuccess: applyGame,
+    meta: { errorTitle: tFailed("start"), retrySafe: true },
   });
 
   /**
@@ -368,6 +400,14 @@ export function usePickupMix(
     mutationFn: ({ lobbyIndex, variantIndex }: { lobbyIndex: number; variantIndex: number }) =>
       customGameService.postToDiscord(workspaceId, selectedGameId as number, lobbyIndex, variantIndex),
     onSuccess: () => notify.success(tToast("sentToDiscord")),
+    meta: { errorTitle: tFailed("postToDiscord") },
+  });
+
+  /** The finished mix's results to the mix channel. Only queued here: the post's own status says how it went. */
+  const postSummary = useMutation({
+    mutationFn: () => customGameService.postSummary(workspaceId, selectedGameId as number),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: customGameKeys.one(workspaceId, selectedGameId ?? 0), exact: true }),
     meta: { errorTitle: tFailed("postToDiscord") },
   });
 
@@ -643,8 +683,8 @@ export function usePickupMix(
    * seat is seeded from the response and the board is invalidated instead:
    * joining and leaving move the roster every viewer reads.
    */
-  const applySeat = (state: MixSelfState) => {
-    queryClient.setQueryData(customGameKeys.me(workspaceId, state.custom_game_id), state);
+  const applySeat = (state: MixSelfState, account: number | null) => {
+    queryClient.setQueryData(customGameKeys.me(workspaceId, state.custom_game_id, account), state);
     void queryClient.invalidateQueries({
       queryKey: customGameKeys.one(workspaceId, state.custom_game_id),
     });
@@ -654,15 +694,21 @@ export function usePickupMix(
     });
   };
 
+  /** A self-write's answer goes to the account that made it, whoever is signed in by the time it comes. */
+  const forAccount = {
+    onMutate: () => accountId,
+    onSuccess: (state: MixSelfState, _input: unknown, account: number | null) => applySeat(state, account),
+  };
+
   const joinMix = useMutation({
     mutationFn: () => customGameService.joinMix(workspaceId, selectedGameId as number),
-    onSuccess: applySeat,
+    ...forAccount,
     meta: { errorTitle: tFailed("join") },
   });
 
   const leaveMix = useMutation({
     mutationFn: () => customGameService.leaveMix(workspaceId, selectedGameId as number),
-    onSuccess: applySeat,
+    ...forAccount,
     meta: { errorTitle: tFailed("leave") },
   });
 
@@ -670,14 +716,14 @@ export function usePickupMix(
     mutationFn: (input: PickupMySeatInput) =>
       customGameService.updateMySeat(workspaceId, selectedGameId as number, input),
     // Every toggle writes, so success is silent: the cards already show it.
-    onSuccess: applySeat,
+    ...forAccount,
     meta: { errorTitle: tFailed("mySeat") },
   });
 
   /** The caller's own away switch: answers with their seat, and moves the board every viewer reads. */
   const setMyAway = useMutation({
     mutationFn: (away: boolean) => customGameService.setMyAway(workspaceId, selectedGameId as number, away),
-    onSuccess: applySeat,
+    ...forAccount,
     meta: { errorTitle: tFailed("away") },
   });
 
@@ -861,8 +907,11 @@ export function usePickupMix(
     hardDeleteMix,
     setAuthorRanks,
     setTeamNames,
+    setPointsPerWin,
     renameMix,
+    setStart,
     postToDiscord,
+    postSummary,
     transferHost,
     addCoHost,
     removeCoHost,

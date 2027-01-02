@@ -167,10 +167,16 @@ export function SeatRow({
           name
         )}
       </span>
-      <span className="flex shrink-0 items-center gap-1.5 empty:hidden @max-xl/lobby:col-start-4 @max-xl/lobby:row-start-2">
-        {away ? <span className={AWAY_TEXT_CLASS}>{tRoom("away")}</span> : null}
+      <span
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 empty:hidden @max-xl/lobby:col-start-4 @max-xl/lobby:row-start-2 @max-xl/lobby:min-w-0",
+          // The grip below stands in the same cell.
+          canDrag && lane != null && "pointer-coarse:@max-xl/lobby:pr-5"
+        )}
+      >
+        {away ? <span className={cn(AWAY_TEXT_CLASS, "min-w-0 shrink truncate")}>{tRoom("away")}</span> : null}
         {seat.isCaptain ? (
-          <IconTooltip label={tRoom("captain")} className="flex items-center">
+          <IconTooltip label={tRoom("captain")} className="flex shrink-0 items-center">
             <Crown aria-hidden className="size-4 text-[color:var(--aqt-amber)]" />
           </IconTooltip>
         ) : onMakeCaptain ? (

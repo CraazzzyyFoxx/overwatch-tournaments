@@ -275,6 +275,7 @@ func run() error {
 	mux.HandleFunc("POST /api/v1/auth/player/link", identityHandler.PlayerLink)
 	mux.HandleFunc("DELETE /api/v1/auth/player/unlink/{player_id}", identityHandler.PlayerUnlink)
 	mux.HandleFunc("GET /api/v1/auth/player/linked", identityHandler.PlayerLinked)
+	mux.HandleFunc("POST /api/v1/auth/player/merge-request/{player_id}", identityHandler.PlayerRequestMerge)
 	// Current-user avatar (multipart -> base64 RPC body; the JSON path can't do it).
 	// The resolver validates the bearer token before the multipart body is parsed.
 	identityBinary := identity.NewBinary(identityHandler, resolver.Resolve)
@@ -448,7 +449,9 @@ func run() error {
 	// leg re-runs the topic ACL for live subscribers, because the ACL is
 	// otherwise only evaluated at subscribe time: a chat.visibility_changed
 	// frame re-checks that room (an organizer hiding a chat must cut off the
-	// spectators already in it), realtime:user:{id}:rbac drops that user's
+	// spectators already in it), realtime:workspace:{id}:visibility re-checks
+	// everybody watching a tournament, a room or a draft (hiding a community must
+	// cut off its outsiders), realtime:user:{id}:rbac drops that user's
 	// cached memberships and re-checks every topic they hold (a removed member
 	// must stop receiving the workspace). safego recovers a panic here
 	// (unexpected Redis message format, etc.) instead of crashing the whole

@@ -491,6 +491,19 @@ function Row({
       if (item.kind === "registration.rejected" || item.kind === "registration.incomplete") {
         values.reason ??= "none";
       }
+      if (item.kind === "profile.duplicate") {
+        const day = values.last_played;
+        // A tournament day is a UTC day. The Russian formatter ends it with " г.", which reads as the sentence's end.
+        values.last_played =
+          typeof day === "string"
+            ? format
+                .dateTime(new Date(day), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+                .replace(/\s?г\.$/, "")
+            : "none";
+      }
+      if (item.kind === "profile.merge_requested") {
+        values.confirmed_by_both = String(item.payload.confirmed_by_both === true);
+      }
       if (item.kind === "encounter.scheduled") values.scheduled_at ??= "none";
       if (item.kind === "encounter.soon") values.delayed = String(item.payload.delayed === true);
       if (item.kind === "encounter.logs_missing") {
@@ -512,7 +525,8 @@ function Row({
             ? t("notifications.teamsSeparator.dispute")
             : t("notifications.teamsSeparator.scheduled")
         ),
-        b: (chunks: ReactNode) => <b>{chunks}</b>
+        b: (chunks: ReactNode) => <b>{chunks}</b>,
+        title: (chunks: ReactNode) => <b className="block">{chunks}</b>
       });
     }
   }

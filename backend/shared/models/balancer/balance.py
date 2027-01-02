@@ -93,12 +93,16 @@ class UserBalancerConfig(db.TimeStampIntegerMixin):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("auth.user.id", ondelete="CASCADE"), index=True)
     config_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}", default=dict)
-    # How far a decided match moves both teams' ranks in this host's own book.
-    # NULL (the wire's ``0`` or ``null``) means recording a match touches no
-    # ranks at all.
-    points_per_win: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    # Retired by ``mixpts01``: nothing reads or writes it, and no load selects it, so the release after that one can
+    # drop it, field and column, while copies of this one still run.
+    points_per_win: Mapped[int | None] = mapped_column(Integer(), nullable=True, deferred=True)
+    # ``{discipline code: points}``: how far a decided match of that game moves both teams' ranks in this host's own
+    # book. A game left out touches no ranks at all; a zero is never stored.
+    points_by_discipline: Mapped[dict[str, int]] = mapped_column(
+        JSONB, nullable=False, server_default="{}", default=dict
+    )
     # ``MixRatingMode``: which of the two moves the book when a match is
-    # recorded. ``ranker`` ignores ``points_per_win`` (kept, so switching back
+    # recorded. ``ranker`` ignores ``points_by_discipline`` (kept, so switching back
     # restores it) and balances this host's mixes on the effective rating.
     rating_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="points", server_default="points")
     # ``{discipline code: preset code}``: the hero ban preset a new mix of that game starts with (spec §4.3).

@@ -47,6 +47,12 @@ export function notificationHref(item: NotificationItem): string | null {
       return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
     case "workspace.created":
       return isId(payload.workspace_id) ? `/admin/workspaces/${payload.workspace_id}` : null;
+    // The person page opens the merge dialog on the other profile. The address names this row and nothing it says: the
+    // server reads who agreed to what from the row itself.
+    case "profile.merge_requested":
+      return isId(payload.player_id) && isId(payload.other_player_id)
+        ? `/admin/people/${payload.player_id}?merge=${payload.other_player_id}&request=${item.id}`
+        : null;
     case "predictions.settled":
       return isId(payload.tournament_id)
         ? tournamentHref(payload.tournament_id, "/predictions")
@@ -63,6 +69,10 @@ export function notificationHref(item: NotificationItem): string | null {
             `/balancer/mix/${payload.custom_game_id}/lobby/${payload.lobby}`,
             SITE_URL_OBJ
           ).toString()
+        : null;
+    case "mix.soon":
+      return isId(payload.custom_game_id)
+        ? new URL(`/balancer/mix/${payload.custom_game_id}`, SITE_URL_OBJ).toString()
         : null;
     // The year is a path segment: only what `recapReady` accepts becomes a route.
     case "recap.ready": {
@@ -83,6 +93,9 @@ export function notificationHref(item: NotificationItem): string | null {
     // An answered invite has only a pre-formation team ID, not a tournament
     // reference. It cannot link to the unrelated post-balancer team routes.
     case "team_invite.answered":
+    // Answered in the row itself.
+    case "profile.duplicate":
+    case "profile.merge_confirm":
     default:
       return null;
   }

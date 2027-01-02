@@ -60,6 +60,7 @@ type NotificationMessageKey =
   | "teamRejected"
   | "mixBanRoom"
   | "mixDraft"
+  | "mixSoon"
   | "tournamentTomorrow"
   | "checkInClosing"
   | "matchSoon"
@@ -69,7 +70,10 @@ type NotificationMessageKey =
   | "favoriteLive"
   | "favoritePlaced"
   | "tournamentInvite"
-  | "communityCreated";
+  | "communityCreated"
+  | "profileDuplicate"
+  | "profileMergeConfirm"
+  | "profileMergeRequested";
 
 const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "check_in.opened": "checkInOpened",
@@ -88,6 +92,7 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "team.rejected": "teamRejected",
   "mix.ban_room_opened": "mixBanRoom",
   "mix.draft_started": "mixDraft",
+  "mix.soon": "mixSoon",
   "tournament.tomorrow": "tournamentTomorrow",
   "check_in.closing": "checkInClosing",
   "encounter.soon": "matchSoon",
@@ -97,7 +102,10 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "favorite.live": "favoriteLive",
   "favorite.placed": "favoritePlaced",
   "registration.invite": "tournamentInvite",
-  "workspace.created": "communityCreated"
+  "workspace.created": "communityCreated",
+  "profile.duplicate": "profileDuplicate",
+  "profile.merge_confirm": "profileMergeConfirm",
+  "profile.merge_requested": "profileMergeRequested"
 };
 
 /**

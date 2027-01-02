@@ -95,7 +95,7 @@ const UNSET: MixBalancerPreferencesRead = {
   role_settings: null,
   max_result_variants: null,
   open_slot_settings: null,
-  points_per_win: null,
+  points_by_discipline: {},
   rating_mode: "points",
   hero_ban_presets: {},
   formation_defaults: {},
@@ -177,14 +177,22 @@ async function choose(scope: ParentNode, id: string, label: string) {
   await click([...document.querySelectorAll('[role="option"]')].find((node) => node.textContent?.trim() === label));
 }
 
-/** A fake of the stored row: what a save writes is what the next read answers. */
-function storeAcrossMounts() {
-  let stored: MixBalancerPreferencesRead = UNSET;
+/** A fake of the stored row: a save replaces it, except the points, which it merges in; the next read answers it. */
+function storeAcrossMounts(initial: MixBalancerPreferencesRead = UNSET) {
+  let stored = initial;
   getPreferences.mockImplementation(() => Promise.resolve(stored));
   updatePreferences.mockImplementation((preferences: MixBalancerPreferencesRead) => {
-    stored = preferences;
-    return Promise.resolve(preferences);
+    const points = { ...stored.points_by_discipline, ...preferences.points_by_discipline };
+    stored = {
+      ...preferences,
+      points_by_discipline: Object.fromEntries(Object.entries(points).filter(([, value]) => value > 0)),
+    };
+    return Promise.resolve(stored);
   });
+  /** The number changes behind the panel's back, as an edit in the mix does. */
+  return (points_by_discipline: Record<string, number>) => {
+    stored = { ...stored, points_by_discipline };
+  };
 }
 
 beforeEach(() => {
@@ -211,7 +219,7 @@ describe("MixBalancerSection", () => {
     await typeInto(field(scope, "mix-role-weight-tank"), "2.5");
     await typeInto(field(scope, "mix-role-weight-flex"), "0.5");
     await typeInto(field(scope, "mix-result-variants"), "40");
-    await typeInto(field(scope, "mix-points-per-win"), "50");
+    await typeInto(field(scope, "mix-points-per-win-overwatch"), "50");
     await settle();
 
     expect(updatePreferences).toHaveBeenCalledTimes(1);
@@ -221,7 +229,7 @@ describe("MixBalancerSection", () => {
       role_settings: { tank: { mix_weight: 2.5 } },
       max_result_variants: 40,
       open_slot_settings: { mix_weight: 0.5 },
-      points_per_win: 50,
+      points_by_discipline: { overwatch: 50 },
       rating_mode: "points",
     }));
   });
@@ -231,14 +239,14 @@ describe("MixBalancerSection", () => {
       ...UNSET,
       role_settings: { tank: { mix_weight: 2.5 } },
       max_result_variants: 40,
-      points_per_win: 50,
+      points_by_discipline: { deadlock: 100, overwatch: 50 },
     });
     const scope = await mount();
 
     await typeInto(field(scope, "mix-role-weight-tank"), "1");
     // Past the ceiling is the ceiling, and the ceiling is the default.
     await typeInto(field(scope, "mix-result-variants"), "500");
-    await typeInto(field(scope, "mix-points-per-win"), "0");
+    await typeInto(field(scope, "mix-points-per-win-overwatch"), "0");
     await settle();
 
     expect(updatePreferences).toHaveBeenCalledWith(expect.objectContaining({
@@ -246,16 +254,17 @@ describe("MixBalancerSection", () => {
       role_settings: null,
       max_result_variants: null,
       open_slot_settings: null,
-      points_per_win: null,
+      // Turned off, and the other game is not written at all.
+      points_by_discipline: { overwatch: 0 },
       rating_mode: "points",
     }));
   });
 
   it("locks the points field (without clearing it) while the ranker owns the ranks", async () => {
-    getPreferences.mockResolvedValue({ ...UNSET, points_per_win: 50, rating_mode: "ranker" });
+    getPreferences.mockResolvedValue({ ...UNSET, points_by_discipline: { overwatch: 50 }, rating_mode: "ranker" });
     const scope = await mount();
 
-    const points = field(scope, "mix-points-per-win");
+    const points = field(scope, "mix-points-per-win-overwatch");
     expect(points.disabled).toBe(true);
     expect(points.value).toBe("50");
 
@@ -292,6 +301,51 @@ describe("MixBalancerSection", () => {
     unmountAll();
     tab.game = "deadlock";
     expect(field(await mount(), "mix-ban-default").textContent?.trim()).toBe("deadlock_hero_bans");
+  });
+
+  it("keeps each game's points across save and reload", async () => {
+    storeAcrossMounts();
+
+    await typeInto(field(await mount(), "mix-points-per-win-overwatch"), "50");
+    await settle();
+    unmountAll();
+    tab.game = "deadlock";
+    const deadlock = await mount();
+    expect(field(deadlock, "mix-points-per-win-deadlock").value).toBe("");
+    await typeInto(field(deadlock, "mix-points-per-win-deadlock"), "100");
+    await settle();
+    unmountAll();
+
+    tab.game = "overwatch";
+    expect(field(await mount(), "mix-points-per-win-overwatch").value).toBe("50");
+    unmountAll();
+    tab.game = "deadlock";
+    expect(field(await mount(), "mix-points-per-win-deadlock").value).toBe("100");
+  });
+
+  it("writes only the points that changed, so an old page brings no number back", async () => {
+    const changeElsewhere = storeAcrossMounts({
+      ...UNSET,
+      points_by_discipline: { overwatch: 50, deadlock: 100 },
+    });
+    const sent = () => updatePreferences.mock.calls.map(([body]) => body.points_by_discipline);
+    tab.game = "deadlock";
+    const scope = await mount();
+
+    await typeInto(field(scope, "mix-result-variants"), "40");
+    await settle();
+    expect(sent()).toEqual([{}]);
+
+    await typeInto(field(scope, "mix-points-per-win-deadlock"), "150");
+    await settle();
+    expect(sent()).toEqual([{}, { deadlock: 150 }]);
+
+    // Saved, it is no edit any more: a later save leaves the number the mix has set since alone.
+    changeElsewhere({ overwatch: 75, deadlock: 300 });
+    await typeInto(field(scope, "mix-result-variants"), "30");
+    await settle();
+    expect(sent()).toEqual([{}, { deadlock: 150 }, {}]);
+    expect(field(scope, "mix-points-per-win-deadlock").value).toBe("300");
   });
 
   it("keeps each game's formation and pick clock across save and reload", async () => {

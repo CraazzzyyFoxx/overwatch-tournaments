@@ -252,7 +252,13 @@ export default function BalancerPickupListPage() {
   // A copy starts from a mix already on screen: the open ones and the history pages loaded so far.
   const loadedGames = [...openGames, ...history.items];
   const createGame = useMutation({
-    mutationFn: (input: { workspaceId: number; discipline: string; name: string; cloneFromGameId: number | null }) => {
+    mutationFn: (input: {
+      workspaceId: number;
+      discipline: string;
+      name: string;
+      cloneFromGameId: number | null;
+      startsAt: string | null;
+    }) => {
       if (!creationWorkspaces.some((workspace) => workspace.id === input.workspaceId)) {
         throw new WordedError(t("create.workspaceRequired"));
       }
@@ -261,7 +267,13 @@ export default function BalancerPickupListPage() {
       )) {
         throw new WordedError(t("create.sourceRequired"));
       }
-      return customGameService.create(input.workspaceId, input.discipline, input.name, input.cloneFromGameId);
+      return customGameService.create(
+        input.workspaceId,
+        input.discipline,
+        input.name,
+        input.cloneFromGameId,
+        input.startsAt
+      );
     },
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: customGameKeys.lists(created.workspace_id) });
@@ -399,12 +411,13 @@ export default function BalancerPickupListPage() {
             fixedDiscipline={discipline}
             scopedWorkspaceId={all ? null : (hostWorkspaceId ?? workspaceId)}
             creating={createGame.isPending}
-            onCreate={async (name, cloneFromGameId, creationWorkspaceId, creationDiscipline) => {
+            onCreate={async (name, cloneFromGameId, creationWorkspaceId, creationDiscipline, startsAt) => {
               await createGame.mutateAsync({
                 workspaceId: creationWorkspaceId,
                 discipline: creationDiscipline,
                 name,
-                cloneFromGameId
+                cloneFromGameId,
+                startsAt
               });
             }}
             onClose={() => setCreateOpen(false)}
