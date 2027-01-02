@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import sqlalchemy as sa
 from faststream.exceptions import RejectMessage
 from loguru import logger
@@ -97,23 +99,38 @@ async def _request_individual_rounds(session, tournament_id: int) -> None:
         )
 
 
-async def _generate_individual_round(job_id: int, stage_id: int) -> None:
+async def _generate_individual_round(job: models.TournamentComputationJob) -> None:
     """Read the pool, ask the solver with no transaction open, then write the round under the locks.
 
     The solver takes up to a minute. What it was given is read again under the locks: when a corrected result moved it
     meanwhile, the job starts over instead of seating teams nobody is in any more.
     """
+    stage_id = int(job.stage_id)
     async with db.async_session_maker() as session:
         due = await individual_swiss_rounds_service.due_round(session, stage_id)
     teams = await individual_swiss_rounds_service.form_teams(due) if due is not None else None
 
     async with db.async_session_maker() as session:
-        current = await jobs_service.get_job(session, job_id, for_update=True)
-        if current is None or current.status != "running":
+        current = await jobs_service.get_claimed_job(session, job.id, job.started_at)
+        if current is None:
             return
-        # Tournament, then stage: the order of every other writer of a stage.
-        await _tournaments.lock_for_computation(session, current.tournament_id)
-        await session.execute(sa.select(models.Stage.id).where(models.Stage.id == stage_id).with_for_update())
+        # Tournament, then stage: the order of every other writer of a stage. Neither is waited for, as in the
+        # standings job. Both rows exist: deleting one takes this job with it.
+        stage_lock = sa.select(models.Stage.id).where(models.Stage.id == stage_id)
+        if (
+            await _tournaments.lock_for_computation(session, current.tournament_id, skip_locked=True) is None
+            or await session.scalar(stage_lock.with_for_update(key_share=True, skip_locked=True)) is None
+        ):
+            await _requeue_contended_job(session, current)
+            return
+        if await jobs_service.standings_due(session, current.tournament_id):
+            # A result changed and the table does not say so yet, so the re-read below would find the old pool
+            # "unchanged". The standings job needs the lock held here; once it has run, it queues the round anew.
+            await jobs_service.request_followup_standings_job(session, current.tournament_id)
+            current.status = "superseded"
+            current.finished_at = datetime.now(UTC)
+            await session.commit()
+            return
         if await individual_swiss_rounds_service.due_round(session, stage_id) != due:
             await _requeue_contended_job(session, current)
             return
@@ -135,11 +152,11 @@ async def process_standings_job(job_id: int, *, redelivered: bool = False) -> No
 
     try:
         if job.operation == INDIVIDUAL_ROUND:
-            await _generate_individual_round(job_id, int(job.stage_id))
+            await _generate_individual_round(job)
             return
         async with db.async_session_maker() as session:
-            current = await jobs_service.get_job(session, job_id, for_update=True)
-            if current is None or current.status != "running":
+            current = await jobs_service.get_claimed_job(session, job_id, job.started_at)
+            if current is None:
                 return
             # SKIP LOCKED, not a plain wait: whoever else is writing this
             # tournament (a bracket job, an admin transition) holds this row for
@@ -251,6 +268,6 @@ async def process_standings_job(job_id: int, *, redelivered: bool = False) -> No
         else:
             logger.exception("Standings computation job failed", job_id=job_id)
         async with db.async_session_maker() as session:
-            disposition = await jobs_service.mark_job_failed(session, job_id, exc)
+            disposition = await jobs_service.mark_job_failed(session, job_id, exc, claimed_at=job.started_at)
         if disposition == "failed":
             raise RejectMessage() from exc

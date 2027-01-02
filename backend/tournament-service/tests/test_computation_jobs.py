@@ -141,7 +141,9 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
             patch.object(jobs, "dispatch_job", AsyncMock()) as dispatch,
         ):
-            disposition = await jobs.jobs_service.mark_job_failed(session, 7, RuntimeError("late failure"))
+            disposition = await jobs.jobs_service.mark_job_failed(
+                session, 7, RuntimeError("late failure"), claimed_at=None
+            )
 
         self.assertEqual("ignored", disposition)
         self.assertEqual("succeeded", job.status)
@@ -149,14 +151,16 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         dispatch.assert_not_awaited()
 
     async def test_failed_attempt_is_atomically_redispatched(self) -> None:
-        job = SimpleNamespace(status="running", attempts=1, error=None, finished_at=None)
+        job = SimpleNamespace(status="running", started_at=None, attempts=1, error=None, finished_at=None)
         session = SimpleNamespace(commit=AsyncMock())
 
         with (
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
             patch.object(jobs, "dispatch_job", AsyncMock()) as dispatch,
         ):
-            disposition = await jobs.jobs_service.mark_job_failed(session, 7, RuntimeError("temporary"))
+            disposition = await jobs.jobs_service.mark_job_failed(
+                session, 7, RuntimeError("temporary"), claimed_at=None
+            )
 
         self.assertEqual("retry", disposition)
         self.assertEqual("pending", job.status)
@@ -165,14 +169,18 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session.commit.assert_awaited_once()
 
     async def test_last_failed_attempt_is_not_redispatched(self) -> None:
-        job = SimpleNamespace(status="running", attempts=jobs.MAX_ATTEMPTS, error=None, finished_at=None)
+        job = SimpleNamespace(
+            status="running", started_at=None, attempts=jobs.MAX_ATTEMPTS, error=None, finished_at=None
+        )
         session = SimpleNamespace(commit=AsyncMock())
 
         with (
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
             patch.object(jobs, "dispatch_job", AsyncMock()) as dispatch,
         ):
-            disposition = await jobs.jobs_service.mark_job_failed(session, 7, RuntimeError("permanent"))
+            disposition = await jobs.jobs_service.mark_job_failed(
+                session, 7, RuntimeError("permanent"), claimed_at=None
+            )
 
         self.assertEqual("failed", disposition)
         self.assertEqual("failed", job.status)
@@ -180,7 +188,9 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session.commit.assert_awaited_once()
 
     async def test_domain_refusal_fails_on_first_attempt_without_redispatch(self) -> None:
-        job = SimpleNamespace(status="running", attempts=1, error=None, finished_at=None, result_json=None)
+        job = SimpleNamespace(
+            status="running", started_at=None, attempts=1, error=None, finished_at=None, result_json=None
+        )
         session = SimpleNamespace(commit=AsyncMock())
         text = "This stage already has generated matches."
         refusal = jobs.BaseAPIException(409, Refusal("stage_has_matches", text, count=3))
@@ -189,7 +199,7 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
             patch.object(jobs, "dispatch_job", AsyncMock()) as dispatch,
         ):
-            disposition = await jobs.jobs_service.mark_job_failed(session, 7, refusal)
+            disposition = await jobs.jobs_service.mark_job_failed(session, 7, refusal, claimed_at=None)
 
         # "refused", not "failed": the worker acks instead of dead-lettering.
         self.assertEqual("refused", disposition)
@@ -202,14 +212,16 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session.commit.assert_awaited_once()
 
     async def test_server_error_exception_is_still_retried(self) -> None:
-        job = SimpleNamespace(status="running", attempts=1, error=None, finished_at=None)
+        job = SimpleNamespace(status="running", started_at=None, attempts=1, error=None, finished_at=None)
         session = SimpleNamespace(commit=AsyncMock())
 
         with (
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
             patch.object(jobs, "dispatch_job", AsyncMock()),
         ):
-            disposition = await jobs.jobs_service.mark_job_failed(session, 7, jobs.BaseAPIException(503, "down"))
+            disposition = await jobs.jobs_service.mark_job_failed(
+                session, 7, jobs.BaseAPIException(503, "down"), claimed_at=None
+            )
 
         self.assertEqual("retry", disposition)
 

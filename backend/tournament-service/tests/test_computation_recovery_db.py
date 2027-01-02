@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
 
+from shared.core.errors import BaseAPIException
 from shared.models.platform.outbox import EventOutbox
 from shared.models.tournament.computation import TournamentComputationJob
 from shared.services.tournament.computation import request_bracket_job
@@ -138,3 +139,32 @@ class ComputationRecoveryTests(EncounterLayerCase):
             jobs.append(((await self._job(job.id)).status, await self._messages(job.id)))
             await self._age(job.id, status="failed")
         self.assertEqual([("pending", 2), ("failed", 1)], jobs)
+
+    async def test_a_bracket_command_that_arrives_too_late_is_failed_at_the_claim(self) -> None:
+        """Its message outlived the deadline before any sweep looked at it."""
+        async with self.Session() as s:
+            job = await request_bracket_job(
+                s, tournament_id=self.tournament_id, stage_id=self.stage_id, operation="regenerate_stage"
+            )
+            await s.commit()
+        await self._age(job.id, by=timedelta(days=1, minutes=1))
+        async with self.Session() as s:
+            self.assertIsNone(await jobs_service.claim_job(s, job.id, kind="bracket"))
+        stored = await self._job(job.id)
+        self.assertEqual(("failed", 0), (stored.status, stored.attempts))
+
+    async def test_an_attempt_reclaimed_by_another_worker_can_neither_finish_nor_fail_the_job(self) -> None:
+        job_id = await self._request()
+        claims = []
+        for redelivered in (False, True):
+            async with self.Session() as s:
+                job = await jobs_service.claim_job(s, job_id, kind="standings", redelivered=redelivered)
+                claims.append(job.started_at)
+        for error in (RuntimeError("late"), BaseAPIException(409, "late")):
+            async with self.Session() as s:
+                self.assertEqual("ignored", await jobs_service.mark_job_failed(s, job_id, error, claimed_at=claims[0]))
+        async with self.Session() as s:
+            self.assertIsNone(await jobs_service.get_claimed_job(s, job_id, claims[0]))
+        async with self.Session() as s:
+            self.assertIsNotNone(await jobs_service.get_claimed_job(s, job_id, claims[1]))
+        self.assertEqual("running", (await self._job(job_id)).status)

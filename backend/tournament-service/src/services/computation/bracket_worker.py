@@ -22,8 +22,8 @@ async def process_bracket_job(job_id: int, *, redelivered: bool = False) -> None
 
     try:
         async with db.async_session_maker() as session:
-            current = await jobs_service.get_job(session, job_id, for_update=True)
-            if current is None or current.status != "running" or current.stage_id is None:
+            current = await jobs_service.get_claimed_job(session, job_id, job.started_at)
+            if current is None or current.stage_id is None:
                 return
 
             await _tournaments.lock_for_computation(session, current.tournament_id)
@@ -43,7 +43,7 @@ async def process_bracket_job(job_id: int, *, redelivered: bool = False) -> None
         else:
             logger.exception("Bracket computation job failed", job_id=job_id)
         async with db.async_session_maker() as session:
-            disposition = await jobs_service.mark_job_failed(session, job_id, exc)
+            disposition = await jobs_service.mark_job_failed(session, job_id, exc, claimed_at=job.started_at)
         if disposition == "failed":
             raise RejectMessage() from exc
 
