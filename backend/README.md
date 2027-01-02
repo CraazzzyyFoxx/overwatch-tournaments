@@ -126,6 +126,8 @@ $ uv run --env-file shared/testing/test.env pytest stats-service/tests
 
 Database schema is managed with [Alembic](https://alembic.sqlalchemy.org/); migration scripts live in
 [`backend/migrations/`](./migrations) and target the shared models in [`shared/models/`](./shared/README.md).
+The first one, `tournews01`, is the whole schema of v2.22.26; a database from before it needs that tag first
+([`migrations/README`](./migrations/README)).
 
 * Apply migrations (`alembic upgrade head` inside `app-svc`):
 

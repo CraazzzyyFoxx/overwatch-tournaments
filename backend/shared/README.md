@@ -142,8 +142,8 @@ The domain packages are exactly the sections of
 
 Migrations live only in `backend/migrations/` (config: `backend/alembic.ini`); its `env.py` imports
 `shared.core.db` and `shared.models` and diffs against that same metadata. Baseline revision is
-`initial_v6` — see [`../migrations/README`](../migrations/README) for the fresh-database vs.
-already-migrated procedure.
+`tournews01` — see [`../migrations/README`](../migrations/README) for what to do with a database older
+than it.
 
 **What one metadata buys.** A single migration ordering for the whole platform, so no service can
 half-apply another's schema change. Relationships and joins that span domains, because every mapper

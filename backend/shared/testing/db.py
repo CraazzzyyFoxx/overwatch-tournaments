@@ -242,7 +242,6 @@ def _docker_compose_up() -> bool:
 def _alembic_upgrade() -> None:
     env = os.environ.copy()
     env["DATABASE_URL"] = postgres_psycopg_url()
-    env["OWT_APPLY_LEGACY_DROP"] = "1"  # an ephemeral test database: its legacy rows are fixtures, never history
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=str(BACKEND_ROOT),

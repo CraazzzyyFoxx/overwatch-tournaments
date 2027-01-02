@@ -423,7 +423,8 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
 - **Migrations.** A single Alembic project under `backend/migrations/`. `make migrate` runs
   `alembic upgrade head` inside a running dev `app-svc`; in production the release workflow
   (and `make prod-migrate`) runs it in a one-off container off the image being deployed, so
-  the schema lands before the code that reads it.
+  the schema lands before the code that reads it. The chain starts at `tournews01`, the whole
+  schema of v2.22.26 in one revision ([`migrations/README`](../backend/migrations/README)).
 
 ## 6. Deployment topology
 

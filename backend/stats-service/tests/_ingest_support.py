@@ -27,7 +27,7 @@ from shared import models
 from shared.core import enums
 from shared.rpc.identity import rehydrate_user
 from shared.services.ontology import project_disciplines
-from shared.testing.stats_parity import cached_template, legacy_database, upgrade_database
+from shared.testing.stats_parity import cached_template, cloned_database, upgrade_database
 
 STATS = Path(__file__).resolve().parents[1]
 IDENTITY = STATS.parent / "identity-service"
@@ -236,7 +236,7 @@ async def open_environment(url: str, seeded: SimpleNamespace):
 @pytest.fixture
 def ingest_database(ingest_template) -> Iterator[tuple[str, SimpleNamespace]]:
     template, seeded = ingest_template
-    with legacy_database(template_url=template) as url:
+    with cloned_database(template) as url:
         yield url, seeded
 
 
