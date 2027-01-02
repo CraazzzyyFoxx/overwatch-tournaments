@@ -533,7 +533,7 @@ class BalancerRegistrationRead(BaseRead):
     # Composed subscription verdict ("satisfied"/"refused"/"undetermined");
     # only "refused" blocks admission, mirroring ``profiles_open is False``.
     subscription_outcome: str | None = None
-    #: The answers were written against an older version of the form. Filled by the list read only.
+    #: The answers were written against an older version of the form.
     form_version_stale: bool = False
     #: The player's strongest playable rank -- what a role-less slot is worth and
     #: what the pool sorts by. ``None`` when no role of theirs is playable at all.
