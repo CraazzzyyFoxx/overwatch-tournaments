@@ -23944,6 +23944,35 @@ export interface components {
             /** Segment */
             segment: number;
         };
+        /** OddsStep */
+        "tournament.OddsStep": {
+            /** Encounter Ids */
+            encounter_ids: number[];
+            /** Title */
+            title: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * OddsTurningPoint
+         * @description The series that raised its winner's title chance the most.
+         */
+        "tournament.OddsTurningPoint": {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Encounter Id */
+            encounter_id: number;
+            /** Opponent Id */
+            opponent_id: number;
+            /** Opponent Score */
+            opponent_score: number;
+            /** Team Id */
+            team_id: number;
+            /** Team Score */
+            team_score: number;
+        };
         /** OverallStatistics */
         "tournament.OverallStatistics": {
             /** Champions */
@@ -26118,8 +26147,11 @@ export interface components {
              * @enum {string}
              */
             state: TournamentTournamentOddsState;
+            /** Steps */
+            steps: components["schemas"]["tournament.OddsStep"][];
             /** Teams */
             teams: components["schemas"]["tournament.TeamOdds"][];
+            turning_point: components["schemas"]["tournament.OddsTurningPoint"] | null;
             /** Updated At */
             updated_at: string | null;
         };

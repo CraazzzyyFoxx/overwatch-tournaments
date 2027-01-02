@@ -431,6 +431,17 @@ CREATE TABLE analytics.tournament_odds (
 	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
 );
 
+CREATE TABLE analytics.tournament_odds_step (
+	tournament_id BIGINT NOT NULL,
+	number INTEGER NOT NULL,
+	generation BIGINT NOT NULL,
+	results JSONB NOT NULL,
+	title JSONB NOT NULL,
+	computed_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	PRIMARY KEY (tournament_id, number),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
+);
+
 CREATE TABLE auth.api_key (
 	id BIGSERIAL NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,

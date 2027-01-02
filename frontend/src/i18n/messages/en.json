@@ -3980,7 +3980,14 @@
       "showLess": "Show less",
       "hidden": "Chances are hidden while predictions are open.",
       "waiting": "Chances appear once the playoff teams are known.",
-      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket."
+      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket.",
+      "history": "Title chance by series played",
+      "afterSeries": "After {count, plural, one {# series} other {# series}}",
+      "afterChange": "After {count, plural, one {# series} other {# series}}, the bracket changed",
+      "line": ": {first} at first, {peak} at most, {last} now",
+      "lineFinished": ": {first} at first, {peak} at most, {last} at the end",
+      "others": "{count, plural, one {# more team} other {# more teams}} never rose above {peak}. Every team is in the table below.",
+      "turn": "The turning point was <link>{winner} {score} {loser}</link>: it raised the title chance of {winner} from {before} to {after}."
     },
     "predictions": {
       "sectionTitle": "Predictions",

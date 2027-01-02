@@ -473,6 +473,15 @@ Table analytics.tournament_odds {
   computed_at timestamptz [not null, default: `now()`]
 }
 
+Table analytics.tournament_odds_step {
+  tournament_id bigint [pk]
+  number int [pk]
+  generation bigint [not null]
+  results jsonb [not null]
+  title jsonb [not null]
+  computed_at timestamptz [not null, default: `now()`]
+}
+
 TableGroup analytics {
   analytics.algorithms
   analytics.anomaly_feedback
@@ -485,6 +494,7 @@ TableGroup analytics {
   analytics.shifts
   analytics.standings_distribution
   analytics.tournament_odds
+  analytics.tournament_odds_step
 }
 
 // ----- auth -----
@@ -3994,6 +4004,7 @@ Ref: analytics.standings_distribution.tournament_id > tournament.tournament.id [
 Ref: analytics.standings_distribution.team_id > tournament.team.id [delete: cascade]
 Ref: analytics.standings_distribution.algorithm_id > analytics.algorithms.id [delete: cascade]
 Ref: analytics.tournament_odds.tournament_id > tournament.tournament.id [delete: cascade]
+Ref: analytics.tournament_odds_step.tournament_id > tournament.tournament.id [delete: cascade]
 Ref: auth.api_key.auth_user_id > auth.user.id [delete: cascade]
 Ref: auth.api_key.workspace_id > workspace.id [delete: cascade]
 Ref: auth.api_key_scope.api_key_id > auth.api_key.id [delete: cascade]

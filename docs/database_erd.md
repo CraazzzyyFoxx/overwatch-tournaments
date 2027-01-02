@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`mixstart01`** (229 revisions in `backend/migrations/versions/`).
+Alembic head: **`oddsstep01`** (230 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3312,7 +3312,9 @@ It is written until the first result is confirmed and then frozen, with the team
 `tournament_odds` holds one row per tournament: every team's title chance and likely places on the real
 bracket, played out again after each confirmed series. `generation` names the standings
 recalculation it was computed from, so an older run never replaces a newer one, and `start` keeps the
-chances from before the first series.
+chances from before the first series. `tournament_odds_step` keeps how the title chances moved: one row per change of the
+confirmed results, with the results it counts first, so that a corrected one takes its steps back, and a row without
+results where something else moved them.
 
 `player_anomaly` flags a suspicious performance and `anomaly_feedback` records the reviewer's
 verdict, unique per `(tournament, player, kind)` — a reviewed anomaly stays reviewed instead of
@@ -3470,6 +3472,14 @@ erDiagram
         jsonb start "nullable"
         timestamptz computed_at
     }
+    ANALYTICS_TOURNAMENT_ODDS_STEP {
+        bigint tournament_id PK,FK
+        int number PK
+        bigint generation
+        jsonb results
+        jsonb title
+        timestamptz computed_at
+    }
 
     ANALYTICS_ALGORITHMS ||--o{ ANALYTICS_MATCH_QUALITY : "algorithm_id"
     ANALYTICS_ALGORITHMS ||--o{ ANALYTICS_ML_MODEL_ARTIFACT : "algorithm_id"
@@ -3498,6 +3508,7 @@ erDiagram
     TOURNAMENT_TOURNAMENT ||--o{ ANALYTICS_SHIFTS : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ ANALYTICS_STANDINGS_DISTRIBUTION : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o| ANALYTICS_TOURNAMENT_ODDS : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o| ANALYTICS_TOURNAMENT_ODDS_STEP : "tournament_id"
 ```
 
 Composite unique keys:

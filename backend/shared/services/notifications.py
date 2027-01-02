@@ -432,7 +432,8 @@ class PredictionsSettledPayload(_Payload):
 class TournamentFinishedPayload(_Payload):
     """``tournament.finished``: the channel post of who won. ``champion`` is a team, or a person where the final table
     ranks people. ``runner_up`` and ``score`` (the champion's side first) are absent without a final, the MVP pair
-    while too few logs are in."""
+    while too few logs are in, the ``turning_*`` fields unless one series is known to have raised its winner's title
+    chance the most."""
 
     tournament_id: int
     tournament_name: str
@@ -442,6 +443,12 @@ class TournamentFinishedPayload(_Payload):
     mvp: str | None = None
     #: Their average place on a map, two decimals.
     mvp_place: float | None = None
+    #: The winner of that series, its rival, the score from the winner's side, and the chances (0 to 1) around it.
+    turning_team: str | None = None
+    turning_opponent: str | None = None
+    turning_score: str | None = None
+    turning_before: float | None = None
+    turning_after: float | None = None
 
 
 class RecapReadyPayload(_Payload):
