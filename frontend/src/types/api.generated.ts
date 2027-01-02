@@ -11177,6 +11177,8 @@ export interface components {
              * @default null
              */
             organizer_notes: string | null;
+            /** Registration Node Id */
+            registration_node_id: number;
             /**
              * Rejection Reason
              * @default null
@@ -13968,7 +13970,10 @@ export interface components {
              */
             role_ids: number[] | null;
         };
-        /** WorkspaceMemberRead */
+        /**
+         * WorkspaceMemberRead
+         * @description ``email``, ``first_name`` and ``last_name`` are null for anyone but a platform operator (``auth_user.read``).
+         */
         "app.WorkspaceMemberRead": {
             /** Auth User Id */
             auth_user_id: number;
@@ -14043,13 +14048,14 @@ export interface components {
          *
          *     Deliberately NOT a field on ``WorkspaceRead``: that model is served
          *     anonymously (``GET /api/v1/workspaces/{id}``, and the list is publicly
-         *     cached at the edge), so an owner's username and email sit behind the same
+         *     cached at the edge), so who owns it sits behind the same
          *     ``workspace.update`` gate as the Discord role/channel reads -- for the same
          *     reason ``discord_guild_verified_by_auth_user_id`` was kept off the public
          *     model.
          *
-         *     ``username``/``email`` are optional so a workspace whose owner row vanished
-         *     between the two reads still answers with the id it has, rather than 500.
+         *     ``username`` is optional so a workspace whose owner row vanished between
+         *     the two reads still answers with the id it has, rather than 500. ``email``
+         *     and the real name are null for anyone but a platform operator.
          */
         "app.WorkspaceOwnerRead": {
             /** Auth User Id */
@@ -14430,6 +14436,13 @@ export interface components {
              */
             hero_pick_seconds: number | null;
         };
+        /** CustomGameBanRead */
+        "balancer.CustomGameBanRead": {
+            /** Item Id */
+            item_id: number;
+            /** Slot */
+            slot: number;
+        };
         /**
          * CustomGameBotLobbyCreate
          * @description Have the game's bot open the in-game lobby for the lobby's live match, in one of the game's server regions.
@@ -14442,6 +14455,27 @@ export interface components {
             lobby_index: number;
             /** Region */
             region: string;
+        };
+        /** CustomGameBotLobbyRead */
+        "balancer.CustomGameBotLobbyRead": {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             * @description When the party's bot leaves.
+             */
+            expires_at: string;
+            /**
+             * Match Id
+             * @description Once the source reported it.
+             */
+            match_id: string | null;
+            /** Party Code */
+            party_code: string;
         };
         /**
          * CustomGameCaptainPatch
@@ -14460,6 +14494,16 @@ export interface components {
         "balancer.CustomGameCoHostPatch": {
             /** Co Host User Id */
             co_host_user_id: number;
+        };
+        /** CustomGameCoHostRead */
+        "balancer.CustomGameCoHostRead": {
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * User Id
+             * @description auth.user id.
+             */
+            user_id: number;
         };
         /** CustomGameCreate */
         "balancer.CustomGameCreate": {
@@ -14484,6 +14528,115 @@ export interface components {
              * @default null
              */
             team_format_preset: string | null;
+        };
+        /** CustomGameDeletedRead */
+        "balancer.CustomGameDeletedRead": {
+            /** Id */
+            id: number;
+        };
+        /**
+         * CustomGameDetailRead
+         * @description One mix in full: what the single-mix read and every write answer.
+         */
+        "balancer.CustomGameDetailRead": {
+            /** Bot Lobby Region */
+            bot_lobby_region: string | null;
+            /** Co Hosts */
+            co_hosts: components["schemas"]["balancer.CustomGameCoHostRead"][];
+            /** Created At */
+            created_at: string | null;
+            /** Discipline */
+            discipline: string;
+            /** Discord Posts */
+            discord_posts: components["schemas"]["balancer.CustomGameDiscordPostRead"][];
+            /** Draft Pick Seconds */
+            draft_pick_seconds: number;
+            /** @description A completed mix's results, in the single-mix read. */
+            evening: components["schemas"]["balancer.CustomGameEveningRead"] | null;
+            /** General Voice Channel Id */
+            general_voice_channel_id: string | null;
+            /** Hero Ban Preset */
+            hero_ban_preset: string | null;
+            /** Hero Ban Seconds */
+            hero_ban_seconds: number | null;
+            /** Hero Captains Only */
+            hero_captains_only: boolean;
+            /** Hero Fearless */
+            hero_fearless: boolean;
+            /** Hero Free Order */
+            hero_free_order: boolean;
+            /** Hero Pick Seconds */
+            hero_pick_seconds: number | null;
+            /** Host Display Name */
+            host_display_name: string | null;
+            /** Host User Id */
+            host_user_id: number | null;
+            /** Id */
+            id: number;
+            /** Last Match At */
+            last_match_at: string | null;
+            /** Lobbies */
+            lobbies: components["schemas"]["balancer.CustomGameLobbyDetailRead"][];
+            /** Lobby Count */
+            lobby_count: number;
+            /** Matches Count */
+            matches_count: number;
+            /** Name */
+            name: string;
+            /** Players */
+            players: components["schemas"]["balancer.CustomGamePlayerRead"][];
+            /** @description The single-mix read's; null elsewhere. */
+            roster_shape: components["schemas"]["balancer.RosterShapeRead"] | null;
+            /** Self Role Edit */
+            self_role_edit: boolean;
+            self_signup: components["schemas"]["balancer.MixSelfSignup"];
+            settings: components["schemas"]["balancer.CustomGameSettingsRead"];
+            /** Starts At */
+            starts_at: string | null;
+            status: components["schemas"]["balancer.MixStatus"];
+            /**
+             * Team Formation
+             * @enum {string}
+             */
+            team_formation: BalancerCustomGameDetailReadTeam_formation;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** CustomGameDiscordPostRead */
+        "balancer.CustomGameDiscordPostRead": {
+            /** Created At */
+            created_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @description `mix.signup`, `mix.lineup` or `mix.summary`.
+             */
+            kind: string;
+            /**
+             * Slot
+             * @description `signup`, `lineup:<lobby>:<match>` or `summary`.
+             */
+            slot: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: BalancerCustomGameDiscordPostReadStatus;
+            /** Url */
+            url: string | null;
+        };
+        /** CustomGameDiscordQueuedRead */
+        "balancer.CustomGameDiscordQueuedRead": {
+            /** Channel Id */
+            channel_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "queued";
         };
         /**
          * CustomGameDraftCaptainPatch
@@ -14537,10 +14690,198 @@ export interface components {
              */
             team_formation: BalancerCustomGameDraftSettingsPatchTeam_formation;
         };
+        /** CustomGameEveningPlayerRead */
+        "balancer.CustomGameEveningPlayerRead": {
+            display: components["schemas"]["balancer.PersonDisplayRead"];
+            /** Games */
+            games: number;
+            /**
+             * Rank Change
+             * @description Null unless points moved the ranks.
+             */
+            rank_change: number | null;
+            /** Stats */
+            stats: {
+                [key: string]: number;
+            } | null;
+            /** Wins */
+            wins: number;
+            /** Workspace Member Id */
+            workspace_member_id: number;
+        };
+        /** CustomGameEveningRead */
+        "balancer.CustomGameEveningRead": {
+            /** Matches */
+            matches: number;
+            /** Players */
+            players: components["schemas"]["balancer.CustomGameEveningPlayerRead"][];
+            rank_by: components["schemas"]["balancer.MixRatingMode"] | null;
+            /** Stat Codes */
+            stat_codes: string[];
+            /** Stat Matches */
+            stat_matches: number;
+        };
+        /** CustomGameFeasibility */
+        "balancer.CustomGameFeasibility": {
+            /** Flex Player Count */
+            flex_player_count: number;
+            /** Roles */
+            roles: components["schemas"]["balancer.CustomGameRoleSupply"][];
+            /** Structural Min Off Role */
+            structural_min_off_role: number;
+            /** Total Slots */
+            total_slots: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CustomGameFormRead */
+        "balancer.CustomGameFormRead": {
+            /** Match Id */
+            match_id: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: BalancerCustomGameFormReadOutcome;
+            /**
+             * Played At
+             * Format: date-time
+             */
+            played_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
         /** CustomGameHostTransfer */
         "balancer.CustomGameHostTransfer": {
             /** New Host User Id */
             new_host_user_id: number;
+        };
+        /** CustomGameIngestPlayerRead */
+        "balancer.CustomGameIngestPlayerRead": {
+            /** Active */
+            active: boolean;
+            /** Last Upload At */
+            last_upload_at: string | null;
+        };
+        /** CustomGameIngestStatusRead */
+        "balancer.CustomGameIngestStatusRead": {
+            /**
+             * Players
+             * @description By player id; null = unknown.
+             */
+            players: {
+                [key: string]: components["schemas"]["balancer.CustomGameIngestPlayerRead"] | null;
+            };
+            /** Window Days */
+            window_days: number;
+        };
+        /** CustomGameLineup */
+        "balancer.CustomGameLineup": {
+            feasibility: components["schemas"]["balancer.CustomGameFeasibility"] | null;
+            /** Players */
+            players: {
+                [key: string]: components["schemas"]["balancer.CustomGameLineupPlayer"];
+            };
+            /** Source */
+            source?: string;
+            /** Variants */
+            variants: components["schemas"]["balancer.CustomGameLineupVariant"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CustomGameLineupAnnotation
+         * @description One soft rule's verdict: the rule as the run scored it, and each team's groups of players.
+         */
+        "balancer.CustomGameLineupAnnotation": {
+            /** Manual */
+            manual?: boolean;
+            /** Rule */
+            rule: {
+                [key: string]: string | number | number[];
+            };
+            /** Teams */
+            teams: string[][][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** CustomGameLineupPlayer */
+        "balancer.CustomGameLineupPlayer": {
+            display?: components["schemas"]["balancer.PersonDisplayRead"];
+            /** Is Captain */
+            is_captain: boolean;
+            /** Is Flex */
+            is_flex: boolean;
+            /** Name */
+            name: string | null;
+            /** Open Ratings */
+            open_ratings?: {
+                [key: string]: number;
+            };
+            /** Ratings */
+            ratings: {
+                [key: string]: number;
+            };
+            /** Role Preferences */
+            role_preferences: string[];
+            /** Sub Roles */
+            sub_roles?: {
+                [key: string]: string;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** CustomGameLineupTeam */
+        "balancer.CustomGameLineupTeam": {
+            /** Average Mmr */
+            average_mmr: number | null;
+            /** Captain Member Id */
+            captain_member_id?: number | null;
+            /** Format Advisories */
+            format_advisories: string[];
+            /** Format Violations */
+            format_violations: string[];
+            /** Id */
+            id: number | null;
+            /** Roster */
+            roster: {
+                [key: string]: string[];
+            };
+            /** Total Rating */
+            total_rating: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CustomGameLineupVariant */
+        "balancer.CustomGameLineupVariant": {
+            /** Annotations */
+            annotations?: {
+                [key: string]: components["schemas"]["balancer.CustomGameLineupAnnotation"];
+            };
+            /** Benched */
+            benched: string[];
+            /** Statistics */
+            statistics: {
+                [key: string]: number | {
+                    [key: string]: number;
+                } | null;
+            };
+            /** Teams */
+            teams: components["schemas"]["balancer.CustomGameLineupTeam"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** CustomGameLiveSeatRead */
+        "balancer.CustomGameLiveSeatRead": {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Slot */
+            slot: number;
         };
         /**
          * CustomGameLobbyCodePatch
@@ -14563,6 +14904,84 @@ export interface components {
             /** Lobby Count */
             lobby_count: number;
         };
+        /** CustomGameLobbyDetailRead */
+        "balancer.CustomGameLobbyDetailRead": {
+            /** Balance Result */
+            balance_result: components["schemas"]["balancer.CustomGameLineup"] | null;
+            /** Balanced At */
+            balanced_at: string | null;
+            bot_lobby: components["schemas"]["balancer.CustomGameBotLobbyRead"] | null;
+            /** Draft Session Id */
+            draft_session_id: number | null;
+            /**
+             * Lineup Recorded
+             * @description False while a balanced lineup has not been played.
+             */
+            lineup_recorded: boolean;
+            /** Live Ban Preset */
+            live_ban_preset: string | null;
+            /**
+             * Live Encounter Id
+             * @description The match on the floor: started, not recorded or cancelled.
+             */
+            live_encounter_id: number | null;
+            /** Live Seats */
+            live_seats: components["schemas"]["balancer.CustomGameLiveSeatRead"][];
+            /**
+             * Live Started At
+             * @description The match's start, or a live draft's first pick clock.
+             */
+            live_started_at: string | null;
+            /** Lobby Code */
+            lobby_code: string | null;
+            /** Lobby Index */
+            lobby_index: number;
+            /** Matches Count */
+            matches_count: number;
+            /** Next Map Id */
+            next_map_id: number | null;
+            /**
+             * Opener Index
+             * @description The lineup team (0/1) that bans first in the next match.
+             */
+            opener_index: number | null;
+            /** Selected Variant Index */
+            selected_variant_index: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: BalancerCustomGameLobbyDetailReadState;
+            /** Team1 Voice Channel Id */
+            team1_voice_channel_id: string | null;
+            /** Team2 Voice Channel Id */
+            team2_voice_channel_id: string | null;
+        };
+        /** CustomGameLobbyRowRead */
+        "balancer.CustomGameLobbyRowRead": {
+            /** Balanced At */
+            balanced_at: string | null;
+            bot_lobby: components["schemas"]["balancer.CustomGameBotLobbyRead"] | null;
+            /**
+             * Live Encounter Id
+             * @description The match on the floor: started, not recorded or cancelled.
+             */
+            live_encounter_id: number | null;
+            /** Lobby Code */
+            lobby_code: string | null;
+            /** Lobby Index */
+            lobby_index: number;
+            /** Matches Count */
+            matches_count: number;
+            /** Next Map Id */
+            next_map_id: number | null;
+            /** Selected Variant Index */
+            selected_variant_index: number;
+            /** Team1 Voice Channel Id */
+            team1_voice_channel_id: string | null;
+            /** Team2 Voice Channel Id */
+            team2_voice_channel_id: string | null;
+        };
         /** CustomGameLobbyVoice */
         "balancer.CustomGameLobbyVoice": {
             /**
@@ -14580,6 +14999,61 @@ export interface components {
              * @default null
              */
             team2_voice_channel_id: string | null;
+        };
+        /** CustomGameMapRead */
+        "balancer.CustomGameMapRead": {
+            /** Image Path */
+            image_path: string | null;
+            /** Name */
+            name: string;
+        };
+        /** CustomGameMatchRead */
+        "balancer.CustomGameMatchRead": {
+            /** Bans */
+            bans: components["schemas"]["balancer.CustomGameBanRead"][];
+            /**
+             * Id
+             * @description The match's encounter id.
+             */
+            id: number;
+            /** Lobby Index */
+            lobby_index: number;
+            /** Log State */
+            log_state: BalancerCustomGameMatchReadLog_stateAnyOf0 | null;
+            /** Map Id */
+            map_id: number | null;
+            /** Map Image Path */
+            map_image_path: string | null;
+            /** Map Name */
+            map_name: string | null;
+            /** Match Search */
+            match_search: BalancerCustomGameMatchReadMatch_searchAnyOf0 | null;
+            /** Match Search Error */
+            match_search_error: string | null;
+            /** Match Search Next Attempt At */
+            match_search_next_attempt_at: string | null;
+            /** Picks */
+            picks: components["schemas"]["balancer.CustomGamePickRead"][];
+            /** Points Per Win Applied */
+            points_per_win_applied: number | null;
+            /** @description What moved the ranks; null when nothing did. */
+            rank_change: components["schemas"]["balancer.MixRatingMode"] | null;
+            /** Recorded At */
+            recorded_at: string | null;
+            /**
+             * Recorded By
+             * @description players.user id.
+             */
+            recorded_by: number | null;
+            /** Stats Match Id */
+            stats_match_id: number | null;
+            /** Teams */
+            teams: components["schemas"]["balancer.CustomGameMatchTeamRead"][];
+            /**
+             * Winner Slot
+             * @description Null: a draw.
+             */
+            winner_slot: number | null;
         };
         /**
          * CustomGameMatchRun
@@ -14608,6 +15082,55 @@ export interface components {
              */
             lobby_index: number;
         };
+        /** CustomGameMatchTeamRead */
+        "balancer.CustomGameMatchTeamRead": {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
+            /** Slot */
+            slot: number;
+        };
+        /** CustomGameMemberStatsRead */
+        "balancer.CustomGameMemberStatsRead": {
+            /**
+             * By Role
+             * @description Null across games.
+             */
+            by_role: {
+                [key: string]: components["schemas"]["balancer.CustomGameTallyRead"];
+            } | null;
+            display: components["schemas"]["balancer.PersonDisplayRead"];
+            /** Display Name */
+            display_name: string | null;
+            /** Draws */
+            draws: number;
+            /** Form */
+            form: components["schemas"]["balancer.CustomGameFormRead"][];
+            /** Games */
+            games: number;
+            identity: components["schemas"]["balancer.PlayerIdentityRead"] | null;
+            /** Last Played At */
+            last_played_at: string | null;
+            /** Losses */
+            losses: number;
+            /** Player Id */
+            player_id: number | null;
+            /**
+             * Streak
+             * @description +n wins or -n losses in a row from the newest match.
+             */
+            streak: number;
+            /**
+             * Win Rate
+             * @description A share, 0..1.
+             */
+            win_rate: number;
+            /** Wins */
+            wins: number;
+            /** Workspace Member Id */
+            workspace_member_id: number;
+        };
         /**
          * CustomGameNextMapPatch
          * @description ``null`` clears the pick; the next match then records with no map.
@@ -14625,6 +15148,24 @@ export interface components {
         "balancer.CustomGameOutcome": {
             /** Winner */
             winner: BalancerCustomGameOutcomeWinnerAnyOf0 | null;
+        };
+        /** CustomGamePageRead */
+        "balancer.CustomGamePageRead": {
+            /** Items */
+            items: components["schemas"]["balancer.CustomGameRowRead"][];
+            /** Next Before Id */
+            next_before_id: number | null;
+        };
+        /** CustomGamePickRead */
+        "balancer.CustomGamePickRead": {
+            /** Item Id */
+            item_id: number;
+            /** Member Id */
+            member_id: number;
+            /** Name */
+            name: string;
+            /** Slot */
+            slot: number;
         };
         /** CustomGamePlayerParticipationPatch */
         "balancer.CustomGamePlayerParticipationPatch": {
@@ -14656,6 +15197,86 @@ export interface components {
              * @default null
              */
             roles: components["schemas"]["balancer.RoleRef"][] | null;
+        };
+        /** CustomGamePlayerRead */
+        "balancer.CustomGamePlayerRead": {
+            /**
+             * Author Ranks
+             * @description The host's own book alone.
+             */
+            author_ranks: {
+                [key: string]: number;
+            };
+            /** Away */
+            away: boolean;
+            /** Current Lobby */
+            current_lobby: number | null;
+            display: components["schemas"]["balancer.PersonDisplayRead"];
+            /** Display Name */
+            display_name: string | null;
+            /** Id */
+            id: number;
+            identity: components["schemas"]["balancer.PlayerIdentityRead"] | null;
+            /** Is Flex */
+            is_flex: boolean;
+            /** Lobby Pin */
+            lobby_pin: number | null;
+            participation: components["schemas"]["balancer.MixParticipation"];
+            /** Player Id */
+            player_id: number | null;
+            /** Rank Sources */
+            rank_sources: {
+                [key: string]: BalancerCustomGamePlayerReadRank_sources;
+            };
+            /**
+             * Ranks
+             * @description Role code -> the rank a balance would use.
+             */
+            ranks: {
+                [key: string]: number;
+            };
+            role_selection_mode: components["schemas"]["balancer.MixRoleSelectionMode"];
+            /**
+             * Roles
+             * @description Null: every ranked role plays.
+             */
+            roles: components["schemas"]["balancer.RoleRef"][] | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Workspace Member Id */
+            workspace_member_id: number;
+        };
+        /** CustomGamePlayerRecordRead */
+        "balancer.CustomGamePlayerRecordRead": {
+            /** Games */
+            games: number;
+            /** Last */
+            last: components["schemas"]["balancer.CustomGamePlayerResultRead"][];
+            /** Min Games */
+            min_games: number;
+            /** Place */
+            place: number | null;
+            /** Ranked */
+            ranked: number;
+            /** Wins */
+            wins: number;
+        };
+        /** CustomGamePlayerResultRead */
+        "balancer.CustomGamePlayerResultRead": {
+            /** Custom Game Id */
+            custom_game_id: number;
+            /** Mix Name */
+            mix_name: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: BalancerCustomGamePlayerResultReadOutcome;
+            /**
+             * Played At
+             * Format: date-time
+             */
+            played_at: string;
         };
         /** CustomGamePlayersParticipationPatch */
         "balancer.CustomGamePlayersParticipationPatch": {
@@ -14712,10 +15333,162 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CustomGameRoleSupply */
+        "balancer.CustomGameRoleSupply": {
+            /** Demand */
+            demand: number;
+            /** Flex Supply */
+            flex_supply: number;
+            /** Role */
+            role: string;
+            /** Supply */
+            supply: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** CustomGameRosterUpdate */
         "balancer.CustomGameRosterUpdate": {
             /** Member Ids */
             member_ids: number[];
+        };
+        /** CustomGameRotationRead */
+        "balancer.CustomGameRotationRead": {
+            /** Consecutive Played */
+            consecutive_played: number;
+            /** Consecutive Sat */
+            consecutive_sat: number;
+            /** Games Played */
+            games_played: number;
+            reason: components["schemas"]["balancer.RotationReason"];
+            status: components["schemas"]["balancer.RotationStatus"];
+            /** Workspace Member Id */
+            workspace_member_id: number;
+        };
+        /**
+         * CustomGameRowRead
+         * @description A mix as the directory lists it.
+         */
+        "balancer.CustomGameRowRead": {
+            /** Bot Lobby Region */
+            bot_lobby_region: string | null;
+            /** Co Hosts */
+            co_hosts: components["schemas"]["balancer.CustomGameCoHostRead"][];
+            /** Created At */
+            created_at: string | null;
+            /** Discipline */
+            discipline: string;
+            /** Discord Posts */
+            discord_posts: components["schemas"]["balancer.CustomGameDiscordPostRead"][];
+            /** Draft Pick Seconds */
+            draft_pick_seconds: number;
+            /** @description A completed mix's results, in the single-mix read. */
+            evening: components["schemas"]["balancer.CustomGameEveningRead"] | null;
+            /** General Voice Channel Id */
+            general_voice_channel_id: string | null;
+            /** Hero Ban Preset */
+            hero_ban_preset: string | null;
+            /** Hero Ban Seconds */
+            hero_ban_seconds: number | null;
+            /** Hero Captains Only */
+            hero_captains_only: boolean;
+            /** Hero Fearless */
+            hero_fearless: boolean;
+            /** Hero Free Order */
+            hero_free_order: boolean;
+            /** Hero Pick Seconds */
+            hero_pick_seconds: number | null;
+            /** Host Display Name */
+            host_display_name: string | null;
+            /** Host User Id */
+            host_user_id: number | null;
+            /** Id */
+            id: number;
+            /** Last Match At */
+            last_match_at: string | null;
+            /** Lobbies */
+            lobbies: components["schemas"]["balancer.CustomGameLobbyRowRead"][];
+            /** Lobby Count */
+            lobby_count: number;
+            /**
+             * Maps
+             * @description The newest distinct maps played, at most 4.
+             */
+            maps: components["schemas"]["balancer.CustomGameMapRead"][];
+            /** Maps Count */
+            maps_count: number;
+            /** Matches Count */
+            matches_count: number;
+            /** Name */
+            name: string;
+            /**
+             * Players Count
+             * @description Distinct members seated across the recorded matches.
+             */
+            players_count: number;
+            /** Roster Count */
+            roster_count: number;
+            /** @description The single-mix read's; null elsewhere. */
+            roster_shape: components["schemas"]["balancer.RosterShapeRead"] | null;
+            /** Self Role Edit */
+            self_role_edit: boolean;
+            self_signup: components["schemas"]["balancer.MixSelfSignup"];
+            settings: components["schemas"]["balancer.CustomGameSettingsRead"];
+            /** Starts At */
+            starts_at: string | null;
+            status: components["schemas"]["balancer.MixStatus"];
+            /**
+             * Team Formation
+             * @enum {string}
+             */
+            team_formation: BalancerCustomGameRowReadTeam_formation;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** CustomGameSeatDivisionRead */
+        "balancer.CustomGameSeatDivisionRead": {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string | null;
+        };
+        /** CustomGameSeatRankChangeRead */
+        "balancer.CustomGameSeatRankChangeRead": {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Role */
+            role: string;
+        };
+        /** CustomGameSeatRead */
+        "balancer.CustomGameSeatRead": {
+            /** Away */
+            away: boolean;
+            /** Current Lobby */
+            current_lobby: number | null;
+            /** Divisions */
+            divisions: {
+                [key: string]: components["schemas"]["balancer.CustomGameSeatDivisionRead"] | null;
+            };
+            /** Evening Rank Change */
+            evening_rank_change: number | null;
+            /** Is Flex */
+            is_flex: boolean;
+            last_rank_change: components["schemas"]["balancer.CustomGameSeatRankChangeRead"] | null;
+            participation: components["schemas"]["balancer.MixParticipation"];
+            /** Ranks */
+            ranks: {
+                [key: string]: number | null;
+            };
+            /**
+             * Roles
+             * @description Null: every ranked role plays.
+             */
+            roles: components["schemas"]["balancer.RoleRef"][] | null;
+            /** Voice Url */
+            voice_url: string | null;
+            /** Workspace Member Id */
+            workspace_member_id: number;
         };
         /** CustomGameSeatSwap */
         "balancer.CustomGameSeatSwap": {
@@ -14738,6 +15511,46 @@ export interface components {
         "balancer.CustomGameSelfAway": {
             /** Away */
             away: boolean;
+        };
+        /** CustomGameSelfPolicyRead */
+        "balancer.CustomGameSelfPolicyRead": {
+            /** Away Blocker */
+            away_blocker: string | null;
+            /** Can Edit Roles */
+            can_edit_roles: boolean;
+            /** Can Join */
+            can_join: boolean;
+            /** Can Leave */
+            can_leave: boolean;
+            /** Can Set Away */
+            can_set_away: boolean;
+            /** Edit Blocker */
+            edit_blocker: string | null;
+            /**
+             * Join Blocker
+             * @description A machine code; null while the action is open.
+             */
+            join_blocker: string | null;
+        };
+        /** CustomGameSelfRead */
+        "balancer.CustomGameSelfRead": {
+            /** Custom Game Id */
+            custom_game_id: number;
+            /** Discipline */
+            discipline: string;
+            /** Lobby Count */
+            lobby_count: number;
+            /** Name */
+            name: string;
+            policy: components["schemas"]["balancer.CustomGameSelfPolicyRead"];
+            /** @description Null: not on the roster. */
+            seat: components["schemas"]["balancer.CustomGameSeatRead"] | null;
+            /** Self Role Edit */
+            self_role_edit: boolean;
+            self_signup: components["schemas"]["balancer.MixSelfSignup"];
+            status: components["schemas"]["balancer.MixStatus"];
+            /** Unranked Roles */
+            unranked_roles: string[];
         };
         /**
          * CustomGameSelfServicePatch
@@ -14772,6 +15585,24 @@ export interface components {
              */
             roles: components["schemas"]["balancer.RoleRef"][] | null;
         };
+        /** CustomGameSettingsRead */
+        "balancer.CustomGameSettingsRead": {
+            /**
+             * Points Per Win
+             * @description 0: no points, or the ranker moves the ranks.
+             */
+            points_per_win: number;
+            rating_mode: components["schemas"]["balancer.MixRatingMode"];
+            /**
+             * Team Names
+             * @description Host overrides by team index, `lobby_index * 2 + team`.
+             */
+            team_names: {
+                [key: string]: string;
+            };
+            /** Workspace Discord Channel Id */
+            workspace_discord_channel_id: string | null;
+        };
         /**
          * CustomGameStartPatch
          * @description When the mix begins; ``null`` clears it.
@@ -14779,6 +15610,28 @@ export interface components {
         "balancer.CustomGameStartPatch": {
             /** Starts At */
             starts_at: string | null;
+        };
+        /** CustomGameStatsRead */
+        "balancer.CustomGameStatsRead": {
+            /** Matches */
+            matches: number;
+            /** Members */
+            members: components["schemas"]["balancer.CustomGameMemberStatsRead"][];
+            /** Mixes */
+            mixes: number;
+            /** Since */
+            since: string | null;
+        };
+        /** CustomGameTallyRead */
+        "balancer.CustomGameTallyRead": {
+            /** Draws */
+            draws: number;
+            /** Games */
+            games: number;
+            /** Losses */
+            losses: number;
+            /** Wins */
+            wins: number;
         };
         /** CustomGameTeamNamesPatch */
         "balancer.CustomGameTeamNamesPatch": {
@@ -14800,6 +15653,28 @@ export interface components {
             /** Variant Index */
             variant_index: number;
         };
+        /** CustomGameVoiceChannelRead */
+        "balancer.CustomGameVoiceChannelRead": {
+            /** Id */
+            id: string;
+            /** Missing Permissions */
+            missing_permissions: string[] | null;
+            /** Name */
+            name: string;
+        };
+        /** CustomGameVoiceOptionsRead */
+        "balancer.CustomGameVoiceOptionsRead": {
+            /** Category Id */
+            category_id: string | null;
+            /** Category Missing Permissions */
+            category_missing_permissions: string[] | null;
+            /** Error */
+            error: string | null;
+            /** General */
+            general: components["schemas"]["balancer.CustomGameVoiceChannelRead"][];
+            /** Team */
+            team: components["schemas"]["balancer.CustomGameVoiceChannelRead"][];
+        };
         /**
          * CustomGameVoicePatch
          * @description The mix's voices: its general voice and the team voices of every listed lobby.
@@ -14816,6 +15691,27 @@ export interface components {
             general_voice_channel_id: string | null;
             /** Lobbies */
             lobbies?: components["schemas"]["balancer.CustomGameLobbyVoice"][];
+        };
+        /** CustomGameVoiceReportRead */
+        "balancer.CustomGameVoiceReportRead": {
+            /** Moved */
+            moved: number;
+            /** Results */
+            results: components["schemas"]["balancer.CustomGameVoiceResultRead"][];
+        };
+        /** CustomGameVoiceResultRead */
+        "balancer.CustomGameVoiceResultRead": {
+            /** Channel Id */
+            channel_id: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @description `moved`, `not_in_voice`, `no_discord_link`, `missing_permission`, `channel_outside_category`, `not_configured` or `failed`.
+             */
+            status: string;
+            /** Workspace Member Id */
+            workspace_member_id: number | null;
         };
         /**
          * CustomGameVoiceRun
@@ -14851,6 +15747,21 @@ export interface components {
          */
         "balancer.MixParticipation": BalancerMixParticipation;
         /**
+         * MixRatingMode
+         * @description How recording a mix match moves the host's rank book.
+         *
+         *     ``points`` is the host's flat number for the game; ``ranker`` moves each seat by the
+         *     mix ranker (``balancer-service/src/domain/mix_ranker.py``) and balances on
+         *     the effective rating. The hidden rating is kept up to date in both.
+         * @enum {string}
+         */
+        "balancer.MixRatingMode": BalancerMixRatingMode;
+        /**
+         * MixRoleSelectionMode
+         * @enum {string}
+         */
+        "balancer.MixRoleSelectionMode": BalancerMixRoleSelectionMode;
+        /**
          * MixRoleSettings
          * @description The mix engine's share of a role's settings -- the only one a host may set.
          *
@@ -14876,6 +15787,11 @@ export interface components {
          * @enum {string}
          */
         "balancer.MixSelfSignup": BalancerMixSelfSignup;
+        /**
+         * MixStatus
+         * @enum {string}
+         */
+        "balancer.MixStatus": BalancerMixStatus;
         /** Paginated[RankOverviewRow] */
         "balancer.Paginated_RankOverviewRow_": {
             /** Page */
@@ -15035,6 +15951,21 @@ export interface components {
              */
             source: BalancerRankOverviewRowSourceAnyOf0 | null;
         };
+        /**
+         * RotationReason
+         * @description Why a verdict was given, as a machine code the client words in its own locale.
+         *
+         *     The counts a sentence needs are already on the recommendation
+         *     (``consecutive_sat``, ``consecutive_played``, ``games_played``), so a code
+         *     carries no parameters of its own.
+         * @enum {string}
+         */
+        "balancer.RotationReason": BalancerRotationReason;
+        /**
+         * RotationStatus
+         * @enum {string}
+         */
+        "balancer.RotationStatus": BalancerRotationStatus;
         /**
          * UserMixPreferencesRead
          * @description Stored preferences; unset knobs use the engine defaults.
@@ -15571,6 +16502,8 @@ export interface components {
         /**
          * AuthUserListRead
          * @description Schema for listing auth users with assigned roles.
+         *
+         *     ``email``, ``first_name`` and ``last_name`` are null for a caller who reads accounts in one workspace only.
          */
         "identity.AuthUserListRead": {
             /**
@@ -15584,7 +16517,7 @@ export interface components {
              */
             created_at: string;
             /** Email */
-            email: string;
+            email: string | null;
             /**
              * First Name
              * @default null
@@ -24777,17 +25710,63 @@ export enum BalancerCustomGameBalanceRequestScope {
     lobby = "lobby",
     all = "all"
 }
+export enum BalancerCustomGameDetailReadTeam_formation {
+    balance = "balance",
+    draft = "draft"
+}
+export enum BalancerCustomGameDiscordPostReadStatus {
+    pending = "pending",
+    posted = "posted",
+    failed = "failed",
+    deleting = "deleting",
+    lost = "lost"
+}
 export enum BalancerCustomGameDraftSettingsPatchTeam_formation {
     balance = "balance",
     draft = "draft"
+}
+export enum BalancerCustomGameFormReadOutcome {
+    win = "win",
+    loss = "loss",
+    draw = "draw"
+}
+export enum BalancerCustomGameLobbyDetailReadState {
+    idle = "idle",
+    ready = "ready",
+    pregame = "pregame",
+    live = "live",
+    draft_setup = "draft_setup",
+    draft_live = "draft_live"
+}
+export enum BalancerCustomGameMatchReadLog_stateAnyOf0 {
+    processing = "processing",
+    failed = "failed"
+}
+export enum BalancerCustomGameMatchReadMatch_searchAnyOf0 {
+    searching = "searching",
+    not_found = "not_found"
 }
 export enum BalancerCustomGameOutcomeWinnerAnyOf0 {
     Value1 = 1,
     Value2 = 2
 }
+export enum BalancerCustomGamePlayerReadRank_sources {
+    author = "author",
+    workspace = "workspace",
+    native = "native"
+}
+export enum BalancerCustomGamePlayerResultReadOutcome {
+    win = "win",
+    loss = "loss",
+    draw = "draw"
+}
 export enum BalancerCustomGamePostSignupSelf_signup {
     pool = "pool",
     benched = "benched"
+}
+export enum BalancerCustomGameRowReadTeam_formation {
+    balance = "balance",
+    draft = "draft"
 }
 export enum BalancerMixFormationDefaultTeam_formation {
     balance = "balance",
@@ -24798,10 +25777,24 @@ export enum BalancerMixParticipation {
     pool = "pool",
     benched = "benched"
 }
+export enum BalancerMixRatingMode {
+    points = "points",
+    ranker = "ranker"
+}
+export enum BalancerMixRoleSelectionMode {
+    all_ranked = "all_ranked",
+    explicit = "explicit"
+}
 export enum BalancerMixSelfSignup {
     closed = "closed",
     pool = "pool",
     benched = "benched"
+}
+export enum BalancerMixStatus {
+    draft = "draft",
+    balanced = "balanced",
+    completed = "completed",
+    cancelled = "cancelled"
 }
 export enum BalancerRankContextKind {
     tournament = "tournament",
@@ -24823,6 +25816,20 @@ export enum BalancerRankOverviewRowSourceAnyOf0 {
     author = "author",
     workspace = "workspace",
     native = "native"
+}
+export enum BalancerRotationReason {
+    pool_fits = "pool_fits",
+    pinned = "pinned",
+    no_history = "no_history",
+    owed_seat = "owed_seat",
+    default = "default",
+    played_streak = "played_streak",
+    played_most = "played_most"
+}
+export enum BalancerRotationStatus {
+    must_play = "must_play",
+    should_rest = "should_rest",
+    neutral = "neutral"
 }
 export enum BalancerUserMixPreferencesReadRating_mode {
     points = "points",

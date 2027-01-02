@@ -1933,7 +1933,7 @@
       "summary": "List workspaces"
     },
     "rpc.app.workspaces.member_add": {
-      "description": "Permission: workspace `workspace_member.create`. Adds an auth user to a workspace with resolved role ids and busts the member's RBAC cache; 400 if already a member.",
+      "description": "Permission: workspace `workspace_member.create`. Adds an auth user to a workspace with resolved role ids and busts the member's RBAC cache; 400 if already a member, 403 `permission_required` for a role (other than `player`) carrying a permission the caller does not hold. Returned `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`.",
       "request": {
         "array": false,
         "ref": "app.WorkspaceMemberCreate"
@@ -1949,7 +1949,7 @@
       "summary": "Remove workspace member"
     },
     "rpc.app.workspaces.member_update": {
-      "description": "Permission: workspace `workspace_member.update`. Updates a member's workspace roles and busts their RBAC cache; 404 if member missing.",
+      "description": "Permission: workspace `workspace_member.update`. Updates a member's workspace roles and busts their RBAC cache; 404 if member missing, 403 `permission_required` when a newly granted role (other than `player`) carries a permission the caller does not hold.",
       "request": {
         "array": false,
         "ref": "app.WorkspaceMemberUpdate"
@@ -1969,7 +1969,7 @@
       "summary": "Autofill member roles"
     },
     "rpc.app.workspaces.members_list": {
-      "description": "Permission: workspace `workspace_member.read`. Paginated, searchable (username/email) list of a workspace's auth-linked members enriched with auth-user info and RBAC roles. `role_id` keeps holders of that role; `exclude_role_id` drops holders of any listed role. 404 if workspace missing.",
+      "description": "Permission: workspace `workspace_member.read`. Paginated list of a workspace's auth-linked members with their username, avatar and RBAC roles, searchable by part of a username or a whole email. `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`. `role_id` keeps holders of that role; `exclude_role_id` drops holders of any listed role. 404 if workspace missing.",
       "query_params": [
         {
           "name": "page",
@@ -2060,7 +2060,7 @@
       "summary": "Update a workspace's notification delivery settings"
     },
     "rpc.app.workspaces.owner_get": {
-      "description": "Permission: workspace `workspace.update` (the public workspace model deliberately publishes no owner). Resolves `Workspace.owner_id` \u2014 the account accountable for the workspace and counted against the per-account create cap \u2014 to its username, email and avatar; returns null data when no owner is stamped, 404 if workspace missing.",
+      "description": "Permission: workspace `workspace.update` (the public workspace model deliberately publishes no owner). Resolves `Workspace.owner_id` \u2014 the account accountable for the workspace and counted against the per-account create cap \u2014 to its username and avatar (`email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`); returns null data when no owner is stamped, 404 if workspace missing.",
       "response": {
         "array": false,
         "ref": "app.WorkspaceOwnerRead"
@@ -2320,6 +2320,10 @@
         "array": false,
         "ref": "balancer.CustomGameCoHostPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Add custom game co-host"
     },
     "rpc.balancer.custom.balance": {
@@ -2327,6 +2331,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameBalanceRequest"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Balance custom game"
     },
@@ -2340,10 +2348,18 @@
         "array": false,
         "ref": "balancer.CustomGameMatchRun"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Cancel custom game match"
     },
     "rpc.balancer.custom.close": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Cancels every live match and every running draft, then marks the mix completed so no further writes land. Nothing is destroyed -- the mix and every match it recorded stay readable -- so this is the reversible end of a mix.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Close custom game"
     },
     "rpc.balancer.custom.create": {
@@ -2351,6 +2367,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameCreate"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Create custom game"
     },
@@ -2360,17 +2380,45 @@
         "array": false,
         "ref": "balancer.CustomGameBotLobbyCreate"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Create custom game bot lobby"
+    },
+    "rpc.balancer.custom.delete": {
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameRead"
+      }
     },
     "rpc.balancer.custom.delete_discord_post": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Asks the bot to delete one message this mix posted, named by its id from the mix's `discord_posts`, and returns the refreshed mix. 404 when the id belongs to another mix's message. Clicking twice is harmless; closing or cancelling a mix deletes nothing, its posts stay as history.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Delete one custom game Discord post"
+    },
+    "rpc.balancer.custom.discord_view": {
+      "request": {
+        "array": false,
+        "ref": "balancer.CustomGameDiscordView"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDiscordViewRead"
+      }
     },
     "rpc.balancer.custom.draft_add_player": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Adds a present player no lobby seats to the lobby's draft as an available pick -- before the start too -- the way out of a draft short of a role. 404 not_on_roster or draft_not_found; 409 player_away or already_seated.",
       "request": {
         "array": false,
         "ref": "balancer.CustomGameDraftPlayerAdd"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Add a waiting player to a custom game draft"
     },
@@ -2380,6 +2428,10 @@
         "array": false,
         "ref": "balancer.CustomGameDraftCaptainPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Replace a custom game draft captain"
     },
     "rpc.balancer.custom.draft_seed": {
@@ -2388,10 +2440,18 @@
         "array": false,
         "ref": "balancer.CustomGameDraftSeed"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Draft a custom game lobby"
     },
     "rpc.balancer.custom.draft_split": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Splits the seated set over every lobby by strength and seeds one captain draft per lobby, forming no team. Every running draft is cancelled and every lineup cleared. 422 single_lobby or a split code (not_enough_players, too_many_must_play, too_many_pinned, roles_infeasible); 409 match_live.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Split custom game pool into lobby drafts"
     },
     "rpc.balancer.custom.get": {
@@ -2406,14 +2466,32 @@
           }
         }
       ],
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Get custom game"
     },
     "rpc.balancer.custom.hard_delete": {
       "description": "Permission: workspace membership plus the workspace `admin` or `owner` role (superuser counts). Permanently erases the mix together with its roster, every match it recorded and every Discord message it posted, and returns the deleted id. Irreversible, and unlike close it is not open to the mix's own host and co-hosts.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDeletedRead"
+      },
       "summary": "Delete custom game"
+    },
+    "rpc.balancer.custom.hosted_active": {
+      "response": {
+        "array": true,
+        "ref": "balancer.CustomGameOpenRead"
+      }
     },
     "rpc.balancer.custom.ingest_status": {
       "description": "Permission: any signed-in account. Per roster row (keyed by the row's player_id), whether the player's own client uploads their matches to the game's source -- what the automatic search for a round's match depends on: {active, last_upload_at}, or null when unknown (no linked game account, or the source could not answer; never read as inactive). window_days is the source's look-back. Cached 15 minutes per account; account ids never leave the server. 422 unsupported_ingest_status for a game without one.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameIngestStatusRead"
+      },
       "summary": "Get custom game ingest status"
     },
     "rpc.balancer.custom.list": {
@@ -2503,11 +2581,25 @@
           }
         }
       ],
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGamePageRead"
+      },
       "summary": "List custom games"
     },
     "rpc.balancer.custom.match_history": {
       "description": "Permission: public; no authentication required; a hidden workspace's mix answers 404 to everyone but its members. Returns every round recorded for the mix, newest first: its two teams by slot (slot 1 banned first) with name and score, its hero bans {slot, item_id} in order, whose hero each pick was {slot, member_id, name, item_id} in pick order, the winning slot (null for a draw), lobby, map, recorder and the rank points it applied, plus its statistics: stats_match_id (the bound stats match, null when none), log_state (\"processing\" while there is no stats match and the newest uploaded log is pending/processing, the newest match import waits for the game's source or the match is still being looked up by its players; else \"failed\" when that log failed/awaits a link or that import gave up; else null), match_search (\"searching\" while the match of a game that can be found by its players is still being looked up, \"not_found\" once the search gave up and the host files the id by hand or starts it again; else null), match_search_error (while searching, why it is still waiting: no_match_yet when no match fit the players yet, source_unavailable when the game's source could not be asked or refused, null before the first attempt; once not_found, why it gave up: no_linked_accounts, not_found_in_window, \"ambiguous: <ids>\" or the source's refusal; else null) and match_search_next_attempt_at (when a search still looking tries next; else null).",
+      "response": {
+        "array": true,
+        "ref": "balancer.CustomGameMatchRead"
+      },
       "summary": "List custom game matches"
+    },
+    "rpc.balancer.custom.open_active": {
+      "response": {
+        "array": true,
+        "ref": "balancer.CustomGameOpenRead"
+      }
     },
     "rpc.balancer.custom.player_record": {
       "description": "Permission: public. One player's record in the mixes of one game: {games, wins, place, ranked, min_games, last}. place is their place among the ranked players, null below min_games matches; ranked says how many there are. last is their five newest results, newest first: {outcome (win | loss | draw), custom_game_id, mix_name, played_at}. Without workspace_id (or with `all`) it covers the verified communities that run the game, never a hidden one, whoever asks; a hidden community asked for by id is a 404 to outsiders. Zeros and an empty list for somebody who never played. 422 for a missing or unknown `discipline`.",
@@ -2529,6 +2621,10 @@
           }
         }
       ],
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGamePlayerRecordRead"
+      },
       "summary": "Get a player's mix record"
     },
     "rpc.balancer.custom.post_discord": {
@@ -2536,6 +2632,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGamePostDiscord"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDiscordQueuedRead"
       },
       "summary": "Post custom game lineup to Discord"
     },
@@ -2545,10 +2645,18 @@
         "array": false,
         "ref": "balancer.CustomGamePostSignup"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDiscordQueuedRead"
+      },
       "summary": "Open custom game signup in Discord"
     },
     "rpc.balancer.custom.post_summary": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Queues a completed mix's summary -- who played, their wins and, when points moved ranks, their change -- to the mix channel of the mix's game. A mix has one summary there: posting again deletes the previous message first, and while one is still on its way nothing is queued. A ranker's amounts are never posted. 409 for a mix that is not completed, `no_matches` when it recorded nothing, and when the workspace has no mix channel for this game.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDiscordQueuedRead"
+      },
       "summary": "Post custom game summary to Discord"
     },
     "rpc.balancer.custom.record_outcome": {
@@ -2557,10 +2665,18 @@
         "array": false,
         "ref": "balancer.CustomGameRecordOutcome"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Record custom game match"
     },
     "rpc.balancer.custom.remove_co_host": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Revokes a co-host grant, including a co-host removing themselves, and returns the refreshed mix. An account that has since left the workspace stays revocable.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Remove custom game co-host"
     },
     "rpc.balancer.custom.rename": {
@@ -2568,6 +2684,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameRename"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Rename custom game"
     },
@@ -2583,6 +2703,10 @@
           }
         }
       ],
+      "response": {
+        "array": true,
+        "ref": "balancer.CustomGameRotationRead"
+      },
       "summary": "Get custom game rotation hints"
     },
     "rpc.balancer.custom.self_away": {
@@ -2591,22 +2715,42 @@
         "array": false,
         "ref": "balancer.CustomGameSelfAway"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
+      },
       "summary": "Step away from my mix"
     },
     "rpc.balancer.custom.self_current": {
       "description": "Permission: any authenticated account; workspace membership is NOT required. Same answer as `self_get`, for the open mix the caller is on the roster of, else the workspace's newest open one -- what `/mix seat` in Discord asks when the player names no mix. 404 when the workspace is running nothing.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
+      },
       "summary": "Get my seat in the current mix"
     },
     "rpc.balancer.custom.self_get": {
       "description": "Permission: any authenticated account; workspace membership is NOT required, except in a hidden workspace (404). Returns the caller's own seat in the mix (participation, role order, the ranks the host's book resolves for them) plus what they may do next: join, leave, edit roles, and the blocker code for each. `seat` is null when the caller is not on the roster. `seat.last_rank_change` is what their newest match did to their rank and `seat.evening_rank_change` the sum over a completed mix (null when nothing moved, or while the mix runs); nobody else reads either.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
+      },
       "summary": "Get my mix seat"
     },
     "rpc.balancer.custom.self_join": {
       "description": "Permission: any authenticated account with both Discord and Battle.net linked and `custom_game.self_join` not denied; workspace membership is created on the way in, except in a hidden workspace: its members only, 404 otherwise. Seats the caller according to the mix's signup mode (pool or bench) and returns the same state as the read. Idempotent: an existing row is left untouched, bench included. 403 for an unlinked account, 409 when signup is closed, the mix is over or the roster is full.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
+      },
       "summary": "Join a mix myself"
     },
     "rpc.balancer.custom.self_leave": {
       "description": "Permission: any authenticated account holding a seat in this mix -- the account links are deliberately NOT required, so unlinking one cannot trap somebody in a lineup. Removes the caller's own roster row; the stored balance is kept until the host re-balances. 404 when the caller has no seat, 409 once the mix is over.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
+      },
       "summary": "Leave a mix myself"
     },
     "rpc.balancer.custom.self_update": {
@@ -2614,6 +2758,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameSelfUpdate"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameSelfRead"
       },
       "summary": "Update my mix seat"
     },
@@ -2623,6 +2771,10 @@
         "array": false,
         "ref": "balancer.CustomGameBanPresetPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game ban preset"
     },
     "rpc.balancer.custom.set_captain": {
@@ -2630,6 +2782,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameCaptainPatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Make custom game captain"
     },
@@ -2639,6 +2795,10 @@
         "array": false,
         "ref": "balancer.CustomGameDraftSettingsPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game team formation"
     },
     "rpc.balancer.custom.set_lobby_code": {
@@ -2646,6 +2806,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameLobbyCodePatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Set custom game lobby code"
     },
@@ -2655,6 +2819,10 @@
         "array": false,
         "ref": "balancer.CustomGameLobbyCountPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game lobby count"
     },
     "rpc.balancer.custom.set_next_map": {
@@ -2662,6 +2830,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameNextMapPatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Set custom game next map"
     },
@@ -2671,6 +2843,10 @@
         "array": false,
         "ref": "balancer.CustomGamePlayersParticipationPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game participation"
     },
     "rpc.balancer.custom.set_points_per_win": {
@@ -2678,6 +2854,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGamePointsPatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Set the host's points per win for this mix's game"
     },
@@ -2687,6 +2867,10 @@
         "array": false,
         "ref": "balancer.CustomGameSelfServicePatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game self-service switches"
     },
     "rpc.balancer.custom.set_start": {
@@ -2694,6 +2878,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameStartPatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Set custom game start time"
     },
@@ -2703,6 +2891,10 @@
         "array": false,
         "ref": "balancer.CustomGameTeamNamesPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game team names"
     },
     "rpc.balancer.custom.set_variant_index": {
@@ -2711,12 +2903,20 @@
         "array": false,
         "ref": "balancer.CustomGameVariantIndexPatch"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Set custom game shown balance option"
     },
     "rpc.balancer.custom.set_voice_channels": {
       "request": {
         "array": false,
         "ref": "balancer.CustomGameVoicePatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       }
     },
     "rpc.balancer.custom.start_match": {
@@ -2724,6 +2924,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameMatchStart"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Start custom game match"
     },
@@ -2747,6 +2951,10 @@
           }
         }
       ],
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameStatsRead"
+      },
       "summary": "Get custom game statistics"
     },
     "rpc.balancer.custom.swap_seats": {
@@ -2754,6 +2962,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGameSeatSwap"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Swap custom game seats"
     },
@@ -2763,10 +2975,18 @@
         "array": false,
         "ref": "balancer.CustomGameHostTransfer"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Transfer custom game host"
     },
     "rpc.balancer.custom.undo_match": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Deletes the lobby's most recent match and gives back exactly the rank points it applied, read from the match and its seats rather than the host's current settings, then rebuilds the workspace's hidden ratings from the remaining history. 404 when the match belongs to another mix and 409 when a newer match of the SAME lobby exists, since the rank book compounds. must_play pins the recording redeemed are not restored.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Undo custom game match"
     },
     "rpc.balancer.custom.update_player": {
@@ -2774,6 +2994,10 @@
       "request": {
         "array": false,
         "ref": "balancer.CustomGamePlayerPatch"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
       },
       "summary": "Update custom game player"
     },
@@ -2783,22 +3007,38 @@
         "array": false,
         "ref": "balancer.CustomGameRosterUpdate"
       },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameDetailRead"
+      },
       "summary": "Replace custom game roster"
     },
     "rpc.balancer.custom.voice_move": {
       "request": {
         "array": false,
         "ref": "balancer.CustomGameVoiceRun"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameVoiceReportRead"
       }
     },
     "rpc.balancer.custom.voice_options": {
       "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Returns the voice channels of the workspace's mix voice category, split into `general` and `team` voices, each with the bot's `missing_permissions`. `error` is set instead of failing when Discord is unreachable or the category is gone (`category_not_found`); with no category configured both lists are empty.",
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameVoiceOptionsRead"
+      },
       "summary": "List custom game voice channels"
     },
     "rpc.balancer.custom.voice_return": {
       "request": {
         "array": false,
         "ref": "balancer.CustomGameVoiceRun"
+      },
+      "response": {
+        "array": false,
+        "ref": "balancer.CustomGameVoiceReportRead"
       }
     },
     "rpc.balancer.draft.cancel": {
@@ -3708,7 +3948,7 @@
       "summary": "Set avatar"
     },
     "rpc.identity.oauth_callback": {
-      "description": "Permission: public; no authentication required \u2014 the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 422 if provider/code/state are missing.",
+      "description": "Permission: public; no authentication required \u2014 the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 403 `custom_domain_unreviewed` when the flow started on a custom domain whose workspace is not `verified` or `trusted`; 422 if provider/code/state are missing.",
       "response": {
         "array": false,
         "ref": "identity.Token"
@@ -3724,7 +3964,7 @@
       "summary": "List OAuth connections"
     },
     "rpc.identity.oauth_link": {
-      "description": "Permission: public entry point; a bearer is optional and resolved best-effort \u2014 a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead.",
+      "description": "Permission: public entry point; a bearer is optional and resolved best-effort \u2014 a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead, unless its workspace is not `verified` or `trusted` (403 `custom_domain_unreviewed`).",
       "summary": "Link OAuth provider"
     },
     "rpc.identity.oauth_providers": {
@@ -3873,7 +4113,7 @@
       "summary": "Get user roles"
     },
     "rpc.identity.rbac.list_auth_users": {
-      "description": "Permission: `auth_user.read` \u2014 checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
+      "description": "Permission: `auth_user.read` \u2014 checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters; `email`, `first_name` and `last_name` are null for a caller without the global grant. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
       "query_params": [
         {
           "name": "page",
@@ -20934,6 +21174,7 @@
       "type": "object"
     },
     "app.WorkspaceMemberRead": {
+      "description": "``email``, ``first_name`` and ``last_name`` are null for anyone but a platform operator (``auth_user.read``).",
       "properties": {
         "auth_user_id": {
           "title": "Auth User Id",
@@ -21105,7 +21346,7 @@
       "type": "object"
     },
     "app.WorkspaceOwnerRead": {
-      "description": "The accountable owner of a workspace (``Workspace.owner_id``), resolved to\na person.\n\nDeliberately NOT a field on ``WorkspaceRead``: that model is served\nanonymously (``GET /api/v1/workspaces/{id}``, and the list is publicly\ncached at the edge), so an owner's username and email sit behind the same\n``workspace.update`` gate as the Discord role/channel reads -- for the same\nreason ``discord_guild_verified_by_auth_user_id`` was kept off the public\nmodel.\n\n``username``/``email`` are optional so a workspace whose owner row vanished\nbetween the two reads still answers with the id it has, rather than 500.",
+      "description": "The accountable owner of a workspace (``Workspace.owner_id``), resolved to\na person.\n\nDeliberately NOT a field on ``WorkspaceRead``: that model is served\nanonymously (``GET /api/v1/workspaces/{id}``, and the list is publicly\ncached at the edge), so who owns it sits behind the same\n``workspace.update`` gate as the Discord role/channel reads -- for the same\nreason ``discord_guild_verified_by_auth_user_id`` was kept off the public\nmodel.\n\n``username`` is optional so a workspace whose owner row vanished between\nthe two reads still answers with the id it has, rather than 500. ``email``\nand the real name are null for anyone but a platform operator.",
       "properties": {
         "auth_user_id": {
           "title": "Auth User Id",
@@ -23308,6 +23549,25 @@
       "title": "CustomGameBanPresetPatch",
       "type": "object"
     },
+    "balancer.CustomGameBanRead": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "integer"
+        },
+        "slot": {
+          "title": "Slot",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "item_id"
+      ],
+      "title": "CustomGameBanRead",
+      "type": "object"
+    },
     "balancer.CustomGameBotLobbyCreate": {
       "additionalProperties": false,
       "description": "Have the game's bot open the in-game lobby for the lobby's live match, in one of the game's server regions.",
@@ -23332,6 +23592,46 @@
       "title": "CustomGameBotLobbyCreate",
       "type": "object"
     },
+    "balancer.CustomGameBotLobbyRead": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When the party's bot leaves.",
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "match_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once the source reported it.",
+          "title": "Match Id"
+        },
+        "party_code": {
+          "title": "Party Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "party_code",
+        "created_at",
+        "expires_at",
+        "match_id"
+      ],
+      "title": "CustomGameBotLobbyRead",
+      "type": "object"
+    },
     "balancer.CustomGameCaptainPatch": {
       "additionalProperties": false,
       "description": "Who captains their team in the lobby's shown option.",
@@ -23354,6 +23654,95 @@
       "title": "CustomGameCaptainPatch",
       "type": "object"
     },
+    "balancer.CustomGameCardLobbyRead": {
+      "additionalProperties": false,
+      "properties": {
+        "live_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Live Started At"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "ready",
+            "pregame",
+            "live",
+            "draft_setup",
+            "draft_live"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "state",
+        "live_started_at"
+      ],
+      "title": "CustomGameCardLobbyRead",
+      "type": "object"
+    },
+    "balancer.CustomGameCardPlayerRead": {
+      "additionalProperties": false,
+      "properties": {
+        "away": {
+          "title": "Away",
+          "type": "boolean"
+        },
+        "benched": {
+          "title": "Benched",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A role code, or `flex`.",
+          "title": "Role"
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "benched",
+        "rank",
+        "away"
+      ],
+      "title": "CustomGameCardPlayerRead",
+      "type": "object"
+    },
     "balancer.CustomGameCoHostPatch": {
       "additionalProperties": false,
       "properties": {
@@ -23366,6 +23755,33 @@
         "co_host_user_id"
       ],
       "title": "CustomGameCoHostPatch",
+      "type": "object"
+    },
+    "balancer.CustomGameCoHostRead": {
+      "additionalProperties": false,
+      "properties": {
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Name"
+        },
+        "user_id": {
+          "description": "auth.user id.",
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "display_name"
+      ],
+      "title": "CustomGameCoHostRead",
       "type": "object"
     },
     "balancer.CustomGameCreate": {
@@ -23433,6 +23849,483 @@
         "discipline"
       ],
       "title": "CustomGameCreate",
+      "type": "object"
+    },
+    "balancer.CustomGameDeletedRead": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "CustomGameDeletedRead",
+      "type": "object"
+    },
+    "balancer.CustomGameDetailRead": {
+      "additionalProperties": false,
+      "description": "One mix in full: what the single-mix read and every write answer.",
+      "properties": {
+        "bot_lobby_region": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bot Lobby Region"
+        },
+        "co_hosts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameCoHostRead"
+          },
+          "title": "Co Hosts",
+          "type": "array"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "discord_posts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameDiscordPostRead"
+          },
+          "title": "Discord Posts",
+          "type": "array"
+        },
+        "draft_pick_seconds": {
+          "title": "Draft Pick Seconds",
+          "type": "integer"
+        },
+        "evening": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameEveningRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A completed mix's results, in the single-mix read."
+        },
+        "general_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "General Voice Channel Id"
+        },
+        "hero_ban_preset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Preset"
+        },
+        "hero_ban_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Seconds"
+        },
+        "hero_captains_only": {
+          "title": "Hero Captains Only",
+          "type": "boolean"
+        },
+        "hero_fearless": {
+          "title": "Hero Fearless",
+          "type": "boolean"
+        },
+        "hero_free_order": {
+          "title": "Hero Free Order",
+          "type": "boolean"
+        },
+        "hero_pick_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Pick Seconds"
+        },
+        "host_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Display Name"
+        },
+        "host_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host User Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "last_match_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Match At"
+        },
+        "lobbies": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLobbyDetailRead"
+          },
+          "title": "Lobbies",
+          "type": "array"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "matches_count": {
+          "title": "Matches Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "players": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGamePlayerRead"
+          },
+          "title": "Players",
+          "type": "array"
+        },
+        "roster_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.RosterShapeRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The single-mix read's; null elsewhere."
+        },
+        "self_role_edit": {
+          "title": "Self Role Edit",
+          "type": "boolean"
+        },
+        "self_signup": {
+          "$ref": "#/components/schemas/balancer.MixSelfSignup"
+        },
+        "settings": {
+          "$ref": "#/components/schemas/balancer.CustomGameSettingsRead"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Starts At"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "team_formation": {
+          "enum": [
+            "balance",
+            "draft"
+          ],
+          "title": "Team Formation",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "discipline",
+        "host_user_id",
+        "host_display_name",
+        "co_hosts",
+        "name",
+        "status",
+        "starts_at",
+        "settings",
+        "lobby_count",
+        "lobbies",
+        "bot_lobby_region",
+        "self_signup",
+        "self_role_edit",
+        "hero_ban_preset",
+        "hero_fearless",
+        "hero_ban_seconds",
+        "hero_pick_seconds",
+        "hero_free_order",
+        "hero_captains_only",
+        "team_formation",
+        "draft_pick_seconds",
+        "general_voice_channel_id",
+        "discord_posts",
+        "matches_count",
+        "last_match_at",
+        "created_at",
+        "roster_shape",
+        "evening",
+        "players"
+      ],
+      "title": "CustomGameDetailRead",
+      "type": "object"
+    },
+    "balancer.CustomGameDiscordLineup": {
+      "additionalProperties": false,
+      "description": "One posted lineup card, by its slot: the lobby and the match it announces.",
+      "properties": {
+        "lobby_index": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "match_number": {
+          "minimum": 1,
+          "title": "Match Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "match_number"
+      ],
+      "title": "CustomGameDiscordLineup",
+      "type": "object"
+    },
+    "balancer.CustomGameDiscordPostRead": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`mix.signup`, `mix.lineup` or `mix.summary`.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "slot": {
+          "description": "`signup`, `lineup:<lobby>:<match>` or `summary`.",
+          "title": "Slot",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "posted",
+            "failed",
+            "deleting",
+            "lost"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "id",
+        "slot",
+        "kind",
+        "status",
+        "url",
+        "error",
+        "created_at"
+      ],
+      "title": "CustomGameDiscordPostRead",
+      "type": "object"
+    },
+    "balancer.CustomGameDiscordQueuedRead": {
+      "additionalProperties": false,
+      "properties": {
+        "channel_id": {
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "status": {
+          "const": "queued",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "channel_id"
+      ],
+      "title": "CustomGameDiscordQueuedRead",
+      "type": "object"
+    },
+    "balancer.CustomGameDiscordView": {
+      "additionalProperties": false,
+      "description": "``rpc.balancer.custom.discord_view``: the mix, and the lineup cards the bot is rendering.",
+      "properties": {
+        "custom_game_id": {
+          "title": "Custom Game Id",
+          "type": "integer"
+        },
+        "lineups": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameDiscordLineup"
+          },
+          "maxItems": 64,
+          "title": "Lineups",
+          "type": "array"
+        }
+      },
+      "required": [
+        "custom_game_id"
+      ],
+      "title": "CustomGameDiscordView",
+      "type": "object"
+    },
+    "balancer.CustomGameDiscordViewRead": {
+      "additionalProperties": false,
+      "description": "What discord-service renders a mix's cards from.",
+      "properties": {
+        "board_url": {
+          "title": "Board Url",
+          "type": "string"
+        },
+        "custom_game_id": {
+          "title": "Custom Game Id",
+          "type": "integer"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "lineups": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLineupCardRead"
+          },
+          "title": "Lineups",
+          "type": "array"
+        },
+        "signup": {
+          "$ref": "#/components/schemas/balancer.CustomGameSignupCardRead"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameSummaryCardRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "custom_game_id",
+        "workspace_id",
+        "status",
+        "board_url",
+        "discipline",
+        "signup",
+        "lineups",
+        "summary"
+      ],
+      "title": "CustomGameDiscordViewRead",
       "type": "object"
     },
     "balancer.CustomGameDraftCaptainPatch": {
@@ -23525,6 +24418,176 @@
       "title": "CustomGameDraftSettingsPatch",
       "type": "object"
     },
+    "balancer.CustomGameEveningPlayerRead": {
+      "additionalProperties": false,
+      "properties": {
+        "display": {
+          "$ref": "#/components/schemas/balancer.PersonDisplayRead"
+        },
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "rank_change": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null unless points moved the ranks.",
+          "title": "Rank Change"
+        },
+        "stats": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stats"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        },
+        "workspace_member_id": {
+          "title": "Workspace Member Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_member_id",
+        "display",
+        "games",
+        "wins",
+        "rank_change",
+        "stats"
+      ],
+      "title": "CustomGameEveningPlayerRead",
+      "type": "object"
+    },
+    "balancer.CustomGameEveningRead": {
+      "additionalProperties": false,
+      "properties": {
+        "matches": {
+          "title": "Matches",
+          "type": "integer"
+        },
+        "players": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameEveningPlayerRead"
+          },
+          "title": "Players",
+          "type": "array"
+        },
+        "rank_by": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.MixRatingMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stat_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stat Codes",
+          "type": "array"
+        },
+        "stat_matches": {
+          "title": "Stat Matches",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "matches",
+        "rank_by",
+        "stat_codes",
+        "stat_matches",
+        "players"
+      ],
+      "title": "CustomGameEveningRead",
+      "type": "object"
+    },
+    "balancer.CustomGameFeasibility": {
+      "additionalProperties": true,
+      "properties": {
+        "flex_player_count": {
+          "title": "Flex Player Count",
+          "type": "integer"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameRoleSupply"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "structural_min_off_role": {
+          "title": "Structural Min Off Role",
+          "type": "integer"
+        },
+        "total_slots": {
+          "title": "Total Slots",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_slots",
+        "structural_min_off_role",
+        "flex_player_count",
+        "roles"
+      ],
+      "title": "CustomGameFeasibility",
+      "type": "object"
+    },
+    "balancer.CustomGameFormRead": {
+      "additionalProperties": false,
+      "properties": {
+        "match_id": {
+          "title": "Match Id",
+          "type": "integer"
+        },
+        "outcome": {
+          "enum": [
+            "win",
+            "loss",
+            "draw"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "played_at": {
+          "format": "date-time",
+          "title": "Played At",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "match_id",
+        "played_at",
+        "recorded_at"
+      ],
+      "title": "CustomGameFormRead",
+      "type": "object"
+    },
     "balancer.CustomGameHostTransfer": {
       "additionalProperties": false,
       "properties": {
@@ -23537,6 +24600,543 @@
         "new_host_user_id"
       ],
       "title": "CustomGameHostTransfer",
+      "type": "object"
+    },
+    "balancer.CustomGameIngestPlayerRead": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "title": "Active",
+          "type": "boolean"
+        },
+        "last_upload_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Upload At"
+        }
+      },
+      "required": [
+        "active",
+        "last_upload_at"
+      ],
+      "title": "CustomGameIngestPlayerRead",
+      "type": "object"
+    },
+    "balancer.CustomGameIngestStatusRead": {
+      "additionalProperties": false,
+      "properties": {
+        "players": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/balancer.CustomGameIngestPlayerRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "By player id; null = unknown.",
+          "title": "Players",
+          "type": "object"
+        },
+        "window_days": {
+          "title": "Window Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window_days",
+        "players"
+      ],
+      "title": "CustomGameIngestStatusRead",
+      "type": "object"
+    },
+    "balancer.CustomGameLineup": {
+      "additionalProperties": true,
+      "properties": {
+        "feasibility": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameFeasibility"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "players": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/balancer.CustomGameLineupPlayer"
+          },
+          "title": "Players",
+          "type": "object"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLineupVariant"
+          },
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "players",
+        "feasibility",
+        "variants"
+      ],
+      "title": "CustomGameLineup",
+      "type": "object"
+    },
+    "balancer.CustomGameLineupAnnotation": {
+      "additionalProperties": true,
+      "description": "One soft rule's verdict: the rule as the run scored it, and each team's groups of players.",
+      "properties": {
+        "manual": {
+          "title": "Manual",
+          "type": "boolean"
+        },
+        "rule": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "title": "Rule",
+          "type": "object"
+        },
+        "teams": {
+          "items": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": "Teams",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rule",
+        "teams"
+      ],
+      "title": "CustomGameLineupAnnotation",
+      "type": "object"
+    },
+    "balancer.CustomGameLineupCardRead": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "description": "False: the bot leaves the card as it is, and the facts below are null.",
+          "title": "Current",
+          "type": "boolean"
+        },
+        "lobby_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Code"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "lobby_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Label"
+        },
+        "map_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map Image"
+        },
+        "match_number": {
+          "title": "Match Number",
+          "type": "integer"
+        },
+        "mention_user_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Mention User Ids",
+          "type": "array"
+        },
+        "next_map": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map's name and its mode's.",
+          "title": "Next Map"
+        },
+        "players": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/balancer.CustomGameLineupPlayer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Players"
+        },
+        "points_per_win": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points Per Win"
+        },
+        "team_names": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team Names"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameLineupVariant"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variant"
+        },
+        "voice_target": {
+          "title": "Voice Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "match_number",
+        "current",
+        "variant",
+        "players",
+        "team_names",
+        "next_map",
+        "map_image",
+        "lobby_code",
+        "points_per_win",
+        "lobby_label",
+        "mention_user_ids",
+        "voice_target"
+      ],
+      "title": "CustomGameLineupCardRead",
+      "type": "object"
+    },
+    "balancer.CustomGameLineupPlayer": {
+      "additionalProperties": true,
+      "properties": {
+        "display": {
+          "$ref": "#/components/schemas/balancer.PersonDisplayRead"
+        },
+        "is_captain": {
+          "title": "Is Captain",
+          "type": "boolean"
+        },
+        "is_flex": {
+          "title": "Is Flex",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "open_ratings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": "Open Ratings",
+          "type": "object"
+        },
+        "ratings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": "Ratings",
+          "type": "object"
+        },
+        "role_preferences": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Role Preferences",
+          "type": "array"
+        },
+        "sub_roles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Sub Roles",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "is_captain",
+        "is_flex",
+        "role_preferences",
+        "ratings"
+      ],
+      "title": "CustomGameLineupPlayer",
+      "type": "object"
+    },
+    "balancer.CustomGameLineupTeam": {
+      "additionalProperties": true,
+      "properties": {
+        "average_mmr": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Average Mmr"
+        },
+        "captain_member_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Captain Member Id"
+        },
+        "format_advisories": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Format Advisories",
+          "type": "array"
+        },
+        "format_violations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Format Violations",
+          "type": "array"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "roster": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Roster",
+          "type": "object"
+        },
+        "total_rating": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Rating"
+        }
+      },
+      "required": [
+        "id",
+        "average_mmr",
+        "total_rating",
+        "format_violations",
+        "format_advisories",
+        "roster"
+      ],
+      "title": "CustomGameLineupTeam",
+      "type": "object"
+    },
+    "balancer.CustomGameLineupVariant": {
+      "additionalProperties": true,
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/balancer.CustomGameLineupAnnotation"
+          },
+          "title": "Annotations",
+          "type": "object"
+        },
+        "benched": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Benched",
+          "type": "array"
+        },
+        "statistics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Statistics",
+          "type": "object"
+        },
+        "teams": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLineupTeam"
+          },
+          "title": "Teams",
+          "type": "array"
+        }
+      },
+      "required": [
+        "teams",
+        "statistics",
+        "benched"
+      ],
+      "title": "CustomGameLineupVariant",
       "type": "object"
     },
     "balancer.CustomGameListQuery": {
@@ -23609,6 +25209,30 @@
       "title": "CustomGameListQuery",
       "type": "object"
     },
+    "balancer.CustomGameLiveSeatRead": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "slot": {
+          "title": "Slot",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "slot",
+        "name"
+      ],
+      "title": "CustomGameLiveSeatRead",
+      "type": "object"
+    },
     "balancer.CustomGameLobbyCodePatch": {
       "additionalProperties": false,
       "description": "The in-game lobby's join code, trimmed; ``null`` or a blank string clears it.",
@@ -23656,6 +25280,418 @@
       "title": "CustomGameLobbyCountPatch",
       "type": "object"
     },
+    "balancer.CustomGameLobbyDetailRead": {
+      "additionalProperties": false,
+      "properties": {
+        "balance_result": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameLineup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Result"
+        },
+        "balanced_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balanced At"
+        },
+        "bot_lobby": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameBotLobbyRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draft_session_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Draft Session Id"
+        },
+        "lineup_recorded": {
+          "description": "False while a balanced lineup has not been played.",
+          "title": "Lineup Recorded",
+          "type": "boolean"
+        },
+        "live_ban_preset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Live Ban Preset"
+        },
+        "live_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The match on the floor: started, not recorded or cancelled.",
+          "title": "Live Encounter Id"
+        },
+        "live_seats": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLiveSeatRead"
+          },
+          "title": "Live Seats",
+          "type": "array"
+        },
+        "live_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The match's start, or a live draft's first pick clock.",
+          "title": "Live Started At"
+        },
+        "lobby_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Code"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "matches_count": {
+          "title": "Matches Count",
+          "type": "integer"
+        },
+        "next_map_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Map Id"
+        },
+        "opener_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The lineup team (0/1) that bans first in the next match.",
+          "title": "Opener Index"
+        },
+        "selected_variant_index": {
+          "title": "Selected Variant Index",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "ready",
+            "pregame",
+            "live",
+            "draft_setup",
+            "draft_live"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "team1_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team1 Voice Channel Id"
+        },
+        "team2_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team2 Voice Channel Id"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "selected_variant_index",
+        "next_map_id",
+        "lobby_code",
+        "balanced_at",
+        "team1_voice_channel_id",
+        "team2_voice_channel_id",
+        "live_encounter_id",
+        "bot_lobby",
+        "matches_count",
+        "balance_result",
+        "lineup_recorded",
+        "state",
+        "draft_session_id",
+        "live_started_at",
+        "live_seats",
+        "opener_index",
+        "live_ban_preset"
+      ],
+      "title": "CustomGameLobbyDetailRead",
+      "type": "object"
+    },
+    "balancer.CustomGameLobbyRead": {
+      "additionalProperties": false,
+      "properties": {
+        "balanced_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balanced At"
+        },
+        "bot_lobby": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameBotLobbyRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "live_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The match on the floor: started, not recorded or cancelled.",
+          "title": "Live Encounter Id"
+        },
+        "lobby_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Code"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "next_map_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Map Id"
+        },
+        "selected_variant_index": {
+          "title": "Selected Variant Index",
+          "type": "integer"
+        },
+        "team1_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team1 Voice Channel Id"
+        },
+        "team2_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team2 Voice Channel Id"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "selected_variant_index",
+        "next_map_id",
+        "lobby_code",
+        "balanced_at",
+        "team1_voice_channel_id",
+        "team2_voice_channel_id",
+        "live_encounter_id",
+        "bot_lobby"
+      ],
+      "title": "CustomGameLobbyRead",
+      "type": "object"
+    },
+    "balancer.CustomGameLobbyRowRead": {
+      "additionalProperties": false,
+      "properties": {
+        "balanced_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balanced At"
+        },
+        "bot_lobby": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameBotLobbyRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "live_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The match on the floor: started, not recorded or cancelled.",
+          "title": "Live Encounter Id"
+        },
+        "lobby_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Code"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "matches_count": {
+          "title": "Matches Count",
+          "type": "integer"
+        },
+        "next_map_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Map Id"
+        },
+        "selected_variant_index": {
+          "title": "Selected Variant Index",
+          "type": "integer"
+        },
+        "team1_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team1 Voice Channel Id"
+        },
+        "team2_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team2 Voice Channel Id"
+        }
+      },
+      "required": [
+        "lobby_index",
+        "selected_variant_index",
+        "next_map_id",
+        "lobby_code",
+        "balanced_at",
+        "team1_voice_channel_id",
+        "team2_voice_channel_id",
+        "live_encounter_id",
+        "bot_lobby",
+        "matches_count"
+      ],
+      "title": "CustomGameLobbyRowRead",
+      "type": "object"
+    },
     "balancer.CustomGameLobbyVoice": {
       "additionalProperties": false,
       "properties": {
@@ -23696,6 +25732,244 @@
       "title": "CustomGameLobbyVoice",
       "type": "object"
     },
+    "balancer.CustomGameMapRead": {
+      "additionalProperties": false,
+      "properties": {
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Path"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "image_path"
+      ],
+      "title": "CustomGameMapRead",
+      "type": "object"
+    },
+    "balancer.CustomGameMatchRead": {
+      "additionalProperties": false,
+      "properties": {
+        "bans": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameBanRead"
+          },
+          "title": "Bans",
+          "type": "array"
+        },
+        "id": {
+          "description": "The match's encounter id.",
+          "title": "Id",
+          "type": "integer"
+        },
+        "lobby_index": {
+          "title": "Lobby Index",
+          "type": "integer"
+        },
+        "log_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "processing",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Log State"
+        },
+        "map_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map Id"
+        },
+        "map_image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map Image Path"
+        },
+        "map_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map Name"
+        },
+        "match_search": {
+          "anyOf": [
+            {
+              "enum": [
+                "searching",
+                "not_found"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Match Search"
+        },
+        "match_search_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Match Search Error"
+        },
+        "match_search_next_attempt_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Match Search Next Attempt At"
+        },
+        "picks": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGamePickRead"
+          },
+          "title": "Picks",
+          "type": "array"
+        },
+        "points_per_win_applied": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points Per Win Applied"
+        },
+        "rank_change": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.MixRatingMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What moved the ranks; null when nothing did."
+        },
+        "recorded_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recorded At"
+        },
+        "recorded_by": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "players.user id.",
+          "title": "Recorded By"
+        },
+        "stats_match_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stats Match Id"
+        },
+        "teams": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameMatchTeamRead"
+          },
+          "title": "Teams",
+          "type": "array"
+        },
+        "winner_slot": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null: a draw.",
+          "title": "Winner Slot"
+        }
+      },
+      "required": [
+        "id",
+        "lobby_index",
+        "teams",
+        "winner_slot",
+        "bans",
+        "picks",
+        "map_id",
+        "map_name",
+        "map_image_path",
+        "points_per_win_applied",
+        "rank_change",
+        "recorded_by",
+        "recorded_at",
+        "stats_match_id",
+        "log_state",
+        "match_search",
+        "match_search_error",
+        "match_search_next_attempt_at"
+      ],
+      "title": "CustomGameMatchRead",
+      "type": "object"
+    },
     "balancer.CustomGameMatchRun": {
       "additionalProperties": false,
       "description": "Which lobby's match to cancel.",
@@ -23731,6 +26005,152 @@
       "title": "CustomGameMatchStart",
       "type": "object"
     },
+    "balancer.CustomGameMatchTeamRead": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "slot": {
+          "title": "Slot",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "name",
+        "score"
+      ],
+      "title": "CustomGameMatchTeamRead",
+      "type": "object"
+    },
+    "balancer.CustomGameMemberStatsRead": {
+      "additionalProperties": false,
+      "properties": {
+        "by_role": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/balancer.CustomGameTallyRead"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null across games.",
+          "title": "By Role"
+        },
+        "display": {
+          "$ref": "#/components/schemas/balancer.PersonDisplayRead"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Name"
+        },
+        "draws": {
+          "title": "Draws",
+          "type": "integer"
+        },
+        "form": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameFormRead"
+          },
+          "title": "Form",
+          "type": "array"
+        },
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "identity": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.PlayerIdentityRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_played_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Played At"
+        },
+        "losses": {
+          "title": "Losses",
+          "type": "integer"
+        },
+        "player_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Player Id"
+        },
+        "streak": {
+          "description": "+n wins or -n losses in a row from the newest match.",
+          "title": "Streak",
+          "type": "integer"
+        },
+        "win_rate": {
+          "description": "A share, 0..1.",
+          "title": "Win Rate",
+          "type": "number"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        },
+        "workspace_member_id": {
+          "title": "Workspace Member Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_member_id",
+        "player_id",
+        "display_name",
+        "identity",
+        "display",
+        "games",
+        "wins",
+        "losses",
+        "draws",
+        "win_rate",
+        "streak",
+        "last_played_at",
+        "by_role",
+        "form"
+      ],
+      "title": "CustomGameMemberStatsRead",
+      "type": "object"
+    },
     "balancer.CustomGameNextMapPatch": {
       "additionalProperties": false,
       "description": "``null`` clears the pick; the next match then records with no map.",
@@ -23760,6 +26180,35 @@
       "title": "CustomGameNextMapPatch",
       "type": "object"
     },
+    "balancer.CustomGameOpenRead": {
+      "additionalProperties": false,
+      "properties": {
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "lobby_count",
+        "discipline"
+      ],
+      "title": "CustomGameOpenRead",
+      "type": "object"
+    },
     "balancer.CustomGameOutcome": {
       "additionalProperties": false,
       "properties": {
@@ -23783,6 +26232,64 @@
         "winner"
       ],
       "title": "CustomGameOutcome",
+      "type": "object"
+    },
+    "balancer.CustomGamePageRead": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameRowRead"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_before_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Before Id"
+        }
+      },
+      "required": [
+        "items",
+        "next_before_id"
+      ],
+      "title": "CustomGamePageRead",
+      "type": "object"
+    },
+    "balancer.CustomGamePickRead": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "integer"
+        },
+        "member_id": {
+          "title": "Member Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "slot": {
+          "title": "Slot",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "member_id",
+        "name",
+        "item_id"
+      ],
+      "title": "CustomGamePickRead",
       "type": "object"
     },
     "balancer.CustomGamePlayerParticipationPatch": {
@@ -23874,6 +26381,242 @@
       "title": "CustomGamePlayerPatch",
       "type": "object"
     },
+    "balancer.CustomGamePlayerRead": {
+      "additionalProperties": false,
+      "properties": {
+        "author_ranks": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "The host's own book alone.",
+          "title": "Author Ranks",
+          "type": "object"
+        },
+        "away": {
+          "title": "Away",
+          "type": "boolean"
+        },
+        "current_lobby": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Current Lobby"
+        },
+        "display": {
+          "$ref": "#/components/schemas/balancer.PersonDisplayRead"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Name"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "identity": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.PlayerIdentityRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_flex": {
+          "title": "Is Flex",
+          "type": "boolean"
+        },
+        "lobby_pin": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lobby Pin"
+        },
+        "participation": {
+          "$ref": "#/components/schemas/balancer.MixParticipation"
+        },
+        "player_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Player Id"
+        },
+        "rank_sources": {
+          "additionalProperties": {
+            "enum": [
+              "author",
+              "workspace",
+              "native"
+            ],
+            "type": "string"
+          },
+          "title": "Rank Sources",
+          "type": "object"
+        },
+        "ranks": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Role code -> the rank a balance would use.",
+          "title": "Ranks",
+          "type": "object"
+        },
+        "role_selection_mode": {
+          "$ref": "#/components/schemas/balancer.MixRoleSelectionMode"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/balancer.RoleRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null: every ranked role plays.",
+          "title": "Roles"
+        },
+        "sort_order": {
+          "title": "Sort Order",
+          "type": "integer"
+        },
+        "workspace_member_id": {
+          "title": "Workspace Member Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_member_id",
+        "player_id",
+        "display_name",
+        "display",
+        "identity",
+        "sort_order",
+        "participation",
+        "role_selection_mode",
+        "is_flex",
+        "away",
+        "current_lobby",
+        "lobby_pin",
+        "roles",
+        "ranks",
+        "rank_sources",
+        "author_ranks"
+      ],
+      "title": "CustomGamePlayerRead",
+      "type": "object"
+    },
+    "balancer.CustomGamePlayerRecordRead": {
+      "additionalProperties": false,
+      "properties": {
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "last": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGamePlayerResultRead"
+          },
+          "title": "Last",
+          "type": "array"
+        },
+        "min_games": {
+          "title": "Min Games",
+          "type": "integer"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "ranked": {
+          "title": "Ranked",
+          "type": "integer"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "games",
+        "wins",
+        "place",
+        "ranked",
+        "min_games",
+        "last"
+      ],
+      "title": "CustomGamePlayerRecordRead",
+      "type": "object"
+    },
+    "balancer.CustomGamePlayerResultRead": {
+      "additionalProperties": false,
+      "properties": {
+        "custom_game_id": {
+          "title": "Custom Game Id",
+          "type": "integer"
+        },
+        "mix_name": {
+          "title": "Mix Name",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "win",
+            "loss",
+            "draw"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "played_at": {
+          "format": "date-time",
+          "title": "Played At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "custom_game_id",
+        "mix_name",
+        "played_at"
+      ],
+      "title": "CustomGamePlayerResultRead",
+      "type": "object"
+    },
     "balancer.CustomGamePlayersParticipationPatch": {
       "additionalProperties": false,
       "properties": {
@@ -23952,6 +26695,263 @@
       "title": "CustomGamePostSignup",
       "type": "object"
     },
+    "balancer.CustomGameRead": {
+      "additionalProperties": false,
+      "description": "A mix without its lineup.",
+      "properties": {
+        "bot_lobby_region": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bot Lobby Region"
+        },
+        "co_hosts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameCoHostRead"
+          },
+          "title": "Co Hosts",
+          "type": "array"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "discord_posts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameDiscordPostRead"
+          },
+          "title": "Discord Posts",
+          "type": "array"
+        },
+        "draft_pick_seconds": {
+          "title": "Draft Pick Seconds",
+          "type": "integer"
+        },
+        "evening": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameEveningRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A completed mix's results, in the single-mix read."
+        },
+        "general_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "General Voice Channel Id"
+        },
+        "hero_ban_preset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Preset"
+        },
+        "hero_ban_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Seconds"
+        },
+        "hero_captains_only": {
+          "title": "Hero Captains Only",
+          "type": "boolean"
+        },
+        "hero_fearless": {
+          "title": "Hero Fearless",
+          "type": "boolean"
+        },
+        "hero_free_order": {
+          "title": "Hero Free Order",
+          "type": "boolean"
+        },
+        "hero_pick_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Pick Seconds"
+        },
+        "host_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Display Name"
+        },
+        "host_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host User Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "last_match_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Match At"
+        },
+        "lobbies": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLobbyRead"
+          },
+          "title": "Lobbies",
+          "type": "array"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "matches_count": {
+          "title": "Matches Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "roster_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.RosterShapeRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The single-mix read's; null elsewhere."
+        },
+        "self_role_edit": {
+          "title": "Self Role Edit",
+          "type": "boolean"
+        },
+        "self_signup": {
+          "$ref": "#/components/schemas/balancer.MixSelfSignup"
+        },
+        "settings": {
+          "$ref": "#/components/schemas/balancer.CustomGameSettingsRead"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Starts At"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "team_formation": {
+          "enum": [
+            "balance",
+            "draft"
+          ],
+          "title": "Team Formation",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "discipline",
+        "host_user_id",
+        "host_display_name",
+        "co_hosts",
+        "name",
+        "status",
+        "starts_at",
+        "settings",
+        "lobby_count",
+        "lobbies",
+        "bot_lobby_region",
+        "self_signup",
+        "self_role_edit",
+        "hero_ban_preset",
+        "hero_fearless",
+        "hero_ban_seconds",
+        "hero_pick_seconds",
+        "hero_free_order",
+        "hero_captains_only",
+        "team_formation",
+        "draft_pick_seconds",
+        "general_voice_channel_id",
+        "discord_posts",
+        "matches_count",
+        "last_match_at",
+        "created_at",
+        "roster_shape",
+        "evening"
+      ],
+      "title": "CustomGameRead",
+      "type": "object"
+    },
     "balancer.CustomGameRecordOutcome": {
       "additionalProperties": false,
       "description": "The result of the lobby's live match; its seats and map were fixed when it started.",
@@ -23989,6 +26989,35 @@
       "title": "CustomGameRename",
       "type": "object"
     },
+    "balancer.CustomGameRoleSupply": {
+      "additionalProperties": true,
+      "properties": {
+        "demand": {
+          "title": "Demand",
+          "type": "integer"
+        },
+        "flex_supply": {
+          "title": "Flex Supply",
+          "type": "integer"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "supply": {
+          "title": "Supply",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "role",
+        "supply",
+        "demand",
+        "flex_supply"
+      ],
+      "title": "CustomGameRoleSupply",
+      "type": "object"
+    },
     "balancer.CustomGameRosterUpdate": {
       "additionalProperties": false,
       "properties": {
@@ -24005,6 +27034,496 @@
         "member_ids"
       ],
       "title": "CustomGameRosterUpdate",
+      "type": "object"
+    },
+    "balancer.CustomGameRotationRead": {
+      "additionalProperties": false,
+      "properties": {
+        "consecutive_played": {
+          "title": "Consecutive Played",
+          "type": "integer"
+        },
+        "consecutive_sat": {
+          "title": "Consecutive Sat",
+          "type": "integer"
+        },
+        "games_played": {
+          "title": "Games Played",
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/components/schemas/balancer.RotationReason"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.RotationStatus"
+        },
+        "workspace_member_id": {
+          "title": "Workspace Member Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_member_id",
+        "status",
+        "reason",
+        "consecutive_sat",
+        "consecutive_played",
+        "games_played"
+      ],
+      "title": "CustomGameRotationRead",
+      "type": "object"
+    },
+    "balancer.CustomGameRowRead": {
+      "additionalProperties": false,
+      "description": "A mix as the directory lists it.",
+      "properties": {
+        "bot_lobby_region": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bot Lobby Region"
+        },
+        "co_hosts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameCoHostRead"
+          },
+          "title": "Co Hosts",
+          "type": "array"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Created At"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "discord_posts": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameDiscordPostRead"
+          },
+          "title": "Discord Posts",
+          "type": "array"
+        },
+        "draft_pick_seconds": {
+          "title": "Draft Pick Seconds",
+          "type": "integer"
+        },
+        "evening": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameEveningRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A completed mix's results, in the single-mix read."
+        },
+        "general_voice_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "General Voice Channel Id"
+        },
+        "hero_ban_preset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Preset"
+        },
+        "hero_ban_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Ban Seconds"
+        },
+        "hero_captains_only": {
+          "title": "Hero Captains Only",
+          "type": "boolean"
+        },
+        "hero_fearless": {
+          "title": "Hero Fearless",
+          "type": "boolean"
+        },
+        "hero_free_order": {
+          "title": "Hero Free Order",
+          "type": "boolean"
+        },
+        "hero_pick_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Pick Seconds"
+        },
+        "host_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Display Name"
+        },
+        "host_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host User Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "last_match_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Match At"
+        },
+        "lobbies": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameLobbyRowRead"
+          },
+          "title": "Lobbies",
+          "type": "array"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "maps": {
+          "description": "The newest distinct maps played, at most 4.",
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameMapRead"
+          },
+          "title": "Maps",
+          "type": "array"
+        },
+        "maps_count": {
+          "title": "Maps Count",
+          "type": "integer"
+        },
+        "matches_count": {
+          "title": "Matches Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "players_count": {
+          "description": "Distinct members seated across the recorded matches.",
+          "title": "Players Count",
+          "type": "integer"
+        },
+        "roster_count": {
+          "title": "Roster Count",
+          "type": "integer"
+        },
+        "roster_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.RosterShapeRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The single-mix read's; null elsewhere."
+        },
+        "self_role_edit": {
+          "title": "Self Role Edit",
+          "type": "boolean"
+        },
+        "self_signup": {
+          "$ref": "#/components/schemas/balancer.MixSelfSignup"
+        },
+        "settings": {
+          "$ref": "#/components/schemas/balancer.CustomGameSettingsRead"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Starts At"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "team_formation": {
+          "enum": [
+            "balance",
+            "draft"
+          ],
+          "title": "Team Formation",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "discipline",
+        "host_user_id",
+        "host_display_name",
+        "co_hosts",
+        "name",
+        "status",
+        "starts_at",
+        "settings",
+        "lobby_count",
+        "lobbies",
+        "bot_lobby_region",
+        "self_signup",
+        "self_role_edit",
+        "hero_ban_preset",
+        "hero_fearless",
+        "hero_ban_seconds",
+        "hero_pick_seconds",
+        "hero_free_order",
+        "hero_captains_only",
+        "team_formation",
+        "draft_pick_seconds",
+        "general_voice_channel_id",
+        "discord_posts",
+        "matches_count",
+        "last_match_at",
+        "created_at",
+        "roster_shape",
+        "evening",
+        "players_count",
+        "roster_count",
+        "maps",
+        "maps_count"
+      ],
+      "title": "CustomGameRowRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSeatDivisionRead": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "slug": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Slug"
+        }
+      },
+      "required": [
+        "name",
+        "slug"
+      ],
+      "title": "CustomGameSeatDivisionRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSeatRankChangeRead": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "integer"
+        },
+        "before": {
+          "title": "Before",
+          "type": "integer"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "before",
+        "after"
+      ],
+      "title": "CustomGameSeatRankChangeRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSeatRead": {
+      "additionalProperties": false,
+      "properties": {
+        "away": {
+          "title": "Away",
+          "type": "boolean"
+        },
+        "current_lobby": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Current Lobby"
+        },
+        "divisions": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/balancer.CustomGameSeatDivisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Divisions",
+          "type": "object"
+        },
+        "evening_rank_change": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evening Rank Change"
+        },
+        "is_flex": {
+          "title": "Is Flex",
+          "type": "boolean"
+        },
+        "last_rank_change": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameSeatRankChangeRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "participation": {
+          "$ref": "#/components/schemas/balancer.MixParticipation"
+        },
+        "ranks": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Ranks",
+          "type": "object"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/balancer.RoleRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null: every ranked role plays.",
+          "title": "Roles"
+        },
+        "voice_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voice Url"
+        },
+        "workspace_member_id": {
+          "title": "Workspace Member Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "participation",
+        "roles",
+        "is_flex",
+        "ranks",
+        "divisions",
+        "workspace_member_id",
+        "away",
+        "current_lobby",
+        "voice_url",
+        "last_rank_change",
+        "evening_rank_change"
+      ],
+      "title": "CustomGameSeatRead",
       "type": "object"
     },
     "balancer.CustomGameSeatSwap": {
@@ -24054,6 +27573,138 @@
         "away"
       ],
       "title": "CustomGameSelfAway",
+      "type": "object"
+    },
+    "balancer.CustomGameSelfPolicyRead": {
+      "additionalProperties": false,
+      "properties": {
+        "away_blocker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Away Blocker"
+        },
+        "can_edit_roles": {
+          "title": "Can Edit Roles",
+          "type": "boolean"
+        },
+        "can_join": {
+          "title": "Can Join",
+          "type": "boolean"
+        },
+        "can_leave": {
+          "title": "Can Leave",
+          "type": "boolean"
+        },
+        "can_set_away": {
+          "title": "Can Set Away",
+          "type": "boolean"
+        },
+        "edit_blocker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edit Blocker"
+        },
+        "join_blocker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A machine code; null while the action is open.",
+          "title": "Join Blocker"
+        }
+      },
+      "required": [
+        "can_join",
+        "can_leave",
+        "can_edit_roles",
+        "can_set_away",
+        "join_blocker",
+        "edit_blocker",
+        "away_blocker"
+      ],
+      "title": "CustomGameSelfPolicyRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSelfRead": {
+      "additionalProperties": false,
+      "properties": {
+        "custom_game_id": {
+          "title": "Custom Game Id",
+          "type": "integer"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/components/schemas/balancer.CustomGameSelfPolicyRead"
+        },
+        "seat": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/balancer.CustomGameSeatRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null: not on the roster."
+        },
+        "self_role_edit": {
+          "title": "Self Role Edit",
+          "type": "boolean"
+        },
+        "self_signup": {
+          "$ref": "#/components/schemas/balancer.MixSelfSignup"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "unranked_roles": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unranked Roles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "custom_game_id",
+        "name",
+        "status",
+        "self_signup",
+        "self_role_edit",
+        "lobby_count",
+        "discipline",
+        "seat",
+        "unranked_roles",
+        "policy"
+      ],
+      "title": "CustomGameSelfRead",
       "type": "object"
     },
     "balancer.CustomGameSelfServicePatch": {
@@ -24122,6 +27773,120 @@
       "title": "CustomGameSelfUpdate",
       "type": "object"
     },
+    "balancer.CustomGameSettingsRead": {
+      "additionalProperties": false,
+      "properties": {
+        "points_per_win": {
+          "description": "0: no points, or the ranker moves the ranks.",
+          "title": "Points Per Win",
+          "type": "integer"
+        },
+        "rating_mode": {
+          "$ref": "#/components/schemas/balancer.MixRatingMode"
+        },
+        "team_names": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Host overrides by team index, `lobby_index * 2 + team`.",
+          "title": "Team Names",
+          "type": "object"
+        },
+        "workspace_discord_channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workspace Discord Channel Id"
+        }
+      },
+      "required": [
+        "points_per_win",
+        "rating_mode",
+        "team_names",
+        "workspace_discord_channel_id"
+      ],
+      "title": "CustomGameSettingsRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSignupCardRead": {
+      "additionalProperties": false,
+      "properties": {
+        "host_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Name"
+        },
+        "lobbies": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameCardLobbyRead"
+          },
+          "title": "Lobbies",
+          "type": "array"
+        },
+        "lobby_count": {
+          "title": "Lobby Count",
+          "type": "integer"
+        },
+        "mix_name": {
+          "title": "Mix Name",
+          "type": "string"
+        },
+        "players": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameCardPlayerRead"
+          },
+          "title": "Players",
+          "type": "array"
+        },
+        "self_signup": {
+          "$ref": "#/components/schemas/balancer.MixSelfSignup"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Starts At"
+        },
+        "status": {
+          "$ref": "#/components/schemas/balancer.MixStatus"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mix_name",
+        "host_name",
+        "self_signup",
+        "status",
+        "lobby_count",
+        "starts_at",
+        "players",
+        "lobbies",
+        "updated_at"
+      ],
+      "title": "CustomGameSignupCardRead",
+      "type": "object"
+    },
     "balancer.CustomGameStartPatch": {
       "additionalProperties": false,
       "description": "When the mix begins; ``null`` clears it.",
@@ -24143,6 +27908,133 @@
         "starts_at"
       ],
       "title": "CustomGameStartPatch",
+      "type": "object"
+    },
+    "balancer.CustomGameStatsRead": {
+      "additionalProperties": false,
+      "properties": {
+        "matches": {
+          "title": "Matches",
+          "type": "integer"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameMemberStatsRead"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "mixes": {
+          "title": "Mixes",
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Since"
+        }
+      },
+      "required": [
+        "since",
+        "members",
+        "mixes",
+        "matches"
+      ],
+      "title": "CustomGameStatsRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSummaryCardRead": {
+      "additionalProperties": false,
+      "properties": {
+        "matches": {
+          "title": "Matches",
+          "type": "integer"
+        },
+        "players": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameSummaryPlayerRead"
+          },
+          "title": "Players",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matches",
+        "players"
+      ],
+      "title": "CustomGameSummaryCardRead",
+      "type": "object"
+    },
+    "balancer.CustomGameSummaryPlayerRead": {
+      "additionalProperties": false,
+      "properties": {
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rank_change": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank Change"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "games",
+        "wins",
+        "rank_change"
+      ],
+      "title": "CustomGameSummaryPlayerRead",
+      "type": "object"
+    },
+    "balancer.CustomGameTallyRead": {
+      "additionalProperties": false,
+      "properties": {
+        "draws": {
+          "title": "Draws",
+          "type": "integer"
+        },
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "losses": {
+          "title": "Losses",
+          "type": "integer"
+        },
+        "wins": {
+          "title": "Wins",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "games",
+        "wins",
+        "losses",
+        "draws"
+      ],
+      "title": "CustomGameTallyRead",
       "type": "object"
     },
     "balancer.CustomGameTeamNamesPatch": {
@@ -24185,6 +28077,104 @@
       "title": "CustomGameVariantIndexPatch",
       "type": "object"
     },
+    "balancer.CustomGameVoiceChannelRead": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "missing_permissions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Missing Permissions"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "missing_permissions"
+      ],
+      "title": "CustomGameVoiceChannelRead",
+      "type": "object"
+    },
+    "balancer.CustomGameVoiceOptionsRead": {
+      "additionalProperties": false,
+      "properties": {
+        "category_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category Id"
+        },
+        "category_missing_permissions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category Missing Permissions"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        },
+        "general": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameVoiceChannelRead"
+          },
+          "title": "General",
+          "type": "array"
+        },
+        "team": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameVoiceChannelRead"
+          },
+          "title": "Team",
+          "type": "array"
+        }
+      },
+      "required": [
+        "category_id",
+        "category_missing_permissions",
+        "general",
+        "team",
+        "error"
+      ],
+      "title": "CustomGameVoiceOptionsRead",
+      "type": "object"
+    },
     "balancer.CustomGameVoicePatch": {
       "additionalProperties": false,
       "description": "The mix's voices: its general voice and the team voices of every listed lobby.\n\n``general_voice_channel_id`` is always replaced; a lobby left out of\n``lobbies`` keeps its voices. Nothing is checked against Discord here --\na voice outside the category is refused when people are moved.",
@@ -24212,6 +28202,72 @@
         }
       },
       "title": "CustomGameVoicePatch",
+      "type": "object"
+    },
+    "balancer.CustomGameVoiceReportRead": {
+      "additionalProperties": false,
+      "properties": {
+        "moved": {
+          "title": "Moved",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/balancer.CustomGameVoiceResultRead"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "moved",
+        "results"
+      ],
+      "title": "CustomGameVoiceReportRead",
+      "type": "object"
+    },
+    "balancer.CustomGameVoiceResultRead": {
+      "additionalProperties": false,
+      "properties": {
+        "channel_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Channel Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "description": "`moved`, `not_in_voice`, `no_discord_link`, `missing_permission`, `channel_outside_category`, `not_configured` or `failed`.",
+          "title": "Status",
+          "type": "string"
+        },
+        "workspace_member_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workspace Member Id"
+        }
+      },
+      "required": [
+        "workspace_member_id",
+        "name",
+        "status",
+        "channel_id"
+      ],
+      "title": "CustomGameVoiceResultRead",
       "type": "object"
     },
     "balancer.CustomGameVoiceRun": {
@@ -26491,6 +30547,23 @@
       "title": "MixParticipation",
       "type": "string"
     },
+    "balancer.MixRatingMode": {
+      "description": "How recording a mix match moves the host's rank book.\n\n``points`` is the host's flat number for the game; ``ranker`` moves each seat by the\nmix ranker (``balancer-service/src/domain/mix_ranker.py``) and balances on\nthe effective rating. The hidden rating is kept up to date in both.",
+      "enum": [
+        "points",
+        "ranker"
+      ],
+      "title": "MixRatingMode",
+      "type": "string"
+    },
+    "balancer.MixRoleSelectionMode": {
+      "enum": [
+        "all_ranked",
+        "explicit"
+      ],
+      "title": "MixRoleSelectionMode",
+      "type": "string"
+    },
     "balancer.MixRoleSettings": {
       "additionalProperties": false,
       "description": "The mix engine's share of a role's settings -- the only one a host may set.\n\nThe tournament drawer owns the rest (``impact``, the line weights), and\n``extra=\"forbid\"`` is what keeps a host from storing a GA knob through their\nown preferences.",
@@ -26528,6 +30601,16 @@
         "benched"
       ],
       "title": "MixSelfSignup",
+      "type": "string"
+    },
+    "balancer.MixStatus": {
+      "enum": [
+        "draft",
+        "balanced",
+        "completed",
+        "cancelled"
+      ],
+      "title": "MixStatus",
       "type": "string"
     },
     "balancer.Paginated_RankOverviewRow_": {
@@ -27246,6 +31329,29 @@
       ],
       "title": "RosterShapeRead",
       "type": "object"
+    },
+    "balancer.RotationReason": {
+      "description": "Why a verdict was given, as a machine code the client words in its own locale.\n\nThe counts a sentence needs are already on the recommendation\n(``consecutive_sat``, ``consecutive_played``, ``games_played``), so a code\ncarries no parameters of its own.",
+      "enum": [
+        "pool_fits",
+        "pinned",
+        "no_history",
+        "owed_seat",
+        "default",
+        "played_streak",
+        "played_most"
+      ],
+      "title": "RotationReason",
+      "type": "string"
+    },
+    "balancer.RotationStatus": {
+      "enum": [
+        "must_play",
+        "should_rest",
+        "neutral"
+      ],
+      "title": "RotationStatus",
+      "type": "string"
     },
     "balancer.Statistics": {
       "properties": {
@@ -29238,7 +33344,7 @@
       "type": "object"
     },
     "identity.AuthUserListRead": {
-      "description": "Schema for listing auth users with assigned roles.",
+      "description": "Schema for listing auth users with assigned roles.\n\n``email``, ``first_name`` and ``last_name`` are null for a caller who reads accounts in one workspace only.",
       "properties": {
         "avatar_url": {
           "anyOf": [
@@ -29258,8 +33364,15 @@
           "type": "string"
         },
         "email": {
-          "title": "Email",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Email"
         },
         "first_name": {
           "anyOf": [
@@ -66283,6 +70396,10 @@
           "default": null,
           "title": "Organizer Notes"
         },
+        "registration_node_id": {
+          "title": "Registration Node Id",
+          "type": "integer"
+        },
         "rejection_reason": {
           "anyOf": [
             {
@@ -66348,6 +70465,7 @@
       "required": [
         "id",
         "tournament_id",
+        "registration_node_id",
         "name",
         "status"
       ],
