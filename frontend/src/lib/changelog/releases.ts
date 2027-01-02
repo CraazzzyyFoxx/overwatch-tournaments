@@ -182,8 +182,8 @@ export function rememberReleaseSeen(version: string): void {
   Cookies.set(RELEASE_SEEN_COOKIE, version, { sameSite: "lax", expires: 365 });
 }
 
-/** The newest version counts as seen on a first visit. Asked of the browser again: nginx may have served this one a
- *  newcomer's copy of the home page, and then what it has read stays. */
+/** The newest version counts as seen on a first visit. Asked of the browser again: another tab may have read something
+ *  since this page was rendered, and then what it has read stays. */
 export function rememberFirstVisit(version: string): void {
   if (!Cookies.get(RELEASE_SEEN_COOKIE)) rememberReleaseSeen(version);
 }
