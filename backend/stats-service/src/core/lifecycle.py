@@ -80,7 +80,12 @@ def start_observability(service_name: str, readiness: Readiness) -> None:
         release=settings.sentry_release,
         engine=(db.async_engine, db.olap_engine),
     )
-    start_worker_metrics_server(settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        settings.worker_metrics_port,
+        service=service_name,
+        engines={"main": db.async_engine, "olap": db.olap_engine},
+        ready=readiness,
+    )
 
 
 async def start_clients() -> None:

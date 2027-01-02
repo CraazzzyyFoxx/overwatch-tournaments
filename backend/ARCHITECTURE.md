@@ -256,8 +256,9 @@ second (tournament, stats-worker, app, balancer, analytics-svc, the discord bot)
 `FOR UPDATE SKIP LOCKED` and holds the locks until the one commit that ends the pass, so any
 number of drains across services and replicas never publish a row twice; each publish gets 10 s, a batch starts
 none after 20 s and ends at its first timeout (so it commits inside pgBouncer's 60 s idle-in-transaction limit),
-failures retry with exponential backoff capped at 300 s, and the 20th failure parks the row as
-`dead` (kept for inspection, never drained again; `outbox_dead_total`). Published rows are
+failures retry with exponential backoff capped at 300 s, and the 20th failure of the event itself (an unknown
+exchange, a refused or unencodable message) parks the row as `dead` (kept for inspection, never drained again;
+`outbox_dead_total`). A broker that is down or unreachable never counts toward the 20. Published rows are
 deleted after 7 days by `purge_outbox`, a daily job tournament-svc alone schedules (the purge is
 table-wide). One relay per service means no service's events stop
 flowing because another service is down (they all did, when tournament-service ran the only

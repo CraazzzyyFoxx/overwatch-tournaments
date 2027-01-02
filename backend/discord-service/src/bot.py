@@ -17,12 +17,13 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from shared.observability import start_worker_metrics_server
 from src.cogs.interactions import InteractionsCog
 from src.cogs.log_ingestion import LogIngestionCog
 from src.cogs.membership import MembershipEventsCog
 from src.cogs.voice import VoiceChannelsCog
 from src.core.config import Settings
-from src.core.db import async_session_maker
+from src.core.db import async_engine, async_session_maker
 from src.interactions.dispatcher import ActionDispatcher
 from src.interactions.emoji import registry as emoji_registry
 from src.rabbit.gateway import DiscordRabbitGateway
@@ -101,6 +102,10 @@ class LogCollectorBot(commands.Bot):
         return trace
 
     async def setup_hook(self) -> None:
+        # Here rather than in main.py: the event-loop lag monitor needs the running loop.
+        start_worker_metrics_server(
+            self.settings.worker_metrics_port, service="discord-worker", engines={"main": async_engine}
+        )
         # Before anything can send a card: the first post must already wear the emoji.
         await emoji_registry.load(self)
         self._reload_emoji.start()

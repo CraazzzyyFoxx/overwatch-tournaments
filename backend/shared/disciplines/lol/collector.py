@@ -39,6 +39,7 @@ from shared.disciplines.rank_collection import (
     mark_failure,
     mark_not_found,
     mark_ok,
+    purge_fetch_log,
 )
 from shared.messaging.config import PLAYER_REFRESH_REQUESTED_ROUTING_KEY
 from shared.observability import observe_scheduled_job
@@ -643,10 +644,9 @@ async def run_fetch_log_purge(*, session_factory: Any | None = None) -> int:
     """Drop this game's ``fetch_log`` rows past ``FETCH_LOG_RETENTION`` (no leader lock: the delete is idempotent)."""
     async with observe_scheduled_job("lol_rank_fetch_log_purge"):
         try:
-            async with (session_factory or _sessions())() as session:
-                deleted = await _logs.delete_older_than(session, _now() - FETCH_LOG_RETENTION, discipline=DISCIPLINE)
-                await session.commit()
-            return deleted
+            return await purge_fetch_log(
+                session_factory or _sessions(), discipline=DISCIPLINE, cutoff=_now() - FETCH_LOG_RETENTION
+            )
         except Exception:
             logger.exception("LoL fetch_log purge failed")
             return 0
@@ -658,7 +658,7 @@ _purge_scheduler = IntervalScheduler(job_id="lol_rank_fetch_log_purge", label="L
 
 def start_scheduler() -> None:
     _scheduler.start(run_collection_tick, seconds=TICK_SECONDS)
-    _purge_scheduler.start(run_fetch_log_purge, seconds=24 * 60 * 60)
+    _purge_scheduler.start(run_fetch_log_purge, seconds=24 * 60 * 60, run_now=True)
 
 
 def shutdown_scheduler() -> None:

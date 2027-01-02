@@ -99,7 +99,12 @@ async def start_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        config.settings.worker_metrics_port,
+        service="stream-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     if clients.s3_client is not None:
         await clients.s3_client.start()
     # Periodic Twitch live-status poll (Redis leader-locked across replicas,

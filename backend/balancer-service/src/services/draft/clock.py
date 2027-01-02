@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.enums import DraftPickStatus, DraftStatus
+from shared.core.errors import ApiHTTPException
 from shared.repository.draft import DraftPickRepository, DraftSessionRepository
 from shared.services.distributed_lock import (
     DistributedLockUnavailable,
@@ -38,6 +39,13 @@ SUPERVISOR_POLL_SECONDS = 2
 # only the fallback (e.g. a missed publish or a crashed clock loop).
 SUPERVISOR_IDLE_POLL_SECONDS = 10
 SUPERVISOR_CONTROL_CHANNEL = "draft:clock:supervisor"
+# An overdue pick that was not resolved is tried again after this long (a nudge cuts it short), never in a busy loop.
+AUTOPICK_RETRY_SECONDS = 1
+# The 409s of an autopick somebody beat to it: the pick was made, extended, paused or cancelled meanwhile
+# (``rules.validate_current_pick`` and ``rules.pick_conflict``).
+_LOST_RACE_CODES = frozenset(
+    {"draft_not_live", "pick_not_on_clock", "pick_already_resolved", "draft_pick_stale_version"}
+)
 
 SessionFactory = Callable[[], AsyncSession]
 
@@ -144,10 +152,13 @@ class DraftClockService:
                 await session.commit()
                 return True
 
+            pick_id = pick.id  # the rollback expires the row
             try:
                 result = await self.selection.autopick(session, draft, pick, expected_version=pick.version)
-            except Exception:  # noqa: BLE001 — lost the race to a manual pick, or transient
+            except Exception as exc:  # noqa: BLE001 — the loop must outlive one failed attempt
                 await session.rollback()
+                if not (isinstance(exc, ApiHTTPException) and exc.detail[0]["code"] in _LOST_RACE_CODES):
+                    logger.exception("Draft autopick failed: session={} pick={}", session_id, pick_id)
                 return False
 
             if result.blocked_reason and result.next_pick is None:
@@ -258,7 +269,8 @@ class DraftClockService:
                 if nudged:
                     continue  # state changed (manual pick / pause) — re-read
                 if status == DraftStatus.LIVE.value and expires is not None:
-                    await self.fire_autopick_if_expired(session_factory, session_id)
+                    if not await self.fire_autopick_if_expired(session_factory, session_id):
+                        await _wait_for_nudge(pubsub, AUTOPICK_RETRY_SECONDS)
         except Exception:  # noqa: BLE001
             logger.exception("Draft clock loop error", session_id=session_id)
         finally:
