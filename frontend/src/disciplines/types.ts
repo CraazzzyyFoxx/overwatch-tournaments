@@ -20,6 +20,7 @@ import type {
   UserTournamentEntry
 } from "@/types/user.types";
 import type { UserTournamentStat } from "@/types/statistics.types";
+import type { DivisionGridVersion } from "@/types/workspace.types";
 
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
 import type { StatsScope } from "@/lib/site/stats-scope";
@@ -181,6 +182,8 @@ export type SlotProps = {
     tournamentId: number;
     workspaceId: number;
     metadata: DisciplineMetadata;
+    /** The tournament's own division grid, which every division here is a number on. */
+    tournamentGrid: DivisionGridVersion | null;
     /** The viewer may read the permission-gated ML reads of the owner workspace. */
     canReadV2: boolean;
     /** The viewer may recalculate / edit analytics. */

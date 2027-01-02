@@ -91,6 +91,7 @@ function board(tournamentId: number, workspaceId: number, canSeeFlags: boolean, 
     tournamentId,
     workspaceId,
     metadata: OW_METADATA,
+    tournamentGrid: null,
     canReadV2,
     canUpdate: false,
     canSeeFlags,
@@ -252,7 +253,6 @@ describe("Overwatch analytics board", () => {
     const { teams } = MAIN.input_old_wire.analytics.body;
     const player = [...teams].sort((left, right) => (left.placement ?? 99) - (right.placement ?? 99))[0].players[0];
     const strength: PerformanceV2 = {
-      id: 1,
       tournament_id: TOURNAMENT,
       player_id: player.id,
       algorithm_id: 9,
