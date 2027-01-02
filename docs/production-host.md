@@ -18,10 +18,15 @@ Where the numbers come from:
 - **CPU.** `PROD_SIZE=small` is calibrated on a 4 CPU / 8 GB box, and `large` needs 8
   cores ([`Makefile`](../Makefile)). One FastStream process is one event loop, so extra
   cores only pay off through replicas (`PROD_SIZE`), not through bigger limits.
-- **RAM.** With `db` + `telemetry` the container memory reservations add up to ~4.6 GB at
-  `small` (~5.9 GB at `large`). The limits add up to ~18 GB — ceilings, not usage. The two
+- **RAM.** With `db` + `telemetry` the container memory reservations add up to ~5.4 GB at
+  `small` (~6.6 GB at `large`). The limits add up to ~19 GB — ceilings, not usage. The two
   big swings are `analytics-worker` training (up to `ANALYTICS_WORKER_MEMORY`, default
   `4G`) and Postgres (`POSTGRES_MEMORY`, default `2G`).
+- **Training gives way.** `analytics-worker` gets an eighth of a normal container's CPU share
+  while the cores are busy, no swap above its memory limit, and is the first the kernel kills
+  when the host runs out of memory. Its limit and its swap limit both follow
+  `ANALYTICS_WORKER_MEMORY`. The CPU `reservations` in the Compose file have no effect
+  outside Swarm.
 - **Disk.** One release's image set is ~9 GB unpacked, and earlier releases stay on disk for
   rollback until the daily [`disk-cleanup.md`](./disk-cleanup.md) job removes them.
   Container logs are capped at 150 MB each. On top of that: the Postgres data, up to 2 GB

@@ -661,9 +661,16 @@ services:
           # exactly what a release checkout cannot tolerate.
           cpus: '${ANALYTICS_WORKER_CPUS:-8.00}'
           memory: ${ANALYTICS_WORKER_MEMORY:-4G}
+        # No CPU here: plain Compose ignores CPU reservations, in every service.
         reservations:
-          cpus: '1.00'
           memory: 1G
+    # Training gives way to everything a visitor waits for. CPU: an eighth of a
+    # normal container's share (1024) once the cores are busy, all of it while
+    # they are idle. Memory: no swap on top of the limit (the default doubles it),
+    # and the kernel takes this container first when the host runs out.
+    cpu_shares: 128
+    memswap_limit: ${ANALYTICS_WORKER_MEMORY:-4G}
+    oom_score_adj: 500
     build:
       context: ./backend
       args:
