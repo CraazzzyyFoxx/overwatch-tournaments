@@ -28,14 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException
-from shared.domain.forms import FormSchema
 from shared.repository import RegistrationFormTemplateRepository, WorkspaceRepository
 from shared.services.ontology import assert_discipline_enabled
 from src.schemas.registration_form import (
     RegistrationFormTemplateUpsert,
     RegistrationFormUpsert,
 )
-from src.services.registration.form_service import form_service
+from src.services.registration.form_service import form_service, parse_form_schema
 
 __all__ = ("RegistrationFormTemplateService", "template_service")
 
@@ -184,7 +183,7 @@ class RegistrationFormTemplateService:
                 "template_discipline_mismatch",
                 f"Template is for {template.discipline!r}, the tournament is {tournament_discipline!r}",
             )
-        schema = FormSchema.model_validate(template.schema_json)
+        schema = parse_form_schema(template.schema_json)
 
         form = await form_service.get_form(session, tournament_id)
         if form is None:

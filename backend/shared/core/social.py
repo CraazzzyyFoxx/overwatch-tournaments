@@ -394,7 +394,8 @@ def compile_handle_pattern(pattern: str) -> HandlePattern:
     Anything but our own provider patterns runs on RE2, which matches in time linear in the value: Python's ``re``
     backtracks, and one nested quantifier (``(a+)+b``) froze the event loop of the whole worker. RE2 has no lookaround
     and no backreferences (an invalid pattern here), and its ``\\w`` / ``\\d`` / ``\\s`` are ASCII, as in the browser
-    that checks the same pattern first.
+    that checks the same pattern first. A pattern only RE2 knows (``\\p{L}+``) is refused: a browser reads it as
+    something else.
 
     Cached because organizer overrides are per-form and re-compiled on every
     submission otherwise; bounded because the cache key is attacker-influenced.
@@ -404,8 +405,10 @@ def compile_handle_pattern(pattern: str) -> HandlePattern:
     if pattern.removeprefix("^").removesuffix("$") in _PROVIDER_PATTERNS:
         return re.compile(pattern)
     try:
-        return re2.compile(pattern, _RE2_OPTIONS)
-    except (re2.error, UnicodeEncodeError) as exc:
+        compiled = re2.compile(pattern, _RE2_OPTIONS)
+        re.compile(pattern)
+        return compiled
+    except (re2.error, re.error, UnicodeEncodeError) as exc:
         reason = exc.args[0].decode(errors="replace") if isinstance(exc.args[0], bytes) else exc
         raise InvalidHandlePattern(f"Invalid handle pattern: {reason}") from exc
 

@@ -3,12 +3,13 @@
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from shared.domain.forms import (
     FormField,
     FormSchema,
     FormSection,
+    WrittenFormSchema,
     default_schema,
     evaluate_condition,
     normalize_answers,
@@ -182,21 +183,23 @@ def test_visible_when_may_not_reference_itself():
         _schema(FormField(key="phone", kind="text", label="P", visible_when={"field": "phone", "op": "truthy"}))
 
 
-def test_an_uncompilable_validation_regex_is_refused_when_the_schema_is_saved():
-    with pytest.raises(ValidationError, match=r"validation\.regex"):
-        _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "^[a-"}))
-    with pytest.raises(ValidationError, match=r"validation\.regex"):
-        _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "a" * 257}))
+def _raw_with_pattern(regex: str) -> dict:
+    field = {"key": "phone", "kind": "text", "label": "P", "validation": {"regex": regex}}
+    return {"sections": [{"key": "s", "fields": [field]}]}
+
+
+@pytest.mark.parametrize("regex", ["^[a-", "a" * 257, "(?!0).+", r"\p{L}+"])
+def test_an_unusable_validation_regex_is_refused_when_the_schema_is_saved(regex):
+    """Anything Python's ``re`` or RE2 cannot compile: a browser and a worker must read the pattern the same way."""
+    with pytest.raises(ValidationError, match=r"sections\[0\]\.fields\[0\]\.validation\.regex"):
+        TypeAdapter(WrittenFormSchema).validate_python(_raw_with_pattern(regex))
 
 
 def test_a_stored_pattern_the_engine_refuses_fails_the_answer_and_not_the_form():
     """Lookahead ran on Python's ``re``, so saved forms may have one: the form still loads (and can be repaired), only
     the answer is refused."""
-    field = {"key": "phone", "kind": "text", "label": "P", "validation": {"regex": "(?!0).+"}}
-    raw = {"sections": [{"key": "s", "fields": [field]}]}
-    with pytest.raises(ValidationError, match=r"validation\.regex"):
-        FormSchema.model_validate(raw)
-    schema = schema_from_form(SimpleNamespace(current_version=SimpleNamespace(schema_json=raw)))
+    version = SimpleNamespace(schema_json=_raw_with_pattern("(?!0).+"))
+    schema = schema_from_form(SimpleNamespace(current_version=version))
     assert _codes(normalize_answers(schema, {"phone": "123"})) == {("phone", "schema_invalid")}
 
 

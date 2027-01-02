@@ -18,12 +18,12 @@ from collections.abc import Mapping
 from typing import Any
 
 import sqlalchemy as sa
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared import models
-from shared.domain.forms import FieldError, FormSchema, raise_field_errors, schema_from_form
+from shared.domain.forms import FieldError, FormSchema, WrittenFormSchema, raise_field_errors, schema_from_form
 from shared.repository import RegistrationFormRepository, RegistrationFormVersionRepository
 from shared.services.realtime import Resource, Scope, emit
 from src.schemas.registration_form import RegistrationFormUpsert
@@ -33,6 +33,7 @@ __all__ = ("RegistrationFormService", "form_service", "parse_form_schema")
 
 #: What pydantic prepends to a ``ValueError`` raised inside a validator.
 _VALUE_ERROR_PREFIX = "Value error, "
+_written_schema: TypeAdapter[FormSchema] = TypeAdapter(WrittenFormSchema)
 
 
 def _schema_field_error(error: Mapping[str, Any]) -> FieldError:
@@ -58,14 +59,14 @@ def _schema_field_error(error: Mapping[str, Any]) -> FieldError:
 
 
 def parse_form_schema(raw: object) -> FormSchema:
-    """Validate a schema document, turning pydantic's errors into field errors.
+    """Validate a schema document about to be saved, turning pydantic's errors into field errors.
 
     One ``schema_invalid`` ``FieldError`` per pydantic error, keyed by the offending
     schema path, so the builder can highlight what is wrong instead of showing one
     English sentence.
     """
     try:
-        return FormSchema.model_validate(raw)
+        return _written_schema.validate_python(raw)
     except ValidationError as exc:
         raise_field_errors([_schema_field_error(error) for error in exc.errors()])
 
