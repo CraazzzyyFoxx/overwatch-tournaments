@@ -142,12 +142,30 @@ describe("balancer page in Russian", () => {
 
   it("says how good the balance is, with the solver's score only where it has one", () => {
     const stats = (composite_score: number | null) =>
-      inRussian(<BalanceStatsRow stats={{ mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score }} />);
+      inRussian(<BalanceStatsRow stats={{ mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score }} teams={[]} />);
 
     expect(stats(0.94)).toContain("Качество 0.94");
     // A hand move clears it: it scored the teams as they were.
     expect(stats(null)).not.toContain("Качество");
     for (const figure of ["СКО 200.0", "Не своя роль: 3", "(+2)"]) expect(stats(null)).toContain(figure);
+  });
+
+  it("says in words why the teams are equal", () => {
+    const off = Array.from({ length: 7 }, (_, i) => ({
+      uuid: String(i),
+      name: `P${i}#1`,
+      assigned_rating: 3000,
+      role_preferences: ["support"]
+    }));
+    const teams = [
+      { ...team(1, 3000), roster: { tank: off } },
+      { ...team(2, 3040), roster: { tank: [{ ...off[0], assigned_rating: 3040, role_preferences: ["tank"] }] } }
+    ] as unknown as InternalBalanceTeam[];
+    const html = inRussian(<BalanceStatsRow stats={{ composite_score: 0.94 }} teams={teams} />);
+
+    expect(html).toContain("самой слабой команды отличается на 40.");
+    expect(html).toContain("Не на основной роли: P0, P1, P2, P3, P4 и ещё 2.");
+    expect(html).not.toContain("0..1");
   });
 
   it("names every team of a group with its average", () => {
