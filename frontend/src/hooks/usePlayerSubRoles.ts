@@ -29,7 +29,8 @@ export function usePlayerSubRoles(
     queries: userIdChunks(userIds).map((ids) => ({
       queryKey: userQueryKeys.subRoles(discipline, ids),
       queryFn: () => userService.getSubRoles(ids, discipline),
-      staleTime: 60 * 60_000,
+      // Short: nothing tells an open page that a community, whose games the label may rest on, was hidden.
+      staleTime: 5 * 60_000,
       retry: false,
       meta: { suppressErrorToast: true }
     })),
