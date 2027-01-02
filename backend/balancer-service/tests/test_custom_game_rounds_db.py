@@ -1132,7 +1132,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual([{"slot": 1, "item_id": 42}, {"slot": 2, "item_id": 40}], played["bans"])
 
@@ -1376,7 +1378,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
         [(match_id,)] = await self._rows("SELECT id FROM stats.match WHERE encounter_id = :id", id=bound)
 
         async with self.Session() as s:
-            rows = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            rows = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual({}, await self.rounds.match_logs(s, []))
 
         self.assertEqual(
@@ -1431,7 +1435,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual(
             [
@@ -1453,7 +1459,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 (newest.role, newest.rank_delta_applied, newest.rank_before, newest.points_per_win_applied),
             )
             # Anybody may read the history: it says the ranker moved ranks, never whose or by how much.
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual("ranker", played["rank_change"])
             self.assertFalse({"40417", "-40427"} & set(re.findall(r"-?\d+", repr(played))))
 

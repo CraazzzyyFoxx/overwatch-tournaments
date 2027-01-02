@@ -139,9 +139,9 @@ The worker subscribes to `rpc.balancer.*` and consumes one durable job queue. Me
 | `rpc.balancer.ranks.list` | Read-only admin overview: every rank value of every workspace member, one flat row per value |
 
 The full method list with request/response schemas is published at `/api/docs`, generated from
-`src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`). Neither table currently
-carries the `custom.*`, `players.*` or `teams.*` subjects, so those groups are absent from the
-generated documentation; the subject list above is the complete one.
+`src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`); a subject the gateway does not route
+(`custom.discord_view`, `custom.open_active`, `custom.hosted_active`) stays out of it. Every mix answer is a model of
+`src/schemas/custom_game_read.py`, and `tests/test_custom_payloads.py` holds them to the bytes on the wire.
 
 **Queues consumed.** `balancer_jobs` (durable, `x-message-ttl` 15 min, dead-lettered to `dlx` →
 `balancer_jobs.dlq`, declared on startup), on its own channel with `prefetch_count=2` so a

@@ -314,13 +314,33 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
     async def test_discord_view_needs_no_identity_and_names_lineups_by_slot(self) -> None:
         """The bot is the only caller and acts for nobody: no identity rides the
         request, nothing is written, and each lineup is its row's (lobby, match)."""
-        self.discord.discord_view = AsyncMock(return_value={"custom_game_id": GAME_ID})
+        view = {
+            "custom_game_id": GAME_ID,
+            "workspace_id": WORKSPACE_ID,
+            "status": "draft",
+            "board_url": "https://owt.example",
+            "discipline": "overwatch",
+            "signup": {
+                "mix_name": "Scrim",
+                "host_name": None,
+                "self_signup": "pool",
+                "status": "draft",
+                "lobby_count": 1,
+                "starts_at": None,
+                "players": [],
+                "lobbies": [],
+                "updated_at": "2026-10-02T09:30:00+00:00",
+            },
+            "lineups": [],
+            "summary": None,
+        }
+        self.discord.discord_view = AsyncMock(return_value=view)
 
         result = await self.broker.handlers["rpc.balancer.custom.discord_view"](
             {"custom_game_id": GAME_ID, "lineups": [{"lobby_index": 1, "match_number": 3}]}, None
         )
 
-        self.assertEqual({"custom_game_id": GAME_ID}, result["data"])
+        self.assertEqual(view, result["data"])
         self.assertEqual((GAME_ID, [(1, 3)]), self.discord.discord_view.await_args.args[1:])
         self.assertEqual(custom.config.public_site_url, self.discord.discord_view.await_args.kwargs["board_url_base"])
         self.assertEqual([], self.calls)

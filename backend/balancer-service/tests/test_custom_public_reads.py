@@ -16,9 +16,12 @@ for candidate in (str(REPO_BACKEND_ROOT), str(BALANCER_SERVICE_ROOT)):
 
 
 from shared.core.errors import BaseAPIException as HTTPException  # noqa: E402
+from shared.schemas.roster_slots import RosterShapeRead  # noqa: E402
 from shared.services import discord_messages  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
+
+SHAPE = RosterShapeRead(slots={"tank": 1}, team_size=1, flex_slots=0, has_role_slots=True, draft_rounds=0)
 
 
 def _message(**fields) -> SimpleNamespace:
@@ -384,13 +387,12 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, "42"))
         service.host_config = AsyncMock(return_value=None)
-        service.roster_shape = AsyncMock(
-            return_value=SimpleNamespace(model_dump=lambda: {"slots": {"tank": 1}, "source": "default"})
-        )
+        service.roster_shape = AsyncMock(return_value=SHAPE)
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})
-        service.evening = AsyncMock(return_value={"matches": 2})
+        evening = {"matches": 2, "rank_by": None, "stat_codes": [], "stat_matches": 0, "players": []}
+        service.evening = AsyncMock(return_value=evening)
         # Lobby 0 recorded a match after it was balanced; lobby 1 never did.
         service.mix_rounds.activity_for_lobbies = AsyncMock(
             return_value={0: (2, datetime(2026, 1, 1, 22, 0, tzinfo=UTC))}
@@ -417,7 +419,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         self.assertEqual("hero_classic", data["hero_ban_preset"])
         # ... and how the next lineup forms, with the draft's pick clock.
         self.assertEqual(("draft", 45), (data["team_formation"], data["draft_pick_seconds"]))
-        self.assertEqual({"matches": 2}, data["evening"])
+        self.assertEqual(evening, data["evening"])
         self.assertNotIn("balance_result", data)
         by_member = {row["workspace_member_id"]: row for row in data["players"]}
         self.assertEqual(
@@ -519,7 +521,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, None))
         service.host_config = AsyncMock(return_value=None)
-        service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
+        service.roster_shape = AsyncMock(return_value=SHAPE)
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})
@@ -558,7 +560,8 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
                 raise HTTPException(status_code=404, detail="Workspace not found")
 
         service = MagicMock()
-        service.player_record = AsyncMock(return_value={"games": 0})
+        nothing = {"games": 0, "wins": 0, "place": None, "ranked": 0, "min_games": 3, "last": []}
+        service.player_record = AsyncMock(return_value=nothing)
         request = {"player_id": "70", "query": {"workspace_id": ["7"], "discipline": ["overwatch"]}}
         member = {"user_id": 5, "is_active": True, "workspaces": [{"workspace_id": 7, "rbac_roles": ["member"]}]}
 
@@ -650,7 +653,7 @@ class DiscordPostsPayloadTests(IsolatedAsyncioTestCase):
         service.team_names.mapping_for_game = AsyncMock(return_value={})
         service.discord_target = AsyncMock(return_value=(None, guild_id))
         service.host_config = AsyncMock(return_value=None)
-        service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
+        service.roster_shape = AsyncMock(return_value=SHAPE)
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
         service.hosts = AsyncMock(return_value={5: "Host"})
         service.mix_rounds.activity_for_games = AsyncMock(return_value={})

@@ -61,6 +61,7 @@ from shared.rpc.identity import credential_type, ensure_workspace_permission
 from shared.rpc.query import build_query_model
 from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.role import RoleRef
+from shared.schemas.roster_slots import RosterShapeRead
 from shared.services import discord_messages
 from shared.services.discord_client import DiscordClient
 from shared.services.discord_messages import mix_subject
@@ -77,6 +78,7 @@ from src.domain.mix_lobbies import current_lobbies, lobby_state, with_captains
 from src.domain.mix_voice import snowflake
 from src.rpc import _common as c
 from src.schemas import custom_game as schemas
+from src.schemas import custom_game_read as reads
 from src.services.bot_lobby import bot_lobby_service
 from src.services.custom_game import custom_game_service, mix_channel_id, points_per_win, rating_mode
 from src.services.mix_discord import mix_discord_service
@@ -114,6 +116,10 @@ def _opt_int(data: dict[str, Any], key: str) -> int | None:
 
 def _opt_snowflake(value: str | None) -> int | None:
     return int(value) if value is not None else None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
 
 
 #: Moving people waits on Discord's per-member rate limit: seconds, not milliseconds.
@@ -223,55 +229,51 @@ def _dump_row(
     current_lobby: int | None = None,
     *,
     discipline: str,
-) -> dict[str, Any]:
+) -> reads.CustomGamePlayerRead:
     effective = {
         role: resolved[(row.workspace_member_id, role)]
         for role in rated_role_codes(discipline)
         if resolved.get((row.workspace_member_id, role)) is not None
         and resolved[(row.workspace_member_id, role)].value is not None
     }
-    return {
-        "id": row.id,
-        "workspace_member_id": row.workspace_member_id,
+    return reads.CustomGamePlayerRead(
+        id=row.id,
+        workspace_member_id=row.workspace_member_id,
         # ``players.user.id``: the sheet's live rank reads the player by it, since a game handle is no profile
         # slug (a Steam account id never resolves by name).
-        "player_id": getattr(member, "player_id", None),
-        "display_name": getattr(member, "display_name", None),
-        "display": (
-            member.display if member is not None else PersonDisplayRead(name=f"#{row.workspace_member_id}")
-        ).model_dump(),
-        "identity": identity.model_dump() if (identity := getattr(member, "identity", None)) is not None else None,
-        "sort_order": row.sort_order,
+        player_id=getattr(member, "player_id", None),
+        display_name=getattr(member, "display_name", None),
+        display=member.display if member is not None else PersonDisplayRead(name=f"#{row.workspace_member_id}"),
+        identity=getattr(member, "identity", None),
+        sort_order=row.sort_order,
         # One field for the whole lineup state: must_play | pool | benched.
-        "participation": row.participation,
+        participation=row.participation,
         # `explicit` means `roles` is the host's own ordered list, empty
         # included; `all_ranked` means it is `null` and every ranked role plays.
-        "role_selection_mode": row.role_selection_mode,
-        "is_flex": row.is_flex,
-        "away": row.away,
+        role_selection_mode=row.role_selection_mode,
+        is_flex=row.is_flex,
+        away=row.away,
         # Where this player is right now, derived from the lobbies' selected
         # options: ``null`` means waiting for a seat. The host's pin is a
         # separate, durable wish the next balance honours.
-        "current_lobby": current_lobby,
-        "lobby_pin": row.lobby_pin,
-        "roles": [
-            RoleRef(dimension=DISCIPLINES[discipline].rated_dimension.code, role=code).model_dump() for code in roles
-        ]
+        current_lobby=current_lobby,
+        lobby_pin=row.lobby_pin,
+        roles=[RoleRef(dimension=DISCIPLINES[discipline].rated_dimension.code, role=code) for code in roles]
         if roles is not None
         else None,
         # The ranks balance would actually use: host book > workspace canon > native.
-        "ranks": {role: rank.value for role, rank in effective.items()},
+        ranks={role: rank.value for role, rank in effective.items()},
         # Which of those three a value came from, so the sheet can say whether it
         # is showing this host's own number or the workspace's.
-        "rank_sources": {role: rank.source for role, rank in effective.items()},
+        rank_sources={role: rank.source for role, rank in effective.items()},
         # This host's own layer, separately: the sheet edits it directly, and
         # without it "my rank" would be indistinguishable from an inherited one.
-        "author_ranks": {
+        author_ranks={
             role: author_ranks[(row.workspace_member_id, role)]
             for role in rated_role_codes(discipline)
             if (row.workspace_member_id, role) in author_ranks
         },
-    }
+    )
 
 
 def _dump_settings(
@@ -279,7 +281,7 @@ def _dump_settings(
     host_config: Any,
     discipline: str,
     workspace_discord_channel_id: int | None,
-) -> dict[str, Any]:
+) -> reads.CustomGameSettingsRead:
     """The mix's own settings, each one a stored fact rather than a config blob.
 
     Only ``team_names`` is actually the mix's. The rest are resolved reads the
@@ -289,18 +291,14 @@ def _dump_settings(
     workspace posts this game's mixes to (whose editor lives in the workspace
     admin panel).
     """
-    return {
+    return reads.CustomGameSettingsRead(
         # 0 means the host turned rank adjustment off (or left it to the ranker); the wire says so with the
         # number rather than a null, since every renderer wants an integer.
-        "points_per_win": points_per_win(host_config, discipline),
-        "rating_mode": rating_mode(host_config),
-        "team_names": {str(index): name for index, name in sorted(team_names.items())},
-        # A Discord snowflake as a string: it outgrows a JavaScript safe
-        # integer, so the wire never carries it as a number.
-        "workspace_discord_channel_id": (
-            str(workspace_discord_channel_id) if workspace_discord_channel_id is not None else None
-        ),
-    }
+        points_per_win=points_per_win(host_config, discipline),
+        rating_mode=rating_mode(host_config),
+        team_names={str(index): name for index, name in sorted(team_names.items())},
+        workspace_discord_channel_id=snowflake(workspace_discord_channel_id),
+    )
 
 
 def _with_displays(document: Any, members: dict[int, Any]) -> Any:
@@ -310,21 +308,21 @@ def _with_displays(document: Any, members: dict[int, Any]) -> Any:
     for uuid, seat in (seats or {}).items():
         member = members.get(int(uuid)) if str(uuid).isdigit() else None
         if member is not None and isinstance(seat, dict):
-            seat["display"] = member.display.model_dump()
+            seat["display"] = member.display
     return document
 
 
-def _dump_bot_lobby(row: Any) -> dict[str, Any] | None:
+def _dump_bot_lobby(row: Any) -> reads.CustomGameBotLobbyRead | None:
     """The game bot's party for the lobby's live match: its join code, when its bot leaves, and the match id once the
     source reported it. Public like ``lobby_code``; never the token or the secret."""
     if row is None:
         return None
-    return {
-        "party_code": row.party_code,
-        "created_at": row.created_at.isoformat(),
-        "expires_at": (row.created_at + PARTY_TTL).isoformat(),
-        "match_id": row.match_id,
-    }
+    return reads.CustomGameBotLobbyRead(
+        party_code=row.party_code,
+        created_at=row.created_at.isoformat(),
+        expires_at=(row.created_at + PARTY_TTL).isoformat(),
+        match_id=row.match_id,
+    )
 
 
 def _dump_lobby(
@@ -339,7 +337,7 @@ def _dump_lobby(
     draft: tuple[int, str, frozenset[int]] | None = None,
     members: dict[int, Any] | None = None,
     bot_lobby: Any = None,
-) -> dict[str, Any]:
+) -> reads.CustomGameLobbyRead:
     """One lobby: its pager, its rolled map, its live match, when it was last balanced, its match count whenever the
     read counted them (the list and the detail read do) -- and, in the detail read, its own matchup and stage.
 
@@ -352,50 +350,54 @@ def _dump_lobby(
     ``lineup_recorded`` is false while a balanced lineup has not been played: the UI asks for confirmation before
     anything that would overwrite it.
     """
-    out: dict[str, Any] = {
-        "lobby_index": lobby.lobby_index,
-        "selected_variant_index": lobby.selected_variant_index,
-        "next_map_id": lobby.next_map_id,
-        "lobby_code": lobby.lobby_code,
-        "balanced_at": lobby.balanced_at.isoformat() if lobby.balanced_at else None,
+    out = reads.CustomGameLobbyRead(
+        lobby_index=lobby.lobby_index,
+        selected_variant_index=lobby.selected_variant_index,
+        next_map_id=lobby.next_map_id,
+        lobby_code=lobby.lobby_code,
+        balanced_at=_iso(lobby.balanced_at),
         # Carried by the list read too: the page greys out a voice another
         # lobby of the same mix already took.
-        "team1_voice_channel_id": snowflake(lobby.team1_voice_channel_id),
-        "team2_voice_channel_id": snowflake(lobby.team2_voice_channel_id),
+        team1_voice_channel_id=snowflake(lobby.team1_voice_channel_id),
+        team2_voice_channel_id=snowflake(lobby.team2_voice_channel_id),
         # The match on the floor: started, not yet recorded or cancelled.
-        "live_encounter_id": lobby.live_encounter_id,
+        live_encounter_id=lobby.live_encounter_id,
         # The bot's party for the CURRENT live match only; a party of a finished match is no longer shown.
-        "bot_lobby": _dump_bot_lobby(bot_lobby),
-    }
-    if activity is not None:
-        out["matches_count"] = activity[0]
-    if balance_result:
-        last_match_at = activity[1] if activity is not None else None
+        bot_lobby=_dump_bot_lobby(bot_lobby),
+    )
+    if activity is None:
+        return out
+    row = reads.CustomGameLobbyRowRead(**dict(out), matches_count=activity[0])
+    if not balance_result:
+        return row
+    last_match_at = activity[1]
+    return reads.CustomGameLobbyDetailRead(
+        **dict(row),
         # Crowned on a copy: a lineup stored before captains existed reads back captained, and a read never
         # writes into the ORM's JSON.
-        out["balance_result"] = _with_displays(
+        balance_result=_with_displays(
             with_captains(copy.deepcopy(as_lobby_document(lobby.balance_result_json))), members or {}
-        )
-        out["lineup_recorded"] = lobby.balanced_at is None or (
-            last_match_at is not None and last_match_at >= lobby.balanced_at
-        )
-        out["state"] = lobby_state(
+        ),
+        lineup_recorded=lobby.balanced_at is None or (last_match_at is not None and last_match_at >= lobby.balanced_at),
+        state=lobby_state(
             lobby.balance_result_json,
             lobby.selected_variant_index,
             lobby.live_encounter_id,
             pregame,
             draft[1] if draft is not None else None,
-        )
-        out["draft_session_id"] = draft[0] if draft is not None else None
-        out["live_started_at"] = live_started_at.isoformat() if live_started_at is not None else None
+        ),
+        draft_session_id=draft[0] if draft is not None else None,
+        live_started_at=_iso(live_started_at),
         # The live match's seats as its ban room names them, and who bans first in the next one (spec §8.3).
-        out["live_seats"] = live_seats or []
-        out["opener_index"] = opener_index
-        out["live_ban_preset"] = lobby.live_ban_preset
-    return out
+        live_seats=[reads.CustomGameLiveSeatRead(**seat) for seat in live_seats or []],
+        opener_index=opener_index,
+        live_ban_preset=lobby.live_ban_preset,
+    )
 
 
-async def _discord_posts(session: Any, game: Any, discord_guild_id: str | None) -> list[dict[str, Any]]:
+async def _discord_posts(
+    session: Any, game: Any, discord_guild_id: str | None
+) -> list[reads.CustomGameDiscordPostRead]:
     """Every Discord message this mix still has out there, oldest first.
 
     One read of ``discord_message`` by subject. ``deleted`` rows are left out --
@@ -412,36 +414,32 @@ async def _discord_posts(session: Any, game: Any, discord_guild_id: str | None) 
         session, mix_subject(game.id), statuses=("pending", "posted", "failed", "deleting")
     )
     return [
-        {
-            "id": row.id,
-            "slot": row.slot,
-            "kind": row.kind,
-            "status": discord_messages.effective_status(row),
-            "url": discord_messages.jump_url(row, guild_id=discord_guild_id),
-            "error": row.error,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-        }
+        reads.CustomGameDiscordPostRead(
+            id=row.id,
+            slot=row.slot,
+            kind=row.kind,
+            status=discord_messages.effective_status(row),
+            url=discord_messages.jump_url(row, guild_id=discord_guild_id),
+            error=row.error,
+            created_at=_iso(row.created_at),
+        )
         for row in rows
     ]
 
 
 def _dump_game(
     game: Any,
-    settings: dict[str, Any],
+    settings: reads.CustomGameSettingsRead,
     *,
-    roster: list[Any] | None = None,
+    detail: bool = False,
     members: dict[int, Any] | None = None,
-    roles_by_player: dict[int, list[str]] | None = None,
-    resolved: dict[tuple[int, str], Any] | None = None,
-    author_ranks: dict[tuple[int, str], int] | None = None,
     host_display_name: str | None = None,
-    roster_shape: dict[str, Any] | None = None,
-    co_hosts: list[dict[str, Any]] | None = None,
+    roster_shape: RosterShapeRead | None = None,
+    co_hosts: list[reads.CustomGameCoHostRead] | None = None,
     activity: tuple[int, Any] | None = None,
     lobbies: list[Any] | None = None,
     lobby_activity: dict[int, tuple[int, Any]] | None = None,
-    current_lobby: dict[int, int] | None = None,
-    discord_posts: list[dict[str, Any]] | None = None,
+    discord_posts: list[reads.CustomGameDiscordPostRead] | None = None,
     live_started_at: dict[int, Any] | None = None,
     pregame_ids: frozenset[int] = frozenset(),
     live_seats: dict[int, list[dict[str, Any]]] | None = None,
@@ -450,31 +448,31 @@ def _dump_game(
     draft_started_at: dict[int, Any] | None = None,
     bot_lobbies: dict[int, Any] | None = None,
     bot_lobby_region: str | None = None,
-    evening: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    evening: reads.CustomGameEveningRead | None = None,
+) -> reads.CustomGameRead:
     matches_count, last_match_at = activity if activity is not None else (0, None)
-    out: dict[str, Any] = {
-        "id": game.id,
-        "workspace_id": game.workspace_id,
+    return reads.CustomGameRead(
+        id=game.id,
+        workspace_id=game.workspace_id,
         # The mix's owner game: the board reads its roles, ranks and grid from this code, never from the browsing game.
-        "discipline": game.discipline,
-        "host_user_id": game.host_user_id,
-        "host_display_name": host_display_name,
+        discipline=game.discipline,
+        host_user_id=game.host_user_id,
+        host_display_name=host_display_name,
         # Resolved (user_id + display_name) rather than raw ids, so the access
         # dialog never has to guess a name from a separate roster query.
-        "co_hosts": co_hosts or [],
-        "name": game.name,
-        "status": game.status,
+        co_hosts=co_hosts or [],
+        name=game.name,
+        status=game.status,
         # When the host plans to begin, null when no time is set. Its reminder is the server's own business.
-        "starts_at": game.starts_at.isoformat() if game.starts_at else None,
-        "settings": settings,
+        starts_at=_iso(game.starts_at),
+        settings=settings,
         # How many lobbies this mix runs, and what each of them is showing: the
         # matchup, the pager and the rolled map are per-lobby facts.
-        "lobby_count": game.lobby_count,
-        "lobbies": [
+        lobby_count=game.lobby_count,
+        lobbies=[
             _dump_lobby(
                 lobby,
-                balance_result=roster is not None,
+                balance_result=detail,
                 # A read that counted no lobby (``lobby_activity`` absent) says nothing, rather than a false 0.
                 activity=None if lobby_activity is None else lobby_activity.get(lobby.lobby_index, (0, None)),
                 live_started_at=(live_started_at or {}).get(lobby.live_encounter_id)
@@ -489,62 +487,46 @@ def _dump_game(
             for lobby in (lobbies or [])
         ],
         # The viewer's remembered bot-lobby region of this game (null for anyone who has none, and anonymously).
-        "bot_lobby_region": bot_lobby_region,
+        bot_lobby_region=bot_lobby_region,
         # Whether players may seat themselves here (closed | pool | benched) and
         # whether a seated one may re-order their own roles. Both are read by the
         # board's host controls and by the player's own panel.
-        "self_signup": game.self_signup,
-        "self_role_edit": game.self_role_edit,
+        self_signup=game.self_signup,
+        self_role_edit=game.self_role_edit,
         # The hero ban preset Start opens a room on; null = no bans (spec §4.3).
-        "hero_ban_preset": game.hero_ban_preset,
+        hero_ban_preset=game.hero_ban_preset,
         # Fearless (spec §11.4): a player never picks a hero they played earlier in this mix.
-        "hero_fearless": game.hero_fearless,
+        hero_fearless=game.hero_fearless,
         # The room's clock per ban / per pick in seconds; null = the preset's own.
-        "hero_ban_seconds": game.hero_ban_seconds,
-        "hero_pick_seconds": game.hero_pick_seconds,
+        hero_ban_seconds=game.hero_ban_seconds,
+        hero_pick_seconds=game.hero_pick_seconds,
         # Who a turn-by-turn pick is for (any teammate still without a hero), and whether only captains pick.
-        "hero_free_order": game.hero_free_order,
-        "hero_captains_only": game.hero_captains_only,
+        hero_free_order=game.hero_free_order,
+        hero_captains_only=game.hero_captains_only,
         # How a lobby forms its teams by default, and the draft's pick clock (spec §4.3).
-        "team_formation": game.team_formation,
-        "draft_pick_seconds": game.draft_pick_seconds,
+        team_formation=game.team_formation,
+        draft_pick_seconds=game.draft_pick_seconds,
         # Where "return everyone" sends them: the mix's own general voice.
-        "general_voice_channel_id": snowflake(game.general_voice_channel_id),
+        general_voice_channel_id=snowflake(game.general_voice_channel_id),
         # Every Discord message this mix has out there -- the signup card and
         # every lineup -- oldest first. Only the single-mix read pays for the
         # query; a list row carries the empty list rather than a missing key,
         # so one client type covers both reads.
-        "discord_posts": discord_posts or [],
+        discord_posts=discord_posts or [],
         # How busy this mix has been, so the list can say "3 matches, 20m ago"
         # without fetching every mix's history.
-        "matches_count": matches_count,
-        "last_match_at": last_match_at.isoformat() if last_match_at else None,
-        "created_at": game.created_at.isoformat() if game.created_at else None,
-        "roster_shape": roster_shape,
+        matches_count=matches_count,
+        last_match_at=_iso(last_match_at),
+        created_at=_iso(game.created_at),
+        roster_shape=roster_shape,
         # Who won a finished mix, with its totals (``CustomGameService.evening``). The single-mix read's; null in a list
         # row, while the mix runs and when nothing was recorded.
-        "evening": evening,
-    }
-    if roster is not None:
-        by_id = members or {}
-        by_player = roles_by_player or {}
-        out["players"] = [
-            _dump_row(
-                row,
-                by_id.get(row.workspace_member_id),
-                (by_player.get(row.id, []) if row.role_selection_mode == MixRoleSelectionMode.EXPLICIT else None),
-                resolved or {},
-                author_ranks or {},
-                (current_lobby or {}).get(row.workspace_member_id),
-                discipline=game.discipline,
-            )
-            for row in roster
-        ]
-    return out
+        evening=evening,
+    )
 
 
-async def _game_settings(session: Any, game: Any, workspace_channel_id: int | None) -> dict[str, Any]:
-    """One mix's settings. The list builds the same dict from grouped reads
+async def _game_settings(session: Any, game: Any, workspace_channel_id: int | None) -> reads.CustomGameSettingsRead:
+    """One mix's settings. The list builds the same model from grouped reads
     (``_list``); this is the single-mix path."""
     return _dump_settings(
         await custom_game_service.team_names.mapping_for_game(session, game.id),
@@ -554,7 +536,7 @@ async def _game_settings(session: Any, game: Any, workspace_channel_id: int | No
     )
 
 
-async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) -> dict[str, Any]:
+async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) -> reads.CustomGameDetailRead:
     """Roster rows carry the member's name, role order, effective ranks and their source.
 
     Without the name a client only has member ids and has to guess from a
@@ -568,7 +550,7 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
     channel_id, guild_id = await custom_game_service.discord_target(session, game.workspace_id, game.discipline)
     discord_posts = await _discord_posts(session, game, guild_id)
     settings = await _game_settings(session, game, channel_id)
-    roster_shape = (await custom_game_service.roster_shape(session, game)).model_dump()
+    roster_shape = await custom_game_service.roster_shape(session, game)
     roster = list(await custom_game_service.roster.list_for_game(session, game.id))
     # One name lookup for every identity on the write side: the host and each
     # co-host are all ``auth.user.id``s, and the lookup is left-joined, so an
@@ -576,7 +558,10 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
     co_host_user_ids = await custom_game_service.co_hosts.user_ids_for_game(session, game.id)
     host_names = await custom_game_service.hosts(session, game.workspace_id, [game.host_user_id, *co_host_user_ids])
     host_display_name = host_names.get(game.host_user_id)
-    co_hosts = [{"user_id": user_id, "display_name": host_names.get(user_id)} for user_id in co_host_user_ids]
+    co_hosts = [
+        reads.CustomGameCoHostRead(user_id=user_id, display_name=host_names.get(user_id))
+        for user_id in co_host_user_ids
+    ]
     activity = (await custom_game_service.mix_rounds.activity_for_games(session, [game.id])).get(game.id)
     lobbies = list(await custom_game_service.lobbies.list_for_game(session, game.id))
     live_ids = [lobby.live_encounter_id for lobby in lobbies if lobby.live_encounter_id is not None]
@@ -605,72 +590,62 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
     # Derived once, here: the board, the player sheet and the bot all ask the
     # same question, and none of them should re-parse a solver document.
     current_lobby = current_lobbies(lobbies, draft_lobbies)
-    if not roster:
-        return _dump_game(
-            game,
-            settings,
-            roster=roster,
-            host_display_name=host_display_name,
-            roster_shape=roster_shape,
-            co_hosts=co_hosts,
-            activity=activity,
-            lobbies=lobbies,
-            lobby_activity=lobby_activity,
-            current_lobby=current_lobby,
-            discord_posts=discord_posts,
-            live_started_at=live_started_at,
-            pregame_ids=pregame_ids,
-            live_seats=live_seats,
-            openers=openers,
-            draft_lobbies=draft_lobbies,
-            draft_started_at=draft_started_at,
-            bot_lobbies=bot_lobbies,
-            bot_lobby_region=bot_lobby_region,
-            evening=evening,
+    members: dict[int, Any] = {}
+    players: list[reads.CustomGamePlayerRead] = []
+    if roster:
+        member_ids = [row.workspace_member_id for row in roster]
+        members = await custom_game_service.members(session, game.workspace_id, member_ids, discipline=game.discipline)
+        roles_by_player = await custom_game_service.player_roles.roles_for_players(session, [row.id for row in roster])
+        layer_rows = await custom_game_service.ranks.list_layer_rows(
+            session,
+            workspace_id=game.workspace_id,
+            discipline=game.discipline,
+            member_ids=member_ids,
+            author_user_id=game.host_user_id,
         )
-    member_ids = [row.workspace_member_id for row in roster]
-    members = await custom_game_service.members(session, game.workspace_id, member_ids, discipline=game.discipline)
-    roles_by_player = await custom_game_service.player_roles.roles_for_players(session, [row.id for row in roster])
-    layer_rows = await custom_game_service.ranks.list_layer_rows(
-        session,
-        workspace_id=game.workspace_id,
-        discipline=game.discipline,
-        member_ids=member_ids,
-        author_user_id=game.host_user_id,
-    )
-    resolved = await custom_game_service.ranks.resolve(
-        session,
-        workspace_id=game.workspace_id,
-        discipline=game.discipline,
-        members={member_id: member.player_id for member_id, member in members.items()},
-        roles=list(rated_role_codes(game.discipline)),
-        order=MIX_ORDER,
-        author_user_id=game.host_user_id,
-        grid=await custom_game_service.grid(session, game),
-        layers=layer_rows,
-    )
-    author_ranks = (
-        {}
-        if game.host_user_id is None
-        else {
-            (row.workspace_member_id, row.role): row.rank_value for row in layer_rows if row.author_user_id is not None
-        }
-    )
-    return _dump_game(
+        resolved = await custom_game_service.ranks.resolve(
+            session,
+            workspace_id=game.workspace_id,
+            discipline=game.discipline,
+            members={member_id: member.player_id for member_id, member in members.items()},
+            roles=list(rated_role_codes(game.discipline)),
+            order=MIX_ORDER,
+            author_user_id=game.host_user_id,
+            grid=await custom_game_service.grid(session, game),
+            layers=layer_rows,
+        )
+        author_ranks = (
+            {}
+            if game.host_user_id is None
+            else {
+                (row.workspace_member_id, row.role): row.rank_value
+                for row in layer_rows
+                if row.author_user_id is not None
+            }
+        )
+        players = [
+            _dump_row(
+                row,
+                members.get(row.workspace_member_id),
+                roles_by_player.get(row.id, []) if row.role_selection_mode == MixRoleSelectionMode.EXPLICIT else None,
+                resolved,
+                author_ranks,
+                current_lobby.get(row.workspace_member_id),
+                discipline=game.discipline,
+            )
+            for row in roster
+        ]
+    mix = _dump_game(
         game,
         settings,
-        roster=roster,
+        detail=True,
         members=members,
-        roles_by_player=roles_by_player,
-        resolved=resolved,
-        author_ranks=author_ranks,
         host_display_name=host_display_name,
         roster_shape=roster_shape,
         co_hosts=co_hosts,
         activity=activity,
         lobbies=lobbies,
         lobby_activity=lobby_activity,
-        current_lobby=current_lobby,
         discord_posts=discord_posts,
         live_started_at=live_started_at,
         pregame_ids=pregame_ids,
@@ -680,18 +655,19 @@ async def _with_roster(session: Any, game: Any, viewer_id: int | None = None) ->
         draft_started_at=draft_started_at,
         bot_lobbies=bot_lobbies,
         bot_lobby_region=bot_lobby_region,
-        evening=evening,
+        evening=reads.CustomGameEveningRead.model_validate(evening) if evening is not None else None,
     )
+    return reads.CustomGameDetailRead(**dict(mix), players=players)
 
 
 def _dump_round(
     round_: Any,
     map_info: dict[int, tuple[str, str | None]],
-    bans: list[dict[str, int]],
-    picks: list[dict[str, int | str]],
+    bans: list[reads.CustomGameBanRead],
+    picks: list[reads.CustomGamePickRead],
     log: tuple[int | None, str | None, str | None, str | None, datetime | None],
     by_ranker: bool,
-) -> dict[str, Any]:
+) -> reads.CustomGameMatchRead:
     """One recorded round as the history wire spells it: the two seats by slot, the winning slot, the hero bans and
     whose hero each pick was."""
     stats_match_id, log_state, match_search, match_search_error, match_search_next_attempt_at = log
@@ -699,49 +675,47 @@ def _dump_round(
     teams = sorted(encounter.teams, key=lambda team: team.slot)
     map_id = encounter.games[0].map_id if encounter.games else None
     map_name, map_image_path = map_info.get(map_id, (None, None)) if map_id is not None else (None, None)
-    return {
+    return reads.CustomGameMatchRead(
         # The round's encounter id: also what undo takes.
-        "id": encounter.id,
+        id=encounter.id,
         # Which lobby played it: the history chips and the per-lobby undo both
         # read this.
-        "lobby_index": round_.lobby_index,
-        "teams": [{"slot": team.slot, "name": team.name, "score": int(team.score)} for team in teams],
-        "winner_slot": winner_slot(1, teams[0].score, teams[1].score),
+        lobby_index=round_.lobby_index,
+        teams=[reads.CustomGameMatchTeamRead(slot=team.slot, name=team.name, score=int(team.score)) for team in teams],
+        winner_slot=winner_slot(1, teams[0].score, teams[1].score),
         # The hero bans, in the order they were made (spec §8.4).
-        "bans": bans,
+        bans=bans,
         # Each member's hero, in pick order (spec §11.6 R4-11).
-        "picks": picks,
-        "map_id": map_id,
-        "map_name": map_name,
-        "map_image_path": map_image_path,
+        picks=picks,
+        map_id=map_id,
+        map_name=map_name,
+        map_image_path=map_image_path,
         # What undoing this round gives back, frozen at record time -- the
         # mix's current points_per_win may say something else entirely.
-        "points_per_win_applied": round_.points_per_win_applied,
+        points_per_win_applied=round_.points_per_win_applied,
         # What moved ranks here, null when nothing did. The ranker's amounts differ per seat and are each player's
         # own (``last_rank_change`` of their seat read), so this public read only says that it did.
-        "rank_change": (
+        rank_change=(
             MixRatingMode.POINTS if round_.points_per_win_applied else MixRatingMode.RANKER if by_ranker else None
         ),
         # The journal's actor: a ``players.user`` id.
-        "recorded_by": encounter.result_audit[0].actor_user_id if encounter.result_audit else None,
+        recorded_by=encounter.result_audit[0].actor_user_id if encounter.result_audit else None,
         # Confirmed, not created: a round's encounter is created when its match starts (Decision 7).
-        "recorded_at": encounter.confirmed_at.isoformat() if encounter.confirmed_at else None,
+        recorded_at=_iso(encounter.confirmed_at),
         # Its statistics: the bound stats match, else (while there is none) whether the newest uploaded log or match
         # import is still coming or could not be bound, and whether the match is still being looked up by its players.
-        "stats_match_id": stats_match_id,
-        "log_state": log_state,
-        "match_search": match_search,
+        stats_match_id=stats_match_id,
+        log_state=log_state,
+        match_search=match_search,
         # While searching, why it is still waiting (``no_match_yet`` | ``source_unavailable``); once it gave up, why:
         # ``no_linked_accounts``, ``not_found_in_window``, ``ambiguous: <ids>`` or the source's own refusal.
-        "match_search_error": match_search_error,
+        match_search_error=match_search_error,
         # When a search still looking tries next; null otherwise.
-        "match_search_next_attempt_at": (
-            match_search_next_attempt_at.isoformat() if match_search_next_attempt_at is not None else None
-        ),
-    }
+        match_search_next_attempt_at=_iso(match_search_next_attempt_at),
+    )
 
 
-async def _dump_rounds(session: Any, rounds: list[Any]) -> list[dict[str, Any]]:
+async def _dump_rounds(session: Any, rounds: list[Any]) -> list[reads.CustomGameMatchRead]:
     """Dump match history, resolving every round's map name and thumbnail, its hero bans and picks and its match log
     in one read each."""
     encounter_ids = [round_.encounter.id for round_ in rounds]
@@ -755,8 +729,8 @@ async def _dump_rounds(session: Any, rounds: list[Any]) -> list[dict[str, Any]]:
         _dump_round(
             round_,
             map_info,
-            bans.get(round_.encounter.id, []),
-            picks.get(round_.encounter.id, []),
+            [reads.CustomGameBanRead(**ban) for ban in bans.get(round_.encounter.id, [])],
+            [reads.CustomGamePickRead(**pick) for pick in picks.get(round_.encounter.id, [])],
             logs.get(round_.encounter.id, (None, None, None, None, None)),
             round_.encounter.id in by_ranker,
         )
@@ -764,16 +738,16 @@ async def _dump_rounds(session: Any, rounds: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _dump_rotation(recommendations: list[Any]) -> list[dict[str, Any]]:
+def _dump_rotation(recommendations: list[Any]) -> list[reads.CustomGameRotationRead]:
     return [
-        {
-            "workspace_member_id": rec.member_id,
-            "status": rec.status.value,
-            "reason": rec.reason.value,
-            "consecutive_sat": rec.consecutive_sat,
-            "consecutive_played": rec.consecutive_played,
-            "games_played": rec.games_played,
-        }
+        reads.CustomGameRotationRead(
+            workspace_member_id=rec.member_id,
+            status=rec.status,
+            reason=rec.reason,
+            consecutive_sat=rec.consecutive_sat,
+            consecutive_played=rec.consecutive_played,
+            games_played=rec.games_played,
+        )
         for rec in recommendations
     ]
 
@@ -841,7 +815,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = _int(data, "workspace_id")
             query = build_query_model(schemas.CustomGameListQuery, data.get("query"))
             if not await workspace_viewable(session, optional_actor(data), workspace_id):
-                return {"items": [], "next_before_id": None}
+                return reads.CustomGamePageRead(items=[], next_before_id=None)
             rows, next_before_id = await custom_game_service.list(
                 session,
                 workspace_id=workspace_id,
@@ -871,32 +845,34 @@ def register(broker: Any, logger: Any) -> None:
             # grouped read beats a per-row lookup of the same few account rows.
             host_configs = await custom_game_service.host_prefs.by_users(session, [row.host_user_id for row in rows])
             items = [
-                _dump_game(
-                    row,
-                    _dump_settings(
-                        team_names.get(row.id, {}),
-                        host_configs.get(row.host_user_id),
-                        row.discipline,
-                        mix_channel_id(config.config_json if config is not None else None, row.discipline),
+                reads.CustomGameRowRead(
+                    **dict(
+                        _dump_game(
+                            row,
+                            _dump_settings(
+                                team_names.get(row.id, {}),
+                                host_configs.get(row.host_user_id),
+                                row.discipline,
+                                mix_channel_id(config.config_json if config is not None else None, row.discipline),
+                            ),
+                            host_display_name=host_names.get(row.host_user_id),
+                            lobbies=lobbies_by_game.get(row.id, []),
+                            activity=activity.get(row.id),
+                            lobby_activity=lobby_activity.get(row.id, {}),
+                        )
                     ),
-                    host_display_name=host_names.get(row.host_user_id),
-                    lobbies=lobbies_by_game.get(row.id, []),
-                    activity=activity.get(row.id),
-                    lobby_activity=lobby_activity.get(row.id, {}),
-                )
-                | {
-                    "players_count": players.get(row.id, 0),
-                    "roster_count": roster_counts.get(row.id, 0),
+                    players_count=players.get(row.id, 0),
+                    roster_count=roster_counts.get(row.id, 0),
                     # A row shows a few thumbnails and says how many more there are.
-                    "maps": [
-                        {"name": name, "image_path": image_path}
+                    maps=[
+                        reads.CustomGameMapRead(name=name, image_path=image_path)
                         for name, image_path in maps.get(row.id, [])[:_LIST_MAPS]
                     ],
-                    "maps_count": len(maps.get(row.id, [])),
-                }
+                    maps_count=len(maps.get(row.id, [])),
+                )
                 for row in rows
             ]
-            return {"items": items, "next_before_id": next_before_id}
+            return reads.CustomGamePageRead(items=items, next_before_id=next_before_id)
 
         return await c.envelope(logger, "custom.list", op, session_factory=_SF)
 
@@ -998,12 +974,13 @@ def register(broker: Any, logger: Any) -> None:
     async def _self_get(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            return await custom_game_service.self_state(
+            state = await custom_game_service.self_state(
                 session,
                 custom_game_id=_game_id(data),
                 auth_user=user,
                 workspace_id=await _self_workspace(session, data, user),
             )
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_get", op, session_factory=_SF)
 
@@ -1018,9 +995,10 @@ def register(broker: Any, logger: Any) -> None:
 
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            return await custom_game_service.self_current(
+            state = await custom_game_service.self_current(
                 session, workspace_id=_int(data, "workspace_id"), auth_user=user
             )
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_current", op, session_factory=_SF)
 
@@ -1034,7 +1012,8 @@ def register(broker: Any, logger: Any) -> None:
 
         async def op(session: Any) -> Any:
             c.active_actor(data)
-            return await custom_game_service.open_active(session, workspace_id=_int(data, "workspace_id"))
+            mixes = await custom_game_service.open_active(session, workspace_id=_int(data, "workspace_id"))
+            return [reads.CustomGameOpenRead.model_validate(mix) for mix in mixes]
 
         return await c.envelope(logger, "custom.open_active", op, session_factory=_SF)
 
@@ -1048,9 +1027,10 @@ def register(broker: Any, logger: Any) -> None:
 
         async def op(session: Any) -> Any:
             user = c.active_actor(data)
-            return await custom_game_service.hosted_active(
+            mixes = await custom_game_service.hosted_active(
                 session, workspace_id=_int(data, "workspace_id"), auth_user=user
             )
+            return [reads.CustomGameOpenRead.model_validate(mix) for mix in mixes]
 
         return await c.envelope(logger, "custom.hosted_active", op, session_factory=_SF)
 
@@ -1070,7 +1050,7 @@ def register(broker: Any, logger: Any) -> None:
                 workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
-            return state
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_join", op, session_factory=_SF)
 
@@ -1086,7 +1066,7 @@ def register(broker: Any, logger: Any) -> None:
                 workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
-            return state
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_leave", op, session_factory=_SF)
 
@@ -1106,7 +1086,7 @@ def register(broker: Any, logger: Any) -> None:
                 workspace_id=await _self_workspace(session, data, user),
             )
             await session.commit()
-            return state
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_update", op, session_factory=_SF)
 
@@ -1127,7 +1107,7 @@ def register(broker: Any, logger: Any) -> None:
                 on_away=mix_draft_service.on_away,
             )
             await session.commit()
-            return state
+            return reads.CustomGameSelfRead.model_validate(state)
 
         return await c.envelope(logger, "custom.self_away", op, session_factory=_SF)
 
@@ -1540,7 +1520,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = _int(data, "workspace_id")
             await _gate_community(session, user, workspace_id)
             game = await custom_game_service.get(session, workspace_id=workspace_id, custom_game_id=_game_id(data))
-            return await bot_lobby_service.ingest_status(session, game)
+            return reads.CustomGameIngestStatusRead.model_validate(await bot_lobby_service.ingest_status(session, game))
 
         return await c.envelope(logger, "custom.ingest_status", op, session_factory=_SF)
 
@@ -1612,7 +1592,7 @@ def register(broker: Any, logger: Any) -> None:
             )
             await discord_messages.enqueue(session, commands)
             await session.commit()
-            return {"status": "queued", "channel_id": str(channel_id)}
+            return reads.CustomGameDiscordQueuedRead(status="queued", channel_id=str(channel_id))
 
         return await c.envelope(logger, "custom.post_discord", op, session_factory=_SF)
 
@@ -1653,7 +1633,7 @@ def register(broker: Any, logger: Any) -> None:
             user = c.active_actor(data)
             workspace_id = _int(data, "workspace_id")
             _require_mix(user, workspace_id, "update")
-            return await mix_voice_service.voice_options(
+            options = await mix_voice_service.voice_options(
                 session,
                 # A list out of the bot's cache: a silent bot is "unreachable" long before the gateway gives up.
                 discord=DiscordClient(broker=broker),
@@ -1662,6 +1642,7 @@ def register(broker: Any, logger: Any) -> None:
                 actor_user_id=user.id,
                 actor_is_superuser=user.is_superuser,
             )
+            return reads.CustomGameVoiceOptionsRead.model_validate(options)
 
         return await c.envelope(logger, "custom.voice_options", op, session_factory=_SF)
 
@@ -1676,7 +1657,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = await _voice_workspace_id(session, data, custom_game_id)
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGameVoiceRun, data)
-            return await mix_voice_service.voice_move(
+            report = await mix_voice_service.voice_move(
                 session,
                 discord=_voice_discord(broker),
                 workspace_id=workspace_id,
@@ -1685,6 +1666,7 @@ def register(broker: Any, logger: Any) -> None:
                 actor_user_id=user.id,
                 actor_is_superuser=user.is_superuser,
             )
+            return reads.CustomGameVoiceReportRead.model_validate(report)
 
         return await c.envelope(logger, "custom.voice_move", op, session_factory=_SF)
 
@@ -1698,7 +1680,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = await _voice_workspace_id(session, data, custom_game_id)
             _require_mix(user, workspace_id, "update")
             body = _body(schemas.CustomGameVoiceRun, data)
-            return await mix_voice_service.voice_return(
+            report = await mix_voice_service.voice_return(
                 session,
                 discord=_voice_discord(broker),
                 workspace_id=workspace_id,
@@ -1707,6 +1689,7 @@ def register(broker: Any, logger: Any) -> None:
                 actor_user_id=user.id,
                 actor_is_superuser=user.is_superuser,
             )
+            return reads.CustomGameVoiceReportRead.model_validate(report)
 
         return await c.envelope(logger, "custom.voice_return", op, session_factory=_SF)
 
@@ -1738,7 +1721,7 @@ def register(broker: Any, logger: Any) -> None:
             # different rosters.
             await discord_messages.enqueue(session, commands)
             await session.commit()
-            return {"status": "queued", "channel_id": str(channel_id)}
+            return reads.CustomGameDiscordQueuedRead(status="queued", channel_id=str(channel_id))
 
         return await c.envelope(logger, "custom.post_signup", op, session_factory=_SF)
 
@@ -1762,7 +1745,7 @@ def register(broker: Any, logger: Any) -> None:
             )
             await discord_messages.enqueue(session, commands)
             await session.commit()
-            return {"status": "queued", "channel_id": str(channel_id)}
+            return reads.CustomGameDiscordQueuedRead(status="queued", channel_id=str(channel_id))
 
         return await c.envelope(logger, "custom.post_summary", op, session_factory=_SF)
 
@@ -1810,12 +1793,13 @@ def register(broker: Any, logger: Any) -> None:
 
         async def op(session: Any) -> Any:
             body = schemas.CustomGameDiscordView.model_validate(data or {})
-            return await mix_discord_service.discord_view(
+            view = await mix_discord_service.discord_view(
                 session,
                 body.custom_game_id,
                 [(lineup.lobby_index, lineup.match_number) for lineup in body.lineups],
                 board_url_base=config.public_site_url,
             )
+            return reads.CustomGameDiscordViewRead.model_validate(view)
 
         return await c.envelope(logger, "custom.discord_view", op, session_factory=_SF)
 
@@ -2103,7 +2087,7 @@ def register(broker: Any, logger: Any) -> None:
             )
             # The filter is echoed back normalized: the client renders the
             # window it actually got, not the string it happened to send.
-            return {"since": since.isoformat() if since is not None else None, **scoreboard}
+            return reads.CustomGameStatsRead.model_validate({"since": _iso(since), **scoreboard})
 
         return await c.envelope(logger, "custom.stats", op, session_factory=_SF)
 
@@ -2120,9 +2104,10 @@ def register(broker: Any, logger: Any) -> None:
             workspace_id = q_workspace_id(data)
             if workspace_id is not None:
                 await ensure_workspace_viewable(session, optional_actor(data), workspace_id)
-            return await custom_game_service.player_record(
+            record = await custom_game_service.player_record(
                 session, player_id=c.path_int(data, "player_id"), discipline=discipline, workspace_id=workspace_id
             )
+            return reads.CustomGamePlayerRecordRead.model_validate(record)
 
         return await c.envelope(logger, "custom.player_record", op, session_factory=_SF)
 
@@ -2200,6 +2185,6 @@ def register(broker: Any, logger: Any) -> None:
             )
             await discord_messages.enqueue(session, commands)
             await _commit_match_deletion(session)
-            return {"id": custom_game_id}
+            return reads.CustomGameDeletedRead(id=custom_game_id)
 
         return await c.envelope(logger, "custom.hard_delete", op, session_factory=_SF)

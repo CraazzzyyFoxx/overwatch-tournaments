@@ -23,6 +23,7 @@ from shared.services.chat import (
 )
 from src import schemas
 from src.schemas import custom_game
+from src.schemas import custom_game_read as reads
 from src.schemas.ranks import CURRENT_LAYERS, LAYERS, SORTS
 
 OPERATIONS: dict[str, Op] = {
@@ -145,58 +146,134 @@ OPERATIONS: dict[str, Op] = {
     "rpc.balancer.draft.pick_override": Op(request=schemas.DraftPickOverrideRequest, response=schemas.DraftSessionRead),
     # ── pickup mixes: canonical public entity read ────────────────────────
     "rpc.balancer.custom.get": Op(
+        response=reads.CustomGameDetailRead,
         query_params=(
             QueryParam(
                 "workspace_id", "integer", description="Optional community restriction; a foreign mix returns 404."
             ),
         ),
     ),
-    "rpc.balancer.custom.list": Op(query=custom_game.CustomGameListQuery),
-    # ── pickup mixes: writes (responses are hand-built dicts, see DOCS) ─────
-    "rpc.balancer.custom.create": Op(request=custom_game.CustomGameCreate),
-    "rpc.balancer.custom.update_roster": Op(request=custom_game.CustomGameRosterUpdate),
-    "rpc.balancer.custom.update_player": Op(request=custom_game.CustomGamePlayerPatch),
-    "rpc.balancer.custom.self_update": Op(request=custom_game.CustomGameSelfUpdate),
-    "rpc.balancer.custom.self_away": Op(request=custom_game.CustomGameSelfAway),
-    "rpc.balancer.custom.set_self_service": Op(request=custom_game.CustomGameSelfServicePatch),
-    "rpc.balancer.custom.set_ban_preset": Op(request=custom_game.CustomGameBanPresetPatch),
-    "rpc.balancer.custom.set_draft_settings": Op(request=custom_game.CustomGameDraftSettingsPatch),
-    "rpc.balancer.custom.draft_seed": Op(request=custom_game.CustomGameDraftSeed),
-    "rpc.balancer.custom.draft_captain": Op(request=custom_game.CustomGameDraftCaptainPatch),
-    "rpc.balancer.custom.draft_add_player": Op(request=custom_game.CustomGameDraftPlayerAdd),
-    "rpc.balancer.custom.set_participation": Op(request=custom_game.CustomGamePlayersParticipationPatch),
-    "rpc.balancer.custom.balance": Op(request=custom_game.CustomGameBalanceRequest),
-    "rpc.balancer.custom.set_lobby_count": Op(request=custom_game.CustomGameLobbyCountPatch),
-    "rpc.balancer.custom.rename": Op(request=custom_game.CustomGameRename),
-    "rpc.balancer.custom.set_start": Op(request=custom_game.CustomGameStartPatch),
-    "rpc.balancer.custom.set_team_names": Op(request=custom_game.CustomGameTeamNamesPatch),
-    "rpc.balancer.custom.set_points_per_win": Op(request=custom_game.CustomGamePointsPatch),
-    "rpc.balancer.custom.set_next_map": Op(request=custom_game.CustomGameNextMapPatch),
-    "rpc.balancer.custom.set_lobby_code": Op(request=custom_game.CustomGameLobbyCodePatch),
-    "rpc.balancer.custom.create_bot_lobby": Op(request=custom_game.CustomGameBotLobbyCreate),
-    "rpc.balancer.custom.set_variant_index": Op(request=custom_game.CustomGameVariantIndexPatch),
-    "rpc.balancer.custom.post_discord": Op(request=custom_game.CustomGamePostDiscord),
-    "rpc.balancer.custom.set_voice_channels": Op(request=custom_game.CustomGameVoicePatch),
-    "rpc.balancer.custom.voice_move": Op(request=custom_game.CustomGameVoiceRun),
-    "rpc.balancer.custom.voice_return": Op(request=custom_game.CustomGameVoiceRun),
-    "rpc.balancer.custom.post_signup": Op(request=custom_game.CustomGamePostSignup),
-    "rpc.balancer.custom.transfer_host": Op(request=custom_game.CustomGameHostTransfer),
-    "rpc.balancer.custom.add_co_host": Op(request=custom_game.CustomGameCoHostPatch),
-    "rpc.balancer.custom.swap_seats": Op(request=custom_game.CustomGameSeatSwap),
-    "rpc.balancer.custom.set_captain": Op(request=custom_game.CustomGameCaptainPatch),
-    "rpc.balancer.custom.record_outcome": Op(request=custom_game.CustomGameRecordOutcome),
-    "rpc.balancer.custom.start_match": Op(request=custom_game.CustomGameMatchStart),
-    "rpc.balancer.custom.cancel_match": Op(request=custom_game.CustomGameMatchRun),
+    "rpc.balancer.custom.list": Op(query=custom_game.CustomGameListQuery, response=reads.CustomGamePageRead),
+    # ── pickup mixes: writes (nearly all -> the refreshed CustomGameDetailRead) ─
+    "rpc.balancer.custom.create": Op(request=custom_game.CustomGameCreate, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.update_roster": Op(
+        request=custom_game.CustomGameRosterUpdate, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.update_player": Op(
+        request=custom_game.CustomGamePlayerPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.self_update": Op(request=custom_game.CustomGameSelfUpdate, response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.self_away": Op(request=custom_game.CustomGameSelfAway, response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.set_self_service": Op(
+        request=custom_game.CustomGameSelfServicePatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_ban_preset": Op(
+        request=custom_game.CustomGameBanPresetPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_draft_settings": Op(
+        request=custom_game.CustomGameDraftSettingsPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.draft_seed": Op(request=custom_game.CustomGameDraftSeed, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.draft_captain": Op(
+        request=custom_game.CustomGameDraftCaptainPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.draft_add_player": Op(
+        request=custom_game.CustomGameDraftPlayerAdd, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_participation": Op(
+        request=custom_game.CustomGamePlayersParticipationPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.balance": Op(
+        request=custom_game.CustomGameBalanceRequest, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_lobby_count": Op(
+        request=custom_game.CustomGameLobbyCountPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.rename": Op(request=custom_game.CustomGameRename, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.set_start": Op(request=custom_game.CustomGameStartPatch, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.set_team_names": Op(
+        request=custom_game.CustomGameTeamNamesPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_points_per_win": Op(
+        request=custom_game.CustomGamePointsPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_next_map": Op(
+        request=custom_game.CustomGameNextMapPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_lobby_code": Op(
+        request=custom_game.CustomGameLobbyCodePatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.create_bot_lobby": Op(
+        request=custom_game.CustomGameBotLobbyCreate, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.set_variant_index": Op(
+        request=custom_game.CustomGameVariantIndexPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.post_discord": Op(
+        request=custom_game.CustomGamePostDiscord, response=reads.CustomGameDiscordQueuedRead
+    ),
+    "rpc.balancer.custom.set_voice_channels": Op(
+        request=custom_game.CustomGameVoicePatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.voice_move": Op(
+        request=custom_game.CustomGameVoiceRun, response=reads.CustomGameVoiceReportRead
+    ),
+    "rpc.balancer.custom.voice_return": Op(
+        request=custom_game.CustomGameVoiceRun, response=reads.CustomGameVoiceReportRead
+    ),
+    "rpc.balancer.custom.post_signup": Op(
+        request=custom_game.CustomGamePostSignup, response=reads.CustomGameDiscordQueuedRead
+    ),
+    "rpc.balancer.custom.transfer_host": Op(
+        request=custom_game.CustomGameHostTransfer, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.add_co_host": Op(
+        request=custom_game.CustomGameCoHostPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.swap_seats": Op(request=custom_game.CustomGameSeatSwap, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.set_captain": Op(
+        request=custom_game.CustomGameCaptainPatch, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.record_outcome": Op(
+        request=custom_game.CustomGameRecordOutcome, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.start_match": Op(
+        request=custom_game.CustomGameMatchStart, response=reads.CustomGameDetailRead
+    ),
+    "rpc.balancer.custom.cancel_match": Op(request=custom_game.CustomGameMatchRun, response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.undo_match": Op(response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.close": Op(response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.delete": Op(response=reads.CustomGameRead),
+    "rpc.balancer.custom.hard_delete": Op(response=reads.CustomGameDeletedRead),
+    "rpc.balancer.custom.draft_split": Op(response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.remove_co_host": Op(response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.delete_discord_post": Op(response=reads.CustomGameDetailRead),
+    "rpc.balancer.custom.post_summary": Op(response=reads.CustomGameDiscordQueuedRead),
+    # ── pickup mixes: the player's own seat, and the other reads ───────────
+    "rpc.balancer.custom.self_get": Op(response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.self_current": Op(response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.self_join": Op(response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.self_leave": Op(response=reads.CustomGameSelfRead),
+    "rpc.balancer.custom.open_active": Op(response=reads.CustomGameOpenRead, response_array=True),
+    "rpc.balancer.custom.hosted_active": Op(response=reads.CustomGameOpenRead, response_array=True),
+    "rpc.balancer.custom.discord_view": Op(
+        request=custom_game.CustomGameDiscordView, response=reads.CustomGameDiscordViewRead
+    ),
+    "rpc.balancer.custom.voice_options": Op(response=reads.CustomGameVoiceOptionsRead),
+    "rpc.balancer.custom.ingest_status": Op(response=reads.CustomGameIngestStatusRead),
+    "rpc.balancer.custom.match_history": Op(response=reads.CustomGameMatchRead, response_array=True),
     "rpc.balancer.custom.stats": Op(
+        response=reads.CustomGameStatsRead,
         query_params=(
             QueryParam(
                 "discipline",
                 description="One enabled discipline; omitted or `all` = every game (by_role is then null).",
             ),
             QueryParam("since", description="ISO 8601 instant; only matches recorded on or after it."),
-        )
+        ),
     ),
     "rpc.balancer.custom.player_record": Op(
+        response=reads.CustomGamePlayerRecordRead,
         query_params=(
             QueryParam(
                 "workspace_id",
@@ -204,16 +281,18 @@ OPERATIONS: dict[str, Op] = {
                 description="One community; omitted or `all` = every verified community that is not hidden.",
             ),
             QueryParam("discipline", required=True, description="The installed game whose mixes count."),
-        )
+        ),
     ),
     "rpc.balancer.custom.rotation": Op(
+        response=reads.CustomGameRotationRead,
+        response_array=True,
         query_params=(
             QueryParam(
                 "lobby_index",
                 "integer",
                 description="Which lobby to rank candidates for (0 or 1); defaults to 0.",
             ),
-        )
+        ),
     ),
     # ── workspace roster + rank layers ─────────────────────────────────────
     # Ad-hoc query keys read by ``src/rpc/players.py`` (``_list_params``,
