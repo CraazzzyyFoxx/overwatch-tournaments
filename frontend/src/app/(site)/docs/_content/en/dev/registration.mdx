@@ -24,6 +24,8 @@ One form per tournament, versioned, and an entry is always submitted against the
 | `POST /api/v1/tournaments/{tournament_id}/registration/me/check-in` | Check in |
 | `GET /api/v1/tournaments/{tournament_id}/registration/list` | Public participant list |
 
+Signing up is the only step of these an API key may take, and it signs up the key's owner. The `/registration/me` routes, `/registration/previous` and everything a captain does need a session token.
+
 The body is a flat answer map plus the form version the answers were written against. A stale version is refused with `form_version_stale` (409): validation always runs against the current schema.
 
 ```http

@@ -33,8 +33,9 @@ world.
   published `mandatory`, so a call to a queue no worker has declared fails at once with 503
   instead of waiting out its timeout; every socket write to the broker is bounded (10 s), and
   while the broker blocks the connection (memory/disk alarm) calls are shed immediately. A JSON
-  request body is relayed byte-exact as `data["payload"]`: 413 over the size limit, 400 for
-  anything after the JSON value.
+  request body is relayed byte-exact as `data["payload"]`: 413 over the size limit (12 MiB, or the
+  route's `MaxBody`; 64 KiB for the `/api/v1/auth` handlers, which decode it), 400 for anything
+  after the JSON value.
 - **Realtime hub** — a Redis→WebSocket hub at `/ws` and `/api/v1/realtime/ws`, replaying
   `realtime.workspace_event` rows from Postgres so reconnecting clients catch up. Each connection
   has one ordered writer with at most 64 queued jobs and 4 MiB of serialized backlog, including
@@ -116,8 +117,8 @@ The WebSocket is the one exception to the rewrite. `/ws`, `/api/realtime/ws` and
 
 ## Authentication
 
-Two credential types share the `Authorization: Bearer` header, and every authenticated REST
-route accepts either one.
+Two credential types share the `Authorization: Bearer` header. Every authenticated REST route
+accepts a session, and every one but the [session-only routes](#session-only-routes) an API key too.
 
 | | Session JWT | API key |
 |---|---|---|
@@ -173,13 +174,37 @@ resolves the key itself, requires `application/json`, caps the body at 25 MiB (`
 forwards the original bytes base64-encoded next to the identity. `GET /api/v1/stats/ingest-jobs/{id}` is an ordinary
 route.
 
-### Session-only surfaces
+### Session-only routes
 
-`/api/v1/auth` operations that act on the caller's own account or session — logout, session list
-and revoke, `/api/v1/auth/me`, password changes, and creating/updating/revoking API keys — resolve
-the caller by JWT-decoding the bearer inside identity-svc, so an API key is rejected there with
-401. A key can therefore neither mint another key nor extend a session. `DELETE /api/v1/auth/me`
-forwards an optional JSON body (`{"current_password": ...}`, the re-auth proof identity-svc asks a
+A key's scopes only bound a handler that checks a workspace permission. A route whose worker
+authorizes the account itself (`workspace.owner_id == user.id`, "the captain of this team", "my
+inbox") would let any key act as its owner, so it carries `RouteSpec.SessionOnly`: the dispatcher
+answers an API key 403 with code `session_required`, and the specs list the session JWT alone.
+These are:
+
+- `/api/v1/auth`: logout, sessions, profile changes, password, avatar, linked providers and players,
+  API-key management, RBAC administration. identity-svc decodes those bearers as a JWT, so it would
+  refuse a key too. `GET /api/v1/auth/me` and `GET /api/v1/auth/api-keys/self` (and `/self/quota`)
+  take a key;
+- `/api/v1/me/*`, the inbox (`/api/v1/notifications*`), a host's own mix settings;
+- creating a workspace and transferring its ownership;
+- a captain's match, pick-ban and draft actions, writing in a match or draft chat, a registered
+  team's management and invites, scrim rooms;
+- the player's own registration (after signing up), subscription, mix seat, prediction, saved
+  encounter views and recap.
+
+`internal/apidocs/auth_policy_test.go` pins the full list. A handler registered by hand in
+`main.go` calls `edge.RefuseAPIKey` itself and sets the flag in its `*DocRoutes` mirror; a test in
+`cmd/gateway` compares the two.
+
+Some account checks stay open to keys, and there a key acts with its owner's standing whatever its
+scopes. Signing up (`POST /api/v1/tournaments/{id}/registration`) and running a mix as its host are
+offered to integrators by the API documentation. Other handlers accept either a permission or the
+person, and a key needs the permission half: match-log uploads and mix match imports (`log.create` or
+the captain/host), the live match report, closing or listing scrim rooms, deleting a chat message,
+roster ranks (the workspace's or the caller's own book).
+
+`DELETE /api/v1/auth/me` forwards an optional JSON body (`{"current_password": ...}`, the re-auth proof identity-svc asks a
 password account for); an empty body stays valid.
 `GET /api/v1/auth/api-keys/self` is the inverse: it describes the calling key, so it needs one.
 
@@ -239,7 +264,7 @@ Under `internal/`:
 | `principal` | credential resolution via `rpc.identity.validate_token` (session JWT or API key) + RBAC injection |
 | `acl` | workspace membership authorization |
 | `rpc` | RabbitMQ request-reply client (per-queue bulkhead, `x-deadline-ms`) |
-| `edge` | typed route dispatcher |
+| `edge` | typed route dispatcher; a route that declares no `Auth` mode panics at startup |
 | `respcache` | in-memory anonymous response cache (with stored gzip copies) |
 | `cachecontrol` | cache-control policy |
 | `ratelimit` | per-IP rate limiting |

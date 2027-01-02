@@ -14,8 +14,11 @@ import (
 type AuthMode int
 
 const (
+	// authUnset is the zero value: a route that names no mode. Handler and
+	// Subtree panic on it, so a forgotten Auth never becomes a public route.
+	authUnset AuthMode = iota
 	// AuthNone forwards no identity (public, unauthenticated).
-	AuthNone AuthMode = iota
+	AuthNone
 	// AuthOptional injects identity when present, but allows anonymous.
 	AuthOptional
 	// AuthRequired rejects the request with 401 when no identity is present.
@@ -36,7 +39,8 @@ type RouteSpec struct {
 	NoWorkspaceFill bool          // AuthOptional public read: the identity must not scope it to the credential's sole workspace
 	Body            bool          // merge the JSON request body into data["payload"]
 	BodyOptional    bool          // documentation only: the JSON body may be omitted (OpenAPI requestBody not required)
-	Auth            AuthMode      // identity requirement
+	Auth            AuthMode      // identity requirement; mandatory (an unset one panics at registration)
+	SessionOnly     bool          // the worker authorizes by account id, which an API key's scopes do not bound: a key is 403 (RefuseAPIKey)
 	Success         int           // success HTTP status (0 -> 200)
 	Timeout         time.Duration // per-route RPC timeout (0 -> the 120s edge default)
 	MaxBody         int64         // JSON body cap in bytes (0 -> the 12 MiB edge default)
@@ -50,6 +54,13 @@ type Media struct {
 	Files    []string // multipart/form-data file parts; a name ending in "[]" may repeat
 	Fields   []string // multipart/form-data text parts
 	Response string   // success media type when the body is raw bytes, e.g. "application/octet-stream"
+}
+
+// mustDeclareAuth panics at startup on a route registered without an Auth mode.
+func (s RouteSpec) mustDeclareAuth() {
+	if s.Auth == authUnset {
+		panic("edge: " + s.Method + " " + s.Pattern + " declares no Auth mode")
+	}
 }
 
 func (s RouteSpec) successStatus() int {

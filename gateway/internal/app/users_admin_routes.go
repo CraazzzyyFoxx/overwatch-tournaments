@@ -32,26 +32,26 @@ var UsersAdminRoutes = []edge.RouteSpec{
 	// is OAuth-only (identity link flow), so there's no self "add" route here.
 	// Hide-only: users set-primary + toggle global visibility; full delete is
 	// superuser-only (the /admin/users/{id}/social DELETE above).
-	{Method: "GET", Pattern: "/api/v1/me/social", Queue: "rpc.app.users.me_social_list", Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/me/social/{account_id}/primary", Queue: "rpc.app.users.me_social_set_primary", Path: []string{"account_id"}, Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/me/social/{account_id}/visibility", Queue: "rpc.app.users.me_social_set_visibility", Path: []string{"account_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/me/social", Queue: "rpc.app.users.me_social_list", Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/me/social/{account_id}/primary", Queue: "rpc.app.users.me_social_set_primary", Path: []string{"account_id"}, Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/me/social/{account_id}/visibility", Queue: "rpc.app.users.me_social_set_visibility", Path: []string{"account_id"}, Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Global stream-privacy veto for the current user's OWN player. Distinct
 	// from the per-account visibility above: that one hides a social account
 	// from the public profile, this one stops the live stream from surfacing on
 	// tournament pages at all (and overrides the per-tournament Stream POV
 	// opt-in in a registration).
-	{Method: "POST", Pattern: "/api/v1/me/stream-visibility", Queue: "rpc.app.users.me_set_stream_visibility", Body: true, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/me/stream-visibility", Queue: "rpc.app.users.me_set_stream_visibility", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Shows the current user's own play sessions on their public profile; private until they turn it on.
-	{Method: "POST", Pattern: "/api/v1/me/sessions-visibility", Queue: "rpc.app.users.me_set_sessions_visibility", Body: true, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/me/sessions-visibility", Queue: "rpc.app.users.me_set_sessions_visibility", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Favorite players: account-scoped bookmarks keyed by the caller's own
 	// auth_user_id (not by a linked player of their own), so no capability
 	// beyond "this is my account" is required.
-	{Method: "GET", Pattern: "/api/v1/me/favorite-players", Queue: "rpc.app.users.me_favorites_list", Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/me/favorite-players/{id}", Queue: "rpc.app.users.me_favorite_add", IDParam: "id", Auth: edge.AuthRequired},
-	{Method: "DELETE", Pattern: "/api/v1/me/favorite-players/{id}", Queue: "rpc.app.users.me_favorite_remove", IDParam: "id", Auth: edge.AuthRequired, Success: 204},
+	{Method: "GET", Pattern: "/api/v1/me/favorite-players", Queue: "rpc.app.users.me_favorites_list", Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/me/favorite-players/{id}", Queue: "rpc.app.users.me_favorite_add", IDParam: "id", Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "DELETE", Pattern: "/api/v1/me/favorite-players/{id}", Queue: "rpc.app.users.me_favorite_remove", IDParam: "id", Auth: edge.AuthRequired, SessionOnly: true, Success: 204},
 	// Self-service workspace creation (design §4.1): guild picker for the
 	// discord-guild verify flow above -- lists Discord guilds the caller
 	// administers, via identity-service's OAuth guild scope. Actor-scoped
 	// passthrough, no workspace_id yet at this point.
-	{Method: "GET", Pattern: "/api/v1/me/discord-guilds", Queue: "rpc.app.workspaces.my_discord_guilds", Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/me/discord-guilds", Queue: "rpc.app.workspaces.my_discord_guilds", Auth: edge.AuthRequired, SessionOnly: true},
 }

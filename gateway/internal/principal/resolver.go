@@ -163,7 +163,7 @@ func New(caller RPCCaller, authn *auth.Authenticator) *Resolver {
 // the caller should respond 503, not 401. Anonymous requests (no bearer token)
 // never produce an error.
 func (r *Resolver) Resolve(req *http.Request) (map[string]any, bool, error) {
-	e, err := r.resolveToken(req.Context(), bearer(req))
+	e, err := r.resolveToken(req.Context(), auth.BearerToken(req))
 	if err != nil {
 		return nil, false, err
 	}
@@ -174,7 +174,7 @@ func (r *Resolver) Resolve(req *http.Request) (map[string]any, bool, error) {
 // as the bytes identity-svc replied with so the dispatcher forwards them
 // without re-marshaling a decoded map on every request.
 func (r *Resolver) Identity(req *http.Request) (edge.Identity, bool, error) {
-	e, err := r.resolveToken(req.Context(), bearer(req))
+	e, err := r.resolveToken(req.Context(), auth.BearerToken(req))
 	if err != nil || !e.ok {
 		return edge.Identity{}, false, err
 	}
@@ -196,7 +196,7 @@ func (r *Resolver) Identity(req *http.Request) (edge.Identity, bool, error) {
 // history, and a cookie-authenticated MUTATION would need the CSRF defences a
 // plain GET download does not. Downloads only.
 func (r *Resolver) ResolveWithSessionCookie(req *http.Request) (map[string]any, bool, error) {
-	token := bearer(req)
+	token := auth.BearerToken(req)
 	if token == "" {
 		token = sessionCookie(req)
 	}
@@ -211,7 +211,7 @@ func (r *Resolver) ResolveWithSessionCookie(req *http.Request) (map[string]any, 
 // entry and the same single validate_token RPC, but the parsed Info instead of
 // the untyped payload. Error semantics are identical to Resolve's.
 func (r *Resolver) Principal(req *http.Request) (Info, bool, error) {
-	e, err := r.resolveToken(req.Context(), bearer(req))
+	e, err := r.resolveToken(req.Context(), auth.BearerToken(req))
 	if err != nil {
 		return Info{}, false, err
 	}
@@ -221,7 +221,7 @@ func (r *Resolver) Principal(req *http.Request) (Info, bool, error) {
 // PrincipalToken resolves an explicitly supplied credential, for the one
 // surface where it may not arrive in an Authorization header: the WebSocket
 // handshake also accepts the session cookie (see auth.TokenFromRequest).
-// bearer deliberately reads the header only — a cookie credential behind
+// auth.BearerToken deliberately reads the header only — a cookie credential behind
 // every mutating REST route would be a CSRF surface — so the WS path passes
 // the token it already extracted rather than widening the header rule.
 func (r *Resolver) PrincipalToken(ctx context.Context, token string) (Info, bool, error) {
@@ -430,7 +430,7 @@ func asSlice(v any) []any {
 // token again and wait out a second validate_token timeout (errors are not
 // cached) before reaching that same 503.
 func (r *Resolver) APIKeyQuota(req *http.Request) (string, int, error) {
-	if !auth.IsAPIKey(bearer(req)) {
+	if !auth.IsAPIKey(auth.BearerToken(req)) {
 		return "", 0, nil
 	}
 	info, ok, err := r.Principal(req)
@@ -455,7 +455,7 @@ func (r *Resolver) MeterCaller(req *http.Request) (ratelimit.Caller, bool, error
 	switch {
 	case err != nil:
 		return ratelimit.Caller{}, false, err
-	case !ok && auth.IsAPIKey(bearer(req)):
+	case !ok && auth.IsAPIKey(auth.BearerToken(req)):
 		return ratelimit.Caller{}, false, ratelimit.ErrKeyRejected
 	case !ok:
 		return ratelimit.Caller{}, false, nil
@@ -570,14 +570,6 @@ func (r *Resolver) Reset() {
 	r.epoch++
 	clear(r.cache)
 	r.order.Init()
-}
-
-func bearer(r *http.Request) string {
-	scheme, creds, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	if found && strings.EqualFold(scheme, "bearer") {
-		return strings.TrimSpace(creds)
-	}
-	return ""
 }
 
 // sessionCookie reads the access token out of the browser session cookie. Only
