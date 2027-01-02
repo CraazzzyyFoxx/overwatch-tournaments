@@ -4744,6 +4744,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/sub-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sub-roles players play
+         * @description Permission: public; no authentication required. Returns, per role, the sub-role each of 1-200 players (repeated `user_id`; none, more or a non-integer is a 422) plays in the required `discipline`. The newest sub-role an organizer's roster gave the player on the role in the last 180 days wins and is returned as its workspace wrote it. Otherwise it is told from the player's hero time on the role in tournaments of the last 365 days: the likelier sub-role from 0.75 confidence, `generalist` below it, nothing for less than an hour of play. Covers every workspace; hidden tournaments and hidden workspaces are left out for everyone, and mixes never count. A player with nothing to show is absent, and `users` is empty for a game without calculated sub-roles. New logs show within the hour.
+         *
+         *     RPC subject: `rpc.stats.users.sub_roles`
+         */
+        get: operations["get__api_v1_users_sub_roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/career": {
         parameters: {
             query?: never;
@@ -20735,6 +20757,23 @@ export interface components {
             l: number;
             /** W */
             w: number;
+        };
+        /** UserSubRoles */
+        "stats.UserSubRoles": {
+            /** Sub Roles */
+            sub_roles: {
+                [key: string]: string;
+            };
+            /** User Id */
+            user_id: number;
+        };
+        /**
+         * UserSubRolesResponse
+         * @description Players with nothing to show are absent.
+         */
+        "stats.UserSubRolesResponse": {
+            /** Users */
+            users: components["schemas"]["stats.UserSubRoles"][];
         };
         /** UserTournament */
         "stats.UserTournament": {
@@ -54928,6 +54967,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app.UserSearch"][];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_users_sub_roles: {
+        parameters: {
+            query: {
+                discipline: string;
+                user_id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.UserSubRolesResponse"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */

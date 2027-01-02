@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
 import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import { OW_METADATA } from "@/test/discipline-metadata";
-import type { UserProfile } from "@/types/user.types";
+import type { SubRolesByRole, UserProfile } from "@/types/user.types";
 import OverviewRoleSplit from "./OverviewRoleSplit";
 
 vi.mock("@/components/DivisionIcon", () => ({ default: () => null }));
@@ -24,14 +24,20 @@ const profile = {
 
 const AXIS = 7;
 
-function render() {
+function render(subRoles?: SubRolesByRole) {
   const client = new QueryClient();
   // Only the viewed workspace's axis is seeded: names and hues found here were read on that axis, not the global one.
   client.setQueryData(disciplineQueryKeys.metadata(AXIS, "overwatch"), { ...OW_METADATA, workspace_id: AXIS });
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <OverviewRoleSplit profile={profile} discipline="overwatch" axis={AXIS} characters={[]} />
+        <OverviewRoleSplit
+          profile={profile}
+          discipline="overwatch"
+          axis={AXIS}
+          characters={[]}
+          subRoles={subRoles}
+        />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -54,5 +60,14 @@ describe("profile role split", () => {
     expect(html.indexOf("Damage")).toBeLessThan(html.lastIndexOf("Flex"));
     expect(html).toContain("#0ea5e9");
     expect(html).not.toContain("--aqt-tank");
+  });
+
+  it("names the played sub-role once, in its role's row, and nothing without one", () => {
+    const html = render({ damage: "projectile" });
+    expect(html.split("Projectile")).toHaveLength(2);
+    // Inside the damage row: after that role's name, before its own record.
+    expect(html.indexOf("Projectile")).toBeGreaterThan(html.lastIndexOf("Damage"));
+    expect(html.indexOf("Projectile")).toBeLessThan(html.indexOf("10–20"));
+    expect(render()).not.toContain("Projectile");
   });
 });

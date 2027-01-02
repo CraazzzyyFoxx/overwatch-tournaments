@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { describe, expect, test, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 import type { DraftGating } from "@/lib/draft/logic";
 import { OW_METADATA } from "@/test/discipline-metadata";
@@ -15,14 +16,14 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-  useTranslations: () =>
-    Object.assign(
-      (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key),
-      { has: () => false }
-    )
-}));
+vi.mock("next-intl", () => {
+  // One function for every render, as the library's is: effects depend on it.
+  const t = Object.assign(
+    (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key),
+    { has: () => false }
+  );
+  return { useLocale: () => "en", useTranslations: () => t };
+});
 vi.mock("@/lib/datetime/client", () => ({
   useFormatter: () => ({
     dateTime: () => "",
@@ -35,6 +36,9 @@ vi.mock("@/lib/datetime/client", () => ({
 vi.mock("@/services/draft.service", () => ({
   default: { getTeamQueue: () => new Promise(() => {}), getTeamFit: () => new Promise(() => {}) }
 }));
+
+const playedSubRoles = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/usePlayerSubRoles", () => ({ usePlayerSubRoles: playedSubRoles }));
 
 // Dynamic, not static: `mock.module` only applies to modules imported after it
 // runs, and the whole tree calls `useTranslations` at render time.
@@ -211,6 +215,11 @@ function render(seat: DraftGating, snapshot: DraftBoard = board()) {
 
 /** The tab's title while the last rendered room stood. */
 let title = "";
+
+const NOBODY = new Map();
+beforeEach(() => {
+  playedSubRoles.mockReturnValue(NOBODY);
+});
 
 describe("DraftWorkspace seats", () => {
   test("a spectator reads the clock, and gets no organizer controls", () => {
@@ -456,5 +465,45 @@ describe("DraftWorkspace banner", () => {
     expect(html).not.toContain("shell.admin.rollbackPick");
 
     expect(render(admin, finished({ custom_game_id: 7 }))).not.toContain("admin.more");
+  });
+});
+
+describe("DraftWorkspace played sub-roles", () => {
+  const known = player(50, { user_id: 7 });
+  const container = document.createElement("div");
+  let root: Root;
+  const show = (seat: DraftGating, snapshot: DraftBoard) => act(() => root.render(room(seat, snapshot)));
+  const nameOf = (id: number) => document.querySelector<HTMLElement>(`[data-player-name="${id}"]`);
+
+  beforeEach(() => {
+    playedSubRoles.mockReturnValue(new Map([[7, { support: "main_heal" }]]));
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+  });
+
+  test("the pool row and the player card name the sub-role the player plays", () => {
+    show(spectator, board({ players: [known, player(51)] }));
+
+    expect(playedSubRoles).toHaveBeenLastCalledWith([7], "overwatch");
+    expect(nameOf(50)?.closest('[role="listitem"]')?.textContent).toContain("Main Heal");
+    expect(nameOf(51)?.closest('[role="listitem"]')?.textContent).not.toContain("Main Heal");
+    act(() => nameOf(50)?.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Main Heal");
+  });
+
+  test("a selection another team took is told once, not again on every later pick", () => {
+    const info = vi.spyOn(notify, "info").mockImplementation(() => "");
+    show(captainOnClock, board({ players: [known, player(51)] }));
+    act(() => nameOf(50)?.closest<HTMLElement>('[role="listitem"]')?.click());
+    const taken = { ...known, status: "picked" as const, drafted_by_team_id: 11 };
+    show(captainOnClock, board({ players: [taken, player(51)] }));
+    show(captainOnClock, board({ players: [taken, player(51, { status: "picked", drafted_by_team_id: 10 })] }));
+
+    expect(info).toHaveBeenCalledTimes(1);
   });
 });

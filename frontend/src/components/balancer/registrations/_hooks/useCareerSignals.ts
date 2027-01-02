@@ -7,10 +7,10 @@ import { adminQueryKeys } from "@/lib/admin/query-keys";
 import adminService from "@/services/admin.service";
 import type { CareerSignalsResponse, CareerUserSignals } from "@/types/career-signals.types";
 
-/** The endpoint takes 1..200 user ids per call. */
+/** The bulk player reads take 1..200 user ids per call. */
 const CHUNK = 200;
 
-const chunks = (userIds: readonly number[]) => {
+export const userIdChunks = (userIds: readonly number[]) => {
   const sorted = [...new Set(userIds)].sort((a, b) => a - b);
   return Array.from({ length: Math.ceil(sorted.length / CHUNK) }, (_, i) => sorted.slice(i * CHUNK, (i + 1) * CHUNK));
 };
@@ -36,7 +36,7 @@ export function useCareerSignals({
 }: Readonly<{ workspaceId: number | null; discipline: string | null; userIds: readonly number[]; enabled: boolean }>) {
   const active = enabled && workspaceId !== null && discipline !== null;
   return useQueries({
-    queries: chunks(userIds).map((ids) => ({
+    queries: userIdChunks(userIds).map((ids) => ({
       queryKey: adminQueryKeys.rankCareerSignals(workspaceId, discipline, ids),
       queryFn: () => adminService.getCareerSignals(discipline as string, workspaceId as number, ids),
       enabled: active,

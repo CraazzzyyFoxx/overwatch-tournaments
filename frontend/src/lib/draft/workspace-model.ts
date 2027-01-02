@@ -7,6 +7,7 @@ import type {
   DraftPlayer,
   DraftRole
 } from "@/types/draft.types";
+import type { SubRolesByRole } from "@/types/user.types";
 
 /** `need`: players the ACTING team can still seat on at least one of their roles. */
 export type DraftPoolRoleFilter = DraftRole | "all" | "need";
@@ -58,7 +59,15 @@ export function filterDraftPlayers(
   players: DraftPlayer[],
   filters: Pick<DraftViewParams, "role" | "sort" | "query">,
   needRoles: ReadonlySet<DraftRole> | null = null,
-  { sorted = true, roleName }: { sorted?: boolean; roleName?: (role: DraftRole) => string } = {}
+  {
+    sorted = true,
+    roleName,
+    subRoleName
+  }: {
+    sorted?: boolean;
+    roleName?: (role: DraftRole) => string;
+    subRoleName?: (slug: string) => string | null;
+  } = {}
 ): DraftPlayer[] {
   const query = filters.query.toLocaleLowerCase();
   const matches = players.filter((player) => {
@@ -66,7 +75,7 @@ export function filterDraftPlayers(
     const haystack = [
       `${player.display.name}${player.display.tag ?? ""}`,
       subRoleSlugOf(player.primary_role) ?? "",
-      ...Object.values(player.role_sub_roles ?? {}),
+      ...Object.values(player.role_sub_roles ?? {}).flatMap((slug) => [slug, subRoleName?.(slug) ?? ""]),
       ...roles.flatMap((role) => (roleName ? [role, roleName(role)] : [role])),
     ].join(" ").toLocaleLowerCase();
     const roleOk =
@@ -117,7 +126,8 @@ export function draftPoolView(
   filters: Pick<DraftViewParams, "role" | "sort" | "query" | "pool">,
   queueIds: readonly number[] = NO_QUEUE,
   needRoles: ReadonlySet<DraftRole> | null = null,
-  roleName?: (role: DraftRole) => string
+  roleName?: (role: DraftRole) => string,
+  subRoleName?: (slug: string) => string | null
 ): DraftPoolView {
   const available = players.filter((player) => player.status === "available");
   const all = players.filter((player) => player.status !== "removed");
@@ -134,7 +144,11 @@ export function draftPoolView(
       ? null
       : available.filter((player) => playerRoles(player).some((role) => needRoles.has(role))).length;
   const source = filters.pool === "all" ? all : filters.pool === "shortlist" ? shortlist : available;
-  const filtered = filterDraftPlayers(source, filters, needRoles, { sorted: filters.pool !== "shortlist", roleName });
+  const filtered = filterDraftPlayers(source, filters, needRoles, {
+    sorted: filters.pool !== "shortlist",
+    roleName,
+    subRoleName
+  });
   return { available, all, shortlist, filtered, roleCounts, needCount };
 }
 
@@ -165,6 +179,29 @@ export function playerRoles(player: DraftPlayer): DraftRole[] {
   return Array.from(
     new Set<DraftRole>(player.primary_role ? [roleOf(player.primary_role) as DraftRole, ...declared] : declared)
   );
+}
+
+/**
+ * The seats with the sub-role each player plays (by account) filled in for the roles they offer. The registration's
+ * own sub-role always wins. Whatever has nothing to add, a seat or the whole list, comes back as the same object.
+ */
+export function withPlayedSubRoles(
+  players: DraftPlayer[],
+  played: ReadonlyMap<number, SubRolesByRole>
+): DraftPlayer[] {
+  let filled = false;
+  const seats = players.map((player) => {
+    const subRoles = player.user_id == null ? undefined : played.get(player.user_id);
+    if (!subRoles) return player;
+    const missing = playerRoles(player).filter((role) => subRoles[role] && !player.role_sub_roles?.[role]);
+    if (missing.length === 0) return player;
+    filled = true;
+    return {
+      ...player,
+      role_sub_roles: { ...player.role_sub_roles, ...Object.fromEntries(missing.map((role) => [role, subRoles[role]])) }
+    };
+  });
+  return filled ? seats : players;
 }
 
 export function buildRosterByTeam(players: DraftPlayer[]): Map<number, DraftPlayer[]> {
