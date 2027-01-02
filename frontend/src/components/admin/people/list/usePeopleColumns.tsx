@@ -92,7 +92,7 @@ export function usePeopleColumns({
                   return <span className="text-sm text-muted-foreground">{t("notLinked")}</span>;
                 }
                 return (
-                  <span className="truncate text-sm" title={account.email}>
+                  <span className="truncate text-sm" title={account.email ?? undefined}>
                     {account.username || account.email}
                   </span>
                 );

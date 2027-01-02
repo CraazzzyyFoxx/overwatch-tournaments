@@ -160,7 +160,7 @@ export function AccountStatusPills({ account }: Readonly<{ account: AuthAdminUse
  * not something to headline an account with.
  */
 export function accountEmail(account: Pick<AuthAdminUser, "email">): string | null {
-  return account.email.endsWith(".oauth") ? null : account.email;
+  return account.email?.endsWith(".oauth") ? null : account.email;
 }
 
 /** The name a person recognises: the linked player, then the login name. */
@@ -168,7 +168,8 @@ export function accountTitle(account: AuthAdminUser): string {
   return (
     getSingleLinkedPlayer(account.linked_players)?.player_name ||
     account.username ||
-    account.email
+    account.email ||
+    ""
   );
 }
 

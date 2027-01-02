@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api/fetch";
+import type { Schema } from "@/types/api";
 import type { PlayerIdentity } from "@/types/identity.types";
-import type { PersonDisplay } from "@/types/user.types";
 import type { PaginatedResponse } from "@/types/pagination.types";
 
 /**
@@ -12,23 +12,7 @@ import type { PaginatedResponse } from "@/types/pagination.types";
  * lets a row say whether a number is its own or inherited; a single merged dict
  * cannot answer that.
  */
-export type RosterMember = {
-  member_id: number;
-  player_id: number;
-  /**
-   * The player's linked login identity (`auth.user.id`), or `null` if they
-   * have never signed in. A mix's `host_user_id`/`co_host_user_ids` live in
-   * this id space, not `player_id` -- a member with no linked account can be
-   * ranked and rostered, but can never be picked as a host or co-host.
-   */
-  auth_user_id: number | null;
-  identity: PlayerIdentity | null;
-  display_name: string | null;
-  /** The name to show: the person's name in the roster's game (the server resolves it). */
-  display: PersonDisplay;
-  ranks: Record<string, number>;
-  author_ranks: Record<string, number>;
-};
+export type RosterMember = Schema<"balancer.WorkspacePlayerRead">;
 
 /** The two chip counts the add-players dialog needs before either is clicked. */
 export type RosterSummary = {
@@ -91,45 +75,9 @@ export type RankLayer = (typeof RANK_LAYERS)[number];
  * for, the mix it was seated in, or the native account it was scraped from.
  * For `native_account`, `team` carries the native platform rather than a team name.
  */
-export type RankOverviewContext = {
-  kind: "tournament" | "mix" | "native_account";
-  id: number | null;
-  label: string;
-  team: string | null;
-  lobby_index: number | null;
-};
+export type RankOverviewContext = Schema<"balancer.RankContext">;
 
-export type RankOverviewRow = {
-  layer: RankLayer;
-  /** The row's game; every enabled game's rows come back without a `discipline` filter. */
-  discipline: string;
-  /** `players.user` id -- what `/admin/people/{id}` takes. */
-  player_id: number;
-  member_id: number;
-  display_name: string | null;
-  identity: PlayerIdentity | null;
-  /** `auth.user` id of the author, mix book owner or casual host. */
-  author_user_id: number | null;
-  author_name: string | null;
-  role: string | null;
-  rank_value: number;
-  /** Resolved on the workspace's effective grid of the row's game; null when that game has none. */
-  division: number | null;
-  /** `effective_*` only: which layer the number was taken from. */
-  source: "author" | "workspace" | "native" | null;
-  /** `hidden` only. */
-  sigma: number | null;
-  /** `casual` only: what the seat's result moved the rating by. */
-  delta: number | null;
-  /** `author` only: the author's number minus canon, or null when canon is unset. */
-  canon_diff: number | null;
-  /** `native` only, the game's ladder naming (e.g. "gold" 3). */
-  native_division: string | null;
-  native_tier: number | null;
-  context: RankOverviewContext | null;
-  /** Null for the computed `effective_*` layers, which have no source timestamp. */
-  at: string | null;
-};
+export type RankOverviewRow = Schema<"balancer.RankOverviewRow">;
 
 export type RankOverviewListParams = {
   /** One game; omitted = every enabled game (then `role`, `divMin`, `divMax` and rank/division sorts are refused). */

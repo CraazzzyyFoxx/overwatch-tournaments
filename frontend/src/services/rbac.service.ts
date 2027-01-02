@@ -30,7 +30,7 @@ export type RbacUserDeny = {
   workspace_id?: number | null;
 };
 
-function normalizeAuthAdminUser(user: AuthAdminUser): AuthAdminUser {
+function normalizeAuthAdminUser<T extends AuthAdminUser>(user: T): T {
   return {
     ...user,
     linked_players: user.linked_players ?? [],
