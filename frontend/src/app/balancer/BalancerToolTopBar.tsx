@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { Separator } from "@/components/ui/separator";
-import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
+import { getTournamentStatusMeta } from "@/lib/tournament/status";
 import type { BalancerTournamentSummary } from "@/types/balancer-admin.types";
 
 type BalancerToolTopBarProps = {
@@ -51,7 +51,7 @@ export function BalancerToolTopBar({ summary }: Readonly<BalancerToolTopBarProps
         <span className="min-w-0 truncate text-sm font-medium" title={summary.name}>
           {summary.name}
         </span>
-        <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(summary)).variant} className="shrink-0 lg:max-[1360px]:hidden">
+        <TournamentStatusPill status={getTournamentStatusMeta(summary.status).variant} className="shrink-0 lg:max-[1360px]:hidden">
           {tStatus(summary.status)}
         </TournamentStatusPill>
         {/* Host for the live "viewing now" stack (filled by BalancerPresenceStack via portal). */}

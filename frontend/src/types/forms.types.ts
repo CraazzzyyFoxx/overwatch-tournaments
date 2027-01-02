@@ -1,3 +1,5 @@
+import type { Schema, Written } from "@/types/api";
+
 /**
  * The registration form schema, mirroring `backend/shared/domain/forms/schema.py`.
  *
@@ -8,78 +10,27 @@
  * consumer never needs to know which of the two a key came from.
  */
 
-export type FieldKind =
-  | "builtin"
-  | "text"
-  | "textarea"
-  | "number"
-  | "select"
-  | "multi_select"
-  | "checkbox"
-  | "url"
-  | "date"
-  /** Per-role rank info (current rank, peak rank, …): `{ [roleCode]: number }`,
-   *  independent of the `roles` builtin's answer. */
-  | "role_ranks";
+export type FieldKind = Schema<"tournament.FormField">["kind"];
 
 /** `organizers` fields are stripped from every public read and never drafted. */
-export type Visibility = "public" | "organizers";
+export type Visibility = Schema<"tournament.FormField">["visibility"];
 
 /** `visible_when`: show this field only while the condition holds. Evaluated
  *  against the RAW answers, client- and server-side, with identical semantics
  *  (`lib/forms/visible-when.ts` mirrors `validate.py::evaluate_condition`). */
-export interface Condition {
-  field: string;
-  op: "eq" | "neq" | "in" | "truthy";
-  value?: unknown;
-}
+export type Condition = Written<Schema<"tournament.Condition">, "field" | "op">;
 
-interface FieldValidation {
-  /** Overrides the server's default pattern for the field's key/kind. */
-  regex?: string | null;
-  error_message?: string | null;
-}
-
-export interface FormField {
-  key: string;
-  kind: FieldKind;
-  label?: string | null;
-  help?: string | null;
-  placeholder?: string | null;
-  required: boolean;
-  visibility: Visibility;
-  /** `select`/`multi_select` only. */
-  options?: string[] | null;
-  validation?: FieldValidation | null;
-  /** Builtin-specific settings; `{}` for every custom field (the schema refuses
-   *  params on one). `roles` holds {@link RolesParams}. */
-  params: Record<string, unknown>;
-  /** The organizer's "may the REGISTRANT change this answer after submitting?"
-   *  switch, mirroring `backend/shared/domain/forms/schema.py`. CLOSED by
-   *  default: a question is frozen at submit until an organizer opens it.
-   *
-   *  OPTIONAL on the wire, and that is the fail-safe direction — a payload or
-   *  fixture missing the key reads as locked, never as open. Read it as
-   *  `field.editable === true`, never as `!== false`.
-   *
-   *  Not the whole answer for a registrant, either: the server folds the system
-   *  floors and the never-answered exception into `edit_writable_keys` on the
-   *  registration read model, which is what a client must obey. */
-  editable?: boolean;
+export type FormField = Written<
+  Omit<Schema<"tournament.FormField">, "validation" | "visible_when">,
+  "key" | "kind" | "required" | "visibility" | "params"
+> & {
+  validation?: Partial<Schema<"tournament.FieldValidation">> | null;
   visible_when?: Condition | null;
-}
+};
 
-export interface FormSection {
-  key: string;
-  title?: string | null;
-  description?: string | null;
-  fields: FormField[];
-}
+export type FormSection = Written<Omit<Schema<"tournament.FormSection">, "fields">, "key"> & { fields: FormField[] };
 
-export interface FormSchema {
-  schema_version: 1;
-  sections: FormSection[];
-}
+export type FormSchema = Omit<Schema<"tournament.FormSchema">, "sections"> & { sections: FormSection[] };
 
 /** `params` of the `roles` builtin. Field names mirror
  *  `shared.domain.forms.builtins.RolesParams` verbatim. */
@@ -101,12 +52,4 @@ export interface RolesParams {
 export type Answers = Record<string, unknown>;
 
 /** One saved schema, owned by one game, reusable across that game's tournaments of a workspace. */
-export interface RegistrationFormTemplate {
-  id: number;
-  workspace_id: number;
-  /** The game the template belongs to; never changes. */
-  discipline: string;
-  name: string;
-  form_schema: FormSchema;
-  updated_at: string;
-}
+export type RegistrationFormTemplate = Schema<"tournament.RegistrationFormTemplateRead">;

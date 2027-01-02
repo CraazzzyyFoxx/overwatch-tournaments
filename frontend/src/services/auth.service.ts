@@ -5,11 +5,7 @@ import { type ApiError, parseApiError } from "@/lib/api/error";
 
 type OAuthCallbackMode = "cookie" | "ticket";
 
-type OAuthUrlResponse = {
-  provider: string;
-  url: string;
-  state: string;
-};
+type OAuthUrlResponse = Schema<"identity.OAuthURL">;
 
 type ForwardedAuthHeaders = Record<string, string>;
 

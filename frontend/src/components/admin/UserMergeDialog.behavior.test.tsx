@@ -58,8 +58,6 @@ vi.mock("@/components/kit/UserSearchCombobox", () => ({
 const source: User = {
   id: 1,
   name: "Source",
-  created_at: new Date("2026-01-01T00:00:00Z"),
-  updated_at: null,
   avatar_url: null,
   social_accounts: []
 };

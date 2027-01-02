@@ -1,3 +1,5 @@
+import type { Schema } from "@/types/api";
+
 export interface PaginatedResponse<T> {
   page: number;
   per_page: number;
@@ -5,10 +7,7 @@ export interface PaginatedResponse<T> {
   results: T[];
 }
 
-export interface LookupItem {
-  id: number;
-  name: string;
-}
+export type LookupItem = Schema<"tournament.LookupItem">;
 
 export enum SortDirection {
   asc = "asc",

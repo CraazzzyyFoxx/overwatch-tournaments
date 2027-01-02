@@ -8,7 +8,8 @@ import type { StreamEntry, TournamentStreams } from "@/types/stream.types";
 
 /** Whether the match page asks who is live at all: the series is not over and the tournament is being played. */
 export function showsLiveStreams(encounter: Encounter): boolean {
-  return !isEncounterCompleted(encounter) && areStreamsVisible(displayStatus(encounter.tournament));
+  const { tournament } = encounter;
+  return !isEncounterCompleted(encounter) && tournament != null && areStreamsVisible(displayStatus(tournament));
 }
 
 /** The players of the series' two teams who are live now, busiest first. */

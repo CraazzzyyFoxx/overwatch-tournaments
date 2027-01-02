@@ -119,7 +119,7 @@ function MatchStrip({ match, idle }: Readonly<{ match: PlayerMatch; idle: ReactN
   const game = phase === "live" && details ? shownCastGame(details.games) : null;
   const map = game?.mapName ? t("map", { number: game.position, name: game.mapName }) : null;
   const words = { own: stripName(own), rival: rival ? stripName(rival) : tCommon("tbd") };
-  const caption = [encounter.tournament.name, round, map].filter(Boolean).join(" · ");
+  const caption = [encounter.tournament?.name, round, map].filter(Boolean).join(" · ");
 
   if (phase === "next") {
     const start = encounter.scheduled_at && new Date(encounter.scheduled_at);

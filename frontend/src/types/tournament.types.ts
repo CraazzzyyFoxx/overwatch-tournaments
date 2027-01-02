@@ -1,18 +1,13 @@
-import { Team } from "@/types/team.types";
-import { Encounter } from "@/types/encounter.types";
-import { DivisionGridVersion } from "@/types/workspace.types";
-import type { RosterShape } from "@/lib/roster/shape";
-import type { CatalogEntityRef } from "@/types/catalog.types";
-import type { TournamentLink } from "@/types/stream.types";
+import type { EncounterSummary } from "@/types/encounter.types";
+import type { Team } from "@/types/team.types";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import type { PersonDisplay } from "@/types/user.types";
-import type { Schema } from "@/types/api";
-import type { TournamentFlowNode } from "@/types/flow.types";
+import type { Narrow, Schema } from "@/types/api";
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
 
 /** The derived tournament status (`shared/core/flow_state.py`); `archived` is the only one an admin sets. */
-export type TournamentStatus = "announcement" | "live" | "completed" | "archived";
+export type TournamentStatus = Schema<"tournament.TournamentStatus">;
 
 /**
  * What a surface calls the phase of a tournament: the status, except `registration` / `check_in` while the
@@ -24,19 +19,13 @@ export type TournamentDisplayStatus = TournamentStatus | "registration" | "check
 /** The statuses of a stage node (`NODE_TRANSITIONS.stage`). */
 export type StageNodeStatus = "draft" | "ready" | "live" | "completed";
 
-export type StageType =
-  | "round_robin"
-  | "single_elimination"
-  | "double_elimination"
-  | "swiss"
-  | "ffa_league"
-  | "individual_swiss";
+export type StageType = Schema<"tournament.StageType">;
 
-export type StageItemType = "group" | "bracket_upper" | "bracket_lower" | "single_bracket";
+export type StageItemType = Schema<"tournament.StageItemType">;
 
-export type StageItemInputType = "final" | "empty";
+export type StageItemInputType = Schema<"tournament.StageItemInputType">;
 
-export type EncounterResultStatus = "none" | "pending_confirmation" | "confirmed" | "disputed";
+export type EncounterResultStatus = Schema<"tournament.EncounterResultStatus">;
 
 /** Which writer decided an encounter's standing; only a reopen changes anything but `games`. */
 export type EncounterResultSource = "games" | "series_claim" | "admin" | "import";
@@ -44,33 +33,13 @@ export type EncounterResultSource = "games" | "series_claim" | "admin" | "import
 // ─── Team group ─────────────────────────────────────────────────────────────
 
 /** The group a team played in: a `StageItem` of type `group`, name only. */
-export interface TeamGroup {
-  id: number;
-  name: string;
-}
+export type TeamGroup = Schema<"tournament.TeamGroupRead">;
 
 // ─── Stage Model ────────────────────────────────────────────────────────────
 
-export interface StageItemInput {
-  id: number;
-  stage_item_id: number;
-  slot: number;
-  input_type: StageItemInputType;
-  team_id: number | null;
-  /** The flow result row the seat came from; `null` for a hand-seeded team. */
-  source_result_id: number | null;
-  /** `manual` when an admin seated the team; a `flow` seat is planned anew when the stage's input changes. */
-  seat_source: "flow" | "manual";
-}
+export type StageItemInput = Schema<"tournament.StageItemInputRead">;
 
-export interface StageItem {
-  id: number;
-  stage_id: number;
-  name: string;
-  type: StageItemType;
-  order: number;
-  inputs: StageItemInput[];
-}
+export type StageItem = Schema<"tournament.StageItemRead">;
 
 /**
  * How a stage orders its seeds: `slot` / `source` keep the manual / input order, `cross` and `snake` regroup the input
@@ -79,7 +48,7 @@ export interface StageItem {
 export type SeedRanking = "slot" | "source" | "avg_sr" | "total_sr" | "random" | "cross" | "snake";
 
 /** How an `individual_swiss` round forms its lobbies. */
-export type StagePairingMode = "score" | "balance";
+export type StagePairingMode = Schema<"tournament.StagePairingMode">;
 
 /**
  * A stage's series lengths. Precedence: `final` (an elimination stage's last
@@ -91,93 +60,25 @@ export type StagePairingMode = "score" | "balance";
  * loss from `swiss_eliminate_losses`; when both apply the longer one is played.
  * `null` = the regular rule. The server decides which matches they are.
  */
-export interface StageBestOfConfig {
-  default: number;
-  by_round: Record<string, number>;
-  final: number | null;
-  swiss_qualify: number | null;
-  swiss_eliminate: number | null;
-}
-
-/** One column a stage's games record per team. Mirrors `FfaColumn` of
- *  `ffa.types.ts`, which imports FROM this module — spelled out here rather
- *  than imported back. */
-interface StageScoringColumn {
-  key: string;
-  label: string;
-  public: boolean;
-  better: "higher" | "lower";
-}
-
-/** `wins` is a Bo-N series, `points` a lobby scored by the organizer's columns. */
-type StageScoringPreset = "wins" | "points";
-
-/**
- * How a stage scores (backend `StageScoring`). `win`/`draw`/`loss` are what one
- * encounter's result pays in the stage table (`null` = the tournament's points);
- * the rest is the `scoring_rule` every encounter of the stage is played and
- * ranked by. Every rule field is nullable and means "the preset's default".
- */
-interface StageScoring {
-  win: number | null;
-  draw: number | null;
-  loss: number | null;
-  /** `null` = `points` for an ffa_league stage, `wins` everywhere else. */
-  preset: StageScoringPreset | null;
-  /** What is entered per game, in table order; `null` = the preset's columns. */
-  columns: StageScoringColumn[] | null;
-  /** What place `i + 1` is worth; a shorter list scores the tail at zero. */
-  placement_points: number[] | null;
-  /** The expression a game's points are computed with, over the column keys
-   *  plus `place`, `place_pts` and the lobby size (teams); `null` = the preset's. */
-  formula: string | null;
-}
+export type StageBestOfConfig = Schema<"tournament.StageBestOf">;
 
 /** The rules a stage is played and ranked by. */
-export interface StageRegulation {
-  /** `null` = the preset the stage type picks. */
-  ranking_preset: string | null;
-  /** `null` = the preset's order. */
-  tiebreak_order: string[] | null;
-  scoring: StageScoring;
-  /** `null` = a bye pays the win points. */
-  swiss_bye_points: number | null;
-  /** Swiss: match wins + byes that qualify a team and stop pairing it; `null` = off. */
-  swiss_qualify_wins: number | null;
-  /** Swiss: losses that eliminate a team and stop pairing it; `null` = off. */
-  swiss_eliminate_losses: number | null;
-  de_grand_final_type: "no_reset" | "with_reset";
-  third_place_match?: boolean;
-  seed_ranking: SeedRanking;
-  best_of: StageBestOfConfig;
-}
+export type StageRegulation = Pick<
+  StageSummary,
+  | "ranking_preset"
+  | "tiebreak_order"
+  | "scoring"
+  | "swiss_bye_points"
+  | "swiss_qualify_wins"
+  | "swiss_eliminate_losses"
+  | "de_grand_final_type"
+  | "third_place_match"
+  | "seed_ranking"
+  | "best_of"
+>;
 
-export interface StageSummary extends StageRegulation {
-  id: number;
-  tournament_id: number;
-  name: string;
-  description: string | null;
-  stage_type: StageType;
-  max_rounds: number;
-  order: number;
-  /** The stage's flow node: `POST /admin/flow-nodes/{node_id}/transition` moves it. */
-  node_id: number;
-  /** The node's status is the stage's lifecycle (`draft → ready → live → completed`). */
-  status: StageNodeStatus;
-  is_published: boolean;
-  /** An organizer-drawn bracket template replaces the generated shape. */
-  has_custom_bracket: boolean;
-  challonge_id: number | null;
-  challonge_slug: string | null;
-  /** `individual_swiss` only; `null` on every other stage type. */
-  pairing_mode: StagePairingMode | null;
-  playoff_team_count: number | null;
-  /** Rank a player gains per won / loses per lost encounter; 0 = off. */
-  rank_win_delta: number | null;
-  rank_loss_delta: number | null;
-  /** Planned start per round (ISO instant), stamped on the round's matches when they are generated. */
-  round_schedule?: Record<string, string>;
-}
+/** `node_id` and `status` are null only on a scrim room's stage, which has no flow node. */
+export type StageSummary = Narrow<Schema<"tournament.StageSummaryRead">, { status: StageNodeStatus | null }>;
 
 /** One player's row of an `individual_swiss` stage's personal table. */
 export type PlayerStanding = Schema<"tournament.PlayerStandingRead">;
@@ -185,128 +86,21 @@ export type PlayerStanding = Schema<"tournament.PlayerStandingRead">;
 /** One round of an `individual_swiss` stage: its lobbies, each team with its roster snapshot. */
 export type IndividualRound = Schema<"tournament.IndividualRoundRead">;
 
-export interface Stage extends StageSummary {
-  items: StageItem[];
-}
+/** A stage of a tournament that is played out, never a scrim room's: no list of stages has those. */
+export type Stage = Narrow<Schema<"tournament.StageRead">, { node_id: number; status: StageNodeStatus }>;
 
 // ─── Tournament ─────────────────────────────────────────────────────────────
 
 export type PrizeCurrency = "RUB" | "USD" | "EUR" | "KZT" | "BYN" | "UAH";
 
 /** What a place, or each place of a range, wins: money, a described prize or both. Reads omit an empty field. */
-export interface PrizePlace {
-  place_from: number;
-  place_to: number;
-  /** Whole currency units. */
-  amount?: number | null;
-  text?: string | null;
-}
+export type PrizePlace = Schema<"tournament.PrizePlace">;
 
-export interface PrizePool {
-  currency: PrizeCurrency;
-  /** The announced total, not the sum of `places`; absent for a pool of described prizes only. */
-  amount?: number | null;
-  /** In place order, without overlaps. */
-  places: PrizePlace[];
-}
+export type PrizePool = Schema<"tournament.PrizePool">;
 
-export interface TournamentSponsor {
-  id: number;
-  tournament_id: number;
-  name: string;
-  /** What the sponsor is to the tournament, in the organizer's words. */
-  label?: string | null;
-  url?: string | null;
-  logo_url?: string | null;
-  sort_order: number;
-}
+export type TournamentSponsor = Schema<"tournament.TournamentSponsorRead">;
 
-export interface Tournament {
-  id: number;
-  created_at: Date;
-  updated_at: Date | null;
-  workspace_id: number;
-  name: string;
-  // Public-URL identity (`/tournaments/{slug}`); see lib/tournament/url.ts.
-  slug: string;
-  start_date: Date;
-  end_date: Date;
-  description: string | null;
-  /**
-   * Organizer-published regulations, Markdown. `null` means BOTH "nothing
-   * published" and "this read did not opt into the `rules` entity" — only the
-   * public tournament shell read (`getPublicOverview`) and the admin read ask
-   * for it, because a multi-page document has no business riding in every
-   * nested tournament of an encounter list.
-   */
-  rules: string | null;
-  challonge_id: number | null;
-  challonge_slug: string | null;
-  is_finished: boolean;
-  is_hidden: boolean;
-  status: TournamentStatus;
-  auto_transitions_enabled: boolean;
-  /**
-   * Posts registration/check-in/match-time announcements to the workspace's
-   * Discord notification channel.
-   */
-  discord_broadcasts_enabled: boolean;
-  /**
-   * Sends this tournament's personal notifications to players' Discord DMs.
-   * The in-app inbox gets them either way.
-   */
-  discord_dms_enabled: boolean;
-  /**
-   * Owner policy: an uploaded match log may become the official result of a
-   * game that has none yet. Off unless an organizer turned it on.
-   */
-  logs_official: boolean;
-  /**
-   * Seconds participants' POV streams run behind the match (0..900; the delay
-   * the rules require). Shifts the timestamps of their past broadcasts.
-   */
-  pov_stream_delay_s: number;
-
-  stages: StageSummary[];
-  participants_count: number | null;
-  registrations_count: number | null;
-  teams_count: number | null;
-  division_grid_version_id: number | null;
-  division_grid_version: DivisionGridVersion | null;
-  discipline: string;
-  /** Game identity provider resolved by the tournament's discipline. */
-  identity_provider: string;
-  /** Resolved shape. `null` when the read did not opt into the entity. */
-  roster_shape: RosterShape | null;
-  /**
-   * `true` while a draft session is in flight, i.e. while the write-path guard
-   * would reject a roster-shape change. `null` on reads that did not opt in.
-   */
-  roster_locked_by_draft: boolean | null;
-  /**
-   * Active external links (Discord, VODs, bracket, rules), already ordered by
-   * the backend. Optional rather than `| null`: the `links` entity is opt-in, so
-   * the key is ABSENT on every read that did not ask for it — including
-   * responses still sitting in a client cache from before this field existed.
-   */
-  links?: TournamentLink[];
-  /** Opt-in (`sponsors`), in organizer order; absent on a read that did not ask. */
-  sponsors?: TournamentSponsor[];
-  /** Opt-in (`prize_pool`); absent when there is none or the read did not ask. */
-  prize_pool?: PrizePool | null;
-  /**
-   * The registration, formation, stage and leaderboard nodes with their status and schedule. Opt-in (`flow_nodes`),
-   * absent on a read that did not ask; read through `nodesOfKind` (`lib/tournament/flow-nodes`).
-   */
-  flow_nodes?: TournamentFlowNode[];
-  /** Opt-in (`player_stats`) on list reads: the statistics page has a list of MVPs. */
-  has_player_stats?: boolean | null;
-  /** Wide banner for the tournament hero. Uploaded separately from the
-   * settings PATCH (see `adminService.uploadTournamentImage`). */
-  cover_image_url: string | null;
-  /** Square-ish mark shown beside the tournament name. */
-  logo_url: string | null;
-}
+export type Tournament = Narrow<Schema<"tournament.TournamentRead">, { stages: StageSummary[] }>;
 
 /** Which of a tournament's two images an upload/delete targets. */
 export type TournamentImageSlot = "cover" | "logo";
@@ -317,16 +111,10 @@ export type TournamentImageSlot = "cover" | "logo";
  * how many rows selecting it would yield rather than how many it yields now.
  * `total`/`live` ignore every filter — they are the unfiltered headline.
  */
-export interface TournamentFacets {
-  total: number;
-  /** Tournaments with a stage node `live`: "matches happening right now". */
-  live: number;
-  /** Tournaments with a registration node `open` or in `check_in`: the "Registration" chip. */
-  registration_open: number;
-  /** `live` tournaments that do more than sign players up: the "Live" chip. */
-  underway: number;
-  by_status: Record<TournamentStatus, number>;
-}
+export type TournamentFacets = Narrow<
+  Schema<"tournament.TournamentFacets">,
+  { by_status: Record<TournamentStatus, number> }
+>;
 
 // ─── Shared pick-ban vocabulary ─────────────────────────────────────────────
 
@@ -360,51 +148,12 @@ export type VetoUnavailableReason =
  * `progressive` is one shared map pool played a map at a time: each map is
  * picked after the previous game, and played maps drop out.
  */
-export type MapVetoMode = "pool" | "slots" | "progressive";
+export type MapVetoMode = Schema<"tournament.MapVetoMode">;
 
-export interface Standings {
-  id: number;
-  tournament_id: number;
-  team_id: number;
-  stage_id: number | null;
-  stage_item_id: number | null;
-  position: number;
-  overall_position: number;
-  matches: number;
-  win: number;
-  draw: number;
-  lose: number;
-  points: number;
-  /** The TRIMMED (median) Buchholz; `null` also marks a playoff row. */
-  buchholz: number | null;
-  /** Every opponent's points, nothing trimmed — a later, separate tiebreaker. */
-  full_buchholz: number | null;
-  /** Position of this row's tie-cluster head. Rows sharing a value were equal
-   *  on every configured tiebreaker; their order was assigned, not earned. */
-  tie_group: number | null;
-  /** The organizer pinned this row's `position`; it holds through any later
-   *  result or recalculation. A pinned row is never part of a `tie_group`. */
-  is_pinned: boolean;
-  /** A Swiss threshold's verdict, computed by the server (it counts byes, which
-   *  `win` does not); `null` = undecided or no threshold. Never derive it here. */
-  swiss_status: "qualified" | "eliminated" | null;
-  /** The Swiss rounds this team sat out, ascending; empty outside a Swiss stage. */
-  bye_rounds?: number[];
-  tb: number | null;
-  score_differential: number | null;
-  ranking_context: Record<string, string | number | null> | null;
-  tb_metrics: Record<string, number | null> | null;
-  /** Cumulative points by closed round for team Swiss with Progressive Score enabled. */
-  progressive_rounds?: Record<string, number> | null;
-  source_rule_profile: string | null;
-  tiebreak_order: string[] | null;
-
-  team: Team | null;
-  tournament: Tournament | null;
-  stage: Stage | null;
-  stage_item: StageItem | null;
-  matches_history: Encounter[];
-}
+export type Standings = Narrow<
+  Schema<"tournament.StandingRead">,
+  { team: Team | null; tournament: Tournament | null; stage: StageSummary | null; matches_history: EncounterSummary[] }
+>;
 
 /** The stats `GET /tournaments/{id}/player-stats` ranks: per-map averages over the tournament's logged maps. */
 export type TournamentPlayerStatKey =
@@ -425,29 +174,10 @@ export type TournamentPlayerContext = Pick<
 >;
 
 /** One player killing four or more different opponents of one round within 12 seconds. */
-export interface TournamentMoment {
-  match_id: number;
-  encounter_id: number;
-  /** The map's position in the series, from 1; `null` for a match bound to no game. */
-  map_index: number | null;
-  round: number;
-  /** Match time of the first kill, seconds. */
-  t: number;
-  /** From the first kill to the last. */
-  duration_s: number;
-  kills: number;
-  player: { user_id: number; display: PersonDisplay };
-  /** `id` is the tournament team; `null` for a seat without one (an individual Swiss lobby). */
-  team: { id: number | null; name: string };
-  opponent: { id: number | null; name: string };
-  character: CatalogEntityRef | null;
-  map: CatalogEntityRef;
-}
+export type TournamentMoment = Schema<"stats.TournamentMoment">;
 
 /** `GET /tournaments/{id}/moments`: best first. */
-export interface TournamentMomentsResponse {
-  moments: TournamentMoment[];
-}
+export type TournamentMomentsResponse = Schema<"stats.TournamentMoments">;
 
 /** `GET /tournaments/{id}/pick-ban/outcomes`: every public hero ban and every struck or chosen map. */
 export type PickBanOutcomesResponse = Schema<"tournament.TournamentPickBanOutcomes">;
@@ -457,7 +187,7 @@ export type PickBanOutcomesResponse = Schema<"tournament.TournamentPickBanOutcom
 // Mirrors backend `PickBanSession`/`PickBanEntry`/`PickBanSubmission` and the
 // state builder. Design + semantics: docs/plans/2026-09-28-pick-ban-constructor.md.
 
-export type PickBanKind = "map" | "hero";
+export type PickBanKind = Schema<"tournament.PickBanKind">;
 export type PickBanAction = "ban" | "pick" | "protect" | "side_pick";
 /** `assign` is a mix room's (spec §11.6): a captain gives each player one of the team's picked heroes. */
 export type PickBanStepAction = PickBanAction | "decider" | "assign";
@@ -581,12 +311,12 @@ export interface PickBanRulesetPhase {
   playable?: number[];
 }
 
-export interface PickBanRuleset {
+export type PickBanRuleset = {
   version: 2;
   timer_seconds: number | null;
   on_timeout: PickBanTimeoutPolicy;
   phases: PickBanRulesetPhase[];
-}
+};
 
 /** One step as the session resolved it for a concrete round (`resolved_sequence_json`). */
 export interface PickBanResolvedStep {
@@ -703,44 +433,20 @@ export interface PickBanSession {
  * score; `disputed` holds two claims that clash; `confirmed` carries the
  * accepted score, and only the admin correction command may change it.
  */
-export type EncounterGameState =
-  "planned" | "awaiting_result" | "disputed" | "confirmed" | "cancelled";
+export type EncounterGameState = Schema<"tournament.EncounterGameState">;
 
 /** Who put the accepted score on a game. A Match score is never one of them. */
 type GameResultSource = "captain_agreement" | "admin" | "admin_log";
-
-/**
- * One participation's accepted numbers and side in one game (`EncounterGameTeamRead`).
- * A game's lines are one per participation seated in it.
- */
-interface EncounterGameTeam {
-  encounter_team_id: number;
-  /** The game's raw score (map rounds); null for a game that has none. */
-  score: number | null;
-  placement: number | null;
-  /** The stage's own columns for this participation; an absent key reads 0. */
-  column_values: Record<string, number>;
-  /** Discipline side code; null when the discipline has no sides. */
-  starting_side: string | null;
-  replay_code: string | null;
-}
 
 /**
  * One position of the series, as the encounter's own result authority sees it.
  * `position` is 1-based in play order — a series may play the same map twice,
  * so the position, never `map_id`, is what identifies a game.
  */
-export interface EncounterGame {
-  id: number;
-  position: number;
-  map_id: number | null;
-  state: EncounterGameState;
-  result_source: GameResultSource | null;
-  result_version: number;
-  confirmed_at: string | null;
-  /** One line per participation seated in this game. */
-  teams: EncounterGameTeam[];
-}
+export type EncounterGame = Narrow<
+  Schema<"tournament.EncounterGameRead">,
+  { state: EncounterGameState; result_source: GameResultSource | null }
+>;
 
 /** One participation's numbers inside the room's game payload. */
 interface PickBanGameResult {
@@ -905,8 +611,7 @@ type PickBanFirstPickRule = "higher_seed";
  * `tournament.pickbanrotation` PG enum that also carries the
  * result-dependent rotations the elect_opener flow needs.
  */
-export type PickBanFirstBanRotation =
-  "fixed" | "alternate" | "result_winner_first" | "result_loser_first" | "result_loser_choice";
+export type PickBanFirstBanRotation = Schema<"tournament.FirstBanRotation">;
 
 /** One slot of a slot-mode `PickBanConfig`, as the admin CRUD serializer returns it. */
 interface PickBanConfigSlot {
@@ -933,18 +638,10 @@ export interface PickBanConfig {
   slots: PickBanConfigSlot[];
 }
 
-export interface PickBanConfigUpsertInput {
-  kind: PickBanKind;
-  stage_id?: number | null;
-  round?: number | null;
-  third_place?: boolean;
-  mode: MapVetoMode;
-  first_pick_rule?: PickBanFirstPickRule;
-  first_ban_rotation?: PickBanFirstBanRotation;
-  ruleset: PickBanRuleset;
-  item_ids?: number[];
-  slots?: { candidates: number[]; reserve_item_id?: number | null }[];
-}
+export type PickBanConfigUpsertInput = Narrow<
+  Schema<"tournament.PickBanConfigUpsert">,
+  { ruleset: PickBanRuleset }
+>;
 
 // ─── Constructor catalog / validation / preview ─────────────────────────────
 
@@ -1030,12 +727,7 @@ export interface PickBanRulesDocument {
 }
 
 /** One round the tournament plays: the scope a pre-game room opens at, and for how many maps. */
-export interface PickBanRound {
-  stage_id: number;
-  round: number;
-  third_place: boolean;
-  best_of: number;
-}
+export type PickBanRound = Required<Schema<"tournament.PickBanRoundInput">>;
 
 /** A side of an example or trial match by its slot: 1 is the higher seed. Also its `encounter_team_id` in the states. */
 export type PickBanTrialTeam = 1 | 2;
@@ -1059,23 +751,14 @@ export type PickBanTrialMove =
   | { type: "elect_opener"; kind: PickBanKind; first_team: PickBanTrialTeam }
   | { type: "result"; winner: PickBanTrialTeam };
 
-interface PickBanTrialInput {
-  round: PickBanRound;
-  /** Who wins each map of a played-out match; past the list the sides alternate, slot 1 first. */
-  winners: PickBanTrialTeam[];
-  /** The same seed and rules give the same example match. */
-  seed: number;
-  /** `null` plays the match out; a list stops at the first answer a captain owes. */
-  moves: PickBanTrialMove[] | null;
-}
-
-export interface PickBanRulesPreviewInput {
-  /** The whole draft, exactly as a save would send it. */
-  configs: PickBanConfigUpsertInput[];
-  /** The rounds to look for problems in. */
-  rounds: PickBanRound[];
-  trial: PickBanTrialInput | null;
-}
+export type PickBanRulesPreviewInput = Narrow<
+  Schema<"tournament.PickBanRulesPreviewInput">,
+  {
+    configs: PickBanConfigUpsertInput[];
+    rounds: PickBanRound[];
+    trial: Narrow<Schema<"tournament.PickBanTrialInput">, { round: PickBanRound }> | null;
+  }
+>;
 
 /**
  * Why a round's room would not open, or would stop midway.
@@ -1122,25 +805,15 @@ export interface PickBanRulesPreview {
 }
 
 /** The title odds: rows only while `live` or `finished`. */
-export type TournamentOdds = Omit<Schema<"tournament.TournamentOdds">, "state"> & {
-  state: "none" | "hidden" | "waiting" | "live" | "finished";
-};
+export type TournamentOdds = Schema<"tournament.TournamentOdds">;
 
 // ─── Predictions ────────────────────────────────────────────────────────────
 
 /** The podium prediction round of a tournament: its state, the viewer's own picks and, once theirs to see, the shares. */
-export type TournamentPredictions = Omit<
-  Schema<"tournament.TournamentPredictions">,
-  "state" | "second"
-> & {
-  state: "unavailable" | "open" | "closed" | "finished";
-  second: SecondPredictions | null;
-};
+export type TournamentPredictions = Schema<"tournament.TournamentPredictions">;
 
 /** The separate round between the group and the playoff, on the playoff's teams; `expected` until they are known. */
-export type SecondPredictions = Omit<Schema<"tournament.SecondPredictions">, "state"> & {
-  state: "expected" | "open" | "closed" | "finished";
-};
+export type SecondPredictions = Schema<"tournament.SecondPredictions">;
 
 export type TournamentPredictionRow = Schema<"tournament.TournamentPredictionRow">;
 

@@ -49,8 +49,6 @@ function match(id: number, home: number, away: number, time: number | null = 600
 function encounter(overrides: Partial<Encounter> = {}): Encounter {
   return {
     id: 10,
-    created_at: new Date(0),
-    updated_at: null,
     name: "A vs B",
     slot_count: 2,
     scoring_preset: "wins",

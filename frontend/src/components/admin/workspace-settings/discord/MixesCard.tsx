@@ -17,8 +17,7 @@ import { useDiscordChannels } from "@/hooks/useDiscordEntities";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type { DiscordVoicePermission } from "@/types/discord.types";
 import type {
-  WorkspaceBalancerConfig,
-  WorkspaceBalancerConfigUpsert
+  WorkspaceBalancerConfig
 } from "@/types/balancer-admin.types";
 import type { Workspace } from "@/types/workspace.types";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
@@ -40,14 +39,12 @@ function missingLabel(
     .join(", ");
 }
 
-type MixFields = Required<
-  Pick<
-    WorkspaceBalancerConfigUpsert,
-    | "mix_discord_channel_id"
-    | "mix_discord_channels"
-    | "mix_voice_category_id"
-    | "mix_general_voice_channel_ids"
-  >
+type MixFields = Pick<
+  WorkspaceBalancerConfig,
+  | "mix_discord_channel_id"
+  | "mix_discord_channels"
+  | "mix_voice_category_id"
+  | "mix_general_voice_channel_ids"
 >;
 
 /** The fields that differ from the stored config; their count is the save bar's summary. */

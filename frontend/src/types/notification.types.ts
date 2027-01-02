@@ -1,3 +1,5 @@
+import type { Narrow, Schema } from "@/types/api";
+
 /**
  * The inbox wire types (`GET /api/v1/notifications`, `GET /api/v1/announcements/active`).
  *
@@ -16,36 +18,19 @@ export interface AnnouncementLocaleText {
   body?: string | null;
 }
 
-export interface NotificationItem {
-  id: number;
-  audience: NotificationAudience;
-  kind: string;
-  /** Snapshot fields the kind's message interpolates. Shape varies by kind. */
-  payload: Record<string, unknown>;
-  workspace_id: number | null;
-  published_at: string;
-  expires_at: string | null;
-  /** Whether *this* viewer has a read mark on the row. "Read" means "dismissed". */
-  is_read: boolean;
-}
+export type NotificationItem = Narrow<
+  Schema<"app.NotificationItem">,
+  { audience: NotificationAudience }
+>;
 
-export interface NotificationInbox {
-  items: NotificationItem[];
-  unread_count: number;
-  /** `null` on the last page. Opaque: parsing it means depending on the sort key. */
-  next_cursor: string | null;
-}
+export type NotificationInbox = Narrow<
+  Schema<"app.NotificationInboxRead">,
+  { items: NotificationItem[] }
+>;
 
-export interface NotificationMarkReadResult {
-  marked: number;
-  unread_count: number;
-}
+export type NotificationMarkReadResult = Schema<"app.NotificationMarkReadResult">;
 
-export interface NotificationDeleteResult {
-  /** How many rows actually left this inbox. */
-  deleted: number;
-  unread_count: number;
-}
+export type NotificationDeleteResult = Schema<"app.NotificationDeleteResult">;
 
 /**
  * One row as the *operator* of the producing workspace sees it
@@ -57,23 +42,9 @@ export interface NotificationDeleteResult {
  * always the caller — and no `is_read`, which is a fact about a viewer this
  * screen does not have.
  */
-export interface NotificationAdminItem {
-  id: number;
-  kind: string;
-  payload: Record<string, unknown>;
-  recipient_auth_user_id: number | null;
-  /** The recipient's current username; `null` when the account is gone. */
-  recipient_username: string | null;
-  source_workspace_id: number | null;
-  published_at: string;
-  /** Set and in the past means retired: the row reaches no inbox any more. */
-  expires_at: string | null;
-}
+export type NotificationAdminItem = Schema<"app.NotificationAdminItem">;
 
-export interface NotificationRetireResult {
-  /** Rows that were live and now are not; a repeat call answers 0. */
-  retired: number;
-}
+export type NotificationRetireResult = Schema<"app.NotificationRetireResult">;
 
 /**
  * The operator write body (`POST /api/v1/admin/announcements`).
@@ -84,19 +55,9 @@ export interface NotificationRetireResult {
  * none either: a personal notification is written by the flow that causes it,
  * from a server-resolved recipient, never from a client-supplied id.
  */
-export interface AnnouncementCreateBody {
-  audience: Exclude<NotificationAudience, "user">;
-  /** Required for `workspace`, and rejected for `global`. */
-  workspace_id: number | null;
-  /** Only the locales an operator actually wrote in. */
-  locales: Partial<Record<string, AnnouncementLocaleText>>;
-  default_locale: string;
-  href: string | null;
-  /** `null` publishes now, and a future stamp schedules it. */
-  published_at: string | null;
-  /** `null` never expires. */
-  expires_at: string | null;
-}
+export type AnnouncementCreateBody = Required<
+  Narrow<Schema<"app.AnnouncementCreate">, { locales: Partial<Record<string, AnnouncementLocaleText>> }>
+>;
 
 /**
  * Delivery groups a personal notification kind belongs to — the opt-out
@@ -117,11 +78,7 @@ export type NotificationGroup =
   | "platform";
 
 /** One workspace of a group split per workspace, with its own effective switch. */
-export interface NotificationGroupWorkspace {
-  workspace_id: number;
-  name: string;
-  enabled: boolean;
-}
+export type NotificationGroupWorkspace = Schema<"app.NotificationInviteWorkspace">;
 
 /**
  * `GET/PUT /api/v1/notifications/preferences`.
@@ -136,54 +93,23 @@ export interface NotificationGroupWorkspace {
  * the reader asks, they are told of every registration that opens in a verified
  * community, in the bell and, while `invites` is on, by the bot.
  */
-export interface NotificationPreferences {
-  discord_dm: Record<NotificationGroup, boolean>;
-  discord_linked: boolean;
-  staff_workspaces: NotificationGroupWorkspace[];
-  invite_workspaces: NotificationGroupWorkspace[];
-  tournament_news: boolean;
-}
+export type NotificationPreferences = Schema<"app.NotificationPreferencesRead">;
 
 /** The write body. Partial: a switch sends its own group (or workspace) and nothing else. */
-export interface NotificationPreferencesUpdate {
-  discord_dm?: Partial<Record<NotificationGroup, boolean>>;
-  /** Keyed by workspace id. */
-  staff_workspaces?: Record<number, boolean>;
-  /** Keyed by workspace id. */
-  invite_workspaces?: Record<number, boolean>;
-  /** `true` also turns the `invites` group on. */
-  tournament_news?: boolean;
-}
+export type NotificationPreferencesUpdate = Schema<"app.NotificationPreferencesUpdate">;
 
 /**
  * `GET /api/v1/notifications/discord-dm`: whether Discord let the bot's last DM through. `checking`: one sent after a
  * refusal has not been answered yet.
  */
-export interface NotificationDiscordDm {
-  state: "ok" | "blocked" | "checking";
-  /** Beside `blocked`: a refused message is still worth sending, so there is something to check with. */
-  can_check: boolean;
-}
-
-/** One DM handed to the bot for an account (`notification_delivery`); sends only, never skips. */
-interface NotificationDeliveryItem {
-  id: number;
-  channel: string;
-  kind: string;
-  workspace_id: number | null;
-  notification_id: number | null;
-  created_at: string;
-}
+export type NotificationDiscordDm = Schema<"app.NotificationDiscordDmRead">;
 
 /**
  * `GET /api/v1/admin/auth-users/{id}/notifications` — another account's DM
  * switches (effective, like the self read), the badge its bell shows, and the
  * last ten DMs actually sent. The PUT sibling answers with the same shape.
  */
-export interface AdminUserNotifications extends NotificationPreferences {
-  unread_count: number;
-  recent_deliveries: NotificationDeliveryItem[];
-}
+export type AdminUserNotifications = Schema<"app.AdminUserNotificationsRead">;
 
 /**
  * `GET/PUT /api/v1/workspaces/{id}/notification-config`.
@@ -193,21 +119,9 @@ export interface AdminUserNotifications extends NotificationPreferences {
  * section), and `broadcastable_kinds` is the server's catalogue — the checkbox
  * list is rendered from it rather than from a client-side copy that would drift.
  */
-export interface NotificationWorkspaceConfig {
-  workspace_id: number;
-  discord_guild_id: string | null;
-  discord_channel_id: string | null;
-  /** Game code to its own channel; a game without a key posts to `discord_channel_id`. */
-  discord_channels: Record<string, string>;
-  locale: "ru" | "en";
-  broadcast_kinds: string[];
-  broadcastable_kinds: string[];
-}
+export type NotificationWorkspaceConfig = Narrow<
+  Schema<"app.NotificationWorkspaceConfigRead">,
+  { locale: "ru" | "en" }
+>;
 
-export interface NotificationWorkspaceConfigUpdate {
-  discord_channel_id: string | null;
-  /** The whole map; omitted, the server keeps the stored one. */
-  discord_channels?: Record<string, string>;
-  locale: "ru" | "en";
-  broadcast_kinds: string[];
-}
+export type NotificationWorkspaceConfigUpdate = Schema<"app.NotificationWorkspaceConfigUpdate">;

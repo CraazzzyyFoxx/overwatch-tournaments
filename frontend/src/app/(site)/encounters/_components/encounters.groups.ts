@@ -19,7 +19,9 @@ export interface TournamentEncounters {
 export function groupEncounters(encounters: readonly Encounter[]): TournamentEncounters[] {
   const tournaments = new Map<number, { tournament: Tournament; rounds: Map<string, Encounter[]> }>();
   for (const encounter of encounters) {
-    const entry = tournaments.get(encounter.tournament_id) ?? { tournament: encounter.tournament, rounds: new Map() };
+    const { tournament } = encounter;
+    if (!tournament) continue; // Every list grouped here asks for it.
+    const entry = tournaments.get(encounter.tournament_id) ?? { tournament, rounds: new Map() };
     tournaments.set(encounter.tournament_id, entry);
     const item = isEliminationStageType(encounter.stage?.stage_type) ? null : encounter.stage_item_id;
     const key = [encounter.stage_id, item, encounter.round, encounter.is_third_place ? "bronze" : ""].join(":");

@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { PerformanceV2, StandingsDistribution } from "@/types/analytics.types";
+import type { DivisionGridVersion } from "@/types/workspace.types";
 import type { TeamVM } from "@/disciplines/overwatch/analytics/useAnalyticsViewModel";
 import { useMasterDetailSelection } from "@/disciplines/overwatch/analytics/useMasterDetailSelection";
 
@@ -34,6 +35,8 @@ interface MasterDetailProps {
   distributionByTeam?: Map<number, StandingsDistribution>;
   /** The tournament's own role dictionary (its game's metadata), for player role names and glyphs. */
   ontology: RoleOntology;
+  /** The tournament's own division grid, which every division here is a number on. */
+  tournamentGrid: DivisionGridVersion | null;
 }
 
 type StandingsView = "list" | "table";
@@ -60,7 +63,8 @@ export default function MasterDetail({
   onModeChange,
   performanceByPlayer,
   distributionByTeam,
-  ontology
+  ontology,
+  tournamentGrid
 }: Readonly<MasterDetailProps>) {
   const t = useTranslations();
   // Desktop-first: the server render and the first client render agree on the common case.
@@ -98,6 +102,7 @@ export default function MasterDetail({
           performanceByPlayer={performanceByPlayer}
           distributionByTeam={distributionByTeam}
           ontology={ontology}
+          tournamentGrid={tournamentGrid}
           canReadV2={canReadV2}
           canSeeFlags={canSeeFlags}
           ended={ended}
@@ -129,6 +134,7 @@ export default function MasterDetail({
       team={team}
       distribution={canReadV2 ? distributionByTeam?.get(team.id) : undefined}
       ontology={ontology}
+      tournamentGrid={tournamentGrid}
       showGroup={showGroups}
       onSelectPlayer={(playerId) => selection.selectPlayer(team.id, playerId)}
     />
@@ -142,7 +148,7 @@ export default function MasterDetail({
         key={`player-${player.id}`}
         player={player}
         teamName={team.name}
-        tournamentGrid={team.tournament?.division_grid_version}
+        tournamentGrid={tournamentGrid}
         ontology={ontology}
         canReadV2={canReadV2}
       />

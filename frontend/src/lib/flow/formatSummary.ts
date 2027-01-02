@@ -47,7 +47,7 @@ export type FormatSummary = { intro: FormatIntro | null; steps: FormatStep[] };
 /** A step is done when all its stages are, current when it is the first one not done after play began. */
 function withProgress(
   steps: Omit<FormatStep, "state">[],
-  statuses: (readonly string[])[]
+  statuses: (readonly (string | null)[])[]
 ): FormatStep[] {
   const done = statuses.map((s) => s.length > 0 && s.every((x) => x === "completed"));
   const started = statuses.some((s) => s.some((x) => x === "completed" || x === "live"));
@@ -60,7 +60,7 @@ function withProgress(
 
 /** The fallback for a tournament without flow data: the stage waves (stages sharing an `order`) as plain steps. */
 export function summarizeStageWaves(
-  waves: readonly (readonly { id: number; name: string; status: string }[])[]
+  waves: readonly (readonly Pick<StageSummary, "id" | "name" | "status">[])[]
 ): FormatSummary {
   return {
     intro: null,

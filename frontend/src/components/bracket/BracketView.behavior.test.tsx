@@ -61,8 +61,6 @@ function seatsOf(
 function encounter(overrides: Partial<Encounter> = {}): Encounter {
   return {
     id: 1,
-    created_at: new Date(0),
-    updated_at: null,
     name: "Nova vs Void",
     slot_count: 2,
     round: 1,

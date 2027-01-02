@@ -200,7 +200,6 @@ interface Participant {
   id: number;
   name: string;
   canonical: string | null;
-  avatar: string | null;
 }
 
 /**
@@ -214,8 +213,7 @@ async function participants(tournament: Tournament, ids: number[]): Promise<Part
       found.set(player.user_id, {
         id: player.user_id,
         name: player.display.name,
-        canonical: player.display.canonical,
-        avatar: player.user?.avatar_url ?? null
+        canonical: player.display.canonical
       });
     }
   }
@@ -228,8 +226,7 @@ async function participants(tournament: Tournament, ids: number[]): Promise<Part
       found.set(entry.user_id, {
         id: entry.user_id,
         name: entry.display.name,
-        canonical: entry.display.canonical,
-        avatar: null
+        canonical: entry.display.canonical
       });
     }
   }
@@ -238,11 +235,10 @@ async function participants(tournament: Tournament, ids: number[]): Promise<Part
 
 async function face(player: Participant, size: number): Promise<string | null> {
   const user =
-    !player.avatar && player.canonical
+    player.canonical
       ? await orElse(`player ${player.id}`, readUser(getPlayerSlug(player.canonical)), null)
       : null;
-  const stored = player.avatar ?? user?.avatar_url;
-  return (stored ? await icon(stored, size) : null) ?? icon(`/avatar/${player.id % 10}.png`, size);
+  return (user?.avatar_url ? await icon(user.avatar_url, size) : null) ?? icon(`/avatar/${player.id % 10}.png`, size);
 }
 
 /**

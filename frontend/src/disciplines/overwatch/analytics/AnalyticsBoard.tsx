@@ -106,6 +106,7 @@ export default function AnalyticsBoard({
   tournamentId,
   workspaceId,
   metadata,
+  tournamentGrid,
   canReadV2,
   canUpdate,
   canSeeFlags,
@@ -273,6 +274,7 @@ export default function AnalyticsBoard({
         performanceByPlayer={performanceByPlayer}
         distributionByTeam={distributionByTeam}
         ontology={metadata}
+        tournamentGrid={tournamentGrid}
       />
     );
   };

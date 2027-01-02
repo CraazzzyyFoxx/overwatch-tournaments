@@ -55360,6 +55360,11 @@
           "default": null,
           "title": "Exclude Reason"
         },
+        "form_version_stale": {
+          "default": false,
+          "title": "Form Version Stale",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "integer"

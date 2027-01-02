@@ -1,7 +1,6 @@
 import { apiFetch } from "@/lib/api/fetch";
 import type { PaginatedResponse } from "@/types/pagination.types";
 import {
-  AchievementEvalMode,
   DivisionGridActivationReadiness,
   DivisionGridEntity,
   DivisionGridImportJob,
@@ -28,20 +27,10 @@ import type {
   DiscordGuildInfo,
   DiscordRolesResponse
 } from "@/types/discord.types";
+import type { Schema } from "@/types/api";
 import type { QuotaLimitsPayload, QuotaScope, QuotaUsage } from "@/types/auth.types";
 
-type DivisionGridTierInput = {
-  id?: number;
-  slug: string;
-  number: number;
-  name: string;
-  sort_order: number;
-  rank_min: number;
-  rank_max: number | null;
-  icon_url: string;
-  native_rank_min: number | null;
-  native_rank_max: number | null;
-};
+type DivisionGridTierInput = Omit<Schema<"tournament.DivisionGridTierWrite">, "id"> & { id?: number };
 export default class workspaceService {
   /**
    * `public` (default) is the home-page directory: hidden and `unverified`
@@ -106,51 +95,14 @@ export default class workspaceService {
     }).then((r) => r.json());
   }
 
-  static async create(data: {
-    slug: string;
-    name: string;
-    description?: string;
-    icon_url?: string;
-  }): Promise<Workspace> {
+  static async create(data: Schema<"app.WorkspaceCreate">): Promise<Workspace> {
     return apiFetch("/api/v1/workspaces", {
       method: "POST",
       body: data
     }).then((r) => r.json());
   }
 
-  static async update(
-    id: number,
-    data: {
-      name?: string;
-      description?: string;
-      tagline?: string | null;
-      about?: string | null;
-      discord_url?: string | null;
-      twitch_url?: string | null;
-      boosty_url?: string | null;
-      icon_url?: string | null;
-      is_active?: boolean;
-      is_hidden?: boolean;
-      branding_enabled?: boolean;
-      brand_primary?: string | null;
-      brand_secondary?: string | null;
-      brand_background?: string | null;
-      brand_surface?: string | null;
-      brand_accent?: string | null;
-      brand_foreground?: string | null;
-      brand_muted?: string | null;
-      brand_border?: string | null;
-      brand_ring?: string | null;
-      brand_destructive?: string | null;
-      subdomain?: string | null;
-      seo_title?: string | null;
-      seo_description?: string | null;
-      newcomer_scope?: "global" | "workspace";
-      achievement_eval_mode?: AchievementEvalMode;
-      /** Priority order; `[0]` is the workspace's default game. At least one, known codes only. */
-      disciplines_enabled?: string[];
-    }
-  ): Promise<Workspace> {
+  static async update(id: number, data: Schema<"app.WorkspaceUpdate">): Promise<Workspace> {
     return apiFetch(`/api/v1/workspaces/${id}`, {
       method: "PATCH",
       body: data

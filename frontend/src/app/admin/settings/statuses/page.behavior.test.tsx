@@ -79,8 +79,6 @@ function status(overrides: Partial<BalancerCustomStatus> & { slug: string }): Ba
     description: null,
     excludes_from_balancer: false,
     excludes_from_ready: false,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: null,
     ...overrides
   };
 }

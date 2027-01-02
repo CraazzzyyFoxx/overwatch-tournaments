@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/error";
 import type {
   CustomGame,
+  CustomGameListItem,
   CustomGameLobby,
   MixVoiceOptions,
   MixVoicePatch,
@@ -15,7 +16,7 @@ const ACTIVE: Record<string, true> = { draft: true, balanced: true };
 export type BusyVoice = { gameName: string; lobbyIndex: number };
 
 /** Team voices other open mixes of the workspace already picked; general voices are shared, never busy. */
-export function busyVoices(games: CustomGame[], currentGameId: number): Map<string, BusyVoice> {
+export function busyVoices(games: CustomGameListItem[], currentGameId: number): Map<string, BusyVoice> {
   const busy = new Map<string, BusyVoice>();
   for (const game of games) {
     if (game.id === currentGameId || ACTIVE[game.status] !== true) continue;

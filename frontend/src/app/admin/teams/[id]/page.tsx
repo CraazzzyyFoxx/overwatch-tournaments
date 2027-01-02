@@ -55,7 +55,7 @@ function buildCaptainOptions(team: AdminTeamDetail, offRosterLabel: (captain: Us
 
   // A captain inherited from before this rule existed may sit outside the roster.
   // Keep them selectable so the field shows who it actually is.
-  if (team.captain_id > 0 && !options.has(team.captain_id)) {
+  if (team.captain_id && !options.has(team.captain_id)) {
     options.set(team.captain_id, offRosterLabel(team.captain, team.captain_id));
   }
 
@@ -218,7 +218,7 @@ export default function AdminTeamWorkspacePage() {
             onSave={(name) => updateTeam.mutateAsync({ name })}
           />
         }
-        status={team.captain_id > 0 ? undefined : { label: t("noCaptain"), tone: "warning" }}
+        status={team.captain_id ? undefined : { label: t("noCaptain"), tone: "warning" }}
         meta={[
           team.tournament?.name ?? t("noTournament"),
           team.tournament ? (
@@ -267,7 +267,7 @@ export default function AdminTeamWorkspacePage() {
               {t("labels.captain")}
             </Label>
             <Select
-              value={team.captain_id > 0 ? String(team.captain_id) : ""}
+              value={team.captain_id ? String(team.captain_id) : ""}
               disabled={!canUpdateTeam || captainOptions.length === 0}
               onValueChange={(value) =>
                 updateTeam.mutate({ captain_id: Number.parseInt(value, 10) })

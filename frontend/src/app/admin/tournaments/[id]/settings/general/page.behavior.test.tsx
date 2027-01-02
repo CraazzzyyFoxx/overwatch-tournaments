@@ -78,13 +78,11 @@ vi.mock("next-intl", () => ({
 
 const TOURNAMENT: Tournament = {
   id: 64,
-  created_at: new Date("2026-01-01T00:00:00Z"),
-  updated_at: null,
   workspace_id: 1,
   name: "OWT 64",
   slug: "owt-64",
-  start_date: new Date("2026-04-18T00:00:00Z"),
-  end_date: new Date("2026-04-19T00:00:00Z"),
+  start_date: "2026-04-18T00:00:00Z",
+  end_date: "2026-04-19T00:00:00Z",
   description: null,
   challonge_id: null,
   challonge_slug: "owt-64",

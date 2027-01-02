@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/fetch";
+import type { Narrow, Schema } from "@/types/api";
 import type { MatchImport, MatchImportInput } from "@/types/encounter.types";
 import type {
   MapVetoMode,
@@ -18,41 +19,22 @@ import type {
   PickBanUndo
 } from "@/types/tournament.types";
 
-export interface PickBanActionInput {
-  /** The catalog item (a hero or map) — or, on a `side_pick` step, the zero-based index into `state.sides` (0 is valid). */
-  item_id: number;
-  action: PickBanAction;
-  /** Required on a step with a `target`: the opponent player the item is banned for. */
-  target_player_id?: number | null;
-  /** A mix's member pick: the player (`PickBanMember.id`) the hero is for -- yourself, or as captain a teammate. */
-  member_id?: number | null;
-}
+/** `item_id` is a catalog item (a hero or map) or, on a `side_pick` step, the zero-based index into `state.sides`. */
+export type PickBanActionInput = Narrow<
+  Schema<"tournament.PickBanActionInput">,
+  { action: PickBanAction }
+>;
 
-export interface PickBanSubmitInput {
-  /** Replaces the participation's whole draft for the current (blind) step. */
-  items: PickBanSubmissionItem[];
-  /** true = final; the step reveals once every acting participation locked. */
-  lock: boolean;
-}
+/** `items` replaces the participation's whole draft for the current (blind) step; `lock` is final. */
+export type PickBanSubmitInput = Required<Narrow<Schema<"tournament.PickBanSubmitInput">, { items: PickBanSubmissionItem[] }>>;
 
-interface ElectOpenerInput {
-  /** The participation (`EncounterTeam.id`) that opens the next round. */
-  first_team_id: number;
-}
+type ElectOpenerInput = Schema<"tournament.ElectOpenerInput">;
 
 /** One participation's numbers inside a game claim or an admin correction. */
-interface GameResultLineInput {
-  encounter_team_id: number;
-  score?: number | null;
-  placement?: number | null;
-  column_values?: Record<string, number>;
-}
+type GameResultLineInput = Schema<"tournament.AdminGameResultLineInput">;
 
-interface GameReportInput {
-  /** The `game.result_version` the claim is made against; a correction in between makes it stale (409). */
-  basis_version: number;
-  results: GameResultLineInput[];
-}
+/** `basis_version` is the `game.result_version` the claim is made against; a correction in between makes it stale (409). */
+type GameReportInput = Required<Schema<"tournament.GameClaimIn">>;
 
 interface GameReportResult {
   disputed: boolean;
