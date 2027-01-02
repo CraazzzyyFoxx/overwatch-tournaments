@@ -60,7 +60,7 @@ from shared.services.team_format import save_tournament_format  # noqa: E402
 from shared.testing import real_db_sessionmaker as _db_sessions  # noqa: E402
 from shared.testing.factories import registration_node  # noqa: E402
 from src.rpc import _helpers as rpc_helpers  # noqa: E402
-from src.rpc import public_rpc  # noqa: E402
+from src.rpc import public_rpc, registration_admin  # noqa: E402
 from src.schemas.registration import RegistrationSubmit  # noqa: E402
 from src.services.admission import AdmissionStage  # noqa: E402
 from src.services.registration import admission as admission_module  # noqa: E402
@@ -433,6 +433,34 @@ def test_two_writers_of_one_primary_handle_are_serialized() -> None:
     waited, status = _run(body)
     assert waited, "the second writer passed the existence check while the first's row was uncommitted"
     assert status == 409
+
+
+def test_every_team_read_names_its_registration_node() -> None:
+    """The client checks a team in, lists free agents and places a member at the node the team read names."""
+
+    async def body(Session: Any, session: Any, seeded: SimpleNamespace) -> tuple[int, dict[str, list[int]]]:
+        await _found_team(session, seeded, 0, "Node")
+        broker = CapturingBroker()
+        logger = SimpleNamespace(exception=lambda *a, **k: None)
+        public_rpc.register(broker, logger)
+        registration_admin.register(broker, logger)
+        query = {"registration_node_id": [str(seeded.node_id)]}
+        data = {"id": seeded.tournament_id, "tournament_id": seeded.tournament_id, "query": query}
+        readers = {
+            "captain": ("regteam_list_public", {"identity": make_identity(user_id=seeded.auth_user_ids[0])}),
+            "public": ("regteam_list_public", {}),
+            "admin": ("regteam_list", {"identity": make_identity(is_superuser=True)}),
+        }
+        seen = {}
+        with patch.object(rpc_helpers.db, "async_session_maker", Session):
+            for reader, (method, identity) in readers.items():
+                envelope = await broker.handlers[f"rpc.tournament.{method}"]({**data, **identity}, None)
+                assert envelope["ok"], envelope
+                seen[reader] = [item["registration_node_id"] for item in envelope["data"]["items"]]
+        return seeded.node_id, seen
+
+    node_id, seen = _run(body)
+    assert seen == {"captain": [node_id], "public": [node_id], "admin": [node_id]}
 
 
 def test_the_public_team_list_shows_invites_only_to_that_teams_staff() -> None:

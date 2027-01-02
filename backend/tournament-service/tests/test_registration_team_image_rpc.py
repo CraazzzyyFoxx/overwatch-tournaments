@@ -79,6 +79,7 @@ def _team_read(image_url: str | None) -> RegistrationTeamRead:
     return RegistrationTeamRead(
         id=TEAM_ID,
         tournament_id=TOURNAMENT_ID,
+        registration_node_id=5,
         name="Alpha",
         image_url=image_url,
         status="forming",
