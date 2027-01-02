@@ -991,6 +991,20 @@ class TournamentRecalculationStateRepository(BaseRepository[models.TournamentRec
         await session.execute(statement)
         return await session.scalar(self.select().where(state.tournament_id == tournament_id).with_for_update())
 
+    async def lock_if_free(
+        self, session: AsyncSession, tournament_id: int
+    ) -> models.TournamentRecalculationState | None:
+        """The state row locked ``FOR UPDATE``, or ``None`` while another transaction holds it.
+
+        Held, it keeps every change that moves the standings from committing: each one raises the generation in its own
+        transaction. Never waits, so it may be taken after any other lock: some of those changes (a Challonge import, a
+        node move) raise the generation first and lock more rows afterwards.
+        """
+        state = models.TournamentRecalculationState
+        return await session.scalar(
+            self.select().where(state.tournament_id == tournament_id).with_for_update(skip_locked=True)
+        )
+
     async def requested(self, session: AsyncSession, tournament_id: int, *, lock: bool = False) -> int | None:
         """The requested generation. ``lock``: whatever changes the tournament then waits to raise it, so nothing it
         changed is missed by what the caller writes in this transaction."""

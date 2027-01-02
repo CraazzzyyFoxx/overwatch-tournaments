@@ -114,16 +114,20 @@ async def _generate_individual_round(job: models.TournamentComputationJob) -> No
         current = await jobs_service.get_claimed_job(session, job.id, job.started_at)
         if current is None:
             return
-        # Tournament, then stage: the order of every other writer of a stage. Neither is waited for, as in the
-        # standings job. Both rows exist: deleting one takes this job with it.
+        # Tournament, then stage: the order of every other writer of a stage. Then the recalculation state, to the
+        # commit: a correction that would land between the checks below and the insert waits for the round instead.
+        # None of them is waited for, as in the standings job, so this cannot deadlock with a writer that holds the
+        # state and wants the stage. All three rows exist: deleting one takes this job with it, and the standings job
+        # that queued this one wrote the state.
         stage_lock = sa.select(models.Stage.id).where(models.Stage.id == stage_id)
         if (
             await _tournaments.lock_for_computation(session, current.tournament_id, skip_locked=True) is None
             or await session.scalar(stage_lock.with_for_update(key_share=True, skip_locked=True)) is None
+            or (state := await jobs_service.state_repo.lock_if_free(session, current.tournament_id)) is None
         ):
             await _requeue_contended_job(session, current)
             return
-        if await jobs_service.standings_due(session, current.tournament_id):
+        if state.requested_generation > state.completed_generation:
             # A result changed and the table does not say so yet, so the re-read below would find the old pool
             # "unchanged". The standings job needs the lock held here; once it has run, it queues the round anew.
             await jobs_service.request_followup_standings_job(session, current.tournament_id)
