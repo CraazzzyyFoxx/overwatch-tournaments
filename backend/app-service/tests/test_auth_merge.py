@@ -208,7 +208,9 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         self.session.add_all(
             [
                 models.NotificationPreference(
-                    auth_user_id=self.donor.id, discord_dm={"matches": False, "tournaments": False}
+                    auth_user_id=self.donor.id,
+                    discord_dm={"matches": False, "tournaments": False},
+                    tournament_news=True,
                 ),
                 models.NotificationPreference(
                     auth_user_id=self.survivor.id, discord_dm={"matches": True, "announcements": False}
@@ -218,6 +220,7 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         await self.session.flush()
         preview = await self.preview()
         self.assertGreaterEqual(len(preview.data_conflicts), 2)
+        self.assertFalse([conflict for conflict in preview.data_conflicts if "tournament_news" in conflict.key])
         with self.assertRaises(BaseAPIException):
             await self.apply(preview)
         policy = self.policy(conflict_choices={conflict.key: "source" for conflict in preview.data_conflicts})
@@ -234,12 +237,13 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
             .one()
         )
         self.assertEqual({"map": "incoming"}, view["filters_json"])
-        preferences = await self.session.scalar(
-            sa.select(models.NotificationPreference.discord_dm).where(
-                models.NotificationPreference.auth_user_id == self.survivor.id
-            )
+        preference = models.NotificationPreference
+        query = sa.select(preference.discord_dm, preference.tournament_news).where(
+            preference.auth_user_id == self.survivor.id
         )
-        self.assertEqual({"matches": False, "tournaments": False, "announcements": False}, preferences)
+        switches, tournament_news = (await self.session.execute(query)).one()
+        self.assertEqual({"matches": False, "tournaments": False, "announcements": False}, switches)
+        self.assertTrue(tournament_news, "asked for on the account that goes away")
 
     async def test_the_survivors_podium_prediction_wins_whole(self):
         """On a clash no pick of the donor's survives, not even on a place the survivor's prediction lost."""

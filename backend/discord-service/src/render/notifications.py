@@ -574,6 +574,12 @@ _PLAYOFF_PREDICTIONS = {
     ),
 }
 
+#: ``registration.invite`` for somebody who asked to hear of tournaments and never played in that community.
+_ASKED_FOR_NEWS = {
+    "ru": "-# Пишем вам, потому что вы просили сообщать о турнирах. Отключить можно в настройках уведомлений.",
+    "en": "-# You asked us to tell you about tournaments. You can turn this off in the notification settings.",
+}
+
 #: Link captions, one per destination. ``encounter.scheduled`` names its own
 #: three: the room the readers play in, and the public match page.
 _LINK_LABELS: dict[str, dict[str, str]] = {
@@ -1014,6 +1020,9 @@ def render_discord(
         heading = _NEXT_MATCH_HEADINGS[locale]
     if kind == "predictions.opened" and payload.get("playoff"):
         heading, sentence = _PLAYOFF_PREDICTIONS[locale]
+    asked = kind == "registration.invite" and payload.get("asked")
+    if asked:
+        detail_lines = (*detail_lines[:-1], _ASKED_FOR_NEWS[locale])
     if kind == "team_invite.answered":
         answer = str(payload.get("answer"))
         badge = _ANSWER_EMOJI.get(answer, badge)
@@ -1050,7 +1059,7 @@ def render_discord(
             onward.append(DiscordLinkButton(label=labels["calendar"], url=f"{base}{path}/calendar.ics", emoji="clock"))
         if kind in _FAVORITE_KINDS:
             onward += _favorite_links(payload, base, labels)
-        if kind == "registration.invite":
+        if kind == "registration.invite" and not asked:
             onward.append(
                 DiscordActionButton(
                     label=actions["notifications.mute_workspace"],

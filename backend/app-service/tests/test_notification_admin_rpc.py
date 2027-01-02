@@ -282,6 +282,17 @@ class NotificationAdminRpcTests(IsolatedAsyncioTestCase):
         self.assertEqual(retired["data"]["retired"], 1)
         self.assertIsNone(self.expires_at(personal))
 
+    async def test_who_asked_to_hear_of_tournaments_is_not_shown_to_the_community(self) -> None:
+        self.recipient()
+        invited = self.produced(kind="registration.invite")
+        asked = self.produced(kind="registration.invite", payload_json={"tournament_id": 3, "asked": True})
+
+        result = await self.listed(OWNER, kind="registration.invite")
+        retired = await self.retire(OWNER, ids=[asked])
+
+        self.assertEqual([item["id"] for item in result["data"]["results"]], [invited])
+        self.assertEqual(retired["data"]["retired"], 0)
+
     # -- retire ------------------------------------------------------------
 
     async def test_retiring_a_kind_expires_exactly_that_kind_and_audits_it(self) -> None:

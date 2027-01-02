@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
@@ -24,6 +25,8 @@ import encounterService from "@/services/encounter.service";
 import type { Encounter } from "@/types/encounter.types";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
+import { NewcomerPanel } from "./NewcomerPanel";
+
 const LAST = 4;
 const STEPS = 2;
 const CELL_CLASS =
@@ -37,12 +40,17 @@ const ENTITIES = ["tournament", "stage", "teams", "teams.players"];
 const urgency = ({ step }: ViewerNextStep) =>
   step?.kind === "checkIn" ? 0 : step?.kind === "match" ? 1 : 2;
 
-/** The reader's own line in the feed. A guest has none: the sidebar asks them to sign in. */
-export function MyPanel() {
+/**
+ * The reader's own line in the feed. A guest has none: the sidebar asks them to sign in. `leadId` is the tournament
+ * that opens the feed above it.
+ */
+export function MyPanel({ leadId }: Readonly<{ leadId: Promise<number | null> }>) {
   const { user, status } = useAuthProfile();
   if (status === "idle" || status === "loading")
     return <Skeleton className="h-36 w-full rounded-xl" />;
-  return user ? <MyMatches playerId={user.primaryLinkedPlayer?.playerId ?? null} /> : null;
+  return user ? (
+    <MyMatches playerId={user.primaryLinkedPlayer?.playerId ?? null} leadId={leadId} />
+  ) : null;
 }
 
 const mine = (status: "upcoming" | "completed", count: number) => () =>
@@ -63,11 +71,15 @@ const mine = (status: "upcoming" | "completed", count: number) => () =>
     )
     .then((page) => page.results);
 
-function MyMatches({ playerId }: Readonly<{ playerId: number | null }>) {
+function MyMatches({
+  playerId,
+  leadId
+}: Readonly<{ playerId: number | null; leadId: Promise<number | null> }>) {
   const t = useTranslations();
   const format = useFormatter();
-  const { data: active } = useActiveTournaments();
-  const steps = useNextSteps(active?.results ?? [])
+  const { data: active, isPending: activePending } = useActiveTournaments();
+  const checked = useNextSteps(active?.results ?? []);
+  const steps = checked
     .filter((item) => item.step !== null)
     .sort((left, right) => urgency(left) - urgency(right))
     .slice(0, STEPS);
@@ -95,6 +107,25 @@ function MyMatches({ playerId }: Readonly<{ playerId: number | null }>) {
 
   const day = (value: string) =>
     format.dateTime(new Date(value), { day: "numeric", month: "short" });
+  // Only answers count: a read that failed has not said "no matches", and the panel stays as it is.
+  if (next.data?.length === 0 && last.data?.length === 0 && steps.length === 0) {
+    if (activePending || checked.some((item) => item.reads === "pending"))
+      return <Skeleton className="h-36 w-full rounded-xl" />;
+    if (active && checked.every((item) => item.reads === "success"))
+      return (
+        <section aria-labelledby="home-mine-title">
+          <SectionHead
+            title={t("home.newcomer.title")}
+            titleId="home-mine-title"
+            aside={<Favourites />}
+          />
+          <Suspense fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+            <NewcomerPanel tournaments={active.results} leadId={leadId} />
+          </Suspense>
+        </section>
+      );
+  }
+
 
   return (
     <section aria-labelledby="home-mine-title">

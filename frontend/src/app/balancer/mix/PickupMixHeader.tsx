@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { CalendarClock, ChevronRight, LogIn, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { DeleteMixDialog } from "@/app/balancer/mix/_components/DeleteMixDialog";
-import { startText } from "@/app/balancer/mix/mix-activity";
+import { startText } from "@/lib/balancer/open-mixes";
 import { PICKUP_TERMINAL_STATUSES } from "@/app/balancer/mix/pickup-lineup";
 import { signupPostOf } from "@/app/balancer/mix/pickup-signup";
 import { InlineEditText } from "@/components/kit/InlineEditText";

@@ -1,7 +1,7 @@
 // Anak Tournaments — PostgreSQL schema dumped from SQLAlchemy metadata.
 // Open in VS Code (DBML extension) or paste into https://dbdiagram.io
 // Runtime mappings only, not a complete physical-database dump.
-// Tables: 198
+// Tables: 199
 
 Project anak_tournaments {
   database_type: "PostgreSQL"
@@ -810,6 +810,7 @@ Table balancer.user_config {
   user_id bigint [not null]
   config_json jsonb [not null, default: `{}`]
   points_per_win int
+  points_by_discipline jsonb [not null, default: `{}`]
   rating_mode VARCHAR(16) [not null, default: `points`]
   hero_ban_presets jsonb [not null, default: `{}`]
   formation_defaults jsonb [not null, default: `{}`]
@@ -1143,8 +1144,8 @@ Table encounter.game_claim {
   reporter_user_id bigint
   basis_version int [not null]
   indexes {
-    (id, game_id) [unique, name: "uq_game_claim_id_game"]
     (game_id, claimant_team_id) [unique, name: "uq_game_claim_claimant"]
+    (id, game_id) [unique, name: "uq_game_claim_id_game"]
   }
 }
 
@@ -1326,8 +1327,8 @@ Table encounter.team {
   score float [not null, default: 0]
   placement int
   indexes {
-    (id, encounter_id) [unique, name: "uq_team_id_encounter"]
     (id, encounter_id, active) [unique, name: "uq_team_id_encounter_active"]
+    (id, encounter_id) [unique, name: "uq_team_id_encounter"]
     (encounter_id, slot) [name: "ix_team_encounter_slot"]
     (team_id) [name: "ix_team_team_id"]
     (encounter_id, slot) [unique, name: "uq_team_active_slot"]
@@ -1464,6 +1465,8 @@ Table mix.custom_game {
   hero_pick_seconds int
   hero_free_order boolean [not null, default: false]
   hero_captains_only boolean [not null, default: false]
+  starts_at timestamptz
+  remind_at timestamptz
   indexes {
     (id, workspace_id, discipline) [unique, name: "uq_custom_game_owner_key"]
     (host_user_id) [name: "ix_mix_custom_game_host_user_id"]
@@ -1531,6 +1534,7 @@ Table mix.round_member {
   workspace_member_id bigint [pk]
   busy boolean [not null]
   rank_delta_applied int
+  rank_before int
   indexes {
     (workspace_member_id) [name: "ix_custom_game_round_member_workspace_member_id"]
   }
@@ -1850,8 +1854,8 @@ Table division_grid_tier {
   native_rank_max bigint
   canonical_number bigint
   indexes {
-    (version_id, sort_order) [unique]
     (version_id, slug) [unique]
+    (version_id, sort_order) [unique]
     (version_id) [name: "ix_division_grid_tier_version_id"]
   }
 }
@@ -1915,6 +1919,7 @@ Table notification {
 Table notification_preference {
   auth_user_id bigint [pk]
   discord_dm jsonb [not null, default: `'{}'`]
+  tournament_news boolean [not null, default: false]
   updated_at timestamptz [not null, default: `now()`]
 }
 
@@ -2389,8 +2394,8 @@ Table registration.identity {
   handle VARCHAR(255) [not null]
   handle_normalized VARCHAR(255) [not null]
   indexes {
-    (registration_id, provider, position) [unique, name: "uq_registration_identity_position"]
     (registration_id, provider, handle_normalized) [unique, name: "uq_registration_identity_handle"]
+    (registration_id, provider, position) [unique, name: "uq_registration_identity_position"]
     (provider, handle_normalized) [name: "ix_registration_identity_handle"]
     (registration_id) [name: "ix_registration_identity_registration_id"]
   }
@@ -2511,8 +2516,8 @@ Table registration.role_entity {
   entity_kind VARCHAR(16) [not null, default: `character`]
   priority int [not null]
   indexes {
-    (role_id, priority) [unique, name: "uq_reg_role_entity_role_priority"]
     (role_id, entity_id) [unique, name: "uq_reg_role_entity_role_entity"]
+    (role_id, priority) [unique, name: "uq_reg_role_entity_role_priority"]
     (role_id) [name: "ix_registration_role_entity_role_id"]
   }
 }
@@ -2655,8 +2660,8 @@ Table roster.team_format {
   substitute_max int [not null, default: 0]
   indexes {
     (tournament_id) [unique, name: "uq_team_format_tournament"]
-    (id, discipline) [unique, name: "uq_team_format_key"]
     (custom_game_id) [unique, name: "uq_team_format_custom_game"]
+    (id, discipline) [unique, name: "uq_team_format_key"]
     (workspace_id, discipline) [unique, name: "uq_team_format_workspace_default"]
   }
 }
@@ -2941,8 +2946,8 @@ Table stats.stat_def {
   sort_order int [not null, default: 0]
   slot smallint [not null]
   indexes {
-    (discipline, code) [unique, name: "uq_stat_def_code"]
     (discipline, slot) [unique, name: "uq_stat_def_slot"]
+    (discipline, code) [unique, name: "uq_stat_def_code"]
   }
 }
 
@@ -3209,8 +3214,8 @@ Table tournament.challonge_match_mapping {
   challonge_match_id int [not null]
   encounter_id bigint [not null]
   indexes {
-    (source_id, encounter_id) [unique, name: "uq_challonge_match_mapping_source_encounter"]
     (source_id, challonge_match_id) [unique, name: "uq_challonge_match_mapping_source_match"]
+    (source_id, encounter_id) [unique, name: "uq_challonge_match_mapping_source_encounter"]
     (encounter_id) [name: "ix_challonge_match_mapping_encounter"]
     (source_id) [name: "ix_challonge_match_mapping_source"]
   }
@@ -4176,8 +4181,8 @@ Ref: mix.bot_lobby.discipline > catalog.discipline.code
 Ref: mix.bot_lobby.created_by_user_id > auth.user.id [delete: set null]
 Ref: mix.co_host.custom_game_id > mix.custom_game.id [delete: cascade]
 Ref: mix.co_host.user_id > auth.user.id [delete: cascade]
-Ref: mix.custom_game.workspace_id > workspace.id [delete: cascade]
 Ref: mix.custom_game.workspace_id > encounter.scoring_rule.workspace_id
+Ref: mix.custom_game.workspace_id > workspace.id [delete: cascade]
 Ref: mix.custom_game.host_user_id > auth.user.id [delete: set null]
 Ref: mix.custom_game.discipline > catalog.discipline.code
 Ref: mix.custom_game.scoring_rule_id > encounter.scoring_rule.id
@@ -4300,9 +4305,9 @@ Ref: roster.format_role_rule.role_id > catalog.role.id
 Ref: roster.team_format.workspace_id > tournament.tournament.workspace_id [delete: cascade]
 Ref: roster.team_format.workspace_id > mix.custom_game.workspace_id [delete: cascade]
 Ref: roster.team_format.workspace_id > workspace.id [delete: cascade]
-Ref: roster.team_format.discipline > tournament.tournament.discipline [delete: cascade]
 Ref: roster.team_format.discipline > mix.custom_game.discipline [delete: cascade]
 Ref: roster.team_format.discipline > catalog.discipline.code
+Ref: roster.team_format.discipline > tournament.tournament.discipline [delete: cascade]
 Ref: roster.team_format.tournament_id > tournament.tournament.id [delete: cascade]
 Ref: roster.team_format.custom_game_id > mix.custom_game.id [delete: cascade]
 Ref: roster.team_format_dimension.team_format_id > roster.team_format.id [delete: cascade]
@@ -4310,10 +4315,10 @@ Ref: roster.team_format_dimension.discipline > roster.team_format.discipline [de
 Ref: roster.team_format_dimension.discipline > catalog.role_dimension.discipline
 Ref: roster.team_format_dimension.dimension_id > catalog.role_dimension.id
 Ref: stats.discord_channel.tournament_id > tournament.tournament.id [delete: cascade]
+Ref: stats.event.match_id > stats.match_player.match_id
 Ref: stats.event.match_id > stats.match_team.match_id
 Ref: stats.event.match_id > stats.match.id [delete: cascade]
 Ref: stats.event.match_id > stats.match_team.match_id
-Ref: stats.event.match_id > stats.match_player.match_id
 Ref: stats.event.match_id > stats.match_player.match_id
 Ref: stats.event.type_id > stats.event_type.id
 Ref: stats.event.actor_member_id > stats.match_player.workspace_member_id

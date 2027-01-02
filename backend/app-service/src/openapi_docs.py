@@ -495,7 +495,9 @@ DOCS: dict[str, dict] = {
             " `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own"
             " effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the"
             " caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the"
-            " caller played in during the last 365 days, plus the ones they switched off."
+            " caller played in during the last 365 days, plus the ones they switched off. `tournament_news` is off until"
+            " the caller asks: then they are told of every registration that opens in a verified community, in the bell"
+            " and, while the `invites` group is on, in Discord."
         ),
     },
     "rpc.app.notification_preferences_update": {
@@ -505,8 +507,10 @@ DOCS: dict[str, dict] = {
             " partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert"
             " the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the"
             " same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace"
-            " that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the"
-            " read. In-app notifications are not switchable — this only governs delivery to Discord."
+            " that exists; an unknown one is a 422 `workspace_not_found`. `tournament_news: true` also switches the"
+            " `invites` group on, unless the same edit names it. Answers with the same effective shape as the read."
+            " `tournament_news` decides whether a notification is written at all; every other switch only governs its"
+            " copy in Discord."
         ),
     },
     "rpc.app.notification_discord_dm_get": {
@@ -556,7 +560,7 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by"
             " the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults"
-            " filled in, whether a Discord account"
+            " filled in, whether they asked to hear of tournaments (`tournament_news`), whether a Discord account"
             " is connected at all, the unread count that account's own bell shows (same audience rules as their inbox,"
             " not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first,"
             " each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it)."

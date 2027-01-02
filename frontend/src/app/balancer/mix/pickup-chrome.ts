@@ -1,10 +1,4 @@
-import type { MixLobbyState, MixListFilter } from "@/services/custom-game.service";
-
-/**
- * Every open mix of a workspace in one page: the directory's "now" block and the mix page's voice panel read the
- * same cache entry. Open mixes are few (each one has a host running it), so one page of the ceiling covers them.
- */
-export const OPEN_MIXES: MixListFilter = { status: "open", limit: 100 };
+import type { MixLobbyState } from "@/services/custom-game.service";
 
 /** How many lobbies one mix may run at once -- the server's own CHECK ceiling. */
 export const MAX_LOBBIES = 6;

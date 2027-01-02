@@ -100,6 +100,7 @@ def register(broker: Any, logger: Any) -> None:
                 discord_dm=body.discord_dm.model_dump(exclude_none=True),
                 staff_workspaces=body.staff_workspaces,
                 invite_workspaces=body.invite_workspaces,
+                tournament_news=body.tournament_news,
             )
 
         return await c.envelope(logger, "notifications.admin_user_preferences_update", op, session_factory=_SF)

@@ -239,7 +239,7 @@ async def active_announcements(session: Any, *, auth_user_id: int | None = None)
 
 
 async def preferences(session: Any, *, auth_user_id: int) -> schemas.NotificationPreferencesRead:
-    """This caller's Discord-DM switches, with the defaults filled in.
+    """This caller's notification switches, with the defaults filled in.
 
     ``discord_linked`` rides along because the switches are inert without a
     connected account: a settings page that offers three toggles and delivers
@@ -248,7 +248,7 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
     invite can come from (played there in the last year) or was switched off,
     each with its own switch.
     """
-    stored = await preference_repository.stored_discord_dm(session, auth_user_id)
+    stored, tournament_news = await preference_repository.stored(session, auth_user_id)
     linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
     staff = await recipient_repository.staff_workspaces(session, auth_user_id, *STAFF_PERMISSION)
     switches = stored.get(INVITE_WORKSPACES_KEY)
@@ -273,6 +273,7 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
             )
             for workspace_id, name in inviting
         ],
+        tournament_news=tournament_news,
     )
 
 
@@ -283,6 +284,7 @@ async def update_preferences(
     discord_dm: dict[str, bool],
     staff_workspaces: Mapping[int, bool] | None = None,
     invite_workspaces: Mapping[int, bool] | None = None,
+    tournament_news: bool | None = None,
 ) -> schemas.NotificationPreferencesRead:
     """Merge a partial edit into the stored switches and answer with the effect.
 
@@ -293,8 +295,10 @@ async def update_preferences(
     for workspaces the account is staff in: anything else would be a stored
     key that never does anything. An invite switch takes any workspace that
     exists: the button under an old invite works after the year is over.
+
+    Asking for ``tournament_news`` also turns the ``invites`` DMs back on: they carry it, and the newest wish wins.
     """
-    changes: dict[str, Any] = dict(discord_dm)
+    changes: dict[str, Any] = {"invites": True, **discord_dm} if tournament_news else dict(discord_dm)
     if staff_workspaces:
         staff = {
             workspace_id
@@ -323,7 +327,9 @@ async def update_preferences(
         changes[INVITE_WORKSPACES_KEY] = {
             str(workspace_id): enabled for workspace_id, enabled in invite_workspaces.items()
         }
-    await preference_repository.merge_discord_dm(session, auth_user_id=auth_user_id, changes=changes)
+    await preference_repository.merge_discord_dm(
+        session, auth_user_id=auth_user_id, changes=changes, tournament_news=tournament_news
+    )
     await session.commit()
     return await preferences(session, auth_user_id=auth_user_id)
 
@@ -460,6 +466,7 @@ async def _admin_summary(session: Any, *, auth_user_id: int) -> schemas.AdminUse
         discord_linked=prefs.discord_linked,
         staff_workspaces=prefs.staff_workspaces,
         invite_workspaces=prefs.invite_workspaces,
+        tournament_news=prefs.tournament_news,
         unread_count=unread,
         # ``effective_status`` rather than the stored one: a DM the broker
         # dropped reads ``lost``, which is exactly the diagnosis the inspector
@@ -495,8 +502,9 @@ async def admin_update_user_preferences(
     discord_dm: dict[str, bool],
     staff_workspaces: Mapping[int, bool] | None = None,
     invite_workspaces: Mapping[int, bool] | None = None,
+    tournament_news: bool | None = None,
 ) -> schemas.AdminUserNotificationsRead:
-    """Flip another account's DM switches on their behalf, then answer as the read.
+    """Flip another account's switches on their behalf, then answer as the read.
 
     Same partial-merge semantics as the self-service write it delegates to --
     an operator fixing one group must not silently re-assert the other two from
@@ -510,5 +518,6 @@ async def admin_update_user_preferences(
         discord_dm=discord_dm,
         staff_workspaces=staff_workspaces,
         invite_workspaces=invite_workspaces,
+        tournament_news=tournament_news,
     )
     return await _admin_summary(session, auth_user_id=auth_user_id)

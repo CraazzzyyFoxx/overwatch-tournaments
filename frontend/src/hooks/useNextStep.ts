@@ -29,6 +29,8 @@ export interface ViewerNextStep {
   /** The registration node the step's check-in and withdrawal act on. */
   node: TournamentFlowNode | null;
   step: NextStep | null;
+  /** How far the reads behind `step` are: a `null` step means "nothing to do" only once all of them answered. */
+  reads: "pending" | "error" | "success";
 }
 
 /** The viewer's own series here, rosters included. Under `encounters`, so a result refreshes it with the bracket. */
@@ -67,17 +69,17 @@ export function useNextSteps(tournaments: readonly Tournament[]): ViewerNextStep
   // Null through hydration, like the viewer: neither is known to the server.
   const now = useMinuteClock();
 
-  const nodes = useViewerRegistrationNodes(tournaments);
+  const bound = useViewerRegistrationNodes(tournaments);
 
   const registrations = useQueries({
     queries: tournaments.map((tournament, index) => ({
-      ...tournamentMyRegistrationQueryOptions(tournament, nodes[index]),
+      ...tournamentMyRegistrationQueryOptions(tournament, bound[index].node),
       enabled: viewer !== null
     }))
   });
 
   const entries = tournaments.map((tournament, index) => {
-    const node = nodes[index];
+    const { node } = bound[index];
     // The cache can outlive a sign-out; a guest has no entry whatever it holds.
     const registration = viewer ? (registrations[index]?.data ?? null) : null;
     const formed = node !== null && areTeamsFormed(tournament, node);
@@ -137,9 +139,21 @@ export function useNextSteps(tournaments: readonly Tournament[]): ViewerNextStep
       const teams = teamReads[index]?.data?.results;
       team = teams && teamOf(teams, entry.viewerIds);
     }
+    // Only what is really asked: before any intake opens there is no node, and its read is skipped for good.
+    const unanswered = [
+      ...bound[index].probes,
+      ...(node ? [registrations[index]] : []),
+      ...(entry.hasSeries ? [seriesReads[index]] : []),
+      ...(readsTeams(entry) ? [teamReads[index]] : [])
+    ].filter((read) => read?.data === undefined);
     return {
       tournament,
       node,
+      reads: unanswered.some((read) => read?.isError)
+        ? "error"
+        : now === null || unanswered.length > 0
+          ? "pending"
+          : "success",
       step:
         now === null
           ? null
