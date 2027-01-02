@@ -34,9 +34,12 @@ class TurningPoint:
 
 def closed(points: Sequence[OddsPoint], champion_id: int, results: Sequence[Result]) -> list[OddsPoint]:
     """``points`` up to the champion's certain title. ``results``: those no point counts, as the worker stops at the
-    finish."""
+    finish. Without any, the end takes the place of a change no series made."""
     title = dict.fromkeys(points[-1].title, 0.0) | {str(champion_id): 1.0}
-    return [*points] if points[-1].title == title else [*points, OddsPoint(title, results)]
+    if points[-1].title == title:
+        return [*points]
+    replaces = not results and len(points) > 1 and not points[-1].results
+    return [*(points[:-1] if replaces else points), OddsPoint(title, results)]
 
 
 def turning_point(points: Sequence[OddsPoint]) -> TurningPoint | None:

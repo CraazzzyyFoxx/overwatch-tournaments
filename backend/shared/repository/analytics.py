@@ -293,7 +293,7 @@ class AnalyticsTournamentOddsRepository:
         stored = await self.steps(session, tournament_id)
         standing = standing_steps(stored, results)
         fresh = uncounted(standing, results)
-        if not fresh and standing and not standing[-1].results:
+        if not fresh and standing and not standing[-1].results and standing[-1].title != title:
             standing.pop()
         if len(standing) < len(stored):
             await session.execute(

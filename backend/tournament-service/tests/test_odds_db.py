@@ -262,7 +262,13 @@ class OddsTests(GroupCase):
         self.assertEqual({None}, {team["title_start"] for team in body["teams"]})
         self.assertEqual((last, 0.2), (body["turning_point"]["encounter_id"], body["turning_point"]["before"]))
 
-        # A correction that leaves no step leaves nothing to show.
+        # One point is no line, and there is nothing else to show.
+        await self.finish({0: 1, 1: 1, 2: 3, 3: 4})
+        self.assertEqual("none", await self.state())
+        await self.finish({0: 2, 1: 1, 2: 3, 3: 4})
+        self.assertEqual("finished", await self.state())
+
+        # Nor after a correction that leaves no step.
         await self.change(
             sa.update(models.EncounterTeam).where(models.EncounterTeam.encounter_id == group[0]).values(score=5)
         )
