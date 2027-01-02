@@ -440,6 +440,31 @@ class UserMergeService:
                 .order_by(models.User.id)
                 .with_for_update()
             )
+            # The source's logs and matches before the members, as an ingest and a delete take them. Held, no match can
+            # lose an observation between the two counts below but by this merge.
+            await session.execute(
+                select(models.IngestJob.id)
+                .where(models.IngestJob.uploader_user_id == request.source_user_id)
+                .order_by(models.IngestJob.id)
+                .with_for_update()
+            )
+            matches = (
+                await session.scalars(
+                    select(models.StatsMatch.id)
+                    .where(
+                        models.StatsMatch.id.in_(
+                            select(models.StatsMatchPlayer.match_id)
+                            .join(
+                                models.WorkspaceMember,
+                                models.WorkspaceMember.id == models.StatsMatchPlayer.workspace_member_id,
+                            )
+                            .where(models.WorkspaceMember.player_id == request.source_user_id)
+                        )
+                    )
+                    .order_by(models.StatsMatch.id)
+                    .with_for_update()
+                )
+            ).all()
             await session.execute(
                 select(models.WorkspaceMember.id)
                 .where(
@@ -521,7 +546,7 @@ class UserMergeService:
                     operator_auth_user_id=operator_auth_user_id,
                 )
 
-            observed = await self._count_observations(session, (context.source.id, context.target.id))
+            observed = await self._count_observations(session, matches, (context.source.id, context.target.id))
             identity_result_raw = await self.apply_identity_selection(
                 session, context.source, context.target, request.identity_selection
             )
@@ -576,7 +601,7 @@ class UserMergeService:
             context.target.sessions_visible &= context.source.sessions_visible
             context.target.stream_visible &= context.source.stream_visible
             await session.flush()
-            if (kept := await self._count_observations(session, (context.target.id,))) != observed:
+            if (kept := await self._count_observations(session, matches, (context.target.id,))) != observed:
                 raise RuntimeError(f"player merge changed the observed statistics: {observed} became {kept}")
 
             snapshot = preview.model_dump(mode="json")
@@ -988,28 +1013,27 @@ class UserMergeService:
         )
         return [dict(row) for row in rows.mappings()]
 
-    async def _count_observations(self, session: AsyncSession, player_ids: tuple[int, ...]) -> tuple[int, ...]:
-        """Observed matches, their stat lines and the events these players act in or suffer."""
-        player, event = models.StatsMatchPlayer, models.StatsEvent
+    async def _count_observations(
+        self, session: AsyncSession, match_ids: Sequence[int], player_ids: tuple[int, ...]
+    ) -> tuple[int, ...]:
+        """How often these matches observe these players: as a participant, in their stat lines and in the events they
+        act in or suffer."""
+        event = models.StatsEvent
         members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id.in_(player_ids))
-        lines = (
-            select(func.count())
-            .select_from(player)
-            .join(
-                line,
-                sa.and_(line.match_id == player.match_id, line.workspace_member_id == player.workspace_member_id),
-            )
-            .where(player.workspace_member_id.in_(members))
-            for line in (models.StatsMatchLine, models.StatsRoundLine)
-        )
         row = await session.execute(
             select(
-                select(func.count()).where(player.workspace_member_id.in_(members)).scalar_subquery(),
-                *(line.scalar_subquery() for line in lines),
                 *(
-                    select(func.count()).where(side.in_(members)).scalar_subquery()
-                    for side in (event.actor_member_id, event.target_member_id)
-                ),
+                    select(func.count())
+                    .where(column.class_.match_id.in_(match_ids), column.in_(members))
+                    .scalar_subquery()
+                    for column in (
+                        models.StatsMatchPlayer.workspace_member_id,
+                        models.StatsMatchLine.workspace_member_id,
+                        models.StatsRoundLine.workspace_member_id,
+                        event.actor_member_id,
+                        event.target_member_id,
+                    )
+                )
             )
         )
         return tuple(row.one())

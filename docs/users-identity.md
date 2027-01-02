@@ -750,7 +750,7 @@ Two registrations or two tags for the same `player_id` in the same workspace con
 - The survivor keeps their own community nickname and takes the source's when they have none. An admitted source member makes the survivor's removed or observation-only row a real membership.
 - Native observations use workspace-member identities, not legacy statistics/kill-feed user columns.
 - Before mutation, overlapping `stats.match_player` history is reported in preview and refused with HTTP 409 `stats_member_history_conflict`; facts are never summed or deduplicated. Disjoint history inserts target match-player rows, repoints facts and both event endpoints, then removes source match-player rows, preserving historical handles, roles, teams and values.
-- The observed matches, stat lines and events of both players are counted before the move and on the survivor after it; a different count rolls the merge back.
+- The source's observed matches are locked, and both players' observations in them (participants, stat lines, events) are counted before the move and on the survivor after it; a different count rolls the merge back. The survivor's other matches are no part of that count.
 - `UserMergeAudit.preview_snapshot_json` keeps both players as they were and, in `members`, which member each of the source's became (itself where the survivor had none).
 
 Both profiles may have an auth account. The superuser previews an explicit `auth_policy`:
