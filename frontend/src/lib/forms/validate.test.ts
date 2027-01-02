@@ -100,15 +100,29 @@ describe("validateAnswer — patterns", () => {
     expect(validateAnswer(rules, "Bad Name!", t)).toBe("Discord handles have no spaces.");
   });
 
-  it("uses an explicit regex instead of the default", () => {
+  it("applies an explicit regex on top of the account's own format", () => {
     const rules = field({
       key: "identity_discord",
       kind: "builtin",
       validation: { regex: String.raw`^[a-z]{3}$` },
     });
     expect(validateAnswer(rules, "abc", t)).toBeNull();
-    // Passes the DEFAULT discord pattern, so only the override can reject it.
+    // Passes the DEFAULT discord pattern, so only the organizer's can reject it.
     expect(validateAnswer(rules, "abcd", t)).toBe("invalid_format");
+
+    const loose = field({
+      key: "identity_discord",
+      kind: "builtin",
+      validation: { regex: ".*", error_message: "Team accounts only" },
+    });
+    expect(validateAnswer(loose, "abcd", t)).toBeNull();
+    // Meets the organizer's regex, so their message would explain nothing.
+    expect(validateAnswer(loose, "Bad Name!", t)).toBe("invalid_format");
+  });
+
+  it("replaces the default of a link with an explicit regex", () => {
+    const site = field({ key: "site", kind: "url", validation: { regex: String.raw`example\.org/.+` } });
+    expect(validateAnswer(site, "example.org/me", t)).toBeNull();
   });
 
   it("stays silent when the stored regex cannot compile", () => {

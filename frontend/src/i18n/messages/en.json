@@ -9220,7 +9220,7 @@
       "options": "Options (one per line)",
       "optionsPlaceholder": "Option A\nOption B\nOption C",
       "regex": "Regex pattern",
-      "regexHint": "Leave empty to use the server's default for this question.",
+      "regexHint": "Leave empty to use the server's default for this question. On an account question the pattern adds to the account's own format.",
       "errorMessage": "Error message",
       "visibleWhen": "Show only when",
       "visibleWhenAlways": "Always shown",
