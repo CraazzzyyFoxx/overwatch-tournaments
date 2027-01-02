@@ -79,6 +79,7 @@ def serialize_registration(
     admission: AdmissionRead | None = None,
     profiles_open: bool | None = None,
     subscription_outcome: str | None = None,
+    current_form_version_id: int | None = None,
     roster: PlayerRoster | None = None,
     submitted_late: bool = False,
     tournament_history: list[TournamentHistoryEntry] | None = None,
@@ -145,6 +146,9 @@ def serialize_registration(
         admission=admission if admission is not None else AdmissionRead.unknown(),
         profiles_open=profiles_open,
         subscription_outcome=subscription_outcome,
+        form_version_stale=(
+            current_form_version_id is not None and registration.form_version_id != current_form_version_id
+        ),
         best_rank=roster.best_rank if roster is not None else None,
         roles=[
             serialize_registration_role(

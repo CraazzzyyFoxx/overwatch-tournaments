@@ -73,10 +73,7 @@ def test_a_role_the_engine_did_not_rate_is_reported_unplayable() -> None:
     assert out.is_declared_active is True
 
 
-def test_single_role_registration_is_not_flex() -> None:
-    """Flex needs MORE than one role, every one primary. The admin table used to
-    call every single-role registration flex (its predicate had no ``len > 1``),
-    and the roster's ``is_full_flex`` is now the one answer when there is one."""
+def _registration_and_entry(**fields):
     registration = models.Registration(
         id=1,
         tournament_id=7,
@@ -90,6 +87,7 @@ def test_single_role_registration_is_not_flex() -> None:
             )
         ],
         stream_pov=False,
+        **fields,
         roles=[_role_model("tank", 500)],
     )
     entry = models.RegistrationEntry(
@@ -100,6 +98,14 @@ def test_single_role_registration_is_not_flex() -> None:
         # Server-side defaults are not applied to a transient instance.
         checked_in=False,
     )
+    return registration, entry
+
+
+def test_single_role_registration_is_not_flex() -> None:
+    """Flex needs MORE than one role, every one primary. The admin table used to
+    call every single-role registration flex (its predicate had no ``len > 1``),
+    and the roster's ``is_full_flex`` is now the one answer when there is one."""
+    registration, entry = _registration_and_entry()
     roster = PlayerRoster(
         registration_id=1,
         identity=PlayerIdentityRead(provider="battlenet", handle="Player#1234"),
@@ -121,3 +127,16 @@ def test_single_role_registration_is_not_flex() -> None:
     assert (
         serializers.serialize_registration(registration, entry, workspace_id=1, provider="battlenet").is_flex is False
     )
+
+
+def test_answers_to_an_older_form_version_are_marked_stale() -> None:
+    def stale(answered: int | None, current: int | None) -> bool:
+        registration, entry = _registration_and_entry(form_version_id=answered)
+        return serializers.serialize_registration(
+            registration, entry, workspace_id=1, provider="battlenet", current_form_version_id=current
+        ).form_version_stale
+
+    assert stale(3, 4) is True
+    assert stale(4, 4) is False
+    # A read that does not name the current version claims nothing.
+    assert stale(3, None) is False

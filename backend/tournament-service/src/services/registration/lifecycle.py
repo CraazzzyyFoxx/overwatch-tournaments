@@ -282,6 +282,7 @@ class RegistrationLifecycleService:
                     admission=chips.admission,
                     profiles_open=chips.profiles_open,
                     subscription_outcome=chips.subscription_outcome,
+                    current_form_version_id=form.current_version_id if form is not None else None,
                     roster=rosters.get(registration.id),
                     submitted_late=submitted_late(entry, schedule),
                     tournament_history=history_map.get(registration.id),
