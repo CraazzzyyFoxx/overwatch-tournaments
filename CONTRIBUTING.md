@@ -85,6 +85,11 @@ One Alembic project, `backend/migrations/`, over one database shared by every se
    [`docs/database_erd.md`](./docs/database_erd.md) come from `Base.metadata`; the prose
    around them does not. CI fails if the two disagree.
 
+**A migration waits at most 5 s for a lock.** `migrations/env.py` sets `lock_timeout = '5s'` on every
+migration transaction: an `ALTER` waiting for a busy table would otherwise queue every reader behind it.
+A revision that times out rolls back; run it again, or give it its own `SET LOCAL lock_timeout` at its
+start, which wins. Statements in an `autocommit_block` (`CREATE INDEX CONCURRENTLY`) have no such limit.
+
 **Destructive migrations are gated.** A migration that drops a column or table must not run
 from a plain `upgrade head` while readers still reference it — the 2026-07-05 production
 incident came from exactly that. Ship it in two deploys:
