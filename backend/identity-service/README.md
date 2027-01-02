@@ -65,7 +65,8 @@ ORM/kernel this service builds on.
   the session back to the tenant origin without exposing tokens in the redirect.
 - **RBAC** — permissions, roles, role↔permission grants, user↔role assignments, and a
   workspace-scoped `user_permission_deny` overlay (grant-only catalog + deny overrides),
-  administered through the `rpc.identity.rbac.*` method group.
+  administered through the `rpc.identity.rbac.*` method group. A role is created, changed or assigned
+  only with permissions the actor holds (`shared.rbac.bootstrap.ensure_can_grant`).
 - **Workspace membership authz** — resolves and authorizes a user's membership within a
   workspace (tenant), feeding the gateway's ACL decisions.
 - **Multitenancy** — custom-domain / subdomain tenancy: signed OAuth `state`, single-use Redis

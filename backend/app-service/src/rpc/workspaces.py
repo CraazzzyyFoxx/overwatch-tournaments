@@ -6,7 +6,8 @@ platform's reserved slugs; the tier RPC that lifts a new workspace out of
 ``unverified`` (``verification_set``) is the superuser-only half. Member ops are
 workspace-scoped (workspace_member.{read,create,update,delete}); granting or
 revoking the ``owner`` role additionally takes ``owner`` there (or a superuser,
-``ensure_owner_role_change_allowed``). workspace
+``ensure_owner_role_change_allowed``), and no one grants a role stronger than
+their own (``ensure_can_grant_roles``). workspace
 update/delete go through the shared CRUD engine (see services/workspace/registry.py
 + rpc/admin_crud.py). The custom-domain set/verify/clear trio is bespoke too —
 like member ops, gated on the workspace-scoped ``workspace.update`` permission —
@@ -421,6 +422,9 @@ def register(broker: Any, logger: Any) -> None:
             await workspace_service.ensure_owner_role_change_allowed(
                 session, workspace_id, user, target_auth_user_id=body.auth_user_id, role_ids=role_ids
             )
+            await workspace_service.ensure_can_grant_roles(
+                session, workspace_id, user, target_auth_user_id=body.auth_user_id, role_ids=role_ids
+            )
             await record_admin_audit(
                 session,
                 action="workspace.member_add",
@@ -459,6 +463,9 @@ def register(broker: Any, logger: Any) -> None:
                 session, workspace_id, role_ids=body.role_ids, role_name=body.role
             )
             await workspace_service.ensure_owner_role_change_allowed(
+                session, workspace_id, user, target_auth_user_id=auth_user_id, role_ids=role_ids
+            )
+            await workspace_service.ensure_can_grant_roles(
                 session, workspace_id, user, target_auth_user_id=auth_user_id, role_ids=role_ids
             )
             await record_admin_audit(

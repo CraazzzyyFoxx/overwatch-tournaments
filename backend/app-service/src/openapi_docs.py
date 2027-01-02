@@ -127,11 +127,11 @@ DOCS: dict[str, dict] = {
     },
     "rpc.app.workspaces.member_add": {
         "summary": "Add workspace member",
-        "description": "Permission: workspace `workspace_member.create`. Adds an auth user to a workspace with resolved role ids and busts the member's RBAC cache; 400 if already a member.",
+        "description": "Permission: workspace `workspace_member.create`. Adds an auth user to a workspace with resolved role ids and busts the member's RBAC cache; 400 if already a member, 403 `permission_required` for a role (other than `player`) carrying a permission the caller does not hold. Returned `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`.",
     },
     "rpc.app.workspaces.member_update": {
         "summary": "Update workspace member",
-        "description": "Permission: workspace `workspace_member.update`. Updates a member's workspace roles and busts their RBAC cache; 404 if member missing.",
+        "description": "Permission: workspace `workspace_member.update`. Updates a member's workspace roles and busts their RBAC cache; 404 if member missing, 403 `permission_required` when a newly granted role (other than `player`) carries a permission the caller does not hold.",
     },
     "rpc.app.workspaces.member_remove": {
         "summary": "Remove workspace member",
