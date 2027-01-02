@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
-import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { LayoutGrid } from "lucide-react";
 
 import type { Tournament } from "@/types/tournament.types";
@@ -30,12 +29,10 @@ const SEP = "mx-1.25 text-[color:var(--aqt-fg-faint)]";
 
 const TournamentRow = ({
   tournament,
-  games,
-  now
+  games
 }: {
   tournament: Tournament;
   games?: Map<string, DisciplineDescriptor>;
-  now: number | null;
 }) => {
   const t = useTranslations();
   const format = useFormatter();
@@ -121,11 +118,6 @@ const TournamentRow = ({
           {more ? <span className="text-label leading-tight text-[color:var(--aqt-fg-dim)]">{more}</span> : null}
         </div>
       </TableCell>
-      <TableCell className={cn(CELL, "text-right")}>
-        <span className="aqt-tnum text-label text-[color:var(--aqt-fg-muted)]">
-          {now !== null && format.relativeTime(new Date(tournament.updated_at ?? tournament.start_date), now)}
-        </span>
-      </TableCell>
       {/* No "open" arrow: it repeated the name link next to it, so every row
           cost keyboard users a second stop to the same page. The bracket and
           the list of MVPs are the shortcuts the row cannot otherwise reach. The
@@ -158,7 +150,7 @@ const TournamentRow = ({
  * the page's infinite query, so slicing here would hide rows the page had
  * already fetched and counted.
  *
- * `className` is how the page hides it below `lg`, where six columns cannot
+ * `className` is how the page hides it below `lg`, where five columns cannot
  * fit and the cards are the only readable layout.
  */
 const TournamentsTable = ({
@@ -171,8 +163,6 @@ const TournamentsTable = ({
   className?: string;
 }) => {
   const t = useTranslations();
-  // One clock for the whole table, not an interval per row.
-  const now = useMinuteClock();
 
   return (
     <Card asChild className={cn("overflow-hidden", className)}>
@@ -208,9 +198,6 @@ const TournamentsTable = ({
                 <TableHead scope="col" className={cn(HEAD, "w-27.5")}>
                   {t("common.participants")}
                 </TableHead>
-                <TableHead scope="col" className={cn(HEAD, "w-27.5 text-right")}>
-                  {t("common.updated")}
-                </TableHead>
                 <TableHead scope="col" className={cn(HEAD, "w-32 text-right")}>
                   <span className="sr-only">{t("common.actions")}</span>
                 </TableHead>
@@ -218,7 +205,7 @@ const TournamentsTable = ({
             </TableHeader>
             <TableBody>
               {tournaments.map((tournament) => (
-                <TournamentRow key={tournament.id} tournament={tournament} games={games} now={now} />
+                <TournamentRow key={tournament.id} tournament={tournament} games={games} />
               ))}
             </TableBody>
           </Table>
