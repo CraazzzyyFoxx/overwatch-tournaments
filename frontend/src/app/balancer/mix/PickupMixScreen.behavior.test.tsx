@@ -21,6 +21,7 @@ import type * as CustomGameModule from "@/services/custom-game.service";
 import { customGameKeys } from "@/services/custom-game.service";
 import type { CustomGame, CustomGameLobby, CustomGamePlayer, MixSelfState } from "@/services/custom-game.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
+import { useRealtimeStore } from "@/stores/realtime.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { PickupMixScreen } from "./PickupMixScreen";
@@ -53,6 +54,7 @@ const shown = vi.hoisted(() => ({
   creates: false,
 }));
 const create = vi.hoisted(() => vi.fn());
+const stats = vi.hoisted(() => vi.fn(async () => ({ members: [] })));
 /** The last props of every stubbed panel, by its name; a per-lobby one carries its lobby's index. */
 const captured = vi.hoisted(() => new Map<string, Props>());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -97,7 +99,7 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => {
       ...actual.customGameService,
       getById: async () => shown.game,
       create,
-      stats: async () => ({ members: [] }),
+      stats,
       list: async () => ({ items: [], next_before_id: null }),
       listMatches: async () => [],
       rotation: async () => [],
@@ -474,6 +476,37 @@ describe("the people card", () => {
     shown.held = null;
     await render(after, client);
     expect(props<{ game: CustomGame }>("header").game.name).toBe("One lobby left");
+  });
+});
+
+describe("the scoreboard behind the player sheet", () => {
+  const TOPIC = "workspace:7:pickup_mix";
+  /** How often two minutes on the page read it again. */
+  const rereads = async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await render(game([lobby()]));
+    stats.mockClear();
+    await act(async () => vi.advanceTimersByTime(120_000));
+    return stats.mock.calls.length;
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    useRealtimeStore.setState({ connectionState: "idle", topicErrors: {} });
+  });
+
+  it("is not polled for a member, who hears of every change", async () => {
+    useRealtimeStore.setState({ connectionState: "connected" });
+    expect(await rereads()).toBe(0);
+  });
+
+  it.each(["auth_required", "forbidden"])("is polled for a viewer the gateway refused: %s", async (code) => {
+    useRealtimeStore.setState({ connectionState: "connected", topicErrors: { [TOPIC]: { code, message: "" } } });
+    expect(await rereads()).toBe(1);
+  });
+
+  it("is polled while there is no connection", async () => {
+    useRealtimeStore.setState({ connectionState: "reconnecting" });
+    expect(await rereads()).toBe(1);
   });
 });
 

@@ -12,6 +12,7 @@ import { MixStage, OPEN_REFRESH_MS } from "@/app/balancer/mix/MixStage";
 import { PickupCreateMixDialog } from "@/app/balancer/mix/PickupCreateMixDialog";
 import { MixLeaders, MyMixes, PickupRatingTable } from "@/app/balancer/mix/PickupLeaderboard";
 import { MixHistory } from "@/app/balancer/mix/PickupMixList";
+import { SCOREBOARD_POLL_MS } from "@/app/balancer/mix/_hooks/useScoreboardPollMs";
 import { canWriteMix } from "@/app/balancer/mix/pickup-lineup";
 import {
   LEADERBOARD_MIN_GAMES,
@@ -194,6 +195,8 @@ export default function BalancerPickupListPage() {
         customGameService.stats(workspace.id, since, discipline ?? undefined, { signal }),
       enabled: browsable,
       staleTime: 60_000,
+      // The full scoreboard subscribes to nothing and polls no open mixes: for a member too this is its only news.
+      refetchInterval: rating ? SCOREBOARD_POLL_MS : false,
     })),
   });
 
