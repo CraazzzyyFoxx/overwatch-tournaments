@@ -281,6 +281,8 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.assertEqual({"id": GAME_ID}, result["data"])
         self.assertEqual(["enqueue", "commit"], self.calls)
         self.assertEqual([30, 31], [event.message_ref for event in self.enqueued])
+        # The mix page re-reads the scoreboard on exactly this change.
+        self.assertEqual("hard_delete", self.emit.await_args.kwargs["change"])
 
     async def test_every_write_that_deletes_matches_misses_the_cached_rarity_after_its_commit(self) -> None:
         """An override on a deleted match goes with it by cascade; bumped before the commit, a reader could cache the

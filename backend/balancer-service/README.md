@@ -220,7 +220,7 @@ announces nothing:
 | `tournament:{id}:balancer` | `balancer_job.{queued,running,succeeded,failed}` | Durable, awaited so transitions keep their order |
 | `tournament:{id}:balancer` | `balancer_job.progress` | Ephemeral (`event_id=0`, Redis only) — high-frequency ticks that would pollute the replay cursor |
 | `tournament:{id}:balancer` | `balancer.balance_saved`, `balancer.teams_changed`, `balancer.config_changed` | Durable, but fire-and-forget: the mutation response does not wait on the publish |
-| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — the signal only says "refetch" |
+| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — only which `change` it was; on `hard_delete` the mix page re-reads the scoreboard |
 
 Job realtime is skipped entirely for jobs created without a `tournament_id` (API-key and public
 jobs): there is no page to broadcast to.
