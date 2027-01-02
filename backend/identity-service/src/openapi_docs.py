@@ -226,7 +226,7 @@ DOCS: dict[str, dict] = {
     # ── RBAC: auth users ───────────────────────────────────────────────────
     "rpc.identity.rbac.list_auth_users": {
         "summary": "List auth users",
-        "description": "Permission: `auth_user.read` — checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
+        "description": "Permission: `auth_user.read` — checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters; `email`, `first_name` and `last_name` are null for a caller without the global grant. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
     },
     "rpc.identity.rbac.get_auth_user": {
         "summary": "Get auth user",

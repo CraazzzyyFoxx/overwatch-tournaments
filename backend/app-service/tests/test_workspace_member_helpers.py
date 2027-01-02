@@ -270,6 +270,26 @@ def test_list_members_page_paginates_and_excludes_auth_less(db_session) -> None:
     assert auth_ids == {au1_id, au2_id}
 
 
+def test_list_members_page_finds_a_whole_email_and_never_a_part_of_one(db_session) -> None:
+    """A reader is not shown emails; matching a part of one would let them spell it out letter by letter."""
+
+    async def _run():
+        workspace = await _make_workspace(db_session)
+        account = await _make_auth_user(db_session)
+        player = await _make_player(db_session, auth_user_id=account.id)
+        await get_or_create_workspace_member(db_session, workspace_id=workspace.id, player_id=player.id)
+
+        async def found(search: str) -> int:
+            total, _rows = await workspace_service.list_members_page(
+                db_session, workspace.id, page=1, per_page=10, search=search
+            )
+            return total
+
+        return await found(account.email.upper()), await found("@example.com"), await found(account.username[2:])
+
+    assert run(_run()) == (1, 0, 1)
+
+
 def test_list_members_page_role_filter_and_sort(db_session) -> None:
     """``role_id`` narrows to members holding that role; ``sort='role'`` orders by
     the primary system-role rank (admin before member)."""

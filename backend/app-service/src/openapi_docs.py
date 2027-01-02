@@ -119,7 +119,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.app.workspaces.members_list": {
         "summary": "List workspace members",
-        "description": "Permission: workspace `workspace_member.read`. Paginated, searchable (username/email) list of a workspace's auth-linked members enriched with auth-user info and RBAC roles. `role_id` keeps holders of that role; `exclude_role_id` drops holders of any listed role. 404 if workspace missing.",
+        "description": "Permission: workspace `workspace_member.read`. Paginated list of a workspace's auth-linked members with their username, avatar and RBAC roles, searchable by part of a username or a whole email. `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`. `role_id` keeps holders of that role; `exclude_role_id` drops holders of any listed role. 404 if workspace missing.",
     },
     "rpc.app.workspaces.members_autofill_roles": {
         "summary": "Autofill member roles",
@@ -176,7 +176,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.app.workspaces.owner_get": {
         "summary": "Get the workspace owner",
-        "description": "Permission: workspace `workspace.update` (the public workspace model deliberately publishes no owner). Resolves `Workspace.owner_id` — the account accountable for the workspace and counted against the per-account create cap — to its username, email and avatar; returns null data when no owner is stamped, 404 if workspace missing.",
+        "description": "Permission: workspace `workspace.update` (the public workspace model deliberately publishes no owner). Resolves `Workspace.owner_id` — the account accountable for the workspace and counted against the per-account create cap — to its username and avatar (`email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`); returns null data when no owner is stamped, 404 if workspace missing.",
     },
     "rpc.app.workspaces.owner_set": {
         "summary": "Assign or clear the workspace owner",

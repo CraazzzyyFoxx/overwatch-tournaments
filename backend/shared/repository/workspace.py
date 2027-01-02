@@ -503,8 +503,14 @@ class WorkspaceMemberRepository(BaseRepository[models.WorkspaceMember]):
             )
         )
         if search and search.strip():
-            like = f"%{search.strip()}%"
-            base = base.where(sa.or_(models.AuthUser.username.ilike(like), models.AuthUser.email.ilike(like)))
+            # The whole email or nothing: a part of one would let a reader who is not shown emails guess them by letter.
+            term = search.strip()
+            base = base.where(
+                sa.or_(
+                    models.AuthUser.username.icontains(term, autoescape=True),
+                    sa.func.lower(models.AuthUser.email) == term.lower(),
+                )
+            )
         if role_id is not None:
             base = base.where(
                 sa.exists().where(

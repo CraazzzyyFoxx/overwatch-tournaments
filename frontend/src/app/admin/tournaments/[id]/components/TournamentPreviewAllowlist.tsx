@@ -114,7 +114,7 @@ export function TournamentPreviewAllowlist({
           {selectableCandidates.map((user) => (
             <CommandItem
               key={user.id}
-              value={`${user.username} ${user.email}`}
+              value={[user.username, user.email].filter(Boolean).join(" ")}
               onSelect={() => {
                 addMutation.mutate(user.id);
                 setPickerOpen(false);

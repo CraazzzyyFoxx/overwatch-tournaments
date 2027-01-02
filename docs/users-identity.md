@@ -777,7 +777,7 @@ The access token still returns `linked_players` as an array of length 0 or 1 (`L
 
 ### 9.2. Workspace members (app-service)
 
-`WorkspaceMemberRead`: `auth_user_id`, username/email/name, `rbac_roles`. Virtual rows never reach this read model.
+`WorkspaceMemberRead`: `auth_user_id`, username, avatar, `rbac_roles`. `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`: whoever runs a workspace adds any account to it by id, without asking that person. The same holds for the workspace owner (`WorkspaceOwnerRead`) and for identity's account list read with one workspace's grant. Virtual rows never reach this read model.
 
 `WorkspaceMemberCreate`: `auth_user_id` plus an optional `role` (`owner|admin|member`) or `role_ids`.
 
