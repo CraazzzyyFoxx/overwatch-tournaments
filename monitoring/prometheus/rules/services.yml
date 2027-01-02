@@ -118,8 +118,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Outbox events gave up after 20 failed publishes"
-          description: "{{ $labels.job }} parked {{ $value }} event_outbox rows as dead in the last hour; they are kept (status='dead') and never retried."
+          summary: "Outbox events gave up after 20 refused publishes"
+          description: "{{ $labels.job }} parked {{ $value }} event_outbox rows as dead in the last hour: the exchange does not exist or the message itself is refused (see last_error). They are kept (status='dead') and never retried."
 
       - alert: SchedulerJobsSkipped
         expr: sum by (job, job_id, reason) (increase(scheduler_job_skipped_total[10m])) > 10

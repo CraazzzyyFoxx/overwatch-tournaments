@@ -383,7 +383,8 @@ async def enqueue_invalidation_outbox(
     """Durable half of a cross-service invalidation: one outbox row.
 
     The drain retries a failed publish with backoff and parks the row as ``dead`` after
-    ``shared.messaging.outbox.MAX_ATTEMPTS`` (counted and alerted; there is no producer-side DLQ).
+    ``shared.messaging.outbox.MAX_ATTEMPTS`` refusals of the event itself (counted and alerted; there is no
+    producer-side DLQ).
     ``emit`` already bumps the shared cache generations at commit, but that bump
     is a single attempt. Each consuming service re-bumps the ones that bump missed
     from this row (and hangs its own follow-up work off it), so a bump lost to a

@@ -449,11 +449,12 @@ other service that writes outbox rows) is one tick of the relay:
    take a row this one already published; a crash between a publish and the commit replays the batch.
    The batch starts no publish after 20 s, and its first publish timeout ends it, so the commit lands within 30 s,
    inside pgBouncer's 60 s `idle_transaction_timeout`; rows it did not try stay `pending` for the next tick.
-3. On a publish failure (a timeout included), marks the row `failed`, increments `attempts`, records
-   `last_error` and sets `next_attempt_at` to now plus an exponential backoff of `2^(attempts-1)`
-   seconds, capped at 300 s. The 20th failure marks the row `dead` instead: no drain takes it again,
-   it stays in the table for inspection, and it counts in `outbox_dead_total` (alert
-   `OutboxDeadEvents`) with an ERROR log.
+3. On a publish failure, marks the row `failed`, records `last_error` and sets `next_attempt_at` with a
+   backoff that doubles up to 300 s. Only a failure of the event itself (the exchange does not exist, the
+   message is refused or cannot be encoded) increments `attempts`; the 20th marks the row `dead` instead:
+   no drain takes it again, it stays in the table for inspection, and it counts in `outbox_dead_total`
+   (alert `OutboxDeadEvents`) with an ERROR log. A timeout, a lost connection, a closed channel or a nack
+   is the broker's failure: it is retried for as long as it takes and never parks a row.
 
 Published rows are kept 7 days, then deleted by the daily `event_outbox_purge` (see
 [Scheduled work](#scheduled-work)); `pending`, `failed` and `dead` rows are never purged.
@@ -641,9 +642,10 @@ and 4 at `large` (`Makefile`).
 - **Dead-letter queues** exist for every consumed queue and are declared at startup. There is no
   automatic DLQ replay; stuck jobs and dead-lettered Challonge pushes need manual inspection (the
   organizer's manual "push result" re-sends one).
-- **Outbox retries stop at 20.** A permanently unroutable event backs off to one attempt every 300 s,
-  then turns `dead` and leaves the drain's working set; dead rows stay in `event_outbox` for
-  inspection. Alerts: `OutboxBacklogOld` (oldest pending row over 5 minutes), `OutboxDeadEvents`.
+- **Outbox retries of a bad event stop at 20.** An event no broker would take (an unknown exchange, an
+  oversized message) backs off to one attempt every 300 s, then turns `dead` and leaves the drain's working
+  set; dead rows stay in `event_outbox` for inspection. A broker outage never counts toward the 20. Alerts:
+  `OutboxBacklogOld` (oldest pending row over 5 minutes), `OutboxDeadEvents`.
 - **Stale import-job recovery** runs at startup and every 5 minutes, so a restart mid-import does not
   strand a marketplace grid import for more than 15 minutes.
 - **Cache invalidation.** A write's commit bumps the shared cache generation of every resource it

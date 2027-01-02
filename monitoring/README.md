@@ -141,7 +141,7 @@ event loop, DB pool and scheduler, all at `warning`:
 | `RpcDeadlineCancellations` | `rpc_deadline_cancelled_total` grew over 10 minutes, for 5 minutes: handlers still running at their gateway deadline were cancelled and rolled back |
 | `RpcStaleDrops` | `rpc_stale_dropped_total` grew over 10 minutes, for 5 minutes: requests expired before one of the process's `RPC_PREFETCH_COUNT` handler permits was free |
 | `OutboxBacklogOld` | `outbox_oldest_pending_age_seconds` peaks above 5 minutes, for 5 minutes |
-| `OutboxDeadEvents` | `outbox_dead_total` grew in the last hour: an `event_outbox` row failed 20 publishes and was parked as `dead` (kept, never retried) |
+| `OutboxDeadEvents` | `outbox_dead_total` grew in the last hour: 20 publishes of an `event_outbox` row were refused over the event itself (`last_error`: the exchange does not exist, the message is too large or cannot be encoded) and it was parked as `dead` (kept, never retried). A broker that is down or unreachable parks nothing, however long it lasts: that is `OutboxBacklogOld` |
 | `SchedulerJobsSkipped` | a job skipped more than 10 runs in 10 minutes (`scheduler_job_skipped_total{job_id,reason}`), for 10 minutes |
 | `EventLoopLagHigh` | `event_loop_lag_seconds` peaks above 0.5 s over 2 minutes, for 5 minutes |
 | `DbPoolNearMax` | `db_pool_checked_out` is above 90% of `db_pool_size + db_pool_max_overflow` for 5 minutes |
