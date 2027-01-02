@@ -4,7 +4,8 @@ name: Rehearse a release
 # the previous release runs on production's own compose file, HAProxy stands in front as it does there, requests to every
 # API service and to pages never stop, and this checkout rolls itself out: its own backend and gateway images, the
 # newest release's frontend (slow to build, and the release does not depend on its code). Fails on a lost request, except
-# in the second in which a changed nginx.conf or image makes the rollout recreate nginx.
+# while the rollout recreates nginx (a second) or RabbitMQ (until the gateway has reconnected), which it does only when
+# their config or image changed.
 on:
   workflow_dispatch:
   pull_request:
@@ -142,6 +143,7 @@ jobs:
             POST:/api/v1/registration-teams/invites/preview:404 GET:/ GET:/tournaments GET:/privacy > /tmp/traffic.txt &
           traffic=$!
           nginx=$(docker inspect -f '{{.Id}}' owt-nginx-1)
+          broker=$(docker inspect -f '{{.Id}}' owt-rabbitmq-1)
           sleep 10
           rolled=0
           time make prod-rollout PROD_SIZE=medium || rolled=$?
@@ -150,11 +152,24 @@ jobs:
           lost=0
           wait "$traffic" || lost=$?
           { echo "### $OLD -> $NEW"; echo '```'; cat /tmp/traffic.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$lost" -ne 0 ] && [ "$nginx" != "$(docker inspect -f '{{.Id}}' owt-nginx-1)" ]; then
-            started=$(docker inspect -f '{{.State.StartedAt}}' owt-nginx-1)
-            jq -e --argjson up "$(date -d "$started" +%s)" \
-              'all(.[].failures[].at[:19] + "Z" | fromdate; . >= $up - 3 and . <= $up + 1)' /tmp/failures.json && lost=0
-            echo "nginx was recreated at $started; every failure belongs to it: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
+          windows='[]'
+          # recreated <container> <its id before> <seconds lost before it started> <and after>
+          recreated() {
+            [ "$2" != "$(docker inspect -f '{{.Id}}' "$1")" ] || return 0
+            local started
+            started=$(docker inspect -f '{{.State.StartedAt}}' "$1")
+            windows=$(jq -c --argjson up "$(date -d "$started" +%s)" --argjson before "$3" --argjson after "$4" \
+              '. + [[$up - $before, $up + $after]]' <<<"$windows")
+            echo "$1 was recreated at $started" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          recreated owt-nginx-1 "$nginx" 3 1
+          # Stopping takes up to 10 s, starting about as long; the gateway's attempts to reconnect are up to 16 s apart then.
+          recreated owt-rabbitmq-1 "$broker" 12 40
+          if [ "$lost" -ne 0 ] && [ "$windows" != '[]' ]; then
+            jq -e --argjson windows "$windows" \
+              'all(.[].failures[].at[:19] + "Z" | fromdate; . as $at | any($windows[]; $at >= .[0] and $at <= .[1]))' \
+              /tmp/failures.json && lost=0
+            echo "every failure belongs to a recreated container: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
               tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit $((rolled || lost))

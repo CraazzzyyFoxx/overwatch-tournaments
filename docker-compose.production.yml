@@ -193,6 +193,10 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management
+    # RabbitMQ names its data directory after the host. Without a fixed name every
+    # new container starts an empty one and leaves the queues in the old
+    # (docs/production-host.md#rabbitmq).
+    hostname: rabbitmq
     logging: *log-rotate
     # Backbone: every RPC round-trips through the broker, so give it real CPU
     # headroom — throttling here adds latency to the whole stack.

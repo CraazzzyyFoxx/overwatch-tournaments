@@ -473,7 +473,8 @@ moves the workers' share by itself; for the gateway and the frontend nginx is to
 (`nginx/live/`). The old copies then finish what they started and stop. WebSockets reconnect to the new
 gateway. If a copy never gets ready, the release stops there with the old copies serving: fix and deploy
 again, or [roll back](./production-host.md#roll-back-a-release) to the previous tag; services already on that
-tag are skipped. discord-worker,
+tag are skipped. RabbitMQ is recreated only when its config or image changed, before everything else, and the API
+answers 503 until the gateway has reconnected ([`production-host.md`](./production-host.md#rabbitmq)). discord-worker,
 stats-worker and analytics-worker run in one copy each and restart in place. `ANALYTICS_WORKER_REPLICAS=0` in the host's
 `.env` makes a release leave analytics-worker stopped, for one whose analytics are recomputed by hand first
 ([`runbook-shift-recompute.md`](../backend/analytics-service/docs/runbook-shift-recompute.md)).

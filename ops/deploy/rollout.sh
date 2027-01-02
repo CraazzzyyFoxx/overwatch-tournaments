@@ -16,6 +16,8 @@ cd "$(dirname "$0")/../.."
 
 LIVE=nginx/live
 READY_SECONDS=${READY_SECONDS:-180}
+DRAIN_SECONDS=${DRAIN_SECONDS:-120}
+DROP_QUEUES=${DROP_QUEUES:-false} # true: recreate RabbitMQ although its queues still hold work
 # Consumers first, so nobody receives a message of a version it does not know. These three run in one copy only (a bot
 # session, two schedulers) and restart in place. The admin's Discord pickers ask the bot, so they wait for it.
 SINGLETONS=(discord-worker stats-worker analytics-worker)
@@ -98,6 +100,41 @@ all_ready() {
     for copy in "$@"; do ready "$service" "$copy" || { echo "$copy"; return 1; }; done
 }
 
+# Queues with work in them. Not the RPC ones, whose callers have gone by the time it matters, and not the dead letters.
+busy_queues() {
+    compose exec -T rabbitmq rabbitmqctl -q list_queues name messages </dev/null |
+        awk '$2 + 0 > 0 && $1 !~ /^(rpc|amq)\./ && $1 !~ /\.dlq$/'
+}
+
+# RabbitMQ, recreated only when its config or image changed. First, under the old copies: they declare their queues
+# again on their own, and one that fails to is replaced within minutes. Left to the `prod-up` at the end, it would take
+# the connection from copies nothing replaces any more. The API answers 503 until the gateway has reconnected.
+refresh_broker() {
+    local container hash left list copy deadline
+    container=$(compose ps --quiet rabbitmq)
+    if [ -n "$container" ]; then
+        hash=$(compose config --hash rabbitmq)
+        [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container")" != "${hash##* }" ] || return 0
+        echo "rabbitmq: about to be recreated, waiting for its queues to empty"
+        deadline=$((SECONDS + DRAIN_SECONDS))
+        while :; do
+            left=$(busy_queues) # its own line: a broker that cannot answer must stop the script, not look drained
+            [ -n "$left" ] || break
+            if ((SECONDS >= deadline)); then
+                printf '%s\n' "still queued after ${DRAIN_SECONDS}s:" "$left" >&2
+                [ "$DROP_QUEUES" != true ] || break
+                echo "nothing was replaced; what to do: docs/production-host.md#rabbitmq" >&2
+                exit 1
+            fi
+            sleep 1
+        done
+    fi
+    compose up -d --no-deps --wait rabbitmq
+    list=$(names gateway)
+    deadline=$((SECONDS + 60)) # its reconnects are up to 30 s apart
+    for copy in $list; do until ready gateway "$copy" || ((SECONDS >= deadline)); do sleep 1; done; done
+}
+
 # Fills `old` with the running copies. What an interrupted run left behind goes: stopped copies, which `up` would start
 # again, and those that never got ready, as long as another one serves.
 survey() {
@@ -156,6 +193,7 @@ roll() {
     echo "$service: ${old[*]} -> ${new[*]}"
 }
 
+refresh_broker
 survey gateway
 # nginx's healthcheck goes through the gateway: without one, waiting for nginx below would never end well.
 [ ${#old[@]} -gt 0 ] || compose up -d --no-deps gateway

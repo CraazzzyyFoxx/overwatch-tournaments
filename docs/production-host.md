@@ -73,6 +73,61 @@ To go forward again deploy a newer tag as usual: alembic continues from where th
 - **The chain starts at `tournews01`.** v2.22.27 replaced all earlier migrations by one baseline with that id, the head of
   v2.22.26. So an image up to v2.22.26 knows no later revision, and a newer image cannot downgrade below `tournews01`:
   the `alembic downgrade` steps in the notes of older releases need the image of v2.22.26.
+- **Back to v2.22.26 or older** also recreates RabbitMQ, at the end of the deploy and with empty queues: their Compose
+  file gives it no fixed name. Check the queues first, as [below](#rabbitmq).
+
+## RabbitMQ
+
+Its data directory is named after the container's host name, `rabbitmq` since v2.22.27. Before, every new container got a
+random name: it started empty and left the old queues behind in `/var/lib/rabbitmq/mnesia/rabbit@<12 characters>`.
+
+A release recreates the container only when its config or image changed. `ops/deploy/rollout.sh` does that first, under the
+old copies:
+
+1. It waits up to 2 minutes for the work queues to be empty. RPC queues and dead letters (`*.dlq`) do not count. If work is
+   left, it lists it and stops, with everything still running as before.
+2. It recreates the container and waits until it is healthy. Every `/api` request fails with 503 from the stop until the
+   gateway has reconnected. Expect 15 to 45 seconds (an estimate from the code: stop and start take about 10 s each, the
+   gateway retries after 1, 2, 4, 8 and 16 s). Pages without data and cached ones keep working.
+3. The workers reconnect within seconds and declare their exchanges, queues and bindings again by themselves, and so does the
+   gateway its reply queue. The rollout replaces all of them right afterwards anyway.
+
+**The first release with the fixed name, v2.22.27, starts an empty broker once.** What is still queued then is lost, and
+so is everything in the dead-letter queues. From then on a new container keeps both.
+
+Before pushing the tag, at a quiet time (no tournament, draft or log import running), on the host:
+
+```bash
+cd /root/overwatch-tournaments
+C="docker compose -f docker-compose.production.yml"
+$C exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | awk '$2 + 0 > 0'
+$C exec -T rabbitmq ls /var/lib/rabbitmq/mnesia
+```
+
+- A work queue with messages and consumers: wait until it is empty.
+- A work queue with messages and **no** consumers would stop the release. Start its worker, or decide that the messages may go.
+- `*.dlq`: failed messages nobody processes again. Look at what you still need in the management UI now.
+
+If the release stopped with `still queued after 120s`, the images are pulled and the migrations are applied. Wait and run
+the workflow again, or give the messages up:
+
+```bash
+export IMAGE_TAG=<tag>
+DROP_QUEUES=true make prod-rollout PROD_SIZE=medium
+```
+
+Afterwards every work queue must have a consumer. Nothing may be printed (`analytics` queues have none while
+`ANALYTICS_WORKER_REPLICAS=0`):
+
+```bash
+$C exec -T rabbitmq rabbitmqctl -q list_queues name consumers | awk '$2 == "0" && $1 !~ /\.dlq$/'
+```
+
+Then delete the directories of earlier containers. `rabbit@rabbitmq` and its companions are the ones in use:
+
+```bash
+$C exec -T rabbitmq sh -c 'cd /var/lib/rabbitmq/mnesia && ls -d rabbit@* | grep -v "^rabbit@rabbitmq" | xargs -r rm -rf; ls'
+```
 
 ## Bundled Postgres (profile `db`)
 
