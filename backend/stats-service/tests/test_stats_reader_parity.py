@@ -746,20 +746,10 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict[st
     return _legacy_catalog(_json(output))
 
 
-def test_app_readers_preserve_captured_p3_outputs(
-    stats_parity_database: tuple[str, dict[str, int]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Missing scope/grain predicates, changed denominators/ranks or DTOs fail here.
-
-    The frozen readers counted the seed's hidden tournament in a player's history, so that one predicate is off here;
-    ``test_hidden_community_profiles_db`` proves it.
-    """
-    from shared.services import achievement_effective
-    from shared.services.tournament import visibility
+@pytest.mark.usefixtures("frozen_history_scope")
+def test_app_readers_preserve_captured_p3_outputs(stats_parity_database: tuple[str, dict[str, int]]) -> None:
+    """Missing scope/grain predicates, changed denominators/ranks or DTOs fail here."""
     from tests.stats_reader_numeric_parity import assert_app_golden
-
-    for module in (visibility, achievement_effective):
-        monkeypatch.setattr(module, "outside_hidden_tournaments", lambda _column: sa.true())
 
     url, ids = stats_parity_database
 
