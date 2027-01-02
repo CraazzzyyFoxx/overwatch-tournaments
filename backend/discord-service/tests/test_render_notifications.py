@@ -390,6 +390,13 @@ class RenderDiscordTests(TestCase):
                 self.assertNotIn("<t:", bare.details)
                 self.assertEqual(1, len(bare.details.splitlines()))
 
+                # Somebody who asked never played there, and has one switch for every community.
+                asked = card(**payload, asked=True, node_name="Day 3")
+                self.assertIn("Day 3", asked.details)
+                self.assertIn({"ru": "вы просили сообщать", "en": "You asked us"}[locale], asked.details)
+                self.assertNotRegex(asked.details, r"вы играли|you played|Org")
+                self.assertEqual([f"{SITE}/tournaments/3", "notifications.menu:all"], _targets(asked))
+
                 # The kind next to it, as the channel posts and old rows carry it: no community, so nothing to mute.
                 old = card("registration.opened", tournament_id=3, tournament_name="Cup")
                 self.assertIsNone(old.details)

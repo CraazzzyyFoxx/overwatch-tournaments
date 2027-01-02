@@ -132,13 +132,16 @@ export interface NotificationGroupWorkspace {
  * here is inert until there is an account to DM. `staff_workspaces` is empty
  * for anyone who is staff nowhere, and then the `staff` group is not offered.
  * `invite_workspaces` are the communities the account played in during the last
- * year, plus the ones it muted.
+ * year, plus the ones it muted. `tournament_news` is not about Discord alone: once
+ * the reader asks, they are told of every registration that opens in a verified
+ * community, in the bell and, while `invites` is on, by the bot.
  */
 export interface NotificationPreferences {
   discord_dm: Record<NotificationGroup, boolean>;
   discord_linked: boolean;
   staff_workspaces: NotificationGroupWorkspace[];
   invite_workspaces: NotificationGroupWorkspace[];
+  tournament_news: boolean;
 }
 
 /** The write body. Partial: a switch sends its own group (or workspace) and nothing else. */
@@ -148,6 +151,8 @@ export interface NotificationPreferencesUpdate {
   staff_workspaces?: Record<number, boolean>;
   /** Keyed by workspace id. */
   invite_workspaces?: Record<number, boolean>;
+  /** `true` also turns the `invites` group on. */
+  tournament_news?: boolean;
 }
 
 /**

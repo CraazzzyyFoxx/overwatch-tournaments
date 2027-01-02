@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
+from shared.repository.notification import NotificationPreferenceRepository
 from shared.services.notification_dms import waited_too_long
 from src.services.notifications.lifecycle import lifecycle_notifier
 from tests._encounter_layer import add_scoring_rule
@@ -387,6 +388,85 @@ class RegistrationNewsTests(FlowCase):
             await self.change(models.Workspace, self.workspace_id, verification_status=tier)
             await self.open()
             self.assertEqual({"roster": [INVITE], "member": [BELL], "neighbour": [BELL]}, await self.heard())
+
+    async def asked(self, *names: str, on: bool = True) -> None:
+        """Each of ``names`` switched "tell me about tournaments"; one not seen before only signed in: no player."""
+        async with self.Session() as s:
+            for name in names:
+                if name not in self.accounts:
+                    account = models.AuthUser(email=f"{self.tag}-{name}@example.test", username=f"{self.tag}-{name}")
+                    s.add(account)
+                    await s.flush()
+                    self.accounts[name] = account.id
+                await NotificationPreferenceRepository().merge_discord_dm(
+                    s, auth_user_id=self.accounts[name], changes={}, tournament_news=on
+                )
+            await s.commit()
+
+    async def test_who_asked_is_invited_once_and_not_told_they_played_here(self) -> None:
+        roster, _member, registered, denied = await self.people("roster", "member", "registered", "denied")
+        await self.people("inactive", active=False)
+        await self.people("silent", workspace_id=self.elsewhere)
+        await self.played_tournament(roster)
+        await self.register(registered)
+        await self.deny("denied", None)
+        await self.asked("signed in", "roster", "member", "registered", "denied", "inactive")
+        await self.asked("took it back")
+        await self.asked("took it back", on=False)
+
+        await self.open()
+        await self.open()
+
+        self.assertEqual({name: [INVITE] for name in ("signed in", "roster", "member")}, await self.heard())
+        reasons = {name: (await self.rows(name))[0].payload_json.get("asked") for name in await self.heard()}
+        self.assertEqual({"signed in": True, "roster": None, "member": True}, reasons)
+
+        day_2 = await self.node("registration", "open", name="Day 2")
+        await self.open(day_2)
+        self.assertEqual([INVITE, BELL], (await self.heard())["signed in"])
+
+    async def test_asking_after_the_bell_rang_is_not_told_of_the_same_intake_again(self) -> None:
+        await self.people("member")
+        await self.open()
+        await self.asked("member")
+
+        await self.open()
+        self.assertEqual({"member": [BELL]}, await self.heard())
+
+        await self.open(await self.node("registration", "open", name="Day 2"))
+        self.assertEqual({"member": [BELL, INVITE]}, await self.heard())
+
+    async def test_who_asked_hears_of_no_unverified_or_hidden_community(self) -> None:
+        await self.asked("signed in")
+        for model, row_id, change, back in (
+            (
+                models.Workspace,
+                self.workspace_id,
+                {"verification_status": "unverified"},
+                {"verification_status": "verified"},
+            ),
+            (models.Workspace, self.workspace_id, {"is_hidden": True}, {"is_hidden": False}),
+            (models.Tournament, self.tournament_id, {"is_hidden": True}, {"is_hidden": False}),
+        ):
+            await self.change(model, row_id, **change)
+            await self.open()
+            self.assertEqual({}, await self.heard(), change)
+            await self.change(model, row_id, **back)
+
+        await self.open()
+        self.assertEqual({"signed in": [INVITE]}, await self.heard())
+
+    async def test_an_invitation_asked_for_reaches_discord_until_it_is_taken_back(self) -> None:
+        await self.asked("signed in")
+        await self.open()
+        (invite,) = await self.rows("signed in")
+        message = models.DiscordMessage(target=await self.link_discord("signed in"), notification_id=invite.id)
+
+        async with self.Session() as s:
+            self.assertIsNone(await waited_too_long(s, message))
+        await self.asked("signed in", on=False)
+        async with self.Session() as s:
+            self.assertEqual("skipped_pref_off", await waited_too_long(s, message))
 
     async def test_what_the_rows_and_the_channel_post_say(self) -> None:
         (roster, _newcomer) = await self.people("roster", "newcomer")

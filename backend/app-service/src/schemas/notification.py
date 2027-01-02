@@ -170,7 +170,8 @@ class NotificationDmGroups(BaseModel):
     staff: bool
     #: News of the players this account starred: the one group that is off until switched on.
     favorites: bool
-    #: A new tournament of a community this account played in; also per community, ``invite_workspaces``.
+    #: A new tournament of a community this account played in (also per community, ``invite_workspaces``) or, with
+    #: ``tournament_news``, of any other.
     invites: bool
     #: News for the platform's superusers; nobody else gets any, so the UI shows it only to them.
     platform: bool
@@ -219,6 +220,9 @@ class NotificationPreferencesRead(BaseModel):
     staff_workspaces: list[NotificationStaffWorkspace] = []
     #: Where the account played in the last 365 days, and every workspace it switched off.
     invite_workspaces: list[NotificationInviteWorkspace] = []
+    #: Asked to hear of every registration that opens in a verified community. Off until switched on; the bell always
+    #: gets it, Discord while ``discord_dm.invites`` is on.
+    tournament_news: bool
 
 
 class NotificationPreferencesUpdate(BaseModel):
@@ -230,6 +234,8 @@ class NotificationPreferencesUpdate(BaseModel):
     staff_workspaces: dict[int, bool] = {}
     #: The same for invites. A workspace that does not exist is a 422.
     invite_workspaces: dict[int, bool] = {}
+    #: Switching it on also switches ``discord_dm.invites`` on, unless the same edit names that one.
+    tournament_news: bool | None = None
 
 
 class NotificationDiscordDmRead(BaseModel):
@@ -275,6 +281,7 @@ class AdminUserNotificationsRead(BaseModel):
     discord_linked: bool
     staff_workspaces: list[NotificationStaffWorkspace] = []
     invite_workspaces: list[NotificationInviteWorkspace] = []
+    tournament_news: bool
     #: The number this account's own bell shows -- same audience rules as their
     #: inbox, not a global count.
     unread_count: int

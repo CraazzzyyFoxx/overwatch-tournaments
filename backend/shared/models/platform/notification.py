@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -194,7 +194,7 @@ class NotificationRead(db.Base):
 
 
 class NotificationPreference(db.Base):
-    """A user's Discord DM switches, per kind group.
+    """What a user changed about their notifications: the Discord DM switches, per kind group, and ``tournament_news``.
 
     ``discord_dm`` holds only what the user changed: ``{"matches": false}``,
     plus ``{"staff_workspaces": {"<id>": false}}`` for per-workspace staff
@@ -213,6 +213,11 @@ class NotificationPreference(db.Base):
     )
     # NOTE: JSONB does not track in-place mutation -- always reassign.
     discord_dm: Mapped[dict[str, Any]] = mapped_column(JSONB(), nullable=False, server_default=text("'{}'"))
+    # They asked to hear of every registration that opens, wherever they played. Who is told, not where: the DM copy is
+    # the ``invites`` group's.
+    tournament_news: Mapped[bool] = mapped_column(
+        Boolean(), nullable=False, default=False, server_default=text("false")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

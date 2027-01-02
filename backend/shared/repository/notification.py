@@ -369,7 +369,7 @@ class NotificationRepository(BaseRepository[models.Notification]):
 
 
 class NotificationPreferenceRepository(BaseRepository[models.NotificationPreference]):
-    """A user's Discord-DM switches, only the changed ones. Absent row = every default."""
+    """A user's notification switches, only the changed ones. Absent row = every default."""
 
     def __init__(self) -> None:
         super().__init__(models.NotificationPreference)
@@ -379,11 +379,25 @@ class NotificationPreferenceRepository(BaseRepository[models.NotificationPrefere
         row = await self.get_by(session, auth_user_id=auth_user_id)
         return dict(row.discord_dm or {}) if row is not None else {}
 
-    async def merge_discord_dm(self, session: AsyncSession, *, auth_user_id: int, changes: dict[str, Any]) -> None:
+    async def tournament_news(self, session: AsyncSession, auth_user_id: int) -> bool:
+        """Whether this user asked to hear of every registration that opens."""
+        query = sa.select(self.model.tournament_news).where(self.model.auth_user_id == auth_user_id)
+        return bool(await session.scalar(query))
+
+    async def merge_discord_dm(
+        self,
+        session: AsyncSession,
+        *,
+        auth_user_id: int,
+        changes: dict[str, Any],
+        tournament_news: bool | None = None,
+    ) -> None:
         """Lay ``changes`` over the stored switches, in one statement: of two saves at once the later one waits for the
-        row and keeps what the earlier one changed. A nested map is merged key by key as well. Never commits."""
+        row and keeps what the earlier one changed. A nested map is merged key by key as well. ``tournament_news=None``
+        keeps the stored one. Never commits."""
         model = self.model
-        statement = pg_insert(model).values(auth_user_id=auth_user_id, discord_dm=changes)
+        news = {} if tournament_news is None else {"tournament_news": tournament_news}
+        statement = pg_insert(model).values(auth_user_id=auth_user_id, discord_dm=changes, **news)
         stored, new = model.discord_dm, statement.excluded.discord_dm
         merged = stored.concat(new)
         for key in (key for key, value in changes.items() if isinstance(value, dict)):
@@ -393,7 +407,7 @@ class NotificationPreferenceRepository(BaseRepository[models.NotificationPrefere
             )
         await session.execute(
             statement.on_conflict_do_update(
-                index_elements=[model.auth_user_id], set_={"discord_dm": merged, "updated_at": sa.func.now()}
+                index_elements=[model.auth_user_id], set_={"discord_dm": merged, "updated_at": sa.func.now(), **news}
             )
         )
 

@@ -56,6 +56,9 @@ async def dm_skips(session: Any, auth_user_id: int, rows: Sequence[models.Notifi
             skipped[row.id] = "skipped_missing"
         elif not wants_discord_dm(stored, row.kind, workspace_id=row.source_workspace_id):
             skipped[row.id] = "skipped_pref_off"
+        elif payload.get("asked") and not await _preferences.tournament_news(session, auth_user_id):
+            # They asked for it, and took that back while it waited its turn.
+            skipped[row.id] = "skipped_pref_off"
         elif row.kind == INVITATION_KIND and not await _recipients.can_still_sign_up(
             session, auth_user_id, registration_node_id=payload["registration_node_id"]
         ):

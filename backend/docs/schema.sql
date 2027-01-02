@@ -2087,6 +2087,7 @@ CREATE UNIQUE INDEX uq_notification_dedupe ON notification (kind, dedupe_key, re
 CREATE TABLE notification_preference (
 	auth_user_id BIGINT NOT NULL,
 	discord_dm JSONB DEFAULT '{}' NOT NULL,
+	tournament_news BOOLEAN DEFAULT false NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	PRIMARY KEY (auth_user_id),
 	FOREIGN KEY(auth_user_id) REFERENCES auth."user" (id) ON DELETE CASCADE

@@ -1905,6 +1905,7 @@ Table notification {
 Table notification_preference {
   auth_user_id bigint [pk]
   discord_dm jsonb [not null, default: `'{}'`]
+  tournament_news boolean [not null, default: `false`]
   updated_at timestamptz [not null, default: `now()`]
 }
 

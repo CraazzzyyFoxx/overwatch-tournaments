@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`mixstart01`** (229 revisions in `backend/migrations/versions/`).
+Alembic head: **`tournews01`** (230 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3811,6 +3811,7 @@ erDiagram
     PUBLIC_NOTIFICATION_PREFERENCE {
         bigint auth_user_id PK,FK
         jsonb discord_dm
+        boolean tournament_news
         timestamptz updated_at
     }
     PUBLIC_NOTIFICATION_READ {

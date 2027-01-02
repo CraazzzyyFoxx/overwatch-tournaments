@@ -239,11 +239,14 @@ class TournamentPhaseOpenedPayload(_Payload):
 
 
 class RegistrationInvitePayload(TournamentPhaseOpenedPayload):
-    """``registration.invite``: ``registration.opened`` for somebody who played in that workspace in the last year."""
+    """``registration.invite``: ``registration.opened`` for somebody who played in that workspace in the last year, or
+    who asked to hear of tournaments: ``asked`` marks the latter when they did not play there, so the message must not
+    say they did."""
 
     registration_node_id: int
     workspace_id: int
     workspace_name: str
+    asked: bool | None = None
 
 
 class WorkspaceCreatedPayload(_Payload):

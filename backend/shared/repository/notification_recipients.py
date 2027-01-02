@@ -191,24 +191,34 @@ class NotificationRecipientRepository:
 
     async def registration_opened_auth_user_ids(
         self, session: AsyncSession, *, tournament_id: int, workspace_id: int, discipline: str | None
-    ) -> dict[int, bool]:
-        """Active accounts to tell that the tournament takes registrations -> whether they played in its workspace.
+    ) -> dict[int, tuple[bool, bool]]:
+        """Active accounts to tell that the tournament takes registrations -> ``(played_here, asked)``: whether they
+        played in its workspace, and whether they asked to hear of tournaments (``tournament_news``).
 
         They are who played there in the last year, the workspace's members and, with a ``discipline``, who played that
-        game anywhere in the last year. Not whoever has a registration in this tournament already, a withdrawn or
-        refused one included, nor whoever may not register there (``registration.self_register`` is denied to them).
+        game anywhere in the last year and everybody who asked. Not whoever has a registration in this tournament
+        already, a withdrawn or refused one included, nor whoever may not register there
+        (``registration.self_register`` is denied to them).
         """
-        played, member = _played().subquery("played"), models.WorkspaceMember
+        played, member, player = _played().subquery("played"), models.WorkspaceMember, models.User
+        preference = models.NotificationPreference
         here = played.c.workspace_id == workspace_id
-        people = sa.union_all(
-            sa.select(played.c.player_id, here.label("played_here")).where(
-                here if discipline is None else sa.or_(here, played.c.discipline == discipline)
-            ),
-            sa.select(member.player_id, sa.false()).where(
-                member.workspace_id == workspace_id, member.removed_at.is_(None), member.observed_only.is_(False)
-            ),
-        ).subquery("people")
-        registered = _registered_player_ids().where(models.Registration.tournament_id == tournament_id)
+        reasons = [
+            sa.select(player.auth_user_id, here.label("played_here"))
+            .join(played, played.c.player_id == player.id)
+            .where(here if discipline is None else sa.or_(here, played.c.discipline == discipline)),
+            sa.select(player.auth_user_id, sa.false())
+            .join(member, member.player_id == player.id)
+            .where(member.workspace_id == workspace_id, member.removed_at.is_(None), member.observed_only.is_(False)),
+        ]
+        if discipline is not None:
+            # By account: somebody who only signed in has no player yet.
+            reasons.append(sa.select(preference.auth_user_id, sa.false()).where(preference.tournament_news))
+        people = sa.union_all(*reasons).subquery("people")
+        registered = sa.select(player.auth_user_id).where(
+            player.auth_user_id.is_not(None),
+            player.id.in_(_registered_player_ids().where(models.Registration.tournament_id == tournament_id)),
+        )
         deny, permission = models.UserPermissionDeny, models.Permission
         denied = (
             sa.select(deny.id)
@@ -221,14 +231,20 @@ class NotificationRecipientRepository:
             )
         )
         query = (
-            sa.select(models.AuthUser.id, sa.func.bool_or(people.c.played_here))
+            sa.select(
+                models.AuthUser.id,
+                sa.func.bool_or(people.c.played_here),
+                sa.func.coalesce(sa.func.bool_or(preference.tournament_news), sa.false()),
+            )
             .select_from(people)
-            .join(models.User, models.User.id == people.c.player_id)
-            .join(models.AuthUser, models.AuthUser.id == models.User.auth_user_id)
-            .where(models.AuthUser.is_active.is_(True), people.c.player_id.not_in(registered), ~denied.exists())
+            .join(models.AuthUser, models.AuthUser.id == people.c.auth_user_id)
+            .outerjoin(preference, preference.auth_user_id == models.AuthUser.id)
+            .where(models.AuthUser.is_active.is_(True), models.AuthUser.id.not_in(registered), ~denied.exists())
             .group_by(models.AuthUser.id)
         )
-        return {int(account): played_here for account, played_here in (await session.execute(query)).all()}
+        return {
+            int(account): (played_here, asked) for account, played_here, asked in (await session.execute(query)).all()
+        }
 
     async def can_still_sign_up(self, session: AsyncSession, auth_user_id: int, *, registration_node_id: int) -> bool:
         """Whether an invitation into this registration node is still worth sending to this account: sign-up is open,

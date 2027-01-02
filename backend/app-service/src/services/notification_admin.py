@@ -71,6 +71,8 @@ def _scope(workspace_id: int) -> list[sa.ColumnElement[bool]]:
         # Who got the bell of an opened registration also names players of other communities. The rows from before it
         # was personal name nobody and stay.
         sa.or_(model.kind != "registration.opened", model.audience != "user"),
+        # The same for an invitation somebody asked for: they never played here.
+        model.payload_json["asked"].as_boolean().is_not(True),
     ]
 
 
