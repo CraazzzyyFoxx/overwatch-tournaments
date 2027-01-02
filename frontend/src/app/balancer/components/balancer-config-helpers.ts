@@ -81,6 +81,34 @@ export function resolveInitialBalancerConfig(
   );
 }
 
+/** The settings of one formation node: what the organizer is editing, over what the server holds. */
+export type BalancerSettings = {
+  draft: BalancerConfig;
+  saved: BalancerConfig;
+  preset: string;
+  /** What "Cancel" in the settings goes back to: a preset picked in the header before opening them stays picked. */
+  beforeEdit: { config: BalancerConfig; preset: string } | null;
+};
+
+export const EMPTY_SETTINGS: BalancerSettings = { draft: {}, saved: {}, preset: "DEFAULT", beforeEdit: null };
+
+/** The server's config was read (again): it replaces the draft unless the draft holds unsaved edits. */
+export function receiveSavedConfig(
+  settings: BalancerSettings,
+  config: BalancerConfig,
+  preset: string
+): BalancerSettings {
+  const { draft, saved, beforeEdit } = settings;
+  const isDirty = !areBalancerConfigsEqual(draft, saved);
+  return {
+    draft: isDirty ? draft : config,
+    saved: config,
+    preset: isDirty ? settings.preset : preset,
+    // Cancelling an edit of the old saved config goes back to what is saved now.
+    beforeEdit: beforeEdit && areBalancerConfigsEqual(beforeEdit.config, saved) ? { config, preset } : beforeEdit
+  };
+}
+
 /** `config` over `defaults`, a role table cell by cell, as the server merges them. */
 function overDefaults(defaults: BalancerConfig, config: BalancerConfig): BalancerConfig {
   const merged: Record<string, unknown> = { ...defaults };

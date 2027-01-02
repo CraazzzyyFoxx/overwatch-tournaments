@@ -56,6 +56,13 @@ describe("realtime resource registry", () => {
     ]);
   });
 
+  // The standings job rewrites the flow's results and publishes one of these two, never `tournament.flow`.
+  it("stales the flow's results with the standings they are computed from", () => {
+    for (const resource of ["tournament.standings", "tournament.structure"] as const) {
+      expect(resourceQueryKeys([resource], 42)).toContainEqual(tournamentQueryKeys.flow(42));
+    }
+  });
+
   it("stales the FFA lobbies and the pre-game rules when the tournament's structure moves", () => {
     const keys = resourceQueryKeys(["tournament.structure"], 42);
     expect(keys).toContainEqual(["ffa", 42]);

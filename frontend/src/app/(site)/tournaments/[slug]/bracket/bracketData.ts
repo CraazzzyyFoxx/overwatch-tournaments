@@ -50,10 +50,6 @@ export function swapSlotTeams(
   });
 }
 
-export function getBracketRefetchInterval(status: TournamentStatus): number | false {
-  return status === "live" ? 15_000 : false;
-}
-
 /**
  * A stage the organizer generated ahead of its start (`is_published=false`,
  * not yet `completed`). Everyone sees it, look-only: no match links, edits,
@@ -94,7 +90,7 @@ function selectBracketStageId(
 
 /** Every duel of the tournament, without its maps: the bracket's entry, which the overview reads too. */
 export function bracketEncountersQueryOptions(
-  tournament: Pick<Tournament, "id" | "workspace_id" | "status">
+  tournament: Pick<Tournament, "id" | "workspace_id">
 ) {
   return queryOptions({
     queryKey: tournamentQueryKeys.encounters(tournament.id, tournament.workspace_id),
@@ -107,9 +103,7 @@ export function bracketEncountersQueryOptions(
         undefined,
         undefined,
         tournament.workspace_id
-      ),
-    refetchInterval: getBracketRefetchInterval(tournament.status),
-    refetchIntervalInBackground: false
+      )
   });
 }
 
@@ -122,7 +116,6 @@ export function createBracketQueryPlan(
   const initialStageId = selectBracketStageId(availableStages, tournament.status, selectedStageParam);
   const hasTournament = Number.isSafeInteger(tournament.id) && tournament.id > 0;
   const hasStage = initialStageId != null;
-  const refetchInterval = getBracketRefetchInterval(tournament.status);
 
   return {
     initialStageId,
@@ -143,9 +136,7 @@ export function createBracketQueryPlan(
           includeMatchesHistory: true,
           includeTeamGroup: true
         }),
-      enabled: hasTournament && hasStage,
-      refetchInterval,
-      refetchIntervalInBackground: false
+      enabled: hasTournament && hasStage
     })
   };
 }

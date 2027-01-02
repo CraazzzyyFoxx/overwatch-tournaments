@@ -17262,6 +17262,10 @@
         "missingTeams": "Balance JSON must contain a \"teams\" array. {hint}",
         "noTeams": "Balance JSON contains no teams."
       },
+      "newerSave": {
+        "title": "A newer balance was saved meanwhile",
+        "description": "Your unsaved edits are still here. Saving or exporting them replaces the newer balance; reload the page to take it instead."
+      },
       "poolMismatch": {
         "title": "This balance was not built from the pool on screen",
         "missing": "Ready but not in the balance ({count}): {names}",

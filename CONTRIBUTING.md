@@ -110,11 +110,12 @@ old form in the next.
 
 ## Generated artifacts
 
-Three files are committed but derived, and CI fails if they drift:
+Four files are committed but derived, and CI fails if they drift:
 
 | Artifact | Source of truth | Regenerate |
 | --- | --- | --- |
 | Gateway OpenAPI manifest | the services' Pydantic models | `cd backend && bash scripts/export_openapi_schemas.sh` |
+| `frontend/src/types/api.generated.ts` | the component schemas of that manifest | `cd frontend && bun run gen:api` |
 | `frontend/src/disciplines/overwatch/ladder/ow-ladder.generated.json` | `backend/shared/disciplines/overwatch/ladder.py` | `cd backend && uv run python scripts/export_ow_ladder.py` |
 | Entity diagrams in `docs/database_erd.md` | `Base.metadata` (`backend/shared/models/`) | `cd backend && uv run python scripts/export_erd.py` |
 

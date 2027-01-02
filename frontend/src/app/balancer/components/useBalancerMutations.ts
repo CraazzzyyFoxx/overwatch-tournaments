@@ -7,6 +7,7 @@ import type React from "react";
 import type { JobAction } from "./useBalancerJob";
 import { parseImportedBalancePayload } from "./balance-import";
 import { sanitizeBalancerConfig } from "./balancer-config-helpers";
+import { upsertSavedVariant } from "./balancer-page-selectors";
 import {
   buildVariantFromSavedBalance,
   type BalanceVariant
@@ -96,7 +97,6 @@ type PriorStatus = {
 };
 
 type ExportToTournamentResult = {
-  savedBalance: SavedBalance;
   exportResult: BalanceExportResponse;
 };
 
@@ -471,7 +471,7 @@ export function useBalancerMutations({
 
   const applySavedBalanceVariant = (savedBalance: SavedBalance) => {
     const savedVariant = buildVariantFromSavedBalance(savedBalance);
-    setVariants((current) => [savedVariant, ...current.filter((v) => v.source !== "saved")]);
+    setVariants((current) => upsertSavedVariant(current, savedVariant));
     setActiveVariantId(savedVariant.id);
   };
 
@@ -532,10 +532,11 @@ export function useBalancerMutations({
       return saveActiveBalance();
     },
     onSuccess: async (savedBalance) => {
+      // Before the refetch: until then the variant counts as unsaved edits, which a read never replaces.
+      applySavedBalanceVariant(savedBalance);
       await queryClient.invalidateQueries({
         queryKey: balancerQueryKeys.publicBalance(tournamentId, formationNodeId)
       });
-      applySavedBalanceVariant(savedBalance);
       notify.success(t("toasts.balanceSaved"));
     },
     meta: { errorTitle: t("failed.saveBalance") }
@@ -550,20 +551,20 @@ export function useBalancerMutations({
       });
 
       const savedBalance = await runReportedStage("save", onStageChange, saveActiveBalance);
+      // Right after the save, not after the export: refused, the balance is still saved.
+      applySavedBalanceVariant(savedBalance);
       const exportResult = await runReportedStage("export", onStageChange, () =>
         balancerAdminService.exportBalance(savedBalance.id)
       );
 
       await runReportedStage("refresh", onStageChange, invalidateTournamentExportQueries);
 
-      return { savedBalance, exportResult };
+      return { exportResult };
     },
     // The export dialog shows the failure (BalancerMainPageClient.runTournamentExport).
     meta: { suppressErrorToast: true },
-    // The balance is saved before the export: refused, it is still the new one.
     onError: () => void invalidateTournamentExportQueries(),
-    onSuccess: ({ savedBalance, exportResult }) => {
-      applySavedBalanceVariant(savedBalance);
+    onSuccess: ({ exportResult }) => {
       const showResult = exportResult.advisories.length ? notify.warning : notify.success;
       showResult(t("toasts.teamsExported"), {
         description: [

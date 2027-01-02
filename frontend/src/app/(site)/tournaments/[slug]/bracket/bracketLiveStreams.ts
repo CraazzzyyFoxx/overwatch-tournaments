@@ -82,7 +82,7 @@ export function liveStreamForPlayers(
  * Which of two streams from the same team the bracket names. Audience first,
  * then `channel` as a total order.
  *
- * The tie-break is not cosmetic: the bracket refetches every 15s while a
+ * The tie-break is not cosmetic: the bracket keeps refetching while a
  * tournament is live, and a comparison that fell through to arrival order would
  * swap the named player back and forth between two equally-watched streams on
  * every poll.

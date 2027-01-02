@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { primaryFormationMode } from "@/lib/tournament/flow-nodes";
 import type { Tournament } from "@/types/tournament.types";
 
+import { useLivePollMs } from "../../_hooks/useLivePollMs";
 import { flowQueryOptions } from "../../_queries/flow";
 import { PhaseTimeline, type PhaseTimelineProps } from "../../_components/PhaseTimeline";
 import { TournamentLinkChips } from "../../_components/TournamentLinkChips";
@@ -62,7 +63,10 @@ export function OverviewPhasesCard({
  */
 export function OverviewFormatCard({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations();
-  const flowQuery = useQuery(flowQueryOptions(tournament));
+  const flowQuery = useQuery({
+    ...flowQueryOptions(tournament),
+    refetchInterval: useLivePollMs(tournament.status)
+  });
   // The tournament's own game names and draws its roster slots.
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
