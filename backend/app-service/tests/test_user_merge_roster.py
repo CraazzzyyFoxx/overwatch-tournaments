@@ -462,8 +462,11 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         await self.session.flush()
         return source, target
 
-    async def _mix(self, *roster: int, seated: tuple[int, ...] = (), status: str = "balanced") -> int:
-        """A one-lobby mix with these members on its roster, and ``seated`` in its stored lineup, captain first."""
+    async def _mix(
+        self, *roster: int, seated: tuple[int, ...] = (), status: str = "balanced", legacy: bool = False
+    ) -> int:
+        """A one-lobby mix with these members on its roster, and ``seated`` in its stored lineup, captain first;
+        ``legacy`` stores the lineup as documents older than the ``players`` map did."""
         rule = ScoringRule(workspace_id=self.workspace.id, preset="wins", game_formula="win", end_formula=_WINS_END)
         self.session.add(rule)
         await self.session.flush()
@@ -481,6 +484,9 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
                 }
             ],
         }
+        if legacy:
+            seats = [{"uuid": uuid, "name": "77", "all_ratings": {"tank": 2500}} for uuid in uuids]
+            lineup = {"variants": [{"teams": [{"id": 1, "roster": {"tank": seats}}], "benched_players": []}]}
         self.session.add(
             CustomGameLobby(custom_game_id=mix.id, lobby_index=0, balance_result_json=lineup if seated else None)
         )
@@ -726,18 +732,56 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         # Both sat there: a finished lineup is history and is not rewritten into one person twice.
         self.assertEqual({str(source_id), uuid}, set(lineups[finished]["players"]))
 
-    async def test_a_merge_refuses_two_seats_of_one_person_in_a_running_mix(self):
+    async def test_a_seat_in_a_lineup_older_than_the_players_map_becomes_the_survivors(self):
         source_member, target_member = await self._members()
-        mix_id = await self._mix(source_member.id, target_member.id, seated=(source_member.id, target_member.id))
+        mix_id = await self._mix(source_member.id, seated=(source_member.id,), legacy=True)
+
+        await self._merge()
+
+        lineup = await self.session.scalar(
+            sa.select(CustomGameLobby.balance_result_json).where(CustomGameLobby.custom_game_id == mix_id)
+        )
+        seat = {"uuid": str(target_member.id), "name": "77", "all_ratings": {"tank": 2500}}
+        self.assertEqual([seat], lineup["variants"][0]["teams"][0]["roster"]["tank"])
+
+    async def _assert_two_seats_refused(self, mix_id: int) -> None:
         source_id = self.source.id
         await self.session.commit()
-
         with self.assertRaises(ApiHTTPException) as caught:
             await self._merge()
-
         self.assertEqual("merge_mix_seat_conflict", caught.exception.detail[0]["code"])
         self.assertIn(str(mix_id), caught.exception.detail[0]["msg"])
         self.assertIsNotNone(await self.session.scalar(sa.select(models.User.id).where(models.User.id == source_id)))
+
+    async def test_a_merge_refuses_two_seats_of_one_person_in_a_running_mix(self):
+        source_member, target_member = await self._members()
+        both = (source_member.id, target_member.id)
+        await self._assert_two_seats_refused(await self._mix(*both, seated=both))
+
+    async def test_a_merge_refuses_two_seats_in_a_lineup_older_than_the_players_map(self):
+        source_member, target_member = await self._members()
+        both = (source_member.id, target_member.id)
+        await self._assert_two_seats_refused(await self._mix(*both, seated=both, legacy=True))
+
+    async def test_a_merge_refuses_a_seat_in_one_lobby_and_a_draft_in_another(self):
+        """A lobby plays whoever its draft holds, so one person would be in both."""
+        source_member, target_member = await self._members()
+        mix_id = await self._mix(source_member.id, target_member.id, seated=(target_member.id,))
+        self.session.add(CustomGameLobby(custom_game_id=mix_id, lobby_index=1))
+        await self.session.flush()
+        draft = models.DraftSession(
+            custom_game_id=mix_id,
+            lobby_index=1,
+            workspace_id=self.workspace.id,
+            discipline="overwatch",
+            status=enums.DraftStatus.LIVE.value,
+        )
+        self.session.add(draft)
+        await self.session.flush()
+        self.session.add(models.DraftPlayer(session_id=draft.id, workspace_member_id=source_member.id))
+        await self.session.flush()
+
+        await self._assert_two_seats_refused(mix_id)
 
     async def test_what_either_player_hid_stays_hidden(self):
         """The source's play sessions and broadcasts move onto a profile that shows its own: they must not go public."""

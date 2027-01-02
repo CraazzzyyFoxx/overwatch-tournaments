@@ -179,10 +179,9 @@ There are no per-service migrations. All models live in one SQLAlchemy metadata 
 Profile merge also moves every other row that names the player or one of their members, in any schema: the lists
 `PLAYER_REFERENCES` and `MEMBER_REFERENCES` in `src/services/admin/user_merge.py` carry each column with its collision
 rule, and `tests/test_user_merge_coverage.py` fails for a foreign key that is in no list. Member-anchored tournament,
-registration and achievement references follow their resolved member. Both players in the lobby lineups of one running
-mix is a 409 `merge_mix_seat_conflict`.
-A table that goes with a deleted sign-in account needs a rule in `shared/repository/auth_merge.py`; the same test
-fails without one.
+registration and achievement references follow their resolved member. Both players in the lobbies of one running mix,
+in a stored lineup or a running draft, is a 409 `merge_mix_seat_conflict`. A table that goes with a deleted sign-in
+account needs a rule in `shared/repository/auth_merge.py`; the same test fails without one.
 Native `stats.match_player`, the observation lines and both actor/target identities in `stats.event` move via
 `StatsMatchRepository.merge_member_history`, within one workspace. Any same-match overlap is a
 409 `stats_member_history_conflict`, never a sum or deduplication. With no target membership, the

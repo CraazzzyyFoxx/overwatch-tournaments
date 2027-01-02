@@ -8874,7 +8874,7 @@
     "merge_draft_seat_conflict": "Both players are in the same running draft. Cancel the draft or remove one of them, then merge.",
     "merge_formats_differ": "These stages have different formats. Only stages of the same format can be merged.",
     "merge_groups_only": "Only round-robin and Swiss stages made of groups can be merged.",
-    "merge_mix_seat_conflict": "Both players are in the lineups of one running mix. Balance again without one of them or close the mix, then merge.",
+    "merge_mix_seat_conflict": "Both players are in the lobbies of one running mix. Form the teams again without one of them or close the mix, then merge.",
     "merge_no_groups": "The stages you picked have no groups, so there is nothing to merge.",
     "merge_preview_stale": "The profiles changed after the preview. Run Preview merge again.",
     "merge_question_void": "This question no longer applies: one of the profiles has changed since.",

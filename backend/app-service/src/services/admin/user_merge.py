@@ -262,18 +262,45 @@ def _build_preview_fingerprint(preview: schemas.UserMergePreviewResponse) -> str
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
+def _names_member(document: Any, member_id: Any) -> sa.ColumnElement[bool]:
+    """Whether a mix lobby's stored lineup names this member, in either form the balancer reads (``as_lobby_document``):
+    a key of ``players``, or, in a document older than that map, the ``uuid`` inside each seat."""
+    return sa.or_(
+        func.coalesce(document["players"].has_key(sa.cast(member_id, sa.Text)), sa.false()),
+        func.coalesce(
+            func.jsonb_path_exists(
+                document,
+                sa.literal_column("'$.**.uuid ? (@ == $text || @ == $number)'::jsonpath"),
+                func.jsonb_build_object(
+                    sa.literal_column("'text'"),
+                    sa.cast(member_id, sa.Text),
+                    sa.literal_column("'number'"),
+                    sa.cast(member_id, sa.BigInteger),
+                ),
+            ),
+            sa.false(),
+        ),
+    )
+
+
 def _reseat(document: Any, source_member_id: int, target_member_id: int) -> Any:
     """A copy of a mix lobby's stored lineup with the target member wherever it names the source.
 
-    The ids are its ``players`` keys, the entries of its rosters, bench and lane groups, and ``captain_member_id``.
+    The ids are its ``players`` keys, the entries of its rosters, bench and lane groups, and ``captain_member_id``; in
+    the older form, the ``uuid`` inside each seat.
     """
     if isinstance(document, dict):
-        return {
-            str(target_member_id) if key == str(source_member_id) else key: target_member_id
-            if key == "captain_member_id" and value == source_member_id
-            else _reseat(value, source_member_id, target_member_id)
+        reseated = {
+            str(target_member_id) if key == str(source_member_id) else key: _reseat(
+                value, source_member_id, target_member_id
+            )
             for key, value in document.items()
         }
+        if document.get("captain_member_id") == source_member_id:
+            reseated["captain_member_id"] = target_member_id
+        if str(document.get("uuid")) == str(source_member_id):
+            reseated["uuid"] = str(target_member_id)
+        return reseated
     if isinstance(document, list):
         return [
             str(target_member_id)
@@ -463,9 +490,9 @@ class UserMergeService:
                     detail=[
                         ApiExc(
                             code="merge_mix_seat_conflict",
-                            msg=f"Both players are in the lobby lineups of running mix(es) {seated}: the merge would "
-                            "seat one person twice there. Balance again without one of them or close the mix, then "
-                            "merge.",
+                            msg=f"Both players are in the lobbies of running mix(es) {seated}, in a lineup or a draft: the "
+                            "merge would seat one person twice there. Form the teams again without one of them or "
+                            "close the mix, then merge.",
                         )
                     ],
                 )
@@ -1038,24 +1065,36 @@ class UserMergeService:
         )
 
     async def _running_mix_seat_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[int]:
-        """Running mixes whose lobby lineups hold both players, in one lobby or in two.
+        """Running mixes where both players are in a lobby: in its stored lineup or its running draft.
 
-        On the roster alone they collapse into one row; in a lineup the merge would seat one person twice.
+        On the roster alone they collapse into one row; otherwise the merge would seat one person twice, in one lobby or
+        in two.
         """
-        game = models.CustomGame
-        query = select(game.id).where(game.status.in_(RUNNING_MIX_STATUSES))
-        for player_id in (source_id, target_id):
-            member, lobby = sa.orm.aliased(models.WorkspaceMember), sa.orm.aliased(CustomGameLobby)
-            query = query.join(
-                member, sa.and_(member.workspace_id == game.workspace_id, member.player_id == player_id)
-            ).join(
-                lobby,
-                sa.and_(
-                    lobby.custom_game_id == game.id,
-                    lobby.balance_result_json["players"].has_key(sa.cast(member.id, sa.Text)),
+        game, member, lobby = models.CustomGame, models.WorkspaceMember, CustomGameLobby
+        draft, seat = models.DraftSession, models.DraftPlayer
+
+        def mixes_with(player_id: int) -> sa.CompoundSelect:
+            return sa.union(
+                select(lobby.custom_game_id)
+                .join(game, game.id == lobby.custom_game_id)
+                .join(member, member.workspace_id == game.workspace_id)
+                .where(member.player_id == player_id, _names_member(lobby.balance_result_json, member.id)),
+                select(draft.custom_game_id)
+                .join(seat, seat.session_id == draft.id)
+                .join(member, member.id == seat.workspace_member_id)
+                .where(
+                    member.player_id == player_id,
+                    draft.custom_game_id.is_not(None),
+                    draft.status.in_(ACTIVE_DRAFT_STATUSES),
                 ),
             )
-        return list((await session.scalars(query.distinct().order_by(game.id))).all())
+
+        query = select(game.id).where(
+            game.status.in_(RUNNING_MIX_STATUSES),
+            game.id.in_(mixes_with(source_id)),
+            game.id.in_(mixes_with(target_id)),
+        )
+        return list((await session.scalars(query.order_by(game.id))).all())
 
     async def _move_source_members(self, session: AsyncSession, *, source_user_id: int, target_user_id: int) -> None:
         """Hand the source player's ``workspace_member`` rows to the survivor.
@@ -1202,7 +1241,7 @@ class UserMergeService:
         A finished mix that seated both keeps its lineup as it was played; a running one was refused up front
         (``_running_mix_seat_conflicts``). Runs before the roster rows move: they say which finished mixes to read.
         """
-        seats = CustomGameLobby.balance_result_json["players"]
+        document = CustomGameLobby.balance_result_json
         roster = models.CustomGamePlayer
         lobbies = (
             await session.execute(
@@ -1218,16 +1257,16 @@ class UserMergeService:
                             roster.workspace_member_id == source_member_id,
                         ),
                     ),
-                    seats.has_key(str(source_member_id)),
-                    sa.not_(seats.has_key(str(target_member_id))),
+                    _names_member(document, source_member_id),
+                    sa.not_(_names_member(document, target_member_id)),
                 )
             )
         ).all()
-        for custom_game_id, lobby_index, document in lobbies:
+        for custom_game_id, lobby_index, lineup in lobbies:
             await session.execute(
                 sa.update(CustomGameLobby)
                 .where(CustomGameLobby.custom_game_id == custom_game_id, CustomGameLobby.lobby_index == lobby_index)
-                .values(balance_result_json=_reseat(document, source_member_id, target_member_id))
+                .values(balance_result_json=_reseat(lineup, source_member_id, target_member_id))
                 .execution_options(synchronize_session=False)
             )
 
