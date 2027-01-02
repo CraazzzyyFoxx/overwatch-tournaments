@@ -771,12 +771,22 @@ func (h *Handler) callIdentity(w http.ResponseWriter, r *http.Request, queue str
 
 // decodeBody reads the request's JSON object, or answers the error itself: 413
 // over maxJSONBody, 400 for anything else, a JSON null included (it decodes to a
-// nil map, and merging into that panicked). emptyOK accepts an empty body as {}.
+// nil map, and merging into that panicked). The whole body is read, as in
+// edge.readPayload: only whitespace may follow the object, and it counts toward
+// the limit. emptyOK accepts an empty body as {}.
 func decodeBody(w http.ResponseWriter, r *http.Request, emptyOK bool) (map[string]any, bool) {
 	body := map[string]any{}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(&body)
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	err := dec.Decode(&body)
 	if emptyOK && errors.Is(err, io.EOF) {
-		err = nil
+		return body, true
+	}
+	if err == nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) { // only whitespace left
+			err = nil
+		} else if err == nil {
+			err = errors.New("data after the JSON object")
+		}
 	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
