@@ -1,4 +1,4 @@
-# Production host: sizing and bundled Postgres
+# Production host: sizing, releases and bundled Postgres
 
 What machine the production stack needs, and how to run it on a host with no database of
 its own: `docker-compose.production.yml` ships PostgreSQL 19 + pgBouncer behind the `db`
@@ -44,6 +44,35 @@ ANALYTICS_WORKER_MEMORY=3G
 
 nginx publishes plain HTTP on `${APP_BIND:-127.0.0.1}:${APP_PORT}`; TLS is terminated outside
 the stack, in front of it. See the `nginx` service comment in `docker-compose.production.yml`.
+
+## Roll back a release
+
+The older images go back in front of the newer schema: migrations are additive, so the older code works with it.
+
+1. Read the release's own notes in [`releases/`](./releases/), if it has any. A few releases change data in a way the
+   older code cannot live with, and say what to do first.
+2. Make sure the repo variable `DEPLOY_FREEZE` is not `true`, or the images are only pulled.
+3. Start the workflow **from `master`**, with the tag to go back to:
+
+   ```bash
+   gh workflow run deploy-production.yml --ref master -f tag=<older tag> -f rollback=true
+   ```
+
+It builds nothing, runs no migration and prints `rollback to <tag>: migrations skipped, the schema stays at the newer
+revision the database is at`. Then it replaces the copies like any release. Without GitHub, on the host, from a checkout
+of v2.22.27 or newer:
+
+```bash
+cd /root/overwatch-tournaments
+TAG=<older tag> ROLLBACK=true PROD_SIZE=medium bash ops/deploy/remote-deploy.sh
+```
+
+To go forward again deploy a newer tag as usual: alembic continues from where the database is.
+
+- **Without `rollback`** the deploy of an older tag stops with `Can't locate revision`, before anything is replaced.
+- **The chain starts at `tournews01`.** v2.22.27 replaced all earlier migrations by one baseline with that id, the head of
+  v2.22.26. So an image up to v2.22.26 knows no later revision, and a newer image cannot downgrade below `tournews01`:
+  the `alembic downgrade` steps in the notes of older releases need the image of v2.22.26.
 
 ## Bundled Postgres (profile `db`)
 
