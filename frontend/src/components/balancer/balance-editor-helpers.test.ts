@@ -126,6 +126,7 @@ describe("explainBalance", () => {
     ]);
 
     expect(explainBalance(teams)).toEqual({ gap: 40, offRole: ["Dune"] });
+    expect(explainBalance(teams.slice(2)).gap).toBeNull();
   });
 });
 

@@ -213,8 +213,9 @@ const NAMED = 5;
 /** Why the teams are equal, in words. They follow a move by hand, the solver's scores do not. */
 function useReasons(teams: InternalBalancePayload["teams"]): string[] {
   const t = useTranslations("balancerTool.page.stats");
-  if (teams.length === 0) return [];
   const { gap, offRole } = explainBalance(teams);
+  // Nothing to compare yet.
+  if (gap === null) return [];
   return [
     t("gap", { gap }),
     offRole.length === 0
@@ -229,7 +230,7 @@ function Reasons({ lines, stats }: Readonly<{ lines: string[]; stats: NonNullabl
   const comfort = stats.comfort_objective_norm ?? stats.comfort_objective;
   if (lines.length === 0) return null;
   return (
-    <div className="space-y-1.5 border-b border-border/60 px-3 py-2.5 text-xs">
+    <div className="space-y-1.5 border-b border-border/60 px-3 py-2.5 text-xs wrap-anywhere">
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}

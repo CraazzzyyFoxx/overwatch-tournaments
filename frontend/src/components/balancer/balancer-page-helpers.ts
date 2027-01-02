@@ -178,10 +178,14 @@ export function calculateOffRoleCountFromPayload(
 }
 
 /** What makes the teams equal or not, for a sentence: how far apart their averages are, and who plays off their role. */
-export function explainBalance(teams: InternalBalancePayload["teams"]): { gap: number; offRole: string[] } {
+export function explainBalance(teams: InternalBalancePayload["teams"]): {
+  /** `null` until two teams have players. */
+  gap: number | null;
+  offRole: string[];
+} {
   const averages = teams.filter((team) => countTeamPlayers(team) > 0).map(calculateTeamAverageValueFromPayload);
   return {
-    gap: averages.length > 1 ? Math.round(Math.max(...averages) - Math.min(...averages)) : 0,
+    gap: averages.length > 1 ? Math.round(Math.max(...averages) - Math.min(...averages)) : null,
     offRole: teams.flatMap((team) =>
       Object.entries(team.roster).flatMap(([roleKey, players]) =>
         players.filter((player) => isOffRole(player, roleKey)).map((player) => splitHandle(player.name).name)

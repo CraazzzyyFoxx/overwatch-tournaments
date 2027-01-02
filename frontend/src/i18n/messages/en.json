@@ -17142,7 +17142,7 @@
       },
       "stats": {
         "gap": "The strongest and the weakest team are {gap, number} apart in average rank.",
-        "offRoleNobody": "Everybody plays their main role.",
+        "offRoleNobody": "Off their main role: nobody.",
         "offRoleNames": "Off their main role: {names}{more, plural, =0 {} other { and # more}}.",
         "objectives": "To compare options: balance {balance}, comfort {comfort}. Closer to zero is better.",
         "quality": "Quality {score}",
