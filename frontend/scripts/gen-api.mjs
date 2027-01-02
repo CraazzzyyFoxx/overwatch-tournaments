@@ -32,15 +32,46 @@ function dump(kind) {
 const publicDoc = dump("public");
 const adminDoc = dump("admin");
 
+const schemas = { ...publicDoc.components.schemas, ...adminDoc.components.schemas };
+
+/** Component schemas a response of either document carries, directly or nested. */
+function responseSchemas() {
+  const seen = new Set();
+  const visit = (node) => {
+    if (node === null || typeof node !== "object") return;
+    const name = typeof node.$ref === "string" ? node.$ref.split("/").pop() : null;
+    if (name !== null && !seen.has(name)) {
+      seen.add(name);
+      visit(schemas[name]);
+    }
+    Object.values(node).forEach(visit);
+  };
+  for (const doc of [publicDoc, adminDoc]) {
+    for (const path of Object.values(doc.paths)) {
+      for (const operation of Object.values(path)) visit(operation?.responses);
+    }
+  }
+  return seen;
+}
+
+// The documents call every field with a server default "not required". A request may leave such a field out, but a
+// response always carries it. Only the gateway's `Error` envelope and the stored mix lineups have keys that really can
+// be absent. A model used both ways is typed as the response.
+for (const name of responseSchemas()) {
+  const { properties } = schemas[name];
+  if (!properties || name === "Error" || name.startsWith("balancer.CustomGameLineup")) continue;
+  schemas[name].required = Object.keys(properties);
+}
+
 // `Schema<"...">` (src/types/api.ts) is the only reader, so the routes stay out: `paths` is emptied and the aliases
 // openapi-typescript writes for what is then empty are dropped.
 const ast = await openapiTS(
   {
     ...publicDoc,
     paths: {},
-    components: { schemas: { ...publicDoc.components.schemas, ...adminDoc.components.schemas } }
+    components: { schemas }
   },
-  { enum: true }
+  { defaultNonNullable: false }
 );
 const EMPTY_ALIASES = ["paths", "webhooks", "$defs", "operations"];
 const nodes = ast.filter((node) => !EMPTY_ALIASES.includes(node.name?.text));
