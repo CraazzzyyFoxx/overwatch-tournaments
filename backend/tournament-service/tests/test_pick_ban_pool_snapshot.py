@@ -52,6 +52,15 @@ def test_a_slot_pool_serves_each_round_its_own_candidates() -> None:
     assert pool_rotation(pool) == enums.FirstBanRotation.ALTERNATE
 
 
+def test_an_empty_slot_is_a_round_without_candidates() -> None:
+    """``[]`` keeps the session in the round; ``None`` says there is no such round."""
+    config = _config(enums.MapVetoMode.SLOTS, enums.PickBanKind.MAP, slots=((1, (1, 2)), (2, ())))
+    pool = pool_snapshot(config, enums.PickBanKind.MAP, best_of=3)
+
+    assert round_candidates(pool, 2) == []
+    assert round_candidates(pool, 3) is None
+
+
 def test_a_hero_pool_is_progressive_and_offers_its_items_every_round() -> None:
     config = _config(
         enums.MapVetoMode.POOL,

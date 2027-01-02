@@ -32,6 +32,9 @@ Which database needs what
   With Docker, the same through the images: `IMAGE_TAG=v2.22.26` and `alembic upgrade head` in a one-off `app-svc`. Use
   port 5432, not pgBouncer. Some old revisions stop and ask for a flag or a script first; their text says which.
   Or restore a newer dump.
+- From before 2026-08-13 (the v5 chain, head `scrim0002`): v2.22.26 does not know these revisions either. Follow
+  `backend/migrations/README` of that tag first, which stamps `initial_v6` on a database at `scrim0002`, then the step
+  above.
 
 NEVER `alembic stamp tournews01` a database that is not there yet: it would skip every change in between.
 
