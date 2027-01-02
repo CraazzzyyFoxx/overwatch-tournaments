@@ -121,7 +121,6 @@ _OWN_ACCOUNT = {
 
 #: The handler passes the caller on, and the named service refuses.
 _CHECKED_IN_SERVICE = {
-    "the handler compares the caller with the workspace's owner": "rpc.app.workspaces.owner_transfer",
     "the handler refuses without any of the five DashboardPermissions": "rpc.tournament.admin_dashboard",
     "balancer/jobs.py: the access policy's ensure_workspace_access": """
         rpc.balancer.jobs.create rpc.balancer.jobs.create_for_tournament rpc.balancer.jobs.status
