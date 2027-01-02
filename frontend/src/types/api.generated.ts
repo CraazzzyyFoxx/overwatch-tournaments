@@ -2765,14 +2765,14 @@ export interface paths {
         };
         /**
          * Read the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off. `tournament_news` is off until the caller asks: then they are told of every registration that opens in a verified community, in the bell and, while the `invites` group is on, in Discord.
          *
          *     RPC subject: `rpc.app.notification_preferences_get`
          */
         get: operations["get__api_v1_notifications_preferences"];
         /**
          * Update the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable — this only governs delivery to Discord.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. `tournament_news: true` also switches the `invites` group on, unless the same edit names it. Answers with the same effective shape as the read. `tournament_news` decides whether a notification is written at all; every other switch only governs its copy in Discord.
          *
          *     RPC subject: `rpc.app.notification_preferences_update`
          */
@@ -4744,6 +4744,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/sub-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sub-roles players play
+         * @description Permission: public; no authentication required. Returns, per role, the sub-role each of 1-200 players (repeated `user_id`; none, more or a non-integer is a 422) plays in the required `discipline`. The newest sub-role an organizer's roster gave the player on the role in the last 180 days wins and is returned as its workspace wrote it. Otherwise it is told from the player's hero time on the role in tournaments of the last 365 days: the likelier sub-role from 0.75 confidence, `generalist` below it, nothing for less than an hour of play. Covers every workspace; hidden tournaments and hidden workspaces are left out for everyone, and mixes never count. A player with nothing to show is absent, and `users` is empty for a game without calculated sub-roles. New logs show within the hour.
+         *
+         *     RPC subject: `rpc.stats.users.sub_roles`
+         */
+        get: operations["get__api_v1_users_sub_roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/career": {
         parameters: {
             query?: never;
@@ -5465,7 +5487,7 @@ export interface paths {
         };
         /**
          * Read one account's notification state
-         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
+         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether they asked to hear of tournaments (`tournament_news`), whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
          *
          *     RPC subject: `rpc.app.admin_user_notifications_get`
          */
@@ -15000,6 +15022,8 @@ export interface components {
              * @default []
              */
             staff_workspaces: components["schemas"]["app.NotificationStaffWorkspace"][];
+            /** Tournament News */
+            tournament_news: boolean;
         };
         /** NotificationPreferencesUpdate */
         "app.NotificationPreferencesUpdate": {
@@ -15018,6 +15042,11 @@ export interface components {
             staff_workspaces: {
                 [key: string]: boolean;
             };
+            /**
+             * Tournament News
+             * @default null
+             */
+            tournament_news: boolean | null;
         };
         /**
          * NotificationStaffWorkspace
@@ -20729,6 +20758,23 @@ export interface components {
             /** W */
             w: number;
         };
+        /** UserSubRoles */
+        "stats.UserSubRoles": {
+            /** Sub Roles */
+            sub_roles: {
+                [key: string]: string;
+            };
+            /** User Id */
+            user_id: number;
+        };
+        /**
+         * UserSubRolesResponse
+         * @description Players with nothing to show are absent.
+         */
+        "stats.UserSubRolesResponse": {
+            /** Users */
+            users: components["schemas"]["stats.UserSubRoles"][];
+        };
         /** UserTournament */
         "stats.UserTournament": {
             /** Closeness */
@@ -23944,6 +23990,35 @@ export interface components {
             /** Segment */
             segment: number;
         };
+        /** OddsStep */
+        "tournament.OddsStep": {
+            /** Encounter Ids */
+            encounter_ids: number[];
+            /** Title */
+            title: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * OddsTurningPoint
+         * @description The series that raised its winner's title chance the most.
+         */
+        "tournament.OddsTurningPoint": {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Encounter Id */
+            encounter_id: number;
+            /** Opponent Id */
+            opponent_id: number;
+            /** Opponent Score */
+            opponent_score: number;
+            /** Team Id */
+            team_id: number;
+            /** Team Score */
+            team_score: number;
+        };
         /** OverallStatistics */
         "tournament.OverallStatistics": {
             /** Champions */
@@ -26118,8 +26193,11 @@ export interface components {
              * @enum {string}
              */
             state: TournamentTournamentOddsState;
+            /** Steps */
+            steps: components["schemas"]["tournament.OddsStep"][];
             /** Teams */
             teams: components["schemas"]["tournament.TeamOdds"][];
+            turning_point: components["schemas"]["tournament.OddsTurningPoint"] | null;
             /** Updated At */
             updated_at: string | null;
         };
@@ -26434,6 +26512,8 @@ export interface components {
              * @default []
              */
             staff_workspaces: components["schemas"]["app.NotificationStaffWorkspace"][];
+            /** Tournament News */
+            tournament_news: boolean;
             /** Unread Count */
             unread_count: number;
         };
@@ -54887,6 +54967,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app.UserSearch"][];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_users_sub_roles: {
+        parameters: {
+            query: {
+                discipline: string;
+                user_id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.UserSubRolesResponse"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */

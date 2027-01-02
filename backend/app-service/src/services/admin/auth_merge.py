@@ -461,6 +461,10 @@ def _build_plan(
                                 else max(desired[name], result[name])
                             )
                             continue
+                        if name == "tournament_news":
+                            # Off may only mean never touched, so who asked on either account keeps it.
+                            result[name] = result[name] or desired[name]
+                            continue
                         result[name] = _merge_value(
                             desired[name],
                             result[name],

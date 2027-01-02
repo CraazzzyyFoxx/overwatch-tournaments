@@ -330,7 +330,12 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "tournament.finished": (
             "Турнир завершён",
             "**{tournament_name}**\nЧемпион — **{champion}**.",
-            ("В финале {score} против **{runner_up}**.", "MVP — **{mvp}**, среднее место по импакту {mvp_place}"),
+            (
+                "В финале {score} против **{runner_up}**.",
+                "Турнир переломил матч **{turning_team}** {turning_score} **{turning_opponent}**: "
+                "шанс **{turning_team}** на титул вырос с {turning_before} до {turning_after}.",
+                "MVP — **{mvp}**, среднее место по импакту {mvp_place}",
+            ),
         ),
         "mix.ban_room_opened": (
             "Пик-бан в миксе",
@@ -479,7 +484,12 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "tournament.finished": (
             "Tournament finished",
             "**{tournament_name}**\nChampion — **{champion}**.",
-            ("Won the final {score} against **{runner_up}**.", "MVP — **{mvp}**, average impact place {mvp_place}"),
+            (
+                "Won the final {score} against **{runner_up}**.",
+                "The turning point was **{turning_team}** {turning_score} **{turning_opponent}**: "
+                "it raised the title chance of **{turning_team}** from {turning_before} to {turning_after}.",
+                "MVP — **{mvp}**, average impact place {mvp_place}",
+            ),
         ),
         "mix.ban_room_opened": (
             "Mix pick-ban",
@@ -562,6 +572,12 @@ _PLAYOFF_PREDICTIONS = {
         "The playoff teams of **{tournament_name}** are known. Predict the top teams once more before the first "
         "playoff match starts.",
     ),
+}
+
+#: ``registration.invite`` for somebody who asked to hear of tournaments and never played in that community.
+_ASKED_FOR_NEWS = {
+    "ru": "-# Пишем вам, потому что вы просили сообщать о турнирах. Отключить можно в настройках уведомлений.",
+    "en": "-# You asked us to tell you about tournaments. You can turn this off in the notification settings.",
 }
 
 #: Link captions, one per destination. ``encounter.scheduled`` names its own
@@ -798,6 +814,17 @@ def _slot(payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> str:
     return f"{slot} ({_SUBSTITUTE[locale]})" if slot else _SUBSTITUTE[locale]
 
 
+def _chance(value: float, locale: str) -> str:
+    """A title chance in whole percents, as the site's ``OddsCard`` says it: only 1 itself is certain."""
+    sign = "\u00a0%" if locale == "ru" else "%"
+    if value < 0.01:
+        return f"<1{sign}"
+    if 0.99 < value < 1:
+        return f">99{sign}"
+    # Half up, like the site: the chances are thousandths.
+    return f"{(round(value * 1000) + 5) // 10}{sign}"
+
+
 def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> dict[str, str]:
     """The payload as interpolation-ready markdown: rendered times, and user
     text clipped and escaped."""
@@ -829,6 +856,9 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
     if "mvp_place" in payload:
         place = f"{payload['mvp_place']:.2f}"
         fields["mvp_place"] = place.replace(".", ",") if locale == "ru" else place
+    for key in ("turning_before", "turning_after"):
+        if key in payload:
+            fields[key] = _chance(payload[key], locale)
     if kind == "encounter.dispute_review":
         position = payload.get("position") or 0
         fields["disputed_scope"] = (
@@ -990,6 +1020,9 @@ def render_discord(
         heading = _NEXT_MATCH_HEADINGS[locale]
     if kind == "predictions.opened" and payload.get("playoff"):
         heading, sentence = _PLAYOFF_PREDICTIONS[locale]
+    asked = kind == "registration.invite" and payload.get("asked")
+    if asked:
+        detail_lines = (*detail_lines[:-1], _ASKED_FOR_NEWS[locale])
     if kind == "team_invite.answered":
         answer = str(payload.get("answer"))
         badge = _ANSWER_EMOJI.get(answer, badge)
@@ -1026,7 +1059,7 @@ def render_discord(
             onward.append(DiscordLinkButton(label=labels["calendar"], url=f"{base}{path}/calendar.ics", emoji="clock"))
         if kind in _FAVORITE_KINDS:
             onward += _favorite_links(payload, base, labels)
-        if kind == "registration.invite":
+        if kind == "registration.invite" and not asked:
             onward.append(
                 DiscordActionButton(
                     label=actions["notifications.mute_workspace"],

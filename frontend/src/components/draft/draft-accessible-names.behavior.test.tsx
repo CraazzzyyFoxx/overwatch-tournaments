@@ -226,6 +226,19 @@ describe("the player card", () => {
 
 describe("the role tiles", () => {
   it.each([
+    ["en", en, "Select Ana as Support, Main Heal", "Support · Main Heal · 3000", "Select Ana as Damage"],
+    ["ru", ru, "Выбрать Ana на роль «Саппорт», Основной хил", "Саппорт · Основной хил · 3000", "Выбрать Ana на роль «Дамаг»"]
+  ] as const)("say the sub-role they show, and only where there is one (%s)", async (locale, messages, name, title, without) => {
+    const player = { ...ana, role_sub_roles: { support: "main_heal" } };
+    const { container, unmount } = await renderCard(messages, locale, { shape: OW_SHAPE, player, role: "support", ontology: OW_METADATA });
+    const tiles = [...container.querySelectorAll("button[aria-pressed]")];
+
+    expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual([name, without]);
+    expect(tiles[0].getAttribute("title")).toBe(title);
+    unmount();
+  });
+
+  it.each([
     ["en", en, "Host's rank", "HOST"],
     ["ru", ru, "Ранг хоста", "ХОСТ"]
   ] as const)("says a mix rank comes from the host's book (%s)", async (locale, messages, label, short) => {

@@ -18,6 +18,7 @@ import {
   UserProfile,
   MinimizedUser,
   UserTournamentList,
+  UserSubRolesResponse,
   UserTournamentWithStats, CareerResponse, PlayDaysResponse, PlayRefreshResponse} from "@/types/user.types";
 import { PaginatedResponse, SearchPaginationParams } from "@/types/pagination.types";
 import { AchievementRarity } from "@/types/achievement.types";
@@ -278,6 +279,15 @@ export default class userService {
       query: { discipline },
       skipWorkspace: true,
       next: { revalidate: USER_TTL_SECONDS, tags: [`user:${id}`] }
+    }).then((res) => res.json());
+  }
+  /** The sub-role each of 1..200 players plays, per role, in one game. Players with nothing to show are absent. */
+  static async getSubRoles(userIds: readonly number[], discipline: string): Promise<UserSubRolesResponse> {
+    return apiFetch("/api/v1/users/sub-roles", {
+      query: { discipline, user_id: userIds },
+      skipWorkspace: true,
+      // A corrected roster or a hidden workspace drops its labels at once: the backend's own cache knows, a TTL would not.
+      cache: "no-store"
     }).then((res) => res.json());
   }
   static async getPlayDays(id: number, discipline: string, tz: string, day: string | null, signal?: AbortSignal): Promise<PlayDaysResponse> {

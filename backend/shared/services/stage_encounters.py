@@ -8,8 +8,10 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core import enums
 from shared.domain.bracket_roles import third_place_condition
-from shared.domain.stage_ranking import Seat, StageEncounter
+from shared.domain.stage_ranking import ELIMINATION_STAGE_TYPES, GROUP_STAGE_TYPES, Seat, StageEncounter
+from shared.domain.title_odds import Result
 from shared.domain.tournament_utils import is_completed_encounter
 
 
@@ -63,6 +65,34 @@ async def load_stage_encounters(session: AsyncSession, stage_id: int) -> list[St
             third_place=third_place,
         )
         for encounter, position, third_place in rows
+    ]
+
+
+async def load_results(session: AsyncSession, tournament_id: int) -> list[Result]:
+    """Every confirmed result of the tournament's tables and brackets, as a step of the title odds keeps it."""
+    encounter, position, stage = models.Encounter, models.BracketEncounter, models.Stage
+    encounter_ids = (
+        await session.scalars(
+            sa.select(encounter.id)
+            .join(position, position.encounter_id == encounter.id)
+            .join(stage, stage.id == position.stage_id)
+            .where(
+                encounter.tournament_id == tournament_id,
+                encounter.status == enums.EncounterStatus.COMPLETED,
+                stage.stage_type.in_(GROUP_STAGE_TYPES | ELIMINATION_STAGE_TYPES),
+            )
+            .order_by(encounter.id)
+        )
+    ).all()
+    seats = await _seats_by_encounter(session, encounter_ids)
+    return [
+        {
+            "encounter_id": encounter_id,
+            "winner": StageEncounter(encounter_id, 0, None, None, True, tuple(seats[encounter_id])).winner(),
+            "teams": [seat.team_id for seat in seats[encounter_id]],
+            "scores": [seat.score for seat in seats[encounter_id]],
+        }
+        for encounter_id in encounter_ids
     ]
 
 

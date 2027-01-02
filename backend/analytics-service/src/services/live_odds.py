@@ -25,6 +25,7 @@ from shared.disciplines import DISCIPLINES
 from shared.disciplines.analytics import AnalyticsExports
 from shared.domain.flow.validate import FlowEdgeSpec, FlowNodeSpec
 from shared.domain.stage_ranking import ELIMINATION_STAGE_TYPES, GROUP_STAGE_TYPES
+from shared.domain.title_odds import Result
 from shared.domain.workspace_tier import VERIFIED_STATUSES
 from shared.repository import (
     AnalyticsAlgorithmRepository,
@@ -36,7 +37,7 @@ from shared.repository import (
     TournamentRecalculationStateRepository,
 )
 from shared.services.realtime import Resource, Scope, emit
-from shared.services.stage_encounters import bye_rounds_by_scope, load_pins, load_stage_encounters
+from shared.services.stage_encounters import bye_rounds_by_scope, load_pins, load_results, load_stage_encounters
 from src.core.analytics_exports import supports_analytics, tournament_module
 from src.domain.odds import NoOdds, OddsLink, OddsPlan, OddsStage, refusal, simulate, summarize
 from src.services.ml.inference.runner import run_standings_for_tournament
@@ -114,6 +115,7 @@ class LiveOddsService:
             _, exports = owned
             plan = await self.load_plan(session, tournament_id)
             series = await exports.load_series(session, [tournament_id])
+            results = await load_results(session, tournament_id)
             started = await self.audits.ever_confirmed(session, tournament_id)
             await session.commit()
             status = await asyncio.to_thread(refusal, plan, deadline=deadline)
@@ -137,7 +139,14 @@ class LiveOddsService:
                 logger.warning("Tournament %d has no odds: %s", tournament_id, refused)
         start = None if started or not rows else {str(row["team_id"]): row["title"] for row in rows}
         return await self.store(
-            session, tournament_id, generation, status or "ready", teams=rows, start=start, snapshot=snapshot
+            session,
+            tournament_id,
+            generation,
+            status or "ready",
+            teams=rows,
+            start=start,
+            results=results,
+            snapshot=snapshot,
         )
 
     async def store(
@@ -149,10 +158,13 @@ class LiveOddsService:
         *,
         teams: Sequence[dict[str, Any]] = (),
         start: dict[str, float] | None = None,
+        results: Sequence[Result] = (),
         snapshot: int | None = None,
     ) -> str:
-        """Write the row, tell the open pages and commit; a newer generation that is already there stays.
+        """Write the row and the step of the chances that goes with it, tell the open pages and commit; a newer
+        generation that is already there stays.
 
+        ``results``: the confirmed ones ``teams`` was computed from.
         ``snapshot``: the requested generation the row was computed at. Once that moved, the row is dropped.
         """
         if snapshot is not None and await self.recalculations.requested(session, tournament_id, lock=True) != snapshot:
@@ -169,6 +181,9 @@ class LiveOddsService:
             },
         )
         if written:
+            if status == "ready":
+                title = {str(team["team_id"]): team["title"] for team in teams}
+                await self.odds.record_step(session, tournament_id, generation, results=results, title=title)
             await emit(session, scope=Scope.tournament(tournament_id), invalidates=[Resource.TOURNAMENT_ODDS])
         await session.commit()
         return status

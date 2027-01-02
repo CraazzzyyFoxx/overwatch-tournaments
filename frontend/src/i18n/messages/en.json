@@ -405,6 +405,13 @@
       "duelist": "Duelist",
       "strategist": "Strategist"
     },
+    "subRoles": {
+      "hitscan": "Hitscan",
+      "projectile": "Projectile",
+      "main_heal": "Main Heal",
+      "light_heal": "Light Heal",
+      "generalist": "Generalist"
+    },
     "clearFilters": "Clear filters",
     "now": "Now",
     "unassignedStage": "Unassigned",
@@ -1327,6 +1334,11 @@
       "linkDiscordHint": "No Discord account is linked to this one, so there is nowhere to send a direct message yet.",
       "linkDiscordAction": "Link Discord in Profile",
       "loadError": "Could not load your notification settings.",
+      "news": {
+        "title": "Open registration",
+        "label": "Tell me about tournaments",
+        "desc": "We tell you when any verified community opens registration, even if you have never played there. It arrives in the notifications on the site. If Discord is linked and “New tournaments” below is on, it also comes as a direct message. Off by default."
+      },
       "groups": {
         "tournament": {
           "label": "Tournaments",
@@ -1342,7 +1354,7 @@
         },
         "invites": {
           "label": "New tournaments",
-          "desc": "The bot messages you when a community you played in during the last year opens registration."
+          "desc": "The bot messages you when a community you played in during the last year opens registration. With “Tell me about tournaments” on, it does so for all other tournaments too."
         },
         "platform": {
           "label": "Platform",
@@ -3980,7 +3992,14 @@
       "showLess": "Show less",
       "hidden": "Chances are hidden while predictions are open.",
       "waiting": "Chances appear once the playoff teams are known.",
-      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket."
+      "note": "Updated after every series. Based on ranks, past tournaments and the series played here: we play the rest of the tournament out 1000 times on its real bracket.",
+      "history": "Title chance by series played",
+      "afterSeries": "After {count, plural, one {# series} other {# series}}",
+      "afterChange": "After {count, plural, one {# series} other {# series}}, the bracket changed",
+      "line": ": {first} at first, {peak} at most, {last} now",
+      "lineFinished": ": {first} at first, {peak} at most, {last} at the end",
+      "others": "{count, plural, one {# more team} other {# more teams}} never rose above {peak}. Every team is in the table below.",
+      "turn": "The turning point was <link>{winner} {score} {loser}</link>: it raised the title chance of {winner} from {before} to {after}."
     },
     "predictions": {
       "sectionTitle": "Predictions",
@@ -4342,6 +4361,27 @@
         "title": "Your community here",
         "text": "Create a community page and run your tournaments on Kacheli."
       }
+    },
+    "newcomer": {
+      "title": "Where to sign up",
+      "tournament": "Tournament",
+      "mix": "Mix",
+      "joinMix": "Join",
+      "allMixes": "All mixes",
+      "none": "There is nowhere to sign up right now: no open registration and no mix taking players.",
+      "leadOnly": "Registration for {name} is open. It is the tournament shown above.",
+      "tell": "Tell me about tournaments",
+      "stop": "Stop telling me",
+      "on": "You asked to hear about tournaments.",
+      "where": {
+        "discord": "When registration opens, we will message you on Discord and in the notifications on the site.",
+        "site": "When registration opens, the message will appear on the site, in your notifications. Link your account to get it on Discord too.",
+        "muted": "When registration opens, the message will appear on the site, in your notifications. You have direct messages about new tournaments turned off."
+      },
+      "linkDiscord": "Link Discord",
+      "openSettings": "Open settings",
+      "loadError": "Could not check whether you want to hear about tournaments",
+      "saveFailed": "Could not save the setting"
     },
     "organizer": {
       "cta": "Create a community"
@@ -12185,7 +12225,14 @@
       "teamsMetric": "{count, plural, one {# team} other {# teams}}",
       "encountersMetric": "{count, plural, one {# encounter} other {# encounters}}",
       "sections": "Tournament sections",
-      "openAnalytics": "Open analytics"
+      "openAnalytics": "Open analytics",
+      "help": {
+        "flow": "How it works: tournament flow",
+        "registration": "How it works: entry form",
+        "admission": "How it works: admission",
+        "draft": "How it works: draft",
+        "logs": "How it works: logs"
+      }
     },
     "overview": {
       "nextAction": "Next action",
@@ -17134,7 +17181,10 @@
         "set": "Set balancer status"
       },
       "stats": {
-        "objectives": "balance={balance} comfort={comfort} (normalized 0..1)",
+        "gap": "The strongest and the weakest team are {gap, number} apart in average rank.",
+        "offRoleNobody": "Off their main role: nobody.",
+        "offRoleNames": "Off their main role: {names}{more, plural, =0 {} other { and # more}}.",
+        "objectives": "To compare options: balance {balance}, comfort {comfort}. Closer to zero is better.",
         "quality": "Quality {score}",
         "stdDevHint": "Standard deviation of team MMR — lower means the teams are closer together.",
         "stdDev": "StdDev {value}",

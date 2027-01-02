@@ -1,7 +1,7 @@
 -- Anak Tournaments — PostgreSQL DDL compiled from SQLAlchemy metadata.
 -- Open in any SQL editor (DataGrip, DBeaver, VS Code).
 -- Runtime mappings only, not a complete physical-database dump.
--- Tables: 198
+-- Tables: 199
 -- Source of truth is backend/shared/models. Regenerate: python scripts/export_db_schema.py
 
 CREATE SCHEMA IF NOT EXISTS achievements;
@@ -431,6 +431,17 @@ CREATE TABLE analytics.tournament_odds (
 	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
 );
 
+CREATE TABLE analytics.tournament_odds_step (
+	tournament_id BIGINT NOT NULL,
+	number INTEGER NOT NULL,
+	generation BIGINT NOT NULL,
+	results JSONB NOT NULL,
+	title JSONB NOT NULL,
+	computed_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	PRIMARY KEY (tournament_id, number),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
+);
+
 CREATE TABLE auth.api_key (
 	id BIGSERIAL NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
@@ -793,6 +804,7 @@ CREATE TABLE balancer.user_config (
 	user_id BIGINT NOT NULL,
 	config_json JSONB DEFAULT '{}' NOT NULL,
 	points_per_win INTEGER,
+	points_by_discipline JSONB DEFAULT '{}' NOT NULL,
 	rating_mode VARCHAR(16) DEFAULT 'points' NOT NULL,
 	hero_ban_presets JSONB DEFAULT '{}' NOT NULL,
 	formation_defaults JSONB DEFAULT '{}' NOT NULL,
@@ -1561,6 +1573,8 @@ CREATE TABLE mix.custom_game (
 	hero_pick_seconds INTEGER,
 	hero_free_order BOOLEAN DEFAULT 'false' NOT NULL,
 	hero_captains_only BOOLEAN DEFAULT 'false' NOT NULL,
+	starts_at TIMESTAMP WITH TIME ZONE,
+	remind_at TIMESTAMP WITH TIME ZONE,
 	PRIMARY KEY (id),
 	CONSTRAINT ck_custom_game_status CHECK (status IN ('draft', 'balanced', 'completed', 'cancelled')),
 	CONSTRAINT ck_custom_game_self_signup CHECK (self_signup IN ('closed', 'pool', 'benched')),
@@ -1656,6 +1670,7 @@ CREATE TABLE mix.round_member (
 	workspace_member_id BIGINT NOT NULL,
 	busy BOOLEAN NOT NULL,
 	rank_delta_applied INTEGER,
+	rank_before INTEGER,
 	PRIMARY KEY (encounter_id, workspace_member_id),
 	CONSTRAINT ck_custom_game_round_member_busy CHECK (NOT busy OR rank_delta_applied IS NULL),
 	CONSTRAINT fk_custom_game_round_member_round FOREIGN KEY(encounter_id) REFERENCES mix.round (encounter_id) ON DELETE CASCADE,
@@ -2087,6 +2102,7 @@ CREATE UNIQUE INDEX uq_notification_dedupe ON notification (kind, dedupe_key, re
 CREATE TABLE notification_preference (
 	auth_user_id BIGINT NOT NULL,
 	discord_dm JSONB DEFAULT '{}' NOT NULL,
+	tournament_news BOOLEAN DEFAULT false NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	PRIMARY KEY (auth_user_id),
 	FOREIGN KEY(auth_user_id) REFERENCES auth."user" (id) ON DELETE CASCADE

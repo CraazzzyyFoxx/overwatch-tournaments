@@ -165,8 +165,8 @@ class LifecycleNotifier:
     async def _tell_players(
         self, session: AsyncSession, tournament: models.Tournament, node: models.FlowNode, payload: dict[str, Any]
     ) -> None:
-        """Invite whoever played in this community in the last year, once per tournament; the bell tells everybody else
-        who may care, and the invited ones of the tournament's next intakes."""
+        """Invite whoever played in this community in the last year or asked to hear of tournaments, once per
+        tournament; the bell tells everybody else who may care, and the invited ones of the tournament's next intakes."""
         workspace_id = tournament.workspace_id
         workspace = (
             await session.execute(
@@ -180,6 +180,7 @@ class LifecycleNotifier:
         payload = {**payload, "workspace_id": workspace_id, "workspace_name": workspace.name}
         invite_key, opened_key = f"tournament:{tournament.id}", f"flow_node:{node.id}"
         invited = await self.recipient_repo.told(session, kind="registration.invite", dedupe_key=invite_key)
+        told = await self.recipient_repo.told(session, kind="registration.opened", dedupe_key=opened_key)
         accounts = await self.recipient_repo.registration_opened_auth_user_ids(
             session,
             tournament_id=tournament.id,
@@ -189,10 +190,12 @@ class LifecycleNotifier:
         )
         invites: list[PersonalNotification] = []
         opened: list[PersonalNotification] = []
-        for account, played_here in accounts.items():
+        for account, (played_here, asked) in accounts.items():
             invite = invited.get(account)
-            if invite is None and played_here:
-                invites.append(PersonalNotification(account, payload, invite_key, workspace_id))
+            # Who asked after the bell had told them of this intake is not told of it twice.
+            if invite is None and (played_here or (asked and account not in told)):
+                news = payload if played_here else {**payload, "asked": True}
+                invites.append(PersonalNotification(account, news, invite_key, workspace_id))
             elif invite is None or invite["registration_node_id"] != node.id:
                 # An intake closed and opened again is not news to whoever was invited to it.
                 opened.append(PersonalNotification(account, payload, opened_key, workspace_id))

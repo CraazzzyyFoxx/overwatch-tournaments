@@ -6,7 +6,6 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import TeamName from "@/components/TeamName";
-import { useFormatter } from "@/lib/datetime/client";
 import { tournamentOddsQueryOptions } from "@/lib/tournament/odds-query";
 import { cn } from "@/lib/utils";
 import type { Schema } from "@/types/api";
@@ -23,6 +22,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 
 import { usePredictionTeams } from "../../_hooks/useTournamentPredictions";
+import { OddsHistory, useChance } from "./OddsHistory";
 import { OverviewSection } from "./OverviewCards";
 
 /** How many teams are shown before "Show all". */
@@ -37,8 +37,8 @@ const byStanding = (a: Row, b: Row) =>
   (a.place_high ?? 0) - (b.place_high ?? 0);
 
 /**
- * Every team's chance to win the tournament: before the start and now, with the likely place; once it is over, what it
- * was before the start against the final place. One line while predictions are open or the playoff is unknown, nothing
+ * Every team's chance to win the tournament: how it moved with the series, before the start and now, with the likely
+ * place; once it is over, what it was before the start against the final place. One line while predictions are open or the playoff is unknown, nothing
  * for a tournament without odds.
  */
 export function OddsCard({ tournament }: Readonly<{ tournament: Tournament }>) {
@@ -62,9 +62,28 @@ export function OddsCard({ tournament }: Readonly<{ tournament: Tournament }>) {
   }
   if (!teams) return null;
   const finished = data.state === "finished";
+  const sorted = [...rows].sort(byStanding);
+  // One point is no line.
+  // An older tournament-service answers without them: during a rollback, and to a tab left open across one.
+  const { steps = [], turning_point: turn = null } = data;
+  const told = steps.length > 1;
   return (
-    <OverviewSection title={t(finished ? "finishedTitle" : "title")}>
-      <OddsTable rows={[...rows].sort(byStanding)} teams={teams} finished={finished} />
+    <OverviewSection title={t(finished && !told ? "finishedTitle" : "title")}>
+      {told ? (
+        <OddsHistory
+          steps={steps}
+          turn={turn}
+          teamIds={sorted.map((row) => row.team_id)}
+          teams={teams}
+          finished={finished}
+        />
+      ) : null}
+      <OddsTable
+        rows={sorted}
+        teams={teams}
+        finished={finished}
+        startLabel={t(finished && !told ? "finishedStart" : "start")}
+      />
       {finished ? null : (
         <p className="mt-4 max-w-[70ch] text-label text-[color:var(--aqt-fg-dim)]">{t("note")}</p>
       )}
@@ -75,26 +94,21 @@ export function OddsCard({ tournament }: Readonly<{ tournament: Tournament }>) {
 function OddsTable({
   rows,
   teams,
-  finished
+  finished,
+  startLabel
 }: Readonly<{
   rows: readonly Row[];
   teams: ReadonlyMap<number, Team>;
   finished: boolean;
+  startLabel: string;
 }>) {
   const t = useTranslations("tournamentDetail.odds");
-  const format = useFormatter();
+  const { chance } = useChance();
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const hasStart = rows.some((row) => row.title_start !== null);
 
-  const percent = (value: number) =>
-    format.number(value, { style: "percent", maximumFractionDigits: 0 });
-  // 1000 simulations never prove a chance to be 0 or 1: only a certain place does.
-  const chance = (value: number | null) => {
-    if (value === null) return "—";
-    if (value < 0.01) return `<${percent(0.01)}`;
-    return value > 0.99 ? `>${percent(0.99)}` : percent(value);
-  };
+  const shown = (value: number | null) => (value === null ? "—" : chance(value));
   const head = "h-auto whitespace-normal px-0 py-2 align-bottom font-medium";
   const cell = "px-0 py-2";
   const number = cn(cell, "aqt-tnum text-right");
@@ -105,7 +119,7 @@ function OddsTable({
   );
   const start = hasStart ? (
     <TableHead scope="col" className={cn(head, "text-right sm:w-28", finished ? "w-20" : "w-14")}>
-      {t(finished ? "finishedStart" : "start")}
+      {startLabel}
     </TableHead>
   ) : null;
 
@@ -147,7 +161,7 @@ function OddsTable({
               </TableCell>
               {hasStart ? (
                 <TableCell className={cn(number, "text-[color:var(--aqt-fg-muted)]")}>
-                  {chance(row.title_start)}
+                  {shown(row.title_start)}
                 </TableCell>
               ) : null}
               {finished ? null : (
@@ -161,7 +175,7 @@ function OddsTable({
                     )}
                   >
                     {row.place === null
-                      ? chance(row.title)
+                      ? shown(row.title)
                       : t(row.place === 1 ? "champion" : "out", { place: row.place })}
                   </TableCell>
                   <TableCell className={cn(number, "text-[color:var(--aqt-fg-muted)]")}>

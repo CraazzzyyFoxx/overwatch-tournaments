@@ -427,7 +427,7 @@
       "summary": "Update one account's Discord DM preferences"
     },
     "rpc.app.admin_user_notifications_get": {
-      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
+      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether they asked to hear of tournaments (`tournament_news`), whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
       "response": {
         "array": false,
         "ref": "app.AdminUserNotificationsRead"
@@ -1424,7 +1424,7 @@
       "summary": "Read whether the bot can write to the caller in Discord"
     },
     "rpc.app.notification_preferences_get": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off. `tournament_news` is off until the caller asks: then they are told of every registration that opens in a verified community, in the bell and, while the `invites` group is on, in Discord.",
       "response": {
         "array": false,
         "ref": "app.NotificationPreferencesRead"
@@ -1432,7 +1432,7 @@
       "summary": "Read the caller's Discord DM preferences"
     },
     "rpc.app.notification_preferences_update": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable \u2014 this only governs delivery to Discord.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. `tournament_news: true` also switches the `invites` group on, unless the same edit names it. Answers with the same effective shape as the read. `tournament_news` decides whether a notification is written at all; every other switch only governs its copy in Discord.",
       "request": {
         "array": false,
         "ref": "app.NotificationPreferencesUpdate"
@@ -7813,6 +7813,34 @@
         "ref": "stats.UserRivals"
       },
       "summary": "User rivals"
+    },
+    "rpc.stats.users.sub_roles": {
+      "description": "Permission: public; no authentication required. Returns, per role, the sub-role each of 1-200 players (repeated `user_id`; none, more or a non-integer is a 422) plays in the required `discipline`. The newest sub-role an organizer's roster gave the player on the role in the last 180 days wins and is returned as its workspace wrote it. Otherwise it is told from the player's hero time on the role in tournaments of the last 365 days: the likelier sub-role from 0.75 confidence, `generalist` below it, nothing for less than an hour of play. Covers every workspace; hidden tournaments and hidden workspaces are left out for everyone, and mixes never count. A player with nothing to show is absent, and `users` is empty for a game without calculated sub-roles. New logs show within the hour.",
+      "query_params": [
+        {
+          "name": "discipline",
+          "required": true,
+          "schema": {
+            "description": "Installed discipline code",
+            "type": "string"
+          }
+        },
+        {
+          "name": "user_id",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.UserSubRolesResponse"
+      },
+      "summary": "Sub-roles players play"
     },
     "rpc.stats.users.teammates": {
       "description": "Permission: public; no authentication required, though a hidden workspace 404s unless the optional identity may view it. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
@@ -14886,6 +14914,10 @@
           "title": "Staff Workspaces",
           "type": "array"
         },
+        "tournament_news": {
+          "title": "Tournament News",
+          "type": "boolean"
+        },
         "unread_count": {
           "title": "Unread Count",
           "type": "integer"
@@ -14894,6 +14926,7 @@
       "required": [
         "discord_dm",
         "discord_linked",
+        "tournament_news",
         "unread_count"
       ],
       "title": "AdminUserNotificationsRead",
@@ -17553,11 +17586,16 @@
           },
           "title": "Staff Workspaces",
           "type": "array"
+        },
+        "tournament_news": {
+          "title": "Tournament News",
+          "type": "boolean"
         }
       },
       "required": [
         "discord_dm",
-        "discord_linked"
+        "discord_linked",
+        "tournament_news"
       ],
       "title": "NotificationPreferencesRead",
       "type": "object"
@@ -17583,6 +17621,18 @@
           "default": {},
           "title": "Staff Workspaces",
           "type": "object"
+        },
+        "tournament_news": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tournament News"
         }
       },
       "title": "NotificationPreferencesUpdate",
@@ -43487,6 +43537,44 @@
       "title": "UserStageRecord",
       "type": "object"
     },
+    "stats.UserSubRoles": {
+      "properties": {
+        "sub_roles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Sub Roles",
+          "type": "object"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "sub_roles"
+      ],
+      "title": "UserSubRoles",
+      "type": "object"
+    },
+    "stats.UserSubRolesResponse": {
+      "description": "Players with nothing to show are absent.",
+      "properties": {
+        "users": {
+          "items": {
+            "$ref": "#/components/schemas/stats.UserSubRoles"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "users"
+      ],
+      "title": "UserSubRolesResponse",
+      "type": "object"
+    },
     "stats.UserTournament": {
       "properties": {
         "closeness": {
@@ -61564,6 +61652,74 @@
       "title": "NativeSegment",
       "type": "object"
     },
+    "tournament.OddsStep": {
+      "properties": {
+        "encounter_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Encounter Ids",
+          "type": "array"
+        },
+        "title": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Title",
+          "type": "object"
+        }
+      },
+      "required": [
+        "encounter_ids",
+        "title"
+      ],
+      "title": "OddsStep",
+      "type": "object"
+    },
+    "tournament.OddsTurningPoint": {
+      "description": "The series that raised its winner's title chance the most.",
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "number"
+        },
+        "before": {
+          "title": "Before",
+          "type": "number"
+        },
+        "encounter_id": {
+          "title": "Encounter Id",
+          "type": "integer"
+        },
+        "opponent_id": {
+          "title": "Opponent Id",
+          "type": "integer"
+        },
+        "opponent_score": {
+          "title": "Opponent Score",
+          "type": "number"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        },
+        "team_score": {
+          "title": "Team Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "encounter_id",
+        "team_id",
+        "opponent_id",
+        "team_score",
+        "opponent_score",
+        "before",
+        "after"
+      ],
+      "title": "OddsTurningPoint",
+      "type": "object"
+    },
     "tournament.OverallStatistics": {
       "properties": {
         "champions": {
@@ -71470,12 +71626,29 @@
           "title": "State",
           "type": "string"
         },
+        "steps": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.OddsStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
         "teams": {
           "items": {
             "$ref": "#/components/schemas/tournament.TeamOdds"
           },
           "title": "Teams",
           "type": "array"
+        },
+        "turning_point": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.OddsTurningPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "updated_at": {
           "anyOf": [
@@ -71493,7 +71666,9 @@
       "required": [
         "state",
         "teams",
-        "updated_at"
+        "updated_at",
+        "steps",
+        "turning_point"
       ],
       "title": "TournamentOdds",
       "type": "object"

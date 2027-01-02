@@ -5,8 +5,10 @@ from .compare import UserCompareQueries
 from .encounters import UserEncounterQueries
 from .overview import UserOverviewQueries
 from .profile import UserProfileQueries
+from .sub_roles import SubRoleQueries
 
 __all__ = [
+    "SubRoleQueries",
     "UserCompareQueries",
     "UserEncounterQueries",
     "UserOverviewQueries",

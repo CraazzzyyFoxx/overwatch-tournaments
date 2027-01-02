@@ -305,6 +305,42 @@ class PreferencesRpcTests(_PostgresCase):
         self.assertEqual(set(schemas.NotificationDmGroups.model_fields), set(NOTIFICATION_GROUPS))
         self.assertEqual(set(schemas.NotificationDmGroupsUpdate.model_fields), set(NOTIFICATION_GROUPS))
 
+    async def test_tournament_news_is_off_until_asked_for_and_can_be_taken_back(self) -> None:
+        async def save(**payload: Any) -> dict[str, Any]:
+            answer = await self.call(
+                "rpc.app.notification_preferences_update", {"identity": _ALICE, "payload": payload}
+            )
+            self.assertTrue(answer["ok"], answer)
+            return answer["data"]
+
+        async def read() -> bool:
+            answer = await self.call("rpc.app.notification_preferences_get", {"identity": _ALICE})
+            return answer["data"]["tournament_news"]
+
+        self.assertFalse(await read())
+        # A switch of something else leaves it alone, in both states.
+        self.assertFalse((await save(discord_dm={"invites": False}))["tournament_news"])
+
+        on = await save(tournament_news=True)
+        self.assertTrue(on["tournament_news"])
+        self.assertTrue(on["discord_dm"]["invites"], "the DMs that carry it are back on")
+        self.assertTrue((await save(discord_dm={"team": False}))["tournament_news"])
+        self.assertTrue(await read())
+
+        quiet = await save(tournament_news=True, discord_dm={"invites": False})
+        self.assertEqual((True, False), (quiet["tournament_news"], quiet["discord_dm"]["invites"]))
+
+        self.assertFalse((await save(tournament_news=False))["tournament_news"])
+        self.assertFalse(await read())
+        self.assertEqual({"invites": False, "team": False}, self.stored())
+
+        admin = await self.call(
+            "rpc.app.admin_user_notification_preferences_update",
+            {"identity": _EDITOR, "id": ALICE, "payload": {"tournament_news": True}},
+        )
+        self.assertTrue(admin["data"]["tournament_news"])
+        self.assertTrue(await read())
+
     def make_staff(self, workspace_id: int, name: str, *, organizer: bool = True) -> None:
         """Alice holds a role in a new workspace: an organizer one (``match.result``) or a bare one."""
         workspace_id += _FAR
@@ -717,7 +753,7 @@ class OverlappingSavesTests(IsolatedAsyncioTestCase):
                         await one.commit()
                         await other
                     async with maker() as s:
-                        stored = await repository.stored_discord_dm(s, account.id)
+                        stored, _news = await repository.stored(s, account.id)
                     staff = {"2": False, "3": False}
                     expected = {"matches": False, "favorites": True, "staff_workspaces": staff}
                     if name == "a stored row":

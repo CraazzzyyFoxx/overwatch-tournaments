@@ -6,8 +6,8 @@ import type { CatalogEntityRead } from "@/types/catalog.types";
 
 /**
  * What the directory works out about a mix, apart from the components that draw it (as `pickup-stats` is for the
- * scoreboard): whether it is still going, where its lobbies stand, the day it was played and the day of the week
- * mixes usually fall on.
+ * scoreboard): where its lobbies stand, the day it was played and the day of the week mixes usually fall on. Whether it
+ * is still going is `@/lib/balancer/open-mixes`, which the home page asks as well.
  */
 
 /**
@@ -28,35 +28,6 @@ export function mixPicture(
 
 const HOUR = 3_600_000;
 
-/** An open mix nothing has happened in for this long was left open by mistake. */
-const ABANDONED_AFTER = 48 * HOUR;
-
-/**
- * A signup is often opened days ahead of its evening, and signing up leaves no date on the row, so a mix that has not
- * formed a team yet is kept this long.
- */
-const SIGNUP_KEPT = 7 * 24 * HOUR;
-
-/**
- * Whether an open mix is really over: its host never closed it. A mix with a start time waits for it, however long ago
- * it was created.
- *
- * shortcut: a row dates a result, a balance and the creation, not a signup or a match's start, so teams made two days
- * ahead read as abandoned until their first result; put a last-activity date on the list read if hosts prepare that early
- */
-export function isAbandoned(game: CustomGameListItem, now: number): boolean {
-  const balanced = game.lobbies.map((lobby) => lobby.balanced_at);
-  const last = Math.max(
-    ...[game.created_at, game.starts_at, game.last_match_at, ...balanced].map((date) => (date ? Date.parse(date) : 0))
-  );
-  const gathering =
-    !game.starts_at &&
-    game.self_signup !== "closed" &&
-    game.matches_count === 0 &&
-    balanced.every((date) => date === null);
-  return now - last > (gathering ? SIGNUP_KEPT : ABANDONED_AFTER);
-}
-
 /** The roster is reminded this long before the start (balancer-service `_REMINDER_LEAD`). */
 const REMINDER_LEAD = 0.5 * HOUR;
 
@@ -75,27 +46,9 @@ export function startState(value: string, now: number): StartState {
 /** Whether the API would refuse this start, asked as the form is sent. */
 export const startPassed = (value: string): boolean => startState(value, Date.now()) === "past";
 
-/** A mix's start in the reader's own time zone. */
-export const startText = (format: Formatter, startsAt: string): string =>
-  format.dateTime(new Date(startsAt), {
-    weekday: "short",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit"
-  });
-
 /** Who runs the mix, without the `#tag` of their handle. */
 export const hostName = (game: Pick<CustomGameListItem, "host_display_name" | "host_user_id">): string =>
   game.host_display_name ? splitHandle(game.host_display_name).name : `#${game.host_user_id}`;
-
-/** The open mix to show first: one anybody can still join, one with a match on, the one that starts first, the newest. */
-export function byUrgency(a: CustomGameListItem, b: CustomGameListItem): number {
-  const urgency = (game: CustomGameListItem) =>
-    (game.self_signup === "closed" ? 0 : 2) + (game.lobbies.some((lobby) => lobby.live_encounter_id != null) ? 1 : 0);
-  const start = (game: CustomGameListItem) => (game.starts_at ? Date.parse(game.starts_at) : Number.MAX_VALUE);
-  return urgency(b) - urgency(a) || start(a) - start(b) || b.id - a.id;
-}
 
 export type LobbyView = {
   index: number;

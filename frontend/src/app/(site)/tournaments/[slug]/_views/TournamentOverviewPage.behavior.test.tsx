@@ -625,7 +625,7 @@ beforeEach(() => {
   getStandings.mockResolvedValue([]);
   getPlayerStats.mockResolvedValue({ players: [], total_players: 0 });
   getPickBanOutcomes.mockResolvedValue(NO_BANS);
-  getOdds.mockResolvedValue({ state: "none", teams: [], updated_at: null });
+  getOdds.mockResolvedValue({ state: "none", teams: [], updated_at: null, steps: [], turning_point: null });
   getTournamentBoard.mockResolvedValue(null);
   getTeams.mockResolvedValue({
     results: [ALPHA, BETA, GAMMA, DELTA],
@@ -914,7 +914,7 @@ describe("while it is being played", () => {
   });
 
   it("puts the title odds between what is on and the bracket", async () => {
-    getOdds.mockResolvedValue({ state: "waiting", teams: [], updated_at: null });
+    getOdds.mockResolvedValue({ state: "waiting", teams: [], updated_at: null, steps: [], turning_point: null });
     getAllEncounters.mockResolvedValue(
       encounterList([
         ...playedBracket(),
@@ -1174,7 +1174,9 @@ describe("once it is over", () => {
     getOdds.mockResolvedValue({
       state: "finished",
       teams: [{ ...row, team_id: ALPHA.id, title_start: 0.4, place: 1 }],
-      updated_at: null
+      updated_at: null,
+      steps: [],
+      turning_point: null
     });
     await mount();
 

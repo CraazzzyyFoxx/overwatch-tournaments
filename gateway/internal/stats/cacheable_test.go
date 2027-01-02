@@ -2,6 +2,7 @@ package stats
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
@@ -50,4 +51,31 @@ func TestDraftCardRouteIsPublicAndWorkspaceScoped(t *testing.T) {
 		t.Fatalf("GET /api/v1/users/{id}/draft-card must forward ?workspace_id, got Query=%v", r.Query)
 	}
 	t.Fatal("GET /api/v1/users/{id}/draft-card missing from PublicReadRoutes")
+}
+
+// Dispatch forwards only the query params a route declares, and the worker
+// refuses this read with 422 without either of them. Uncached: see
+// PublicCacheableReads.
+func TestSubRolesRouteIsPublicUncachedAndForwardsItsQuery(t *testing.T) {
+	if _, cached := PublicCacheableReads["/api/v1/users/sub-roles"]; cached {
+		t.Error("sub-roles must not be cached at the gateway")
+	}
+	for _, r := range PublicReadRoutes {
+		if r.Pattern != "/api/v1/users/sub-roles" {
+			continue
+		}
+		if r.Method != http.MethodGet || r.Queue != "rpc.stats.users.sub_roles" {
+			t.Fatalf("sub-roles route is %s -> %q", r.Method, r.Queue)
+		}
+		if r.Auth != edge.AuthNone {
+			t.Errorf("sub-roles must be AuthNone, got %v", r.Auth)
+		}
+		for _, q := range []string{"user_id", "discipline"} {
+			if !slices.Contains(r.Query, q) {
+				t.Errorf("GET /api/v1/users/sub-roles must forward ?%s, got Query=%v", q, r.Query)
+			}
+		}
+		return
+	}
+	t.Fatal("GET /api/v1/users/sub-roles missing from PublicReadRoutes")
 }

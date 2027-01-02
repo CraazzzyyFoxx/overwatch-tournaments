@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.domain.title_odds import Result, standing_steps, uncounted
 from shared.repository.base import BaseRepository
 
 
@@ -260,6 +261,59 @@ class AnalyticsTournamentOddsRepository:
             ).returning(odds.tournament_id)
         )
         return written is not None
+
+    async def steps(self, session: AsyncSession, tournament_id: int) -> Sequence[models.AnalyticsTournamentOddsStep]:
+        """The stored steps in order; :func:`shared.domain.title_odds.standing_steps` says which still hold."""
+        step = models.AnalyticsTournamentOddsStep
+        rows = await session.scalars(
+            sa.select(step)
+            .where(step.tournament_id == tournament_id)
+            .order_by(step.number)
+            .execution_options(populate_existing=True)
+        )
+        return rows.all()
+
+    async def record_step(
+        self,
+        session: AsyncSession,
+        tournament_id: int,
+        generation: int,
+        *,
+        results: Sequence[Result],
+        title: dict[str, float],
+    ) -> None:
+        """Keep ``title``, the chances computed from exactly ``results``. Call it only when :meth:`upsert` wrote the row
+        of the same run: that row's lock and its generation guard the steps too.
+
+        Steps that counted a result differently go, and a new one covers every result since. Chances that moved without
+        a new result (a pin, a seat, a setting) are no series' doing: they get a step without results, which the next
+        such change replaces.
+        """
+        step = models.AnalyticsTournamentOddsStep
+        stored = await self.steps(session, tournament_id)
+        standing = standing_steps(stored, results)
+        fresh = uncounted(standing, results)
+        if not fresh and standing and not standing[-1].results and standing[-1].title != title:
+            standing.pop()
+        if len(standing) < len(stored):
+            await session.execute(
+                sa.delete(step).where(step.tournament_id == tournament_id, step.number > len(standing))
+            )
+        if not fresh:
+            odds = models.AnalyticsTournamentOdds
+            start = sa.select(odds.start).where(odds.tournament_id == tournament_id)
+            if title == (standing[-1].title if standing else await session.scalar(start)):
+                return
+        await session.execute(
+            sa.insert(step).values(
+                tournament_id=tournament_id,
+                number=len(standing) + 1,
+                generation=generation,
+                results=fresh,
+                title=title,
+                computed_at=sa.func.now(),
+            )
+        )
 
 
 class AnalyticsMatchQualityRepository(BaseRepository[models.AnalyticsMatchQuality]):

@@ -36,6 +36,7 @@ __all__ = (
     "AnalyticsShift",
     "AnalyticsStandingsDistribution",
     "AnalyticsTournamentOdds",
+    "AnalyticsTournamentOddsStep",
     "MLModelArtifact",
 )
 
@@ -255,6 +256,34 @@ class AnalyticsTournamentOdds(db.Base):
     teams: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), nullable=False, server_default=sa_text("'[]'::jsonb"))
     #: ``{team_id: title}`` before the first series; written while no series is finished, then frozen.
     start: Mapped[dict[str, float] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        db.DateTime(timezone=True), nullable=False, server_default=sa_text("now()")
+    )
+
+
+class AnalyticsTournamentOddsStep(db.Base):
+    """The title chances after each change of a tournament's confirmed results, and after what else moved them since; the
+    chances from before the first one are ``AnalyticsTournamentOdds.start``.
+
+    Written with the odds row. A step holds the results it counts first, as they were counted: once one of them is
+    corrected or taken back, the step and all later ones are wrong (``shared.domain.title_odds``).
+    """
+
+    __tablename__ = "tournament_odds_step"
+    __table_args__ = ({"schema": "analytics"},)
+
+    tournament_id: Mapped[int] = mapped_column(
+        BigInteger(), ForeignKey(Tournament.id, ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    #: 1, 2, 3... without a gap.
+    number: Mapped[int] = mapped_column(Integer(), primary_key=True, autoincrement=False)
+    #: The one its chances were computed from.
+    generation: Mapped[int] = mapped_column(BigInteger(), nullable=False)
+    #: ``[{encounter_id, winner, teams, scores}]`` confirmed since the previous step, one or several; none
+    #: when a pin, a seat or a setting moved the chances. Never two such steps in a row.
+    results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), nullable=False)
+    #: ``{team_id: title}`` of every team.
+    title: Mapped[dict[str, float]] = mapped_column(JSONB(), nullable=False)
     computed_at: Mapped[datetime] = mapped_column(
         db.DateTime(timezone=True), nullable=False, server_default=sa_text("now()")
     )

@@ -24,6 +24,9 @@ export type PlayHighlight = Schema<"stats.PlayHighlight">;
 export type PlayAccount = Schema<"stats.PlayAccount">;
 export type PlayRefreshResponse = Schema<"stats.PlayRefreshResponse">;
 export type PlayTier = Schema<"stats.PlayTier">;
+export type UserSubRolesResponse = Schema<"stats.UserSubRolesResponse">;
+/** One player's sub-role slugs by parent role code; a role with nothing to show is absent. */
+export type SubRolesByRole = Readonly<Record<string, string>>;
 
 /** One character's share (0..1) of the observed playtime of the returned set — a fraction, not a duration. */
 export interface CharacterPlaytime {

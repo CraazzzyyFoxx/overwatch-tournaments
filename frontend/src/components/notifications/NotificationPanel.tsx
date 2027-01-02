@@ -458,7 +458,9 @@ function Row({
       ? t.rich("notifications.announcementText", { title, b: (chunks) => <b>{chunks}</b> })
       : t("notifications.unknownKind");
   } else {
-    const key = `notifications.kinds.${item.kind}`;
+    // An invitation the reader asked for is from a community they never played in, and its own text says they did.
+    const asked = item.kind === "registration.invite" && item.payload.asked === true;
+    const key = `notifications.kinds.${asked ? "registration.opened" : item.kind}`;
     const favorite = item.kind.startsWith("favorite.");
     const players = favorite ? favoritePlayers(item.payload) : null;
     if (!t.has(key as Parameters<typeof t.has>[0]) || (favorite && !players)) {
