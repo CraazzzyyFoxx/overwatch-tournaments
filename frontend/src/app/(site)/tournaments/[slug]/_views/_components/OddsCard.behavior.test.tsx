@@ -33,7 +33,12 @@ vi.mock("@/services/team.service", () => ({
 const TOURNAMENT = { id: 88, slug: "anak-cup", workspace_id: 3 } as Tournament;
 type Row = TournamentOdds["teams"][number];
 
-const live = (team_id: number, title: number, places: [number, number], start: number | null = 0.25): Row => ({
+const live = (
+  team_id: number,
+  title: number,
+  places: [number, number],
+  start: number | null = 0.25
+): Row => ({
   team_id,
   title,
   title_start: start,
@@ -53,10 +58,16 @@ const final = (team_id: number, place: number, start: number | null): Row => ({
   place_high: null,
   place
 });
-const odds = (state: TournamentOdds["state"], teams: Row[] = []): TournamentOdds => ({
+const odds = (
+  state: TournamentOdds["state"],
+  teams: Row[] = [],
+  steps: TournamentOdds["steps"] = []
+): TournamentOdds => ({
   state,
   teams,
-  updated_at: null
+  updated_at: null,
+  steps,
+  turning_point: null
 });
 
 let container: HTMLDivElement;
@@ -128,7 +139,12 @@ describe("OddsCard", () => {
   });
 
   it("shows eight teams, then all of them", async () => {
-    await render(odds("live", NAMES.map((_, index) => live(index + 1, (10 - index) / 100, [1, 10]))));
+    await render(
+      odds(
+        "live",
+        NAMES.map((_, index) => live(index + 1, (10 - index) / 100, [1, 10]))
+      )
+    );
     expect(rows()).toHaveLength(8);
 
     const button = container.querySelector("button");
@@ -167,6 +183,22 @@ describe("OddsCard", () => {
       ["3", "Beta", "—"]
     ]);
     expect(container.textContent).not.toContain("Updated after every series.");
+  });
+
+  it("draws the line from two points on, and a finished block is then about more than the start", async () => {
+    const start = { encounter_ids: [], title: { "1": 0.5, "2": 0.5 } };
+    const end = { encounter_ids: [7], title: { "1": 1, "2": 0 } };
+    await render(odds("finished", [final(1, 1, 0.5), final(2, 2, 0.5)], [start]));
+    expect(container.querySelector("figure")).toBeNull();
+    expect(container.textContent).toContain("Chances before the start");
+
+    await act(async () => root.render(null));
+    await render(odds("finished", [final(1, 1, 0.5), final(2, 2, 0.5)], [start, end]));
+    expect(container.querySelector("figure")?.textContent).toContain(
+      "Title chance by series played"
+    );
+    expect(container.textContent).toContain("Team chances");
+    expect(heads()).toEqual(["Place", "Team", "Before the start"]);
   });
 
   it("drops the numbers when a prediction opens, even if the new read fails", async () => {
