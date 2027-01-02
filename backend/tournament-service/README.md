@@ -314,6 +314,7 @@ stage items, seeds or rosters, and recalculating one invents standings rows for 
 | `encounter:{id}:map-veto` | yes | `map_veto.updated` — a bare signal; subscribers refetch the pool |
 | `encounter:{id}:pick-ban:hero` | yes | `pick_ban.updated` — same shape, separate topic so a hero-only change never wakes map-veto subscribers |
 | `workspace:{id}:subscriptions` | no | `subscription.updated` from the shared admission resolver when a gate flips a verdict — a Redis-only signal with `event_id=0`, so clients refetch on subscribe rather than replay |
+| `workspace:{id}:visibility` | no | `workspace.visibility_changed` when a tournament's `is_hidden` changes (`emit_visibility_changed`, also sent by app-service for the workspace's own flag): the gateway re-checks everyone watching a tournament, encounter or draft topic and drops who may no longer |
 
 Durable means the event is persisted as a `realtime.workspace_event` row inside the same transaction
 as the change that caused it, then published to Redis after commit for the gateway to relay to

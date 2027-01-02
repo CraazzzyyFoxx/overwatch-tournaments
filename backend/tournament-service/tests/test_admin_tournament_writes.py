@@ -15,6 +15,7 @@ from shared.models.platform.audit import AuditLog
 from shared.models.platform.realtime import WorkspaceEvent
 from shared.services.audit import record_audit
 from shared.services.realtime import INVALIDATION_EVENT_TYPE, Resource
+from shared.services.realtime.emit import _STAGED_KEY
 from shared.services.tournament.slug import generate_unique_tournament_slug
 from src import schemas
 from src.services.admin import tournament as admin_tournament
@@ -99,3 +100,29 @@ class ChallongeLinkFetchTests(EncounterLayerCase):
             await s.commit()
         self.assertEqual(1, audit_rows)
         self.assertEqual((424242, "winter-cup"), (source.challonge_tournament_id, source.slug))
+
+
+class TournamentVisibilityTests(EncounterLayerCase):
+    async def _announced(self, **fields: object) -> list[str]:
+        """The domain topics staged when the edit commits."""
+        topics: list[str] = []
+        async with self.Session() as s:
+            commit = s.commit
+
+            async def recording_commit() -> None:
+                staged = s.sync_session.info.get(_STAGED_KEY)
+                topics.extend(scope.domain_topic(event.domain) for scope, event, _ in staged.domain)
+                await commit()
+
+            with patch.object(s, "commit", recording_commit):
+                await admin_tournament.tournament_service.update_tournament(
+                    s, self.tournament_id, schemas.TournamentUpdate(**fields)
+                )
+        return topics
+
+    async def test_hiding_or_showing_a_tournament_tells_the_gateway_to_recheck_its_spectators(self) -> None:
+        """Without this very topic ``ws.TopicRevoker`` keeps serving a hidden tournament to whoever already watches it."""
+        topic = f"workspace:{self.workspace_id}:visibility"
+        self.assertEqual([topic], await self._announced(is_hidden=True))
+        self.assertEqual([], await self._announced(is_hidden=True, name="Renamed"))
+        self.assertEqual([topic], await self._announced(is_hidden=False))
