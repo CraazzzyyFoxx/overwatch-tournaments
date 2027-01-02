@@ -165,8 +165,9 @@ Rules per area. `/api/docs` has them per subject:
   - An admin player create that omits `is_newcomer` / `is_newcomer_role` stores what the balancer's export
     would (`shared.services.newcomer_status`: who played a tournament before this one); a sent value wins.
   - An organizer's answer pattern runs on RE2 (linear time; no lookaround or backreferences, ASCII `\w` `\d` `\s`).
-    Saving a form with one it cannot compile is 422 on the field's `validation.regex`; a form saved earlier with one
-    still loads, and the answer to that field is refused as `schema_invalid` until the pattern is fixed.
+    Saving a form or a template with one that RE2 or Python's `re` cannot compile (`\p{L}` is RE2's alone) is 422 on
+    the field's `validation.regex`. One saved earlier still loads and can be repaired; until then the answer to
+    that field is refused as `schema_invalid`.
   - Sheet sync re-applies only rows whose hash changed. An unchanged run counts nothing and sends no
     invalidation. It keeps ranks the sheet does not map, and one feed never syncs twice at once (the
     second run returns zero counts).
