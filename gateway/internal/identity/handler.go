@@ -84,10 +84,11 @@ const (
 	queuePlayerLinked       = "rpc.identity.player.linked"
 	queuePlayerRequestMerge = "rpc.identity.player.request_merge"
 
-	// maxJSONBody caps the request body before it is buffered into an RPC
-	// message, matching edge.maxBody. Without it a slowloris/oversized body could
-	// exhaust the container's memory (nginx's own cap is the only other guard).
-	maxJSONBody = 12 << 20 // 12 MiB
+	// maxJSONBody caps the request body before it is decoded into maps, which
+	// take many times its size. Several of these routes need no credential, and no
+	// identity body is large: the biggest is a role's permission ids or an OAuth
+	// code with its signed state. The avatar is multipart (binary.go).
+	maxJSONBody = 64 << 10 // 64 KiB
 )
 
 // rpcTimeout bounds how long the gateway waits for an identity-svc RPC reply
@@ -788,45 +789,57 @@ func (h *Handler) callIdentity(w http.ResponseWriter, r *http.Request, queue str
 	apierr.WriteOK(w, successStatus, env)
 }
 
-// decodeRawBody returns the request body bytes, rejecting invalid JSON and a
-// JSON null (it decodes to a nil map and reached the worker as a null body).
-func decodeRawBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	var probe map[string]any
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
-	if err := dec.Decode(&probe); err != nil || probe == nil {
+// decodeBody reads the request's JSON object, or answers the error itself: 413
+// over maxJSONBody, 400 for anything else, a JSON null included (it decodes to a
+// nil map, and merging into that panicked). emptyOK accepts an empty body as {}.
+func decodeBody(w http.ResponseWriter, r *http.Request, emptyOK bool) (map[string]any, bool) {
+	body := map[string]any{}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(&body)
+	if emptyOK && errors.Is(err, io.EOF) {
+		err = nil
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeDetail(w, http.StatusRequestEntityTooLarge, "Request body too large")
+		return nil, false
+	}
+	if err != nil || body == nil {
 		writeDetail(w, http.StatusBadRequest, "Invalid request body")
 		return nil, false
 	}
-	body, _ := json.Marshal(probe)
 	return body, true
 }
 
+// decodeRawBody returns the request's JSON object, re-marshaled for the RPC.
+func decodeRawBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	body, ok := decodeBody(w, r, false)
+	if !ok {
+		return nil, false
+	}
+	b, _ := json.Marshal(body)
+	return b, true
+}
+
 // bodyWithMeta decodes the JSON body, merges client UA/IP (and any extra
-// fields), and re-marshals it for the RPC request. A JSON null body is a 400:
-// it decodes to a nil map, and the merge below panicked on it.
+// fields), and re-marshals it for the RPC request.
 func bodyWithMeta(w http.ResponseWriter, r *http.Request, extra map[string]any) ([]byte, bool) {
-	body := map[string]any{}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(&body); err != nil || body == nil {
-		writeDetail(w, http.StatusBadRequest, "Invalid request body")
+	body, ok := decodeBody(w, r, false)
+	if !ok {
 		return nil, false
 	}
 	for k, v := range extra {
 		body[k] = v
 	}
-	ua, ip := clientMeta(r)
-	body["user_agent"] = ua
-	body["ip_address"] = ip
+	setClientMeta(r, body)
 	b, _ := json.Marshal(body)
 	return b, true
 }
 
-// mergeBody decodes the JSON body (tolerating an empty body, but not a JSON
-// null: it decodes to a nil map, and the merge panicked on it) and merges extra
+// mergeBody decodes the JSON body (tolerating an empty one) and merges extra
 // fields, for authenticated endpoints that don't need client metadata.
 func mergeBody(w http.ResponseWriter, r *http.Request, extra map[string]any) ([]byte, bool) {
-	body := map[string]any{}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(&body); (err != nil && !errors.Is(err, io.EOF)) || body == nil {
-		writeDetail(w, http.StatusBadRequest, "Invalid request body")
+	body, ok := decodeBody(w, r, true)
+	if !ok {
 		return nil, false
 	}
 	for k, v := range extra {

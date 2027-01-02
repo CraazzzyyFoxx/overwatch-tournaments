@@ -2,6 +2,7 @@ package apidocs
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
@@ -65,4 +66,13 @@ func TestWritesWithoutRequiredAuth(t *testing.T) {
 		// An OBS scene page reports on itself; nobody is signed in there.
 		"POST /api/v1/streams/cast/{workspace_id}/obs",
 	})
+}
+
+// TestAnonymousBodiesAreCapped: a JSON body is buffered and relayed before the
+// worker can judge it, so a route open to anybody must not keep the 12 MiB
+// default. The identity handlers cap their own (identity.maxJSONBody).
+func TestAnonymousBodiesAreCapped(t *testing.T) {
+	assertRoutes(t, routesWhere(func(r edge.RouteSpec) bool {
+		return r.Body && r.Auth != edge.AuthRequired && r.MaxBody == 0 && !strings.HasPrefix(r.Pattern, "/api/v1/auth/")
+	}), nil)
 }

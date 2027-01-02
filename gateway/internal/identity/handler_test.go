@@ -745,3 +745,28 @@ func TestNullBody_Rejected(t *testing.T) {
 		})
 	}
 }
+
+// TestBodyLimit: these bodies are decoded into maps, and some of the routes need
+// no credential, so an oversized one is refused before it can fill the heap.
+func TestBodyLimit(t *testing.T) {
+	for name, serve := range map[string]func(*Handler) http.HandlerFunc{
+		"decodeRawBody": func(h *Handler) http.HandlerFunc { return h.ServiceToken },
+		"bodyWithMeta":  func(h *Handler) http.HandlerFunc { return h.Login },
+		"mergeBody":     func(h *Handler) http.HandlerFunc { return h.UpdateMe },
+	} {
+		for size, status := range map[int]int{
+			maxJSONBody:     http.StatusOK,
+			maxJSONBody + 1: http.StatusRequestEntityTooLarge,
+		} {
+			caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{}}`)}
+			body := `{"a":"` + strings.Repeat("x", size-len(`{"a":""}`)) + `"}`
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer acc")
+			w := httptest.NewRecorder()
+			serve(newHandler(caller))(w, r)
+			if w.Code != status || caller.called != (status == http.StatusOK) {
+				t.Errorf("%s, %d bytes: code=%d relayed=%v, want %d", name, size, w.Code, caller.called, status)
+			}
+		}
+	}
+}

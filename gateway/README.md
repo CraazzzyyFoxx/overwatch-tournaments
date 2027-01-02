@@ -33,8 +33,9 @@ world.
   published `mandatory`, so a call to a queue no worker has declared fails at once with 503
   instead of waiting out its timeout; every socket write to the broker is bounded (10 s), and
   while the broker blocks the connection (memory/disk alarm) calls are shed immediately. A JSON
-  request body is relayed byte-exact as `data["payload"]`: 413 over the size limit, 400 for
-  anything after the JSON value.
+  request body is relayed byte-exact as `data["payload"]`: 413 over the size limit (12 MiB, or the
+  route's `MaxBody`; 64 KiB for the `/api/v1/auth` handlers, which decode it), 400 for anything
+  after the JSON value.
 - **Realtime hub** — a Redis→WebSocket hub at `/ws` and `/api/v1/realtime/ws`, replaying
   `realtime.workspace_event` rows from Postgres so reconnecting clients catch up. Each connection
   has one ordered writer with at most 64 queued jobs and 4 MiB of serialized backlog, including

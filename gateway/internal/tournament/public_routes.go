@@ -17,6 +17,9 @@ package tournament
 
 import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 
+// maxInvitePreviewBody bounds the anonymous invite preview, whose body is one token.
+const maxInvitePreviewBody = 4 << 10
+
 var PublicWriteRoutes = []edge.RouteSpec{
 	// captain.py — encounter result submission + map veto.
 	{Method: "GET", Pattern: "/api/v1/encounters/{encounter_id}/my-role", Queue: "rpc.tournament.captain_my_role", IDParam: "encounter_id", Auth: edge.AuthRequired},
@@ -129,7 +132,7 @@ var PublicWriteRoutes = []edge.RouteSpec{
 	// no account, and asking them to sign up before seeing what they were invited
 	// to is backwards. POST rather than GET so the token stays in the body — see
 	// the note below.
-	{Method: "POST", Pattern: "/api/v1/registration-teams/invites/preview", Queue: "rpc.tournament.regteam_invite_preview", Body: true, Auth: edge.AuthOptional},
+	{Method: "POST", Pattern: "/api/v1/registration-teams/invites/preview", Queue: "rpc.tournament.regteam_invite_preview", Body: true, MaxBody: maxInvitePreviewBody, Auth: edge.AuthOptional},
 	// Accept/decline carry the invite reference in the BODY, not the path: a raw
 	// token in a URL lands in access logs, browser history and Referer headers.
 	{Method: "POST", Pattern: "/api/v1/registration-teams/invites/accept", Queue: "rpc.tournament.regteam_accept", Body: true, Auth: edge.AuthRequired, Success: 201},
