@@ -9,6 +9,7 @@ import {
   resourceQueryKeys,
 } from "@/lib/realtime/resources";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { customGameKeys } from "@/services/custom-game.service";
 
 type Manifest = {
   version: number;
@@ -92,6 +93,16 @@ describe("realtime resource registry", () => {
     ] as const) {
       expect(resourceQueryKeys([resource], 42)).toContainEqual(tournamentQueryKeys.playerStats(42));
     }
+  });
+
+  // Every host click publishes the resource: these two are an all-time aggregate and a call to Discord.
+  it("leaves the scoreboard and the voice list alone on a mix edit", () => {
+    const stale = (key: readonly unknown[]) =>
+      resourceQueryKeys(["workspace.pickup_mix"], 7).some((prefix) => prefix.every((part, index) => part === key[index]));
+
+    expect(stale(customGameKeys.one(7, 12))).toBe(true);
+    expect(stale(customGameKeys.stats(7, null, "overwatch"))).toBe(false);
+    expect(stale(customGameKeys.voiceOptions(7, 12))).toBe(false);
   });
 
   it("de-duplicates keys shared by two resources in one event", () => {

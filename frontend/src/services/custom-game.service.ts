@@ -656,7 +656,7 @@ export type MixStatsResponse = {
 };
 
 export const customGameKeys = {
-  /** Every mix query for a workspace — the prefix the rest hang off, so this covers them all. */
+  /** What a mix edit can change, for a workspace: the prefix the realtime echo of every edit drops. */
   all: (workspaceId: number) => ["custom-games", workspaceId] as const,
   /** Every directory list of a workspace, whatever game it was filtered to; not a prefix of any one mix's reads. */
   lists: (workspaceId: number) => ["custom-games", workspaceId, "list"] as const,
@@ -698,14 +698,16 @@ export const customGameKeys = {
    */
   me: (workspaceId: number, gameId: number, accountId: number | null) =>
     ["custom-games", workspaceId, gameId, "me", accountId] as const,
-  /**
-   * The voices one mix may pick. Under `all` like `me`: a workspace that
-   * re-picks its voice category drops every mix key anyway.
-   */
+  /** The voices one mix may pick. NOT under `all`: the list comes from Discord, and no mix edit changes it. */
   voiceOptions: (workspaceId: number, gameId: number) =>
-    ["custom-games", workspaceId, gameId, "voice-options"] as const,
+    ["custom-game-voice-options", workspaceId, gameId] as const,
+  /**
+   * Every read of a workspace's scoreboard. NOT under `all`: only a recorded or undone result moves it, so whoever
+   * reads the open mixes drops it when `progressOf` (`lib/balancer/open-mixes.ts`) says one did.
+   */
+  statsAll: (workspaceId: number) => ["custom-game-stats", workspaceId] as const,
   stats: (workspaceId: number, since: string | null, discipline?: string) =>
-    ["custom-games", workspaceId, "stats", since ?? "all", discipline ?? null] as const,
+    [...customGameKeys.statsAll(workspaceId), since ?? "all", discipline ?? null] as const,
   /** Deliberately NOT under `all`: the mix's realtime echo drops that prefix on every change, and this read is cached upstream for minutes. */
   ingestStatus: (workspaceId: number, gameId: number) => ["custom-game-ingest-status", workspaceId, gameId] as const,
 };
