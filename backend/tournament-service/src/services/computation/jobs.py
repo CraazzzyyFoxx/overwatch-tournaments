@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+import sqlalchemy as sa
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,6 +65,16 @@ def refusal_json(exc: Exception) -> dict[str, Any] | None:
     if not isinstance(exc, BaseAPIException) or not is_refusal(exc):
         return None
     return {"fields": http_error(exc)[1].get("fields", [])}
+
+
+def _expire(job: models.TournamentComputationJob, now: datetime) -> bool:
+    """Fail an organizer's command that waited too long to still be what they want."""
+    if job.kind != "bracket" or job.created_at >= now - BRACKET_EXPIRES_AFTER:
+        return False
+    job.status = "failed"
+    job.error = "The command is over a day old and was not carried out: start it again"
+    job.finished_at = now
+    return True
 
 
 class _ComputationJobStore:
@@ -195,13 +206,18 @@ class ComputationJobsService:
         kind: JobKind,
         redelivered: bool = False,
     ) -> models.TournamentComputationJob | None:
-        """Start an attempt; ``None`` when this delivery has nothing to do. ``redelivered`` is the broker's flag."""
+        """Start an attempt; ``None`` when this delivery has nothing to do. ``redelivered`` is the broker's flag.
+
+        The ``started_at`` it stamps is the attempt's claim: ``get_claimed_job`` and ``mark_job_failed`` take it."""
         job = await self.get_job(session, job_id, for_update=True)
         if job is None or job.kind != kind or job.status in TERMINAL_STATUSES:
             return None
         if job.status == "running" and not redelivered and job.started_at > datetime.now(UTC) - STALE_AFTER:
             # A second message of a job another worker just started (recovery sent it while the first one was
             # queued). Only a redelivery, or silence, means that worker is gone.
+            return None
+        if _expire(job, datetime.now(UTC)):
+            await session.commit()
             return None
         if job.status == "running" and job.attempts >= MAX_ATTEMPTS:
             # Every attempt ended in a redelivery, not a failure: the worker died mid-job (an OOM kill does
@@ -211,9 +227,9 @@ class ComputationJobsService:
             job.finished_at = datetime.now(UTC)
             await session.commit()
             return None
-        # A redelivered message can legitimately find a running job after the
-        # previous worker crashed. The execution transaction locks the job row, so
-        # reclaiming here remains single-flight while making crash recovery prompt.
+        # A redelivered message can legitimately find a running job after the previous
+        # worker crashed. Should that worker be alive after all, the new ``started_at``
+        # takes the job away from it: it can no longer finish or fail this attempt.
         job.status = "running"
         job.started_at = datetime.now(UTC)
         job.finished_at = None
@@ -222,6 +238,24 @@ class ComputationJobsService:
         job.attempts += 1
         await session.commit()
         return job
+
+    async def get_claimed_job(
+        self, session: AsyncSession, job_id: int, claimed_at: datetime | None
+    ) -> models.TournamentComputationJob | None:
+        """The job, locked, while the attempt claimed at ``claimed_at`` still owns it; ``None`` once another one does."""
+        job = await self.get_job(session, job_id, for_update=True)
+        return job if job is not None and job.status == "running" and job.started_at == claimed_at else None
+
+    async def standings_due(self, session: AsyncSession, tournament_id: int) -> bool:
+        """Whether a committed change is not in the standings yet."""
+        state = models.TournamentRecalculationState
+        return bool(
+            await session.scalar(
+                sa.select(state.requested_generation > state.completed_generation).where(
+                    state.tournament_id == tournament_id
+                )
+            )
+        )
 
     async def recover_stale(self, session: AsyncSession) -> int:
         """Send a new message for every active job whose own one is gone; returns how many were stale.
@@ -235,10 +269,7 @@ class ComputationJobsService:
             session, statuses=ACTIVE_STATUSES, cutoff=now - STALE_AFTER, limit=RECOVERY_BATCH
         )
         for job in stale:
-            if job.kind == "bracket" and job.created_at < now - BRACKET_EXPIRES_AFTER:
-                job.status = "failed"
-                job.error = "The worker was lost and the command is over a day old: start it again"
-                job.finished_at = now
+            if _expire(job, now):
                 continue
             job.updated_at = now
             await dispatch_job(session, job)
@@ -261,23 +292,23 @@ class ComputationJobsService:
         session: AsyncSession,
         job_id: int,
         exc: Exception,
+        *,
+        claimed_at: datetime | None,
     ) -> FailureDisposition:
+        job = await self.get_claimed_job(session, job_id, claimed_at)
+        if job is None:
+            return "ignored"
         error = failure_message(exc)[:4000]
         if is_refusal(exc):
             # Retrying cannot change the answer, and dead-lettering it pages ops for
             # an admin's input (RabbitMQDLQMessagesGrowing): fail now, ack the message.
-            job = await self.get_job(session, job_id, for_update=True)
-            if job is None or job.status in TERMINAL_STATUSES:
-                return "ignored"
             job.status = "failed"
             job.error = error
             job.result_json = refusal_json(exc)
             job.finished_at = datetime.now(UTC)
             await session.commit()
             return "refused"
-        job = await self.runtime.mark_failed(session, job_id, error=error)
-        if job is None or job.status in ("succeeded", "superseded"):
-            return "ignored"
+        await self.runtime.mark_failed(session, job_id, error=error)
         if job.status == Status.FAILED:
             await session.commit()
             return "failed"

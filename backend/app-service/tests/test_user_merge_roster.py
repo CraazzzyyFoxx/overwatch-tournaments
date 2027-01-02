@@ -6,7 +6,7 @@ seats on them) to the survivor. Real PostgreSQL; the case rolls back.
 """
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 from uuid import uuid4
 
@@ -462,8 +462,11 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         await self.session.flush()
         return source, target
 
-    async def _mix(self, *roster: int, seated: tuple[int, ...] = (), status: str = "balanced") -> int:
-        """A one-lobby mix with these members on its roster, and ``seated`` in its stored lineup, captain first."""
+    async def _mix(
+        self, *roster: int, seated: tuple[int, ...] = (), status: str = "balanced", legacy: bool = False
+    ) -> int:
+        """A one-lobby mix with these members on its roster, and ``seated`` in its stored lineup, captain first;
+        ``legacy`` stores the lineup as documents older than the ``players`` map did."""
         rule = ScoringRule(workspace_id=self.workspace.id, preset="wins", game_formula="win", end_formula=_WINS_END)
         self.session.add(rule)
         await self.session.flush()
@@ -481,6 +484,9 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
                 }
             ],
         }
+        if legacy:
+            seats = [{"uuid": uuid, "name": "77", "all_ratings": {"tank": 2500}} for uuid in uuids]
+            lineup = {"variants": [{"teams": [{"id": 1, "roster": {"tank": seats}}], "benched_players": []}]}
         self.session.add(
             CustomGameLobby(custom_game_id=mix.id, lobby_index=0, balance_result_json=lineup if seated else None)
         )
@@ -614,7 +620,14 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
                 hidden(target_member, 0, 2.0),
                 hidden(source_member, 1, 3.0),
                 models.FavoritePlayer(auth_user_id=fan.id, player_id=source_id),
-                models.RecapProfile(year=year, player_id=source_id, stories={}),
+                models.RecapProfile(
+                    year=year,
+                    player_id=source_id,
+                    stories={
+                        scope: {"id": str(source_id), "name": "Source", "partner": {"id": "7", "name": "Ally"}}
+                        for scope in ("all", "12")
+                    },
+                ),
                 models.RecapShare(
                     owner_id=fan.id, year=year, scope="all", kind="personal", player_id=source_id, token="t", card={}
                 ),
@@ -682,7 +695,11 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         favorite, share, profile = models.FavoritePlayer, models.RecapShare, models.RecapProfile
         self.assertEqual([(target_id,)], await found(favorite.player_id, where=favorite.auth_user_id == fan.id))
         self.assertEqual([(target_id,)], await found(share.player_id, where=share.owner_id == fan.id))
-        self.assertEqual([(target_id,)], await found(profile.player_id, where=profile.year == year))
+        recap = (
+            await self.session.execute(sa.select(profile.player_id, profile.stories).where(profile.year == year))
+        ).one()
+        story = {"id": str(target_id), "name": "Source", "partner": {"id": "7", "name": "Ally"}}
+        self.assertEqual((target_id, {"all": story, "12": story}), tuple(recap))
         member = models.WorkspaceMember
         self.assertEqual(
             [(member_id, "Nick", False)],
@@ -715,18 +732,156 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
         # Both sat there: a finished lineup is history and is not rewritten into one person twice.
         self.assertEqual({str(source_id), uuid}, set(lineups[finished]["players"]))
 
-    async def test_a_merge_refuses_two_seats_of_one_person_in_a_running_mix(self):
+    async def test_a_seat_in_a_lineup_older_than_the_players_map_becomes_the_survivors(self):
         source_member, target_member = await self._members()
-        mix_id = await self._mix(source_member.id, target_member.id, seated=(source_member.id, target_member.id))
+        mix_id = await self._mix(source_member.id, seated=(source_member.id,), legacy=True)
+
+        await self._merge()
+
+        lineup = await self.session.scalar(
+            sa.select(CustomGameLobby.balance_result_json).where(CustomGameLobby.custom_game_id == mix_id)
+        )
+        seat = {"uuid": str(target_member.id), "name": "77", "all_ratings": {"tank": 2500}}
+        self.assertEqual([seat], lineup["variants"][0]["teams"][0]["roster"]["tank"])
+
+    async def _assert_two_seats_refused(self, mix_id: int) -> None:
         source_id = self.source.id
         await self.session.commit()
-
         with self.assertRaises(ApiHTTPException) as caught:
             await self._merge()
-
         self.assertEqual("merge_mix_seat_conflict", caught.exception.detail[0]["code"])
         self.assertIn(str(mix_id), caught.exception.detail[0]["msg"])
         self.assertIsNotNone(await self.session.scalar(sa.select(models.User.id).where(models.User.id == source_id)))
+
+    async def test_a_merge_refuses_two_seats_of_one_person_in_a_running_mix(self):
+        source_member, target_member = await self._members()
+        both = (source_member.id, target_member.id)
+        await self._assert_two_seats_refused(await self._mix(*both, seated=both))
+
+    async def test_a_merge_refuses_two_seats_in_a_lineup_older_than_the_players_map(self):
+        source_member, target_member = await self._members()
+        both = (source_member.id, target_member.id)
+        await self._assert_two_seats_refused(await self._mix(*both, seated=both, legacy=True))
+
+    async def test_a_merge_refuses_a_seat_in_one_lobby_and_a_draft_in_another(self):
+        """A lobby plays whoever its draft holds, so one person would be in both."""
+        source_member, target_member = await self._members()
+        mix_id = await self._mix(source_member.id, target_member.id, seated=(target_member.id,))
+        self.session.add(CustomGameLobby(custom_game_id=mix_id, lobby_index=1))
+        await self.session.flush()
+        draft = models.DraftSession(
+            custom_game_id=mix_id,
+            lobby_index=1,
+            workspace_id=self.workspace.id,
+            discipline="overwatch",
+            status=enums.DraftStatus.LIVE.value,
+        )
+        self.session.add(draft)
+        await self.session.flush()
+        self.session.add(models.DraftPlayer(session_id=draft.id, workspace_member_id=source_member.id))
+        await self.session.flush()
+
+        await self._assert_two_seats_refused(mix_id)
+
+    async def test_what_either_player_hid_stays_hidden(self):
+        """The source's play sessions and broadcasts move onto a profile that shows its own: they must not go public."""
+        self.source.sessions_visible = self.source.stream_visible = False
+        await self.session.flush()
+        target_id = self.target.id
+
+        await self._merge()
+
+        user = models.User
+        self.assertEqual(
+            (False, False),
+            tuple(
+                (
+                    await self.session.execute(
+                        sa.select(user.sessions_visible, user.stream_visible).where(user.id == target_id)
+                    )
+                ).one()
+            ),
+        )
+
+    async def _merge_twins(self, *, moved: bool) -> tuple[int, schemas.UserMergeExecuteResponse]:
+        """Both players have one Battle.net account; the source's was read a day later and found closed."""
+        source, target = (
+            models.SocialAccount(user_id=user.id, provider="battlenet", username="twin#1", username_normalized="twin#1")
+            for user in (self.source, self.target)
+        )
+        self.session.add_all([source, target])
+        await self.session.flush()
+        now = datetime.now(UTC)
+        for account, days, digest in ((source, 1, "later"), (target, 2, "earlier")):
+            read_at = now - timedelta(days=days)
+            self.session.add_all(
+                [
+                    models.GameAccountProfile(
+                        discipline="overwatch",
+                        social_account_id=account.id,
+                        fetched_at=read_at,
+                        is_public=digest == "earlier",
+                    ),
+                    models.CareerSnapshot(
+                        discipline="overwatch",
+                        social_account_id=account.id,
+                        character="ana",
+                        stats={},
+                        digest=digest,
+                        captured_at=read_at,
+                    ),
+                ]
+            )
+        self.session.add_all(
+            models.UserRankSnapshot(
+                discipline="overwatch", user_id=self.source.id, social_account_id=source.id, handle="twin#1"
+            )
+            for _ in range(3)
+        )
+        await self.session.flush()
+        preview = await self.merges.preview_merge(
+            self.session,
+            schemas.UserMergePreviewRequest(source_user_id=self.source.id, target_user_id=self.target.id),
+        )
+        self.assertEqual([3], [account.rank_snapshots for account in preview.source.social_accounts])
+        result = await self.merges.execute_merge(
+            self.session,
+            schemas.UserMergeExecuteRequest(
+                source_user_id=self.source.id,
+                target_user_id=self.target.id,
+                preview_fingerprint=preview.preview_fingerprint,
+                field_policy={},
+                identity_selection={"social_account_ids": [source.id] if moved else []},
+            ),
+            operator_auth_user_id=None,
+        )
+        return target.id, result
+
+    async def test_the_later_read_of_one_game_account_stays(self):
+        """An older public read must not reopen a career its owner has closed since."""
+        account_id, result = await self._merge_twins(moved=True)
+
+        profile, career = models.GameAccountProfile, models.CareerSnapshot
+        self.assertEqual(
+            [False],
+            list(
+                await self.session.scalars(sa.select(profile.is_public).where(profile.social_account_id == account_id))
+            ),
+        )
+        self.assertEqual(
+            ["later"],
+            list(await self.session.scalars(sa.select(career.digest).where(career.social_account_id == account_id))),
+        )
+        self.assertEqual(3, result.affected_counts["rank.rank_snapshot.user_id"])
+        self.assertEqual(0, result.affected_counts["rank.rank_snapshot.discarded"])
+
+    async def test_rank_history_of_an_account_left_behind_is_reported_as_deleted(self):
+        _, result = await self._merge_twins(moved=False)
+
+        self.assertEqual(0, result.affected_counts["rank.rank_snapshot.user_id"])
+        self.assertEqual(3, result.affected_counts["rank.rank_snapshot.discarded"])
+        audit = await self.session.get(models.UserMergeAudit, result.audit_id)
+        self.assertEqual(3, audit.affected_counts_json["rank.rank_snapshot.discarded"])
 
     async def test_one_achievement_earned_in_two_encounters_keeps_both(self):
         """A series achievement has one row per encounter: the source's own series is no duplicate of the survivor's."""

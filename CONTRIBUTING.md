@@ -74,7 +74,9 @@ rpc → services → domain → repository → models
 
 ## Database changes
 
-One Alembic project, `backend/migrations/`, over one database shared by every service.
+One Alembic project, `backend/migrations/`, over one database shared by every service. Its first revision,
+`tournews01`, is the whole schema of v2.22.26 ([`backend/migrations/README`](./backend/migrations/README) says why,
+and what to do with an older database). Never edit it: a change is a new revision on top.
 
 1. Change the ORM model in `backend/shared/models/<domain>/`.
 2. Autogenerate a revision, review it by hand — autogenerate does not see server defaults,
@@ -100,8 +102,8 @@ incident came from exactly that. Ship it in two deploys:
    (`OWT_APPLY_<THING>_DROP=1`), and it removes the ORM field in the same deploy. Verify the
    deployed image, not the checkout, and check data parity before applying. Never run
    `upgrade head` without the flag first: that stamps the revision as applied and the real
-   drop then needs a fresh migration. Safer, as `legacy01` does: without the flag, raise when the
-   storage still holds rows (nothing dropped, nothing stamped) and drop when it is empty.
+   drop then needs a fresh migration. Safer: without the flag, raise when the storage still holds
+   rows (nothing dropped, nothing stamped) and drop when it is empty.
 
 **The same holds for messages.** A release runs old and new copies side by side for a few minutes
 ([`ops/deploy/rollout.sh`](./ops/deploy/rollout.sh)): the old gateway calls new workers, an old worker

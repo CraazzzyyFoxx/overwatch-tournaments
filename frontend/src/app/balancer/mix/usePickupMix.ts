@@ -5,6 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useTranslations } from "next-intl";
 
 import { useInvalidation } from "@/hooks/useInvalidation";
+import { useRealtimeCoalescedRefetch } from "@/hooks/useRealtimeCoalescedRefetch";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import { WordedError } from "@/lib/worded-error";
@@ -241,6 +242,17 @@ export function usePickupMix(
     queryFn: () => customGameService.voiceOptions(workspaceId, selectedGameId as number),
     enabled: selectedGameId != null && options.voiceEnabled === true,
     staleTime: 60_000,
+  });
+
+  // A finished mix is in no list read here, so its deletion, results and all, is known by this event alone. A lost
+  // connection may have missed one: coming back flushes too.
+  useRealtimeCoalescedRefetch<{ change?: string }>(`workspace:${workspaceId}:pickup_mix`, {
+    minDelayMs: 250,
+    jitterMs: 2_500,
+    onEvent: (event, schedule) => {
+      if (event.data?.change === "hard_delete") schedule();
+    },
+    onFlush: () => void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) }),
   });
 
   // Another host editing this workspace's mixes (roster, ranks, bench, role
@@ -658,6 +670,8 @@ export function usePickupMix(
     mutationFn: () => customGameService.hardDelete(workspaceId, selectedGameId as number),
     onSuccess: async () => {
       queryClient.removeQueries({ queryKey: customGameKeys.one(workspaceId, selectedGameId ?? 0) });
+      // Its recorded results went with it.
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) });
       await queryClient.invalidateQueries({ queryKey: customGameKeys.lists(workspaceId) });
       notify.success(tToast("mixDeleted"));
     },

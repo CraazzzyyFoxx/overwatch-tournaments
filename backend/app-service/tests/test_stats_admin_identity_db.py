@@ -320,6 +320,27 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             )
         )
 
+    async def test_a_delete_elsewhere_does_not_abort_a_merge(self):
+        """The survivor's own history in another community is no part of the merge, so it may shrink meanwhile."""
+        other = await seed_native_stats(self.session, f"elsewhere-{uuid4().hex[:12]}")
+        target_id, match_id = other["users"][0].id, other["match"].id
+        await self.session.commit()
+        _, request = await self._request(target_id=target_id)
+        move = UserMergeService._move_favorite_events
+
+        async def meanwhile(service, session, **players):
+            await session.execute(sa.delete(models.StatsMatch).where(models.StatsMatch.id == match_id))
+            await move(service, session, **players)
+
+        with patch.object(UserMergeService, "_move_favorite_events", meanwhile):
+            await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+        self.assertEqual(
+            target_id,
+            await self.session.scalar(
+                sa.select(models.WorkspaceMember.player_id).where(models.WorkspaceMember.id == self.source_member_id)
+            ),
+        )
+
     async def test_uploader_only_merge_moves_the_jobs_and_creates_no_membership(self):
         source = models.User(name=f"uploader-{uuid4().hex}")
         self.session.add(source)

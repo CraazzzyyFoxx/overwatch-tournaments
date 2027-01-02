@@ -388,7 +388,11 @@ function UserMergeDialogSession({
                   />
                 </div>
 
-                <AffectedRecordsSummary preview={preview} targetName={targetUser?.name ?? t("target")} />
+                <AffectedRecordsSummary
+                  preview={preview}
+                  selectedAccountIds={identitySelection.social_account_ids}
+                  targetName={targetUser?.name ?? t("target")}
+                />
               </div>
 
               <IdentitySelectionSection

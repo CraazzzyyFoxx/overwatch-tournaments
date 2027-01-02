@@ -89,6 +89,14 @@ config_archive() { # <file to write>
 		openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out "$1" "$CONFIG_CERT"
 }
 
+# In a directory of its own, so that it is never part of the dumps' upload. The time limit: the lock is still held.
+config_backup() {
+	local dir="$TMP/config"
+	mkdir "$dir" && config_archive "$dir/config-$STAMP.tar.gz.cms" &&
+		timeout 300 docker run --rm --env-file "$ENVFILE" -v "$dir:/data" "$RCLONE" \
+			copy /data "tw:$BUCKET/$PREFIX/$HOSTTAG/$DAY/" --s3-no-check-bucket --stats-one-line
+}
+
 cleanup() {
 	local rc=$?
 	write_metrics
@@ -121,23 +129,22 @@ for db in $DATABASES; do
   echo "dumped $db -> $(du -h "$TMP/$db-$STAMP.dump" | cut -f1)"
 done
 BYTES_TOTAL="$(du -sb "$TMP" | cut -f1)"
-CONFIG_ARCHIVE="$TMP/config-$STAMP.tar.gz.cms"
-# Whatever goes wrong here, the dumps are uploaded. BackupConfigMissing tells of it.
-if [[ "$PREFIX" == pg ]]; then
-	if [[ ! -r "$CONFIG_CERT" ]]; then
-		echo "WARNING: the host's configuration is NOT backed up: no certificate at $CONFIG_CERT (docs/backup-rustfs.md#host-configuration)" >&2
-	elif config_archive "$CONFIG_ARCHIVE"; then
-		echo "encrypted the configuration -> $(du -h "$CONFIG_ARCHIVE" | cut -f1)"
-	else
-		rm -f "$CONFIG_ARCHIVE"
-		echo "WARNING: the host's configuration is NOT backed up: the archive failed, see above" >&2
-	fi
-fi
 docker run --rm --env-file "$ENVFILE" -v "$TMP:/data" "$RCLONE" \
   copy /data "tw:$BUCKET/$PREFIX/$HOSTTAG/$DAY/" --s3-no-check-bucket --stats-one-line
 docker run --rm --env-file "$ENVFILE" "$RCLONE" \
   delete "tw:$BUCKET/$PREFIX/$HOSTTAG/" --min-age "$RETENTION" --rmdirs --stats-one-line
 LAST_SUCCESS="$(date +%s)"
-[[ ! -e "$CONFIG_ARCHIVE" ]] || CONFIG_LAST_SUCCESS=$LAST_SUCCESS
 STATUS=1
+write_metrics # now: nothing that happens to the configuration below may cost the dumps their success
 echo "=== $(date -u +%FT%TZ) backup ok ($PREFIX/$HOSTTAG)"
+
+# Only once the dumps are safe, and never fatal: BackupConfigMissing tells of a failure.
+[[ "$PREFIX" == pg ]] || exit 0
+if [[ ! -r "$CONFIG_CERT" ]]; then
+	echo "WARNING: the host's configuration is NOT backed up: no certificate at $CONFIG_CERT (docs/backup-rustfs.md#host-configuration)" >&2
+elif config_backup; then
+	CONFIG_LAST_SUCCESS="$(date +%s)"
+	echo "=== $(date -u +%FT%TZ) configuration ok"
+else
+	echo "WARNING: the host's configuration is NOT backed up: see above" >&2
+fi

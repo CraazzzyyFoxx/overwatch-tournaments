@@ -1,7 +1,7 @@
 """Real PostgreSQL security/data-loss checks; each case rolls its transaction back."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 from uuid import uuid4
 
@@ -1054,3 +1054,60 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
 
     async def test_merge_keeps_a_removed_target_anchor_removed_when_the_source_was_removed_too(self):
         self.assertIsNotNone(await self._merged_target_removed_at(source_removed=True))
+
+    async def test_deleting_an_account_hands_over_its_recap_notices_and_cards(self):
+        """The survivor's own card of the same kind stays; the donor's other one keeps its public link."""
+        years = (1900, 1901)
+        self.session.add_all(models.RecapSeason(year=year, built_on=date(year + 1, 1, 2), scopes={}) for year in years)
+        await self.session.flush()
+        donor_id, survivor_id = self.donor.id, self.survivor.id
+        tag = uuid4().hex[:20]
+
+        def card(owner_id: int, player_id: int, year: int, token: str) -> models.RecapShare:
+            return models.RecapShare(
+                owner_id=owner_id,
+                year=year,
+                scope="all",
+                kind="personal",
+                player_id=player_id,
+                token=f"{tag}-{token}",
+                card={"name": token},
+            )
+
+        self.session.add_all(
+            [
+                *(models.RecapInvitation(owner_id=donor_id, year=year) for year in years),
+                models.RecapInvitation(owner_id=survivor_id, year=years[0]),
+                card(donor_id, self.source.id, years[0], "lost"),
+                card(donor_id, self.source.id, years[1], "moved"),
+                card(survivor_id, self.target.id, years[0], "kept"),
+            ]
+        )
+        await self.session.flush()
+
+        preview = await self.preview()
+        self.assertEqual([], preview.issues)
+        self.assertEqual([], preview.data_conflicts)
+        await self.apply(preview)
+
+        invitation, share = models.RecapInvitation, models.RecapShare
+        self.assertEqual(
+            [(survivor_id, years[0]), (survivor_id, years[1])],
+            [
+                tuple(row)
+                for row in await self.session.execute(
+                    sa.select(invitation.owner_id, invitation.year)
+                    .where(invitation.year.in_(years))
+                    .order_by(invitation.year)
+                )
+            ],
+        )
+        self.assertEqual(
+            [(survivor_id, f"{tag}-kept"), (survivor_id, f"{tag}-moved")],
+            [
+                tuple(row)
+                for row in await self.session.execute(
+                    sa.select(share.owner_id, share.token).where(share.year.in_(years)).order_by(share.year)
+                )
+            ],
+        )

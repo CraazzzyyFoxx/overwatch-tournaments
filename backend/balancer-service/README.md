@@ -220,7 +220,7 @@ announces nothing:
 | `tournament:{id}:balancer` | `balancer_job.{queued,running,succeeded,failed}` | Durable, awaited so transitions keep their order |
 | `tournament:{id}:balancer` | `balancer_job.progress` | Ephemeral (`event_id=0`, Redis only) — high-frequency ticks that would pollute the replay cursor |
 | `tournament:{id}:balancer` | `balancer.balance_saved`, `balancer.teams_changed`, `balancer.config_changed` | Durable, but fire-and-forget: the mutation response does not wait on the publish |
-| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — the signal only says "refetch" |
+| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — only which `change` it was; on `hard_delete` the mix page re-reads the scoreboard |
 
 Job realtime is skipped entirely for jobs created without a `tournament_id` (API-key and public
 jobs): there is no page to broadcast to.
@@ -271,6 +271,10 @@ not share a key. The consequences are load-bearing:
   mix has no per-game grant to check); every other mutation re-loads the game and re-checks
   host-or-co-host itself, so a co-host holding only the plain `player` role can still write. A
   superuser (token flag, never an API key) writes every mix.
+- An API key needs both: its owner runs the mix, and the key carries the action's `custom_game.*` scope
+  (`custom_game.delete` to cancel, `custom_game.update` for every other write and for the mix's draft).
+  Keys can only hold scopes their owner has, so a co-host without the workspace `host` role cannot
+  delegate theirs to a key.
 - Reads stop at workspace membership. Watching a mix requires no grant.
 
 ### Rank layers
@@ -280,7 +284,7 @@ inherits, and each **ranking author's own book**, which overrides canon for that
 nullable `author_user_id` is the discriminator; there is deliberately no `scope` column that could
 disagree with it. `players.set_ranks` picks the layer from the request's `scope`, and the author
 layer is always the caller's own — a foreign book is readable by every workspace member and writable
-by nobody else. Deleting a role from a layer is how inheritance is restored. Reads return both
+by nobody else. An API key writes its owner's book only with `custom_game.update`. Deleting a role from a layer is how inheritance is restored. Reads return both
 dictionaries side by side so a client can tell an inherited number from an overridden one.
 
 Both stored layers and `member_hidden_rating` use catalog `role_id` of the discipline's rated

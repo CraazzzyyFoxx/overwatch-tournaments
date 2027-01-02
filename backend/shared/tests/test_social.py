@@ -180,8 +180,8 @@ def test_unusable_patterns_are_reported_not_ignored() -> None:
         compile_handle_pattern("(unclosed")
     with pytest.raises(InvalidHandlePattern):
         compile_handle_pattern("a" * 1000)
-    # Python's ``re`` runs these, the linear engine cannot: reported like any other unusable pattern.
-    for pattern in (r"(?!admin).+", r"(a)\1", "a{5000}"):
+    # Python's ``re`` or the linear engine runs these, not both: reported like any other unusable pattern.
+    for pattern in (r"(?!admin).+", r"(a)\1", "a{5000}", r"\p{L}+"):
         with pytest.raises(InvalidHandlePattern):
             compile_handle_pattern(pattern)
 

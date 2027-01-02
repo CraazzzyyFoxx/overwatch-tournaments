@@ -13797,6 +13797,11 @@ export interface components {
             id: number;
             /** Provider */
             provider: string;
+            /**
+             * Rank Snapshots
+             * @default 0
+             */
+            rank_snapshots: number;
             /** Value */
             value: string;
         };

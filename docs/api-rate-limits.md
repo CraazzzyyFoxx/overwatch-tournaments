@@ -81,8 +81,8 @@ plan explicitly, in which case its verification status no longer selects the pla
 outside any workspace resolves the plan `default`.
 
 These are the values seeded by
-[`backend/migrations/versions/quota0001_quota_schema.py`](../backend/migrations/versions/quota0001_quota_schema.py)
-(lines 159-184). All four plans ship **identical** limits: the seed reproduces the hardcoded numbers
+[`backend/migrations/versions/tournews01_baseline.py`](../backend/migrations/versions/tournews01_baseline.py)
+(`INSERT INTO quota.plan_limit`). All four plans ship **identical** limits: the seed reproduces the hardcoded numbers
 that were already in force before quotas became configurable, so nothing changed the day it landed.
 Differentiating the tiers is an operator decision taken against live numbers.
 
@@ -101,13 +101,9 @@ An operator can override any of these per workspace or per key; §10.
 ## 5. What an operation costs
 
 Costs are relative to `1` = "one ordinary balancer job", and they are data, not code: re-pricing an
-operation is a configuration change. `balancer.job` is seeded by
-[`quota0001_quota_schema.py`](../backend/migrations/versions/quota0001_quota_schema.py) (lines
-185-189); everything else by
-[`quota0002_metered_operations.py`](../backend/migrations/versions/quota0002_metered_operations.py)
-(lines 34-56), less the `analytics.train` / `analytics.infer` rows that
-[`quota0003_drop_analytics_train_infer.py`](../backend/migrations/versions/quota0003_drop_analytics_train_infer.py)
-deletes with their endpoints (training and inference now run as analytics jobs).
+operation is a configuration change. They are seeded by
+[`tournews01_baseline.py`](../backend/migrations/versions/tournews01_baseline.py) (`INSERT INTO quota.operation`).
+Training and inference have no row: they run as analytics jobs.
 
 | Operation | Cost | What it does |
 |---|---|---|
@@ -334,8 +330,7 @@ the platform operators for anything that raises a ceiling.
 
 | What | Where |
 |---|---|
-| Seeded plans and their limits | [`backend/migrations/versions/quota0001_quota_schema.py`](../backend/migrations/versions/quota0001_quota_schema.py) |
-| Operation prices | [`backend/migrations/versions/quota0002_metered_operations.py`](../backend/migrations/versions/quota0002_metered_operations.py), minus [`quota0003_drop_analytics_train_infer.py`](../backend/migrations/versions/quota0003_drop_analytics_train_infer.py) |
+| Seeded plans, their limits and the operation prices | [`backend/migrations/versions/tournews01_baseline.py`](../backend/migrations/versions/tournews01_baseline.py), the `quota.*` rows |
 | Live edits (plans, prices, per-workspace and per-key overrides) | the admin surface over the `quota` schema — `rpc.quota.plan.*`, `rpc.quota.operation.*`, `rpc.app.workspaces.quota_set`, `rpc.identity.api_key.quota_set` |
 | Disable one operation | set its `enabled = false` in `quota.operation`; it takes effect without a deploy |
 | Disable the whole gate | `QUOTA_ENABLED=false` (restart-scoped; [`backend/shared/core/config.py`](../backend/shared/core/config.py)) |

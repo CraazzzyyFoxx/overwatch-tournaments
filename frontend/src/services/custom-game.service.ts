@@ -305,8 +305,9 @@ export const customGameKeys = {
   voiceOptions: (workspaceId: number, gameId: number) =>
     ["custom-game-voice-options", workspaceId, gameId] as const,
   /**
-   * Every read of a workspace's scoreboard. NOT under `all`: only a recorded or undone result moves it, so whoever
-   * reads the open mixes drops it when `progressOf` (`lib/balancer/open-mixes.ts`) says one did.
+   * Every read of a workspace's scoreboard. NOT under `all`: only a result recorded, undone or deleted with its mix
+   * moves it. Whoever reads the open mixes drops it when `progressOf` (`lib/balancer/open-mixes.ts`) says one did; the
+   * deletion of a finished mix is not in that list and comes as its own event (`usePickupMix`).
    */
   statsAll: (workspaceId: number) => ["custom-game-stats", workspaceId] as const,
   stats: (workspaceId: number, since: string | null, discipline?: string) =>

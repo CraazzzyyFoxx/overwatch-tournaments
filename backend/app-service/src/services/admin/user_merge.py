@@ -96,15 +96,19 @@ MEMBER_REFERENCES: tuple[Reference, ...] = (
     (models.DraftTeam.captain_workspace_member_id, None),
     (models.DraftPick.picked_by_workspace_member_id, None),
 )
-#: What hangs on a game account that is dropped because the survivor has the same one.
-SOCIAL_ACCOUNT_REFERENCES: tuple[Reference, ...] = (
-    (models.UserRankSnapshot.social_account_id, None),
-    (models.RankFetchLog.social_account_id, None),
-    (models.CareerSnapshot.social_account_id, ("platform", "queue", "character", "season")),
-    (models.PlaySession.social_account_id, ("ended_at", "platform", "queue", "season")),
-    (models.RankAccountState.social_account_id, ()),
-    (models.GameAccountProfile.social_account_id, ()),
+#: What hangs on a game account that is dropped because the survivor has the same one. The third is when a row was read:
+#: both are reads of one game account, so the later one stays, above all its verdict that the career is open or closed.
+SOCIAL_ACCOUNT_REFERENCES: tuple[tuple[InstrumentedAttribute, tuple[str, ...] | None, str | None], ...] = (
+    (models.UserRankSnapshot.social_account_id, None, None),
+    (models.RankFetchLog.social_account_id, None, None),
+    (models.CareerSnapshot.social_account_id, ("platform", "queue", "character", "season"), "captured_at"),
+    (models.PlaySession.social_account_id, ("ended_at", "platform", "queue", "season"), None),
+    (models.RankAccountState.social_account_id, (), "last_checked_at"),
+    (models.GameAccountProfile.social_account_id, (), "fetched_at"),
 )
+RANK_HISTORY_KEY = "rank.rank_snapshot.user_id"
+#: Rank records of the game accounts the operator left behind: they go with the source, so they are not in the count above.
+DISCARDED_RANK_HISTORY_KEY = "rank.rank_snapshot.discarded"
 #: Foreign keys with a step of their own below.
 MOVED_BY_A_STEP = frozenset(
     {
@@ -141,6 +145,8 @@ class MergeContext:
     source_auth_links: int
     target_auth_links: int
     affected_counts: dict[str, int]
+    #: The source's rank records by game account.
+    rank_snapshots: dict[int, int]
 
 
 def empty_affected_counts() -> dict[str, int]:
@@ -166,11 +172,13 @@ def _build_preview_from_context(
         context.source,
         auth_links=context.source_auth_links,
         target_dup_keys=target_dup_keys,
+        rank_snapshots=context.rank_snapshots,
     )
     target_summary = _build_user_summary(
         context.target,
         auth_links=context.target_auth_links,
         target_dup_keys=None,
+        rank_snapshots={},
     )
 
     summary = None
@@ -203,12 +211,13 @@ def _build_user_summary(
     *,
     auth_links: int,
     target_dup_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> schemas.UserMergeUserSummary:
     return schemas.UserMergeUserSummary(
         id=user.id,
         name=user.name,
         avatar_url=user.avatar_url,
-        social_accounts=_build_identity_options(user, target_dup_keys),
+        social_accounts=_build_identity_options(user, target_dup_keys, rank_snapshots),
         auth_links=auth_links,
         auth_user_id=user.auth_user_id,
     )
@@ -216,7 +225,8 @@ def _build_user_summary(
 
 def _build_identity_options(
     user: models.User,
-    duplicate_keys: set[tuple[str, str]] | None = None,
+    duplicate_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> list[schemas.UserMergeIdentityOption]:
     items = []
     for account in sorted(user.social_accounts, key=lambda a: (a.provider, not a.is_primary, a.id)):
@@ -227,6 +237,7 @@ def _build_identity_options(
                 provider=account.provider,
                 value=account.username,
                 duplicate_on_target=duplicate_keys is not None and key in duplicate_keys,
+                rank_snapshots=rank_snapshots.get(account.id, 0),
             )
         )
     return items
@@ -251,18 +262,45 @@ def _build_preview_fingerprint(preview: schemas.UserMergePreviewResponse) -> str
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
+def _names_member(document: Any, member_id: Any) -> sa.ColumnElement[bool]:
+    """Whether a mix lobby's stored lineup names this member, in either form the balancer reads (``as_lobby_document``):
+    a key of ``players``, or, in a document older than that map, the ``uuid`` inside each seat."""
+    return sa.or_(
+        func.coalesce(document["players"].has_key(sa.cast(member_id, sa.Text)), sa.false()),
+        func.coalesce(
+            func.jsonb_path_exists(
+                document,
+                sa.literal_column("'$.**.uuid ? (@ == $text || @ == $number)'::jsonpath"),
+                func.jsonb_build_object(
+                    sa.literal_column("'text'"),
+                    sa.cast(member_id, sa.Text),
+                    sa.literal_column("'number'"),
+                    sa.cast(member_id, sa.BigInteger),
+                ),
+            ),
+            sa.false(),
+        ),
+    )
+
+
 def _reseat(document: Any, source_member_id: int, target_member_id: int) -> Any:
     """A copy of a mix lobby's stored lineup with the target member wherever it names the source.
 
-    The ids are its ``players`` keys, the entries of its rosters, bench and lane groups, and ``captain_member_id``.
+    The ids are its ``players`` keys, the entries of its rosters, bench and lane groups, and ``captain_member_id``; in
+    the older form, the ``uuid`` inside each seat.
     """
     if isinstance(document, dict):
-        return {
-            str(target_member_id) if key == str(source_member_id) else key: target_member_id
-            if key == "captain_member_id" and value == source_member_id
-            else _reseat(value, source_member_id, target_member_id)
+        reseated = {
+            str(target_member_id) if key == str(source_member_id) else key: _reseat(
+                value, source_member_id, target_member_id
+            )
             for key, value in document.items()
         }
+        if document.get("captain_member_id") == source_member_id:
+            reseated["captain_member_id"] = target_member_id
+        if str(document.get("uuid")) == str(source_member_id):
+            reseated["uuid"] = str(target_member_id)
+        return reseated
     if isinstance(document, list):
         return [
             str(target_member_id)
@@ -402,6 +440,31 @@ class UserMergeService:
                 .order_by(models.User.id)
                 .with_for_update()
             )
+            # The source's logs and matches before the members, as an ingest and a delete take them. Held, no match can
+            # lose an observation between the two counts below but by this merge.
+            await session.execute(
+                select(models.IngestJob.id)
+                .where(models.IngestJob.uploader_user_id == request.source_user_id)
+                .order_by(models.IngestJob.id)
+                .with_for_update()
+            )
+            matches = (
+                await session.scalars(
+                    select(models.StatsMatch.id)
+                    .where(
+                        models.StatsMatch.id.in_(
+                            select(models.StatsMatchPlayer.match_id)
+                            .join(
+                                models.WorkspaceMember,
+                                models.WorkspaceMember.id == models.StatsMatchPlayer.workspace_member_id,
+                            )
+                            .where(models.WorkspaceMember.player_id == request.source_user_id)
+                        )
+                    )
+                    .order_by(models.StatsMatch.id)
+                    .with_for_update()
+                )
+            ).all()
             await session.execute(
                 select(models.WorkspaceMember.id)
                 .where(
@@ -452,9 +515,9 @@ class UserMergeService:
                     detail=[
                         ApiExc(
                             code="merge_mix_seat_conflict",
-                            msg=f"Both players are in the lobby lineups of running mix(es) {seated}: the merge would "
-                            "seat one person twice there. Balance again without one of them or close the mix, then "
-                            "merge.",
+                            msg=f"Both players are in the lobbies of running mix(es) {seated}, in a lineup or a draft: the "
+                            "merge would seat one person twice there. Form the teams again without one of them or "
+                            "close the mix, then merge.",
                         )
                     ],
                 )
@@ -483,12 +546,19 @@ class UserMergeService:
                     operator_auth_user_id=operator_auth_user_id,
                 )
 
-            observed = await self._count_observations(session, (context.source.id, context.target.id))
+            observed = await self._count_observations(session, matches, (context.source.id, context.target.id))
             identity_result_raw = await self.apply_identity_selection(
                 session, context.source, context.target, request.identity_selection
             )
             # Counted under the locks taken above; the steps that count their own rows overwrite theirs below.
             affected_counts = dict(preview.affected_counts)
+            discarded = sum(
+                account.rank_snapshots
+                for account in preview.source.social_accounts
+                if account.id not in request.identity_selection.social_account_ids
+            )
+            affected_counts[RANK_HISTORY_KEY] -= discarded
+            affected_counts[DISCARDED_RANK_HISTORY_KEY] = discarded
             # Move unshared member ids before generic repoint helpers can fabricate
             # target memberships. Existing target members remain a disjoint merge.
             await self._move_source_members(session, source_user_id=context.source.id, target_user_id=context.target.id)
@@ -505,6 +575,7 @@ class UserMergeService:
             affected_counts[OVERRIDE_MEMBER_REFERENCE_KEY] = await self._repoint_achievement_override_workspace_members(
                 session, source_user_id=context.source.id, target_user_id=context.target.id
             )
+            await self._readdress_recaps(session, context.source.id, context.target.id)
             for column, unique_with in PLAYER_REFERENCES:
                 await self._move_rows(session, column, context.source.id, context.target.id, unique_with)
             affected_counts[REGISTRATION_MEMBER_REFERENCE_KEY] = await self._repoint_registration_workspace_members(
@@ -526,8 +597,11 @@ class UserMergeService:
             # Names are unique: the source's is free only now.
             context.target.name = desired_name
             context.target.avatar_url = desired_avatar_url
+            # A veto outranks every opt-in: what one of the two hid comes along and must not become public.
+            context.target.sessions_visible &= context.source.sessions_visible
+            context.target.stream_visible &= context.source.stream_visible
             await session.flush()
-            if (kept := await self._count_observations(session, (context.target.id,))) != observed:
+            if (kept := await self._count_observations(session, matches, (context.target.id,))) != observed:
                 raise RuntimeError(f"player merge changed the observed statistics: {observed} became {kept}")
 
             snapshot = preview.model_dump(mode="json")
@@ -627,8 +701,8 @@ class UserMergeService:
                 )
                 was_verified = account.is_verified
                 if existing is not None:
-                    for column, unique_with in SOCIAL_ACCOUNT_REFERENCES:
-                        await self._move_rows(session, column, account.id, existing.id, unique_with)
+                    for column, unique_with, read_at in SOCIAL_ACCOUNT_REFERENCES:
+                        await self._move_rows(session, column, account.id, existing.id, unique_with, read_at)
                 # Read the losing row's identity out before handing it to the
                 # repository: ``delete`` flushes, which is also exactly the flush
                 # the promotion below needs — the partial unique index on
@@ -691,12 +765,19 @@ class UserMergeService:
         source_auth_links = await self._count_auth_links(session, source_user_id)
         target_auth_links = await self._count_auth_links(session, target_user_id)
         affected_counts = await self._count_affected_rows(session, source_user_id)
+        snapshot = models.UserRankSnapshot
+        rank_snapshots = await session.execute(
+            select(snapshot.social_account_id, func.count())
+            .where(snapshot.user_id == source_user_id)
+            .group_by(snapshot.social_account_id)
+        )
         return MergeContext(
             source=source,
             target=target,
             source_auth_links=source_auth_links,
             target_auth_links=target_auth_links,
             affected_counts=affected_counts,
+            rank_snapshots={row[0]: row[1] for row in rank_snapshots},
         )
 
     async def _get_user_for_merge(self, session: AsyncSession, user_id: int) -> models.User:
@@ -824,28 +905,30 @@ class UserMergeService:
         source_id: int,
         target_id: int,
         unique_with: tuple[str, ...] | None,
+        read_at: str | None = None,
     ) -> None:
         """Hand every row that names ``source_id`` in ``column`` to ``target_id``.
 
         ``unique_with`` is the rest of the unique key ``column`` is part of: where the survivor has a row under the same
-        key, theirs stays and the source's goes. ``None`` when nothing can collide.
+        key, theirs stays and the source's goes, unless the source's is the later by its ``read_at`` column. ``None``
+        when nothing can collide.
         """
         model = column.class_
         if unique_with is not None:
-            kept = sa.orm.aliased(model)
-            await session.execute(
-                sa.delete(model)
-                .where(
-                    column == source_id,
-                    sa.exists()
+            other = sa.orm.aliased(model)
+            same_key = [getattr(other, name).is_not_distinct_from(getattr(model, name)) for name in unique_with]
+            losers = [(source_id, target_id, same_key)]
+            if read_at is not None:
+                losers.insert(0, (target_id, source_id, [*same_key, getattr(other, read_at) > getattr(model, read_at)]))
+            for loser_id, winner_id, conditions in losers:
+                await session.execute(
+                    sa.delete(model)
                     .where(
-                        getattr(kept, column.key) == target_id,
-                        *(getattr(kept, name).is_not_distinct_from(getattr(model, name)) for name in unique_with),
+                        column == loser_id,
+                        sa.exists().where(getattr(other, column.key) == winner_id, *conditions).correlate(model),
                     )
-                    .correlate(model),
+                    .execution_options(synchronize_session=False)
                 )
-                .execution_options(synchronize_session=False)
-            )
         values = {column.key: target_id}
         if hasattr(model, "updated_at"):
             # Whose the row is has changed, not what it says.
@@ -853,6 +936,18 @@ class UserMergeService:
         await session.execute(
             sa.update(model).where(column == source_id).values(values).execution_options(synchronize_session=False)
         )
+
+    async def _readdress_recaps(self, session: AsyncSession, source_id: int, target_id: int) -> None:
+        """Name the survivor in the source's yearly stories: publishing one and finding its shares read the id there."""
+        profile = models.RecapProfile
+        rows = await session.execute(select(profile.year, profile.stories).where(profile.player_id == source_id))
+        for year, stories in rows.all():
+            await session.execute(
+                sa.update(profile)
+                .where(profile.year == year, profile.player_id == source_id)
+                .values(stories={scope: {**story, "id": str(target_id)} for scope, story in stories.items()})
+                .execution_options(synchronize_session=False)
+            )
 
     async def _repoint_player_workspace_members(
         self,
@@ -918,28 +1013,27 @@ class UserMergeService:
         )
         return [dict(row) for row in rows.mappings()]
 
-    async def _count_observations(self, session: AsyncSession, player_ids: tuple[int, ...]) -> tuple[int, ...]:
-        """Observed matches, their stat lines and the events these players act in or suffer."""
-        player, event = models.StatsMatchPlayer, models.StatsEvent
+    async def _count_observations(
+        self, session: AsyncSession, match_ids: Sequence[int], player_ids: tuple[int, ...]
+    ) -> tuple[int, ...]:
+        """How often these matches observe these players: as a participant, in their stat lines and in the events they
+        act in or suffer."""
+        event = models.StatsEvent
         members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id.in_(player_ids))
-        lines = (
-            select(func.count())
-            .select_from(player)
-            .join(
-                line,
-                sa.and_(line.match_id == player.match_id, line.workspace_member_id == player.workspace_member_id),
-            )
-            .where(player.workspace_member_id.in_(members))
-            for line in (models.StatsMatchLine, models.StatsRoundLine)
-        )
         row = await session.execute(
             select(
-                select(func.count()).where(player.workspace_member_id.in_(members)).scalar_subquery(),
-                *(line.scalar_subquery() for line in lines),
                 *(
-                    select(func.count()).where(side.in_(members)).scalar_subquery()
-                    for side in (event.actor_member_id, event.target_member_id)
-                ),
+                    select(func.count())
+                    .where(column.class_.match_id.in_(match_ids), column.in_(members))
+                    .scalar_subquery()
+                    for column in (
+                        models.StatsMatchPlayer.workspace_member_id,
+                        models.StatsMatchLine.workspace_member_id,
+                        models.StatsRoundLine.workspace_member_id,
+                        event.actor_member_id,
+                        event.target_member_id,
+                    )
+                )
             )
         )
         return tuple(row.one())
@@ -995,24 +1089,36 @@ class UserMergeService:
         )
 
     async def _running_mix_seat_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[int]:
-        """Running mixes whose lobby lineups hold both players, in one lobby or in two.
+        """Running mixes where both players are in a lobby: in its stored lineup or its running draft.
 
-        On the roster alone they collapse into one row; in a lineup the merge would seat one person twice.
+        On the roster alone they collapse into one row; otherwise the merge would seat one person twice, in one lobby or
+        in two.
         """
-        game = models.CustomGame
-        query = select(game.id).where(game.status.in_(RUNNING_MIX_STATUSES))
-        for player_id in (source_id, target_id):
-            member, lobby = sa.orm.aliased(models.WorkspaceMember), sa.orm.aliased(CustomGameLobby)
-            query = query.join(
-                member, sa.and_(member.workspace_id == game.workspace_id, member.player_id == player_id)
-            ).join(
-                lobby,
-                sa.and_(
-                    lobby.custom_game_id == game.id,
-                    lobby.balance_result_json["players"].has_key(sa.cast(member.id, sa.Text)),
+        game, member, lobby = models.CustomGame, models.WorkspaceMember, CustomGameLobby
+        draft, seat = models.DraftSession, models.DraftPlayer
+
+        def mixes_with(player_id: int) -> sa.CompoundSelect:
+            return sa.union(
+                select(lobby.custom_game_id)
+                .join(game, game.id == lobby.custom_game_id)
+                .join(member, member.workspace_id == game.workspace_id)
+                .where(member.player_id == player_id, _names_member(lobby.balance_result_json, member.id)),
+                select(draft.custom_game_id)
+                .join(seat, seat.session_id == draft.id)
+                .join(member, member.id == seat.workspace_member_id)
+                .where(
+                    member.player_id == player_id,
+                    draft.custom_game_id.is_not(None),
+                    draft.status.in_(ACTIVE_DRAFT_STATUSES),
                 ),
             )
-        return list((await session.scalars(query.distinct().order_by(game.id))).all())
+
+        query = select(game.id).where(
+            game.status.in_(RUNNING_MIX_STATUSES),
+            game.id.in_(mixes_with(source_id)),
+            game.id.in_(mixes_with(target_id)),
+        )
+        return list((await session.scalars(query.order_by(game.id))).all())
 
     async def _move_source_members(self, session: AsyncSession, *, source_user_id: int, target_user_id: int) -> None:
         """Hand the source player's ``workspace_member`` rows to the survivor.
@@ -1159,7 +1265,7 @@ class UserMergeService:
         A finished mix that seated both keeps its lineup as it was played; a running one was refused up front
         (``_running_mix_seat_conflicts``). Runs before the roster rows move: they say which finished mixes to read.
         """
-        seats = CustomGameLobby.balance_result_json["players"]
+        document = CustomGameLobby.balance_result_json
         roster = models.CustomGamePlayer
         lobbies = (
             await session.execute(
@@ -1175,16 +1281,16 @@ class UserMergeService:
                             roster.workspace_member_id == source_member_id,
                         ),
                     ),
-                    seats.has_key(str(source_member_id)),
-                    sa.not_(seats.has_key(str(target_member_id))),
+                    _names_member(document, source_member_id),
+                    sa.not_(_names_member(document, target_member_id)),
                 )
             )
         ).all()
-        for custom_game_id, lobby_index, document in lobbies:
+        for custom_game_id, lobby_index, lineup in lobbies:
             await session.execute(
                 sa.update(CustomGameLobby)
                 .where(CustomGameLobby.custom_game_id == custom_game_id, CustomGameLobby.lobby_index == lobby_index)
-                .values(balance_result_json=_reseat(document, source_member_id, target_member_id))
+                .values(balance_result_json=_reseat(lineup, source_member_id, target_member_id))
                 .execution_options(synchronize_session=False)
             )
 

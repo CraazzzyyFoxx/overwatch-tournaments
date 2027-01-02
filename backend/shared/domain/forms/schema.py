@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError, ValidationInfo, model_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
 from shared.core.social import InvalidHandlePattern, SocialProvider, compile_handle_pattern
 from shared.domain.forms.builtins import IDENTITY_KEY_PREFIX, builtin_spec, identity_key, is_builtin_key
@@ -27,6 +27,7 @@ __all__ = (
     "FormSchema",
     "FormSection",
     "Visibility",
+    "WrittenFormSchema",
     "default_schema",
     "schema_from_form",
 )
@@ -88,7 +89,7 @@ class FormSchema(BaseModel):
     sections: list[FormSection] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _invariants(self, info: ValidationInfo) -> FormSchema:
+    def _invariants(self) -> FormSchema:
         seen_sections: set[str] = set()
         seen_fields: dict[str, int] = {}
         order = 0
@@ -138,23 +139,9 @@ class FormSchema(BaseModel):
                     target = field.visible_when.field
                     if target == field.key or target not in seen_fields:
                         raise ValueError(f"{path}.visible_when: must reference an earlier field")
-                regex = field.validation.regex if field.validation else None
-                if regex and not (info.context or {}).get("stored"):
-                    # Compiled here, at save time, so a pattern that cannot run --
-                    # or is long enough to be a ReDoS -- never reaches a submission.
-                    try:
-                        compile_handle_pattern(regex)
-                    except InvalidHandlePattern as exc:
-                        raise ValueError(f"{path}.validation.regex: {exc}") from exc
                 seen_fields[field.key] = order
                 order += 1
         return self
-
-    @classmethod
-    def from_stored(cls, raw: Any) -> FormSchema:
-        """A saved document. Its patterns are not compiled: one this engine refuses must not make the whole form
-        unreadable, editor included. ``normalize_answers`` reports it on the answer (``schema_invalid``)."""
-        return cls.model_validate(raw, context={"stored": True})
 
     def fields(self) -> list[FormField]:
         return [f for s in self.sections for f in s.fields]
@@ -182,6 +169,23 @@ class FormSchema(BaseModel):
         return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
 
 
+def _usable_patterns(schema: FormSchema) -> FormSchema:
+    for si, section in enumerate(schema.sections):
+        for fi, field in enumerate(section.fields):
+            if field.validation and field.validation.regex:
+                try:
+                    compile_handle_pattern(field.validation.regex)
+                except InvalidHandlePattern as exc:
+                    raise ValueError(f"sections[{si}].fields[{fi}].validation.regex: {exc}") from exc
+    return schema
+
+
+#: What a client may save: a ``FormSchema`` whose every pattern runs here. Write models take this and read models take
+#: ``FormSchema``, because a form saved under older rules must still load to be repaired; until then
+#: ``normalize_answers`` refuses the answer to that one field (``schema_invalid``).
+WrittenFormSchema = Annotated[FormSchema, AfterValidator(_usable_patterns)]
+
+
 def default_schema(identity_provider: str) -> FormSchema:
     """Start with the event discipline's required game handle, Discord and Twitch."""
 
@@ -205,7 +209,7 @@ def schema_from_version(version: Any) -> FormSchema | None:
     """The schema stored on one ``registration_form_version`` row; ``None`` when
     there is no version or it carries no document."""
     raw = getattr(version, "schema_json", None) if version is not None else None
-    return FormSchema.from_stored(raw) if raw else None
+    return FormSchema.model_validate(raw) if raw else None
 
 
 def schema_from_form(form: Any) -> FormSchema | None:

@@ -9,7 +9,9 @@ renaming an existing row (``display_name``) stays ``team.create``. The
 grants the sibling roster-shaping writes in ``admin.py``/``binary.py`` require.
 The ``author`` layer is the exception: it is always the caller's own private
 book, so membership alone is enough to write it -- a foreign book is readable
-by every member but writable by nobody else regardless of grant.
+by every member but writable by nobody else regardless of grant. An API key
+needs ``custom_game.update`` for it: the book ranks its owner's mixes, and the
+key's scopes do not bound what the account may do as itself.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from faststream.rabbit import RabbitMessage
 from shared.core import http_status as status
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
-from shared.rpc.identity import ensure_workspace_permission
+from shared.rpc.identity import credential_type, ensure_workspace_permission
 from src.core import db
 from src.rpc import _common as c
 from src.schemas import WorkspacePlayerRanksWrite, WorkspacePlayerUpsert
@@ -200,6 +202,8 @@ def register(broker: Any, logger: Any) -> None:
             is_author_scope = body.scope == "author"
             if not is_author_scope:
                 ensure_workspace_permission(user, workspace_id, "team", "update")
+            elif credential_type(user) == "api_key":
+                ensure_workspace_permission(user, workspace_id, "custom_game", "update")
             author_user_id = user.id if is_author_scope else None
             ranks = await workspace_players_service.set_ranks(
                 session,

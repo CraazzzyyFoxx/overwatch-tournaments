@@ -746,27 +746,38 @@ func TestNullBody_Rejected(t *testing.T) {
 	}
 }
 
-// TestBodyLimit: these bodies are decoded into maps, and some of the routes need
-// no credential, so an oversized one is refused before it can fill the heap.
-func TestBodyLimit(t *testing.T) {
+// TestBodyIsReadWhole: these bodies are decoded into maps, and some of the routes
+// need no credential, so an oversized one is refused before it can fill the heap.
+// A lone Decode stopped at the end of the object: the tail after it was neither
+// counted nor refused.
+func TestBodyIsReadWhole(t *testing.T) {
+	sized := func(size int) string { return `{"a":"` + strings.Repeat("x", size-len(`{"a":""}`)) + `"}` }
 	for name, serve := range map[string]func(*Handler) http.HandlerFunc{
 		"decodeRawBody": func(h *Handler) http.HandlerFunc { return h.ServiceToken },
 		"bodyWithMeta":  func(h *Handler) http.HandlerFunc { return h.Login },
 		"mergeBody":     func(h *Handler) http.HandlerFunc { return h.UpdateMe },
 	} {
-		for size, status := range map[int]int{
-			maxJSONBody:     http.StatusOK,
-			maxJSONBody + 1: http.StatusRequestEntityTooLarge,
+		for _, tc := range []struct {
+			name, body string
+			status     int
+		}{
+			{"at the limit", sized(maxJSONBody), http.StatusOK},
+			{"over the limit", sized(maxJSONBody + 1), http.StatusRequestEntityTooLarge},
+			{"trailing newline", "{\"a\":1}\n", http.StatusOK},
+			{"oversized whitespace tail", `{"a":1}` + strings.Repeat(" ", maxJSONBody), http.StatusRequestEntityTooLarge},
+			{"second object", `{"a":1}{"b":2}`, http.StatusBadRequest},
+			{"garbage tail", `{"a":1} x`, http.StatusBadRequest},
 		} {
-			caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{}}`)}
-			body := `{"a":"` + strings.Repeat("x", size-len(`{"a":""}`)) + `"}`
-			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
-			r.Header.Set("Authorization", "Bearer acc")
-			w := httptest.NewRecorder()
-			serve(newHandler(caller))(w, r)
-			if w.Code != status || caller.called != (status == http.StatusOK) {
-				t.Errorf("%s, %d bytes: code=%d relayed=%v, want %d", name, size, w.Code, caller.called, status)
-			}
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				caller := &fakeCaller{resp: []byte(`{"ok":true,"data":{}}`)}
+				r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+				r.Header.Set("Authorization", "Bearer acc")
+				w := httptest.NewRecorder()
+				serve(newHandler(caller))(w, r)
+				if w.Code != tc.status || caller.called != (tc.status == http.StatusOK) {
+					t.Errorf("code=%d relayed=%v, want %d", w.Code, caller.called, tc.status)
+				}
+			})
 		}
 	}
 }

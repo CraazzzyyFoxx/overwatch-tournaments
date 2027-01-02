@@ -29,7 +29,7 @@ from shared.testing.factories import add_entry
 from src import schemas
 from src.services.admin.stage import stage_service
 from src.services.computation import standings_worker
-from src.services.computation.jobs import STALE_AFTER, jobs_service, recover_stale_computation_jobs
+from src.services.computation.jobs import MAX_ATTEMPTS, STALE_AFTER, jobs_service, recover_stale_computation_jobs
 from src.services.individual_swiss import rounds as rounds_module
 from src.services.individual_swiss.qualification import qualification_service
 from src.services.standings.service import standings_service
@@ -478,6 +478,63 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
         self.assertNotEqual(ranks, asked[0])
         self.assertEqual(ranks, asked[1])
         self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_a_correction_still_waiting_for_its_recalculation_defers_the_round(self) -> None:
+        """The correction is committed, the table is not recalculated yet: the pool read under the locks still has the
+        old ranks and looks unchanged."""
+        stage_id, job_id = await self._closed_first_round(rank_win_delta=50, rank_loss_delta=30)
+        first_match = (await self._round(stage_id, 1))[0]
+
+        async def correct(_call: int) -> None:
+            await self._confirm(first_match, 0, 2)
+            async with self.Session() as s:
+                await jobs_service.request_standings_recalculation(s, self.tournament_id)
+                await s.commit()
+
+        async with self._balancer(correct):
+            self.assertEqual("superseded", (await self._run_job(job_id)).status)
+        self.assertEqual([], await self._round(stage_id, 2))
+
+        async with self._balancer() as asked:
+            self.assertEqual(2, len(await self._recalculate_and_generate(stage_id)))
+        self.assertEqual([{m: row.rank for m, row in (await self._table(stage_id)).items()}], asked)
+
+    async def test_an_attempt_that_lost_its_claim_cannot_fail_the_job(self) -> None:
+        """Attempt 2 is still asking the solver when its message is redelivered and attempt 3, the last, claims the job.
+        Attempt 2 then times out: the job is not its own any more."""
+        stage_id, job_id = await self._closed_first_round()
+        async with self.Session() as s:
+            (await s.get_one(models.TournamentComputationJob, job_id)).attempts = MAX_ATTEMPTS - 2
+            await s.commit()
+        solving, first_failed = [asyncio.Event(), asyncio.Event()], asyncio.Event()
+
+        async def overlap(call: int) -> None:
+            solving[call - 1].set()
+            if call == 1:
+                await solving[1].wait()
+                raise TimeoutError
+            await first_failed.wait()
+
+        async with asyncio.timeout(20), self._balancer(overlap):
+            first = asyncio.create_task(self._run_job(job_id))
+            await solving[0].wait()
+            second = asyncio.create_task(self._run_job(job_id, redelivered=True))
+            self.assertEqual("running", (await first).status)
+            first_failed.set()
+            job = await second
+        self.assertEqual(("succeeded", MAX_ATTEMPTS), (job.status, job.attempts))
+        self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_a_busy_tournament_or_stage_does_not_spend_an_attempt(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+        for model, row_id in ((models.Tournament, self.tournament_id), (models.Stage, stage_id)):
+            async with self._balancer(), self.Session() as writer:
+                await writer.execute(sa.select(model.id).where(model.id == row_id).with_for_update())
+                async with asyncio.timeout(10):
+                    job = await self._run_job(job_id)
+            self.assertEqual(("pending", 0), (job.status, job.attempts), model.__name__)
+        async with self._balancer():
+            self.assertEqual("succeeded", (await self._run_job(job_id)).status)
 
     async def test_a_round_reopened_during_the_solve_is_not_generated(self) -> None:
         stage_id, job_id = await self._closed_first_round()

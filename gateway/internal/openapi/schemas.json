@@ -20302,6 +20302,11 @@
           "title": "Provider",
           "type": "string"
         },
+        "rank_snapshots": {
+          "default": 0,
+          "title": "Rank Snapshots",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "string"

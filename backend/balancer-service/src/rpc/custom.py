@@ -8,8 +8,8 @@ match_history,undo_match,rotation,stats,player_record,close,delete,hard_delete,
 self_get,self_current,self_join,self_leave,self_update,self_away,set_self_service,set_ban_preset,set_draft_settings,
 draft_seed,draft_split,draft_captain,draft_add_player,open_active,hosted_active}``.
 
-Writes require ``actor`` to be the host, a co-host or a superuser; the per-mix check lives in
-``CustomGameService._writable``. The reads (``list``, ``get``, ``stats``,
+Writes require ``actor`` to be the host, a co-host or a superuser, and an API key its ``custom_game.*`` scope besides
+(``_require_mix``); the per-mix check lives in ``CustomGameService._writable``. The reads (``list``, ``get``, ``stats``,
 ``match_history``, ``rotation``) need no account -- a mix board is read out to a
 lobby -- unless the community is hidden: then only its members read its mixes.
 An outsider gets an empty ``list`` and ``stats``, and the 404 of a missing mix
@@ -202,11 +202,15 @@ def _require_mix(user: Any, workspace_id: int, action: str) -> None:
     itself (``CustomGameService._writable``), which is the check that actually
     knows about co-hosts. Gating here too would 403 a co-host who holds only
     the plain ``member`` role before that check ever runs.
+
+    An API key is the exception: hosting is its owner's standing, which the
+    key's scopes say nothing about, so every action needs its
+    ``custom_game.<action>`` scope on top (``is_mix_host`` asks the same where a
+    mix's host is checked elsewhere).
     """
     c.require_member(user, workspace_id)
-    if action != "create":
-        return
-    ensure_workspace_permission(user, workspace_id, "custom_game", action)
+    if action == "create" or credential_type(user) == "api_key":
+        ensure_workspace_permission(user, workspace_id, "custom_game", action)
 
 
 def _require_workspace_admin(user: Any, workspace_id: int) -> None:
