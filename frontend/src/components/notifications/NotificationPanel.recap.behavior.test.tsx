@@ -243,6 +243,10 @@ describe("reminders and favourite players in the bell", () => {
         expect(names(unknown).sort()).toEqual(["Cup", "Rivals"]);
         expect(unknown?.textContent).not.toMatch(/\d|none|null|[(){}]/);
       }
+
+      const asked = await link(locale, "registration.invite", { ...full, asked: true });
+      expect(names(asked).sort()).toEqual(["Cup", "Rivals"]);
+      expect(asked?.textContent).not.toMatch(/играли|played/);
     }
   });
 

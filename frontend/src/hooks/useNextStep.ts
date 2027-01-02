@@ -29,6 +29,8 @@ export interface ViewerNextStep {
   /** The registration node the step's check-in and withdrawal act on. */
   node: TournamentFlowNode | null;
   step: NextStep | null;
+  /** How far the reads behind `step` are: a `null` step means "nothing to do" only once all of them answered. */
+  reads: "pending" | "error" | "success";
 }
 
 /** The viewer's own series here, rosters included. Under `encounters`, so a result refreshes it with the bracket. */
@@ -137,9 +139,19 @@ export function useNextSteps(tournaments: readonly Tournament[]): ViewerNextStep
       const teams = teamReads[index]?.data?.results;
       team = teams && teamOf(teams, entry.viewerIds);
     }
+    const unanswered = [
+      registrations[index],
+      ...(entry.hasSeries ? [seriesReads[index]] : []),
+      ...(readsTeams(entry) ? [teamReads[index]] : [])
+    ].filter((read) => read?.data === undefined);
     return {
       tournament,
       node,
+      reads: unanswered.some((read) => read?.isError)
+        ? "error"
+        : now === null || unanswered.length > 0
+          ? "pending"
+          : "success",
       step:
         now === null
           ? null

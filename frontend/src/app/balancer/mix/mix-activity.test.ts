@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { byUrgency, isAbandoned } from "@/lib/balancer/open-mixes";
 import { formatterFor } from "@/lib/datetime/formatter";
 import type { CustomGame, CustomGameListItem, CustomGameLobby, CustomGamePlayer } from "@/services/custom-game.service";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 
-import { byUrgency, isAbandoned, lobbyViews, mixDay, mixPicture, playDays, startState } from "./mix-activity";
+import { lobbyViews, mixDay, mixPicture, playDays, startState } from "./mix-activity";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();

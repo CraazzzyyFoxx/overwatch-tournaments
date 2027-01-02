@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 //
 // The home's own line: at most two next steps over the matches, the deadline first, and a match told by a card is not
-// told again by the first cell under it.
+// told again by the first cell under it. Somebody with no match at all gets the newcomer's panel instead.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
+import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { MyPanel } from "./MyPanel";
 
@@ -29,6 +31,19 @@ vi.mock("@/services/registration.service", () => ({
 const getAll = vi.fn();
 vi.mock("@/services/encounter.service", () => ({
   default: { getAll: (...args: unknown[]) => getAll(...args) }
+}));
+const listMixes = vi.fn();
+vi.mock("@/services/custom-game.service", async (original) => ({
+  ...(await original<object>()),
+  customGameService: { list: (...args: unknown[]) => listMixes(...args) }
+}));
+const preferences = vi.fn();
+const updatePreferences = vi.fn();
+vi.mock("@/services/notification.service", () => ({
+  default: {
+    preferences: () => preferences(),
+    updatePreferences: (body: unknown) => updatePreferences(body)
+  }
 }));
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => ({ state: "expanded" }) }));
 vi.mock("@/hooks/useFavoritePlayers", () => ({ useFavoritePlayers: () => ({ favoritePlayers: [] }) }));
@@ -86,6 +101,21 @@ const encounter = (id: number, opponent: string) => ({
 let container: HTMLDivElement;
 let root: Root;
 let upcoming: ReturnType<typeof encounter>[];
+/** What the preferences endpoint holds; a write merges into it. */
+let stored: { discord_linked: boolean; discord_dm: { invites: boolean }; tournament_news: boolean };
+let leadId: Promise<number | null>;
+
+const mix = (id: number, self_signup: "pool" | "closed" = "pool", workspace_id = 3) => ({
+  id,
+  workspace_id,
+  name: `Mix ${id}`,
+  self_signup,
+  created_at: new Date().toISOString(),
+  starts_at: null,
+  last_match_at: null,
+  matches_count: 0,
+  lobbies: []
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -99,10 +129,23 @@ beforeEach(() => {
     if (args[2] === PLAYING.id) return Promise.resolve({ results: [encounter(501, "Beta")] });
     return Promise.resolve({ results: filters.status === "upcoming" ? upcoming : [] });
   });
+  leadId = Promise.resolve(null);
+  listMixes.mockResolvedValue({ items: [] });
+  stored = { discord_linked: true, discord_dm: { invites: true }, tournament_news: false };
+  preferences.mockImplementation(async () => stored);
+  updatePreferences.mockImplementation(async (body: { tournament_news: boolean }) => (stored = { ...stored, ...body }));
+  useWorkspaceStore.setState({
+    isLoading: false,
+    workspaces: [
+      { id: 3, name: "Rivals", slug: "rivals", is_hidden: false, verification_status: "verified" },
+      { id: 4, name: "Unknown", slug: "unknown", is_hidden: false, verification_status: "unverified" }
+    ] as never
+  });
+  useAccountSettingsModalStore.setState({ isOpen: false });
   const player = { playerId: PLAYER_ID };
   useAuthProfileStore.setState({
     status: "authenticated",
-    user: { id: 5, linkedPlayers: [player], primaryLinkedPlayer: player } as never,
+    user: { id: 5, linkedPlayers: [player], primaryLinkedPlayer: player, workspaces: [] } as never,
     error: undefined
   });
   container = document.createElement("div");
@@ -121,12 +164,16 @@ async function mount() {
     root.render(
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-          <MyPanel />
+          <MyPanel leadId={leadId} />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
   });
-  for (let tick = 0; tick < 6; tick += 1) {
+  await settle();
+}
+
+async function settle() {
+  for (let tick = 0; tick < 8; tick += 1) {
     await act(async () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       setTimeout(resolve, 0);
@@ -167,4 +214,139 @@ it("asks a guest's page for nothing", async () => {
   expect(container.textContent).toBe("");
   expect(getActive).not.toHaveBeenCalled();
   expect(getMyRegistration).not.toHaveBeenCalled();
+  expect(preferences).not.toHaveBeenCalled();
+  expect(listMixes).not.toHaveBeenCalled();
+});
+
+describe("somebody with no match at all", () => {
+  const NEW = en.home.newcomer;
+  const SECOND = tournament(4, "open", "draft");
+  const THIRD = tournament(5, "open", "draft");
+
+  beforeEach(() => {
+    upcoming = [];
+    getMyRegistration.mockResolvedValue(null);
+  });
+
+  const title = () => container.querySelector("h2")?.textContent;
+  const links = () => Array.from(container.querySelectorAll("li a"), (link) => link.getAttribute("href"));
+  const button = () => container.querySelector<HTMLButtonElement>("button[aria-busy]")!;
+  const isMain = () => button().dataset.variant === "default";
+  const press = async (element: HTMLElement) => {
+    await act(async () => element.click());
+    await settle();
+  };
+
+  it("is offered two open tournaments and the mixes taking players", async () => {
+    getActive.mockResolvedValue({ results: [PLAYING, WAITING, SECOND, THIRD, CHECK_IN] });
+    listMixes.mockResolvedValue({ items: [mix(7), mix(8, "closed")] });
+    await mount();
+
+    expect(title()).toBe(NEW.title);
+    expect(links()).toEqual(["/tournaments/cup-1", "/tournaments/cup-4", "/balancer/mix/7"]);
+    expect(container.textContent).not.toContain(en.nav.app.noNext);
+    expect(isMain()).toBe(false);
+    // A community nobody checked is not in the directory, so its mixes are not asked for.
+    expect(listMixes.mock.calls.map(([workspaceId]) => workspaceId)).toEqual([3]);
+  });
+
+  it("does not repeat the tournament the feed opens with, nor call it nothing", async () => {
+    leadId = Promise.resolve(WAITING.id);
+    getActive.mockResolvedValue({ results: [WAITING, SECOND] });
+    await mount();
+    expect(links()).toEqual(["/tournaments/cup-4"]);
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    getActive.mockResolvedValue({ results: [WAITING] });
+    await mount();
+    expect(links()).toEqual([]);
+    expect(container.textContent).toContain("Registration for Cup 1 is open");
+    expect(container.textContent).not.toContain(NEW.none);
+  });
+
+  it("makes the switch the main thing when nothing is open, and keeps what it was set to", async () => {
+    getActive.mockResolvedValue({ results: [PLAYING] });
+    await mount();
+    expect(container.textContent).toContain(NEW.none);
+    expect(button().textContent).toBe(NEW.tell);
+    expect(isMain()).toBe(true);
+    expect(container.textContent).toContain(NEW.where.discord);
+
+    await press(button());
+    expect(updatePreferences).toHaveBeenLastCalledWith({ tournament_news: true });
+    expect(button().textContent).toBe(NEW.stop);
+
+    // A reload.
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    expect(container.querySelector('[role="status"]')?.textContent).toContain(NEW.on);
+    expect(button().textContent).toBe(NEW.stop);
+
+    await press(button());
+    expect(updatePreferences).toHaveBeenLastCalledWith({ tournament_news: false });
+    expect(button().textContent).toBe(NEW.tell);
+  });
+
+  it("says the message stays on the site without Discord, and offers to link it", async () => {
+    stored = { ...stored, discord_linked: false };
+    await mount();
+    expect(container.textContent).toContain(NEW.where.site);
+    const link = Array.from(container.querySelectorAll("button")).find((item) => item.textContent === NEW.linkDiscord)!;
+    await press(link);
+    expect(useAccountSettingsModalStore.getState()).toMatchObject({ isOpen: true, activeTab: "profile" });
+  });
+
+  it("does not promise Discord to somebody who turned its messages off", async () => {
+    stored = { ...stored, tournament_news: true, discord_dm: { invites: false } };
+    await mount();
+    expect(container.textContent).toContain(NEW.where.muted);
+  });
+
+  it("does not take a failed read for an empty one", async () => {
+    const failing = (what: "upcoming" | "completed") =>
+      getAll.mockImplementation((...args: unknown[]) =>
+        (args[7] as { status?: string }).status === what
+          ? Promise.reject(new Error("down"))
+          : Promise.resolve({ results: [] })
+      );
+    const cases = {
+      upcoming: () => failing("upcoming"),
+      completed: () => failing("completed"),
+      registrations: () => getMyRegistration.mockRejectedValue(new Error("down")),
+      tournaments: () => getActive.mockRejectedValue(new Error("down"))
+    };
+    for (const [name, fail] of Object.entries(cases)) {
+      getAll.mockResolvedValue({ results: [] });
+      getMyRegistration.mockResolvedValue(null);
+      getActive.mockResolvedValue({ results: [WAITING] });
+      fail();
+      await mount();
+      expect(title(), name).toBe(en.nav.app.mine);
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it("does not say there is nowhere to sign up while the mixes did not load", async () => {
+    getActive.mockResolvedValue({ results: [PLAYING] });
+    listMixes.mockRejectedValue(new Error("down"));
+    await mount();
+    expect(container.textContent).not.toContain(NEW.none);
+    expect(container.textContent).toContain(en.mixes.stage.errorTitle);
+  });
+});
+
+it("keeps today's panel for somebody whose matches are all over", async () => {
+  getMyRegistration.mockResolvedValue(null);
+  getAll.mockImplementation((...args: unknown[]) =>
+    Promise.resolve({
+      results: (args[7] as { status?: string }).status === "upcoming" ? [] : [encounter(501, "Beta")]
+    })
+  );
+  await mount();
+  expect(firstCell()?.textContent).toBe(en.nav.app.noNext);
+  expect(container.querySelector("h2")?.textContent).toBe(en.nav.app.mine);
+  expect(preferences).not.toHaveBeenCalled();
 });

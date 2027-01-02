@@ -7,12 +7,11 @@ import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDebounce } from "use-debounce";
 
-import { byUrgency, isAbandoned, playDays, playedAt } from "@/app/balancer/mix/mix-activity";
+import { playDays, playedAt } from "@/app/balancer/mix/mix-activity";
 import { MixStage, OPEN_REFRESH_MS } from "@/app/balancer/mix/MixStage";
 import { PickupCreateMixDialog } from "@/app/balancer/mix/PickupCreateMixDialog";
 import { MixLeaders, MyMixes, PickupRatingTable } from "@/app/balancer/mix/PickupLeaderboard";
 import { MixHistory } from "@/app/balancer/mix/PickupMixList";
-import { OPEN_MIXES } from "@/app/balancer/mix/pickup-chrome";
 import { canWriteMix } from "@/app/balancer/mix/pickup-lineup";
 import {
   LEADERBOARD_MIN_GAMES,
@@ -36,6 +35,7 @@ import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useGameScope } from "@/hooks/useGameScope";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePermissions } from "@/hooks/usePermissions";
+import { byUrgency, isAbandoned, listsMixes, OPEN_MIXES } from "@/lib/balancer/open-mixes";
 import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsGameMarks } from "@/lib/site/discipline-scope";
@@ -85,12 +85,10 @@ export default function BalancerPickupListPage() {
   const all = statsScope === "all" && hostWorkspaceId == null;
   const { user: profile, status: authStatus } = useAuthProfile();
   const memberOf = new Set(profile?.workspaces.map((membership) => membership.workspace_id));
-  // Every community is read on its own, so "all" must stay small: the directory (backend `_is_listed`) plus the
-  // viewer's own -- which is the switcher list itself for everyone but a superuser, whose list is every workspace.
   // ponytail: O(listed + own) requests per panel; a cross-workspace list/stats read makes it O(1) if the directory grows.
   const visibleWorkspaces = workspaces.filter((workspace) =>
     all
-      ? (!workspace.is_hidden && workspace.verification_status !== "unverified") || memberOf.has(workspace.id)
+      ? listsMixes(workspace, memberOf)
       : workspace.id === (hostWorkspaceId ?? workspaceId)
   );
   const workspaceIds = visibleWorkspaces.map((workspace) => workspace.id);

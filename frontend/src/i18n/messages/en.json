@@ -1327,6 +1327,11 @@
       "linkDiscordHint": "No Discord account is linked to this one, so there is nowhere to send a direct message yet.",
       "linkDiscordAction": "Link Discord in Profile",
       "loadError": "Could not load your notification settings.",
+      "news": {
+        "title": "Open registration",
+        "label": "Tell me about tournaments",
+        "desc": "We tell you when any verified community opens registration, even if you have never played there. It arrives in the notifications on the site and, if Discord is linked, as a direct message. Off by default."
+      },
       "groups": {
         "tournament": {
           "label": "Tournaments",
@@ -1342,7 +1347,7 @@
         },
         "invites": {
           "label": "New tournaments",
-          "desc": "The bot messages you when a community you played in during the last year opens registration."
+          "desc": "The bot messages you when a community you played in during the last year opens registration. With “Tell me about tournaments” on, it does so for all other tournaments too."
         },
         "platform": {
           "label": "Platform",
@@ -4342,6 +4347,27 @@
         "title": "Your community here",
         "text": "Create a community page and run your tournaments on Kacheli."
       }
+    },
+    "newcomer": {
+      "title": "Where to sign up",
+      "tournament": "Tournament",
+      "mix": "Mix",
+      "joinMix": "Join",
+      "allMixes": "All mixes",
+      "none": "There is nowhere to sign up right now: no open registration and no mix taking players.",
+      "leadOnly": "Registration for {name} is open. It is the tournament shown above.",
+      "tell": "Tell me about tournaments",
+      "stop": "Stop telling me",
+      "on": "You asked to hear about tournaments.",
+      "where": {
+        "discord": "When registration opens, we will message you on Discord and in the notifications on the site.",
+        "site": "When registration opens, the message will appear on the site, in your notifications. Link your account to get it on Discord too.",
+        "muted": "When registration opens, the message will appear on the site, in your notifications. You have direct messages about new tournaments turned off."
+      },
+      "linkDiscord": "Link Discord",
+      "openSettings": "Open settings",
+      "loadError": "Could not check whether you want to hear about tournaments",
+      "saveFailed": "Could not save the setting"
     },
     "organizer": {
       "cta": "Create a community"

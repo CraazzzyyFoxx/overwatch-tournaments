@@ -23,7 +23,7 @@ import {
   type MixListPage,
   type MixMemberStats
 } from "@/services/custom-game.service";
-import { OPEN_MIXES } from "./pickup-chrome";
+import { OPEN_MIXES } from "@/lib/balancer/open-mixes";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;

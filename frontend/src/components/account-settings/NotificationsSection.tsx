@@ -63,10 +63,11 @@ function WorkspaceSwitches({
 }
 
 /**
- * Which Discord DMs this account still wants.
+ * Which Discord DMs this account still wants, and whether it is told of every
+ * registration that opens (`tournament_news`).
  *
- * In-app notifications are not switchable and deliberately absent: the inbox is
- * the record of what happened, and a reader who silenced it would simply stop
+ * Other in-app notifications are not switchable and deliberately absent: the inbox
+ * is the record of what happened, and a reader who silenced it would simply stop
  * being told. What is switchable is the copy Discord sends, grouped rather than
  * per kind — someone who does not want match pings wants none of them, and
  * twelve switches would be twelve ways to end up half-muted.
@@ -154,6 +155,22 @@ export default function NotificationsSection() {
           {t("notifications.linkDiscordHint")}
         </EmptyNote>
       ) : null}
+
+      <SettingGroup id="notifications-news" level={4} title={t("notifications.news.title")}>
+        <SettingRow
+          htmlFor="tournament-news"
+          label={t("notifications.news.label")}
+          hint={t("notifications.news.desc")}
+        >
+          <Switch
+            id="tournament-news"
+            aria-describedby={settingHintId("tournament-news")}
+            checked={preferences?.tournament_news ?? false}
+            disabled={!preferences || save.isPending}
+            onCheckedChange={(next) => save.mutate({ tournament_news: next })}
+          />
+        </SettingRow>
+      </SettingGroup>
 
       <SettingGroup
         id="notifications-discord"

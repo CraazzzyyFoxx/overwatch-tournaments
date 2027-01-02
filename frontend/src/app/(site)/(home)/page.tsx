@@ -11,6 +11,7 @@ import workspaceService from "@/services/workspace.service";
 
 import { CommunityPage } from "../workspace/_components/CommunityPage";
 import { Champions, ChampionsSkeleton } from "./_components/Champions";
+import { homeFeed } from "./_components/home-feed";
 import { MyPanel } from "./_components/MyPanel";
 import { NowOnPlatform } from "./_components/NowOnPlatform";
 import { PlatformNumbers, PlatformNumbersSkeleton } from "./_components/PlatformNumbers";
@@ -83,7 +84,13 @@ export default async function Home({
       <Suspense fallback={<StageSkeleton />}>
         <NowOnPlatform />
       </Suspense>
-      <MyPanel />
+      {/* Not awaited: only a newcomer's panel needs it, and only to leave out what stands above it. */}
+      <MyPanel
+        leadId={homeFeed().then(
+          (feed) => feed.active[0]?.id ?? null,
+          () => null
+        )}
+      />
       <Suspense fallback={<ChampionsSkeleton />}>
         <Champions />
       </Suspense>

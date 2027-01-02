@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NotificationsSection from "@/components/account-settings/NotificationsSection";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
-import type { NotificationPreferences } from "@/types/notification.types";
+import type { NotificationPreferences, NotificationPreferencesUpdate } from "@/types/notification.types";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -58,7 +58,8 @@ const LINKED: NotificationPreferences = {
   },
   discord_linked: true,
   staff_workspaces: [],
-  invite_workspaces: []
+  invite_workspaces: [],
+  tournament_news: false
 };
 
 /** The row the server holds; a write merges into it. */
@@ -108,8 +109,12 @@ beforeEach(() => {
   useAuthProfileStore.setState({ user: undefined });
   stored = LINKED;
   preferences.mockReset().mockImplementation(async () => stored);
-  updatePreferences.mockReset().mockImplementation(async (body: { discord_dm?: Record<string, boolean> }) => {
-    stored = { ...stored, discord_dm: { ...stored.discord_dm, ...body.discord_dm } };
+  updatePreferences.mockReset().mockImplementation(async (body: NotificationPreferencesUpdate) => {
+    stored = {
+      ...stored,
+      discord_dm: { ...stored.discord_dm, ...body.discord_dm },
+      tournament_news: body.tournament_news ?? stored.tournament_news
+    };
     return stored;
   });
 });
@@ -127,6 +132,20 @@ describe("NotificationsSection", () => {
     // The groups nobody touched are untouched, on the wire and on screen.
     expect(switchFor(container, "tournament").getAttribute("aria-checked")).toBe("true");
     expect(switchFor(container, "team").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("switches the news of tournaments on and off, apart from the Discord groups", async () => {
+    const container = await mount();
+    const news = () => container.querySelector('[role="switch"]#tournament-news')!;
+    expect(news().getAttribute("aria-checked")).toBe("false");
+
+    await click(news());
+    expect(updatePreferences).toHaveBeenLastCalledWith({ tournament_news: true });
+    expect(news().getAttribute("aria-checked")).toBe("true");
+
+    await click(news());
+    expect(updatePreferences).toHaveBeenLastCalledWith({ tournament_news: false });
+    expect(news().getAttribute("aria-checked")).toBe("false");
   });
 
   it("shows favourite players off until the reader turns them on", async () => {

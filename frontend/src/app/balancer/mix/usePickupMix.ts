@@ -24,7 +24,7 @@ import {
 import { mixPreferencesKeys } from "@/services/mix-preferences.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 
-import { OPEN_MIXES } from "@/app/balancer/mix/pickup-chrome";
+import { OPEN_MIXES } from "@/lib/balancer/open-mixes";
 import {
   computeRotationHintPatches,
   participationEntries,

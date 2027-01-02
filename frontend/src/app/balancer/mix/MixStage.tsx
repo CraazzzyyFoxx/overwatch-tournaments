@@ -26,6 +26,7 @@ import { WorkspaceAvatar, type WorkspaceAvatarSource } from "@/components/worksp
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { startText } from "@/lib/balancer/open-mixes";
 import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 import { customGameKeys, customGameService, type CustomGameListItem } from "@/services/custom-game.service";
@@ -40,7 +41,6 @@ import {
   lobbyViews,
   mixDay,
   mixPicture,
-  startText,
   weekdayNames,
   type LobbyView,
   type PlayDays
