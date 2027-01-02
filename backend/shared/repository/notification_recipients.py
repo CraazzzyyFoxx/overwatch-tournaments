@@ -193,7 +193,8 @@ class NotificationRecipientRepository:
         self, session: AsyncSession, *, tournament_id: int, workspace_id: int, discipline: str | None
     ) -> dict[int, tuple[bool, bool]]:
         """Active accounts to tell that the tournament takes registrations -> ``(played_here, asked)``: whether they
-        played in its workspace, and whether they asked to hear of tournaments (``tournament_news``).
+        played in its workspace, and whether they asked to hear of tournaments (``tournament_news``; never without a
+        ``discipline``: nobody asked to hear of an unverified community).
 
         They are who played there in the last year, the workspace's members and, with a ``discipline``, who played that
         game anywhere in the last year and everybody who asked. Not whoever has a registration in this tournament
@@ -234,7 +235,9 @@ class NotificationRecipientRepository:
             sa.select(
                 models.AuthUser.id,
                 sa.func.bool_or(people.c.played_here),
-                sa.func.coalesce(sa.func.bool_or(preference.tournament_news), sa.false()),
+                sa.false()
+                if discipline is None
+                else sa.func.coalesce(sa.func.bool_or(preference.tournament_news), sa.false()),
             )
             .select_from(people)
             .join(models.AuthUser, models.AuthUser.id == people.c.auth_user_id)

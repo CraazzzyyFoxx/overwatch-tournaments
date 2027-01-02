@@ -456,6 +456,17 @@ class RegistrationNewsTests(FlowCase):
         await self.open()
         self.assertEqual({"signed in": [INVITE]}, await self.heard())
 
+    async def test_an_unverified_communitys_member_who_asked_gets_the_bell_alone(self) -> None:
+        """The switch is for verified communities, so here it makes no Discord message out of the bell's."""
+        await self.change(models.Workspace, self.workspace_id, verification_status="unverified")
+        (roster, _member) = await self.people("roster", "member")
+        await self.played_tournament(roster)
+        await self.asked("roster", "member")
+
+        await self.open()
+
+        self.assertEqual({"roster": [INVITE], "member": [BELL]}, await self.heard())
+
     async def test_an_invitation_asked_for_reaches_discord_until_it_is_taken_back(self) -> None:
         await self.asked("signed in")
         await self.open()

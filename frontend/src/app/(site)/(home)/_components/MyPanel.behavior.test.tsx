@@ -289,6 +289,49 @@ describe("somebody with no match at all", () => {
     expect(button().textContent).toBe(NEW.tell);
   });
 
+  it("is not kept waiting by an announced tournament whose intake has not opened", async () => {
+    getActive.mockResolvedValue({ results: [tournament(6, "draft", "draft")] });
+    await mount();
+    expect(title()).toBe(NEW.title);
+    expect(container.textContent).toContain(NEW.none);
+    expect(getMyRegistration).not.toHaveBeenCalled();
+  });
+
+  it("waits for the viewer's entry in every intake, not only the open one", async () => {
+    const [signUp, formation] = WAITING.flow_nodes;
+    const DAY_1 = 12;
+    getActive.mockResolvedValue({
+      results: [{ ...WAITING, flow_nodes: [signUp, formation, { ...signUp, id: DAY_1, status: "check_in" }] }]
+    });
+    const dayOne = (answer: () => Promise<unknown>) =>
+      getMyRegistration.mockImplementation((_id: number, nodeId: number) =>
+        nodeId === DAY_1 ? answer() : Promise.resolve(null)
+      );
+
+    dayOne(() => new Promise(() => {}));
+    await mount();
+    expect(title()).toBeUndefined();
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    dayOne(() => Promise.reject(new Error("down")));
+    await mount();
+    expect(title()).toBe(en.nav.app.mine);
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    dayOne(() => Promise.resolve(null));
+    await mount();
+    expect(title()).toBe(NEW.title);
+  });
+
+  it("shows what was saved even when reading it again fails", async () => {
+    await mount();
+    preferences.mockRejectedValue(new Error("down"));
+    await press(button());
+    expect(button().textContent).toBe(NEW.stop);
+  });
+
   it("says the message stays on the site without Discord, and offers to link it", async () => {
     stored = { ...stored, discord_linked: false };
     await mount();

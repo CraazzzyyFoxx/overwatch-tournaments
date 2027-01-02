@@ -184,9 +184,12 @@ function TournamentNews({ main }: Readonly<{ main: boolean }>) {
   const save = useMutation({
     mutationFn: (tournament_news: boolean) =>
       notificationService.updatePreferences({ tournament_news }),
-    // Read again rather than taken from the answer, as the settings panel does: both write the same row.
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: notificationQueryKeys.preferences() }),
+    // The answer first, so a failed re-read cannot leave the old state; then the re-read, because the settings panel
+    // writes the same row and the later answer may be the older one.
+    onSuccess: (saved) => {
+      queryClient.setQueryData(notificationQueryKeys.preferences(), saved);
+      return queryClient.invalidateQueries({ queryKey: notificationQueryKeys.preferences() });
+    },
     meta: { errorTitle: t("saveFailed"), retrySafe: true }
   });
 

@@ -46,7 +46,7 @@ async def waited_too_long(session: Any, message: models.DiscordMessage) -> str |
 
 async def dm_skips(session: Any, auth_user_id: int, rows: Sequence[models.Notification]) -> dict[int, str]:
     """Which of one account's notifications may not be DMed (any more), by id, and why."""
-    stored = await _preferences.stored_discord_dm(session, auth_user_id)
+    stored, tournament_news = await _preferences.stored(session, auth_user_id)
     skipped: dict[int, str] = {}
     tournaments: dict[int, int] = {}
     for row in rows:
@@ -56,7 +56,7 @@ async def dm_skips(session: Any, auth_user_id: int, rows: Sequence[models.Notifi
             skipped[row.id] = "skipped_missing"
         elif not wants_discord_dm(stored, row.kind, workspace_id=row.source_workspace_id):
             skipped[row.id] = "skipped_pref_off"
-        elif payload.get("asked") and not await _preferences.tournament_news(session, auth_user_id):
+        elif payload.get("asked") and not tournament_news:
             # They asked for it, and took that back while it waited its turn.
             skipped[row.id] = "skipped_pref_off"
         elif row.kind == INVITATION_KIND and not await _recipients.can_still_sign_up(

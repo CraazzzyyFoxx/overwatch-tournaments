@@ -1330,7 +1330,7 @@
       "news": {
         "title": "Open registration",
         "label": "Tell me about tournaments",
-        "desc": "We tell you when any verified community opens registration, even if you have never played there. It arrives in the notifications on the site and, if Discord is linked, as a direct message. Off by default."
+        "desc": "We tell you when any verified community opens registration, even if you have never played there. It arrives in the notifications on the site. If Discord is linked and “New tournaments” below is on, it also comes as a direct message. Off by default."
       },
       "groups": {
         "tournament": {

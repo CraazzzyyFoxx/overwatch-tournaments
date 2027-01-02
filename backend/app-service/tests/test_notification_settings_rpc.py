@@ -753,7 +753,7 @@ class OverlappingSavesTests(IsolatedAsyncioTestCase):
                         await one.commit()
                         await other
                     async with maker() as s:
-                        stored = await repository.stored_discord_dm(s, account.id)
+                        stored, _news = await repository.stored(s, account.id)
                     staff = {"2": False, "3": False}
                     expected = {"matches": False, "favorites": True, "staff_workspaces": staff}
                     if name == "a stored row":

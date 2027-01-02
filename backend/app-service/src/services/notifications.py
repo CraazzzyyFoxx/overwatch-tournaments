@@ -248,7 +248,7 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
     invite can come from (played there in the last year) or was switched off,
     each with its own switch.
     """
-    stored = await preference_repository.stored_discord_dm(session, auth_user_id)
+    stored, tournament_news = await preference_repository.stored(session, auth_user_id)
     linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
     staff = await recipient_repository.staff_workspaces(session, auth_user_id, *STAFF_PERMISSION)
     switches = stored.get(INVITE_WORKSPACES_KEY)
@@ -273,7 +273,7 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
             )
             for workspace_id, name in inviting
         ],
-        tournament_news=await preference_repository.tournament_news(session, auth_user_id),
+        tournament_news=tournament_news,
     )
 
 

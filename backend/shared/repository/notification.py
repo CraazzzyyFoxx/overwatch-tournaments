@@ -374,15 +374,11 @@ class NotificationPreferenceRepository(BaseRepository[models.NotificationPrefere
     def __init__(self) -> None:
         super().__init__(models.NotificationPreference)
 
-    async def stored_discord_dm(self, session: AsyncSession, auth_user_id: int) -> dict[str, Any]:
-        """Only what this user changed -- ``{}`` when they never touched it."""
+    async def stored(self, session: AsyncSession, auth_user_id: int) -> tuple[dict[str, Any], bool]:
+        """``(discord_dm, tournament_news)``: only what this user changed -- ``({}, False)`` when they never touched
+        it. One statement: a save changes both."""
         row = await self.get_by(session, auth_user_id=auth_user_id)
-        return dict(row.discord_dm or {}) if row is not None else {}
-
-    async def tournament_news(self, session: AsyncSession, auth_user_id: int) -> bool:
-        """Whether this user asked to hear of every registration that opens."""
-        query = sa.select(self.model.tournament_news).where(self.model.auth_user_id == auth_user_id)
-        return bool(await session.scalar(query))
+        return (dict(row.discord_dm or {}), row.tournament_news) if row is not None else ({}, False)
 
     async def merge_discord_dm(
         self,
