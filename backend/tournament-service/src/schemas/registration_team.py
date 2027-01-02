@@ -228,6 +228,8 @@ class RegistrationTeamInviteRead(BaseModel):
 class RegistrationTeamRead(BaseModel):
     id: int
     tournament_id: int
+    #: The registration node the team signed up through: every per-node team call (check-in, free agents) names it.
+    registration_node_id: int
     name: str
     image_url: str | None = None
     status: str
@@ -402,6 +404,7 @@ def serialize_registration_team(
     return RegistrationTeamRead(
         id=team.id,
         tournament_id=team.tournament_id,
+        registration_node_id=team.registration_node_id,
         name=team.name,
         image_url=team.image_url,
         status=team.status,

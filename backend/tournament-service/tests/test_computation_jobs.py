@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -80,7 +81,7 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         job = SimpleNamespace(
             kind="standings",
             status="running",
-            started_at=None,
+            started_at=datetime.now(UTC),
             finished_at=None,
             error="old",
             attempts=1,
@@ -88,7 +89,7 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session = SimpleNamespace(commit=AsyncMock())
 
         with patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)):
-            claimed = await jobs.jobs_service.claim_job(session, 7, kind="standings")
+            claimed = await jobs.jobs_service.claim_job(session, 7, kind="standings", redelivered=True)
 
         self.assertIs(job, claimed)
         self.assertEqual("running", job.status)
@@ -115,7 +116,7 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         job = SimpleNamespace(
             kind="standings",
             status="running",
-            started_at=None,
+            started_at=datetime.now(UTC),
             finished_at=None,
             error=None,
             attempts=jobs.MAX_ATTEMPTS,
@@ -123,7 +124,7 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session = SimpleNamespace(commit=AsyncMock())
 
         with patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)):
-            claimed = await jobs.jobs_service.claim_job(session, 7, kind="standings")
+            claimed = await jobs.jobs_service.claim_job(session, 7, kind="standings", redelivered=True)
 
         self.assertIsNone(claimed)
         self.assertEqual("failed", job.status)
@@ -273,7 +274,14 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         three times used to mark it failed and leave the standings stale
         (OWT-TOURNAMENTS-R)."""
         job = SimpleNamespace(
-            id=7, status="running", attempts=2, error="old", started_at="now", tournament_id=1, payload_json={}
+            id=7,
+            operation="recalculate",
+            status="running",
+            attempts=2,
+            error="old",
+            started_at="now",
+            tournament_id=1,
+            payload_json={},
         )
         session = SimpleNamespace(
             # The SKIP LOCKED tournament lock finds nothing, the tournament still exists.

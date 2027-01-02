@@ -74,7 +74,7 @@ from src.rpc import reads as rpc_reads
 from src.services.admin import registry as admin_registry
 from src.services.challonge import sync as challonge_sync
 from src.services.computation.bracket_worker import process_bracket_job
-from src.services.computation.jobs import purge_finished_jobs
+from src.services.computation.jobs import purge_finished_jobs, recover_stale_computation_jobs
 from src.services.computation.standings_worker import process_standings_job
 from src.services.division_grid.import_jobs import process_import_job, recover_stale_import_jobs
 from src.services.encounter import challonge_push_events, log_evidence_events, room_open_events, room_reconcile
@@ -321,6 +321,8 @@ async def start_worker() -> None:
         minutes=5,
         id="division_grid_import_recovery",
     )
+    await recover_stale_computation_jobs()
+    scheduler.add_job(recover_stale_computation_jobs, "interval", minutes=5, id="computation_job_recovery")
     scheduler.add_job(
         drain_outbox, "interval", seconds=1, id="event_outbox_drain", args=(db.async_session_maker, broker)
     )
@@ -408,7 +410,7 @@ async def consume_bracket_job(data: dict, msg: RabbitMessage) -> None:
         ),
     ):
         event = TournamentComputationJobEvent.model_validate(data)
-        await process_bracket_job(event.job_id)
+        await process_bracket_job(event.job_id, redelivered=bool(msg.raw_message.redelivered))
 
 
 @broker.subscriber(TOURNAMENT_STANDINGS_JOBS_QUEUE, exchange=TOURNAMENT_COMPUTE_EXCHANGE, channel=_JOBS_CHANNEL)
@@ -423,7 +425,7 @@ async def consume_standings_job(data: dict, msg: RabbitMessage) -> None:
         ),
     ):
         event = TournamentComputationJobEvent.model_validate(data)
-        await process_standings_job(event.job_id)
+        await process_standings_job(event.job_id, redelivered=bool(msg.raw_message.redelivered))
 
 
 @broker.subscriber(

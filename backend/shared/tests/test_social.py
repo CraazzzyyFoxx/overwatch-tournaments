@@ -1,5 +1,8 @@
 """Unit tests for the social provider catalog, handle grammar and normalization."""
 
+import re
+import time
+
 import pytest
 
 from shared.core.social import (
@@ -20,7 +23,7 @@ from shared.core.social import (
     oauth_handle_candidates,
     social_provider_for_oauth,
 )
-from shared.domain.forms.builtins import builtin_spec, default_pattern, identity_key
+from shared.domain.forms.builtins import DEFAULT_PATTERNS, builtin_spec, default_pattern, identity_key
 
 
 def test_named_constants_match_the_catalog() -> None:
@@ -177,6 +180,40 @@ def test_unusable_patterns_are_reported_not_ignored() -> None:
         compile_handle_pattern("(unclosed")
     with pytest.raises(InvalidHandlePattern):
         compile_handle_pattern("a" * 1000)
+    # Python's ``re`` runs these, the linear engine cannot: reported like any other unusable pattern.
+    for pattern in (r"(?!admin).+", r"(a)\1", "a{5000}"):
+        with pytest.raises(InvalidHandlePattern):
+            compile_handle_pattern(pattern)
+
+
+@pytest.mark.parametrize("pattern", ["(a+)+b", "(a|a)*b", r"(\w+\s?)*!"])
+def test_an_organizers_nested_quantifier_answers_at_once(pattern: str) -> None:
+    """Python's ``re`` needs over a second for the first at 28 characters and doubles with each one more."""
+    started = time.perf_counter()
+    assert compile_handle_pattern(pattern).fullmatch("a" * 28) is None
+    assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize("pattern", [*(spec.handle_pattern for spec in PROVIDERS.values()), *DEFAULT_PATTERNS.values()])
+def test_our_own_patterns_match_what_pythons_re_matches(pattern: str) -> None:
+    compiled, reference = compile_handle_pattern(pattern), re.compile(pattern)
+    digits = ("1234", "\u0661\u0662\u0663\u0664", "\uff11\uff12\uff13\uff14", "4294967295", "4294967296", "0")
+    names = (
+        "player",
+        "Игрок",
+        "a b",
+        "a\u00a0b",
+        "a\u2003b",
+        "a\x0bb",
+        "a\nb",
+        "@user-1",
+        "x",
+        "a" * 33,
+        "\U0001f600\U0001f600",
+    )
+    samples = ["", *digits, *names, *(f"{name}#{tail}" for name in names for tail in (*digits, "euw", "EUW"))]
+    samples += [f"{value}\n" for value in samples] + [f"https://{name}" for name in names]
+    assert [v for v in samples if compiled.fullmatch(v)] == [v for v in samples if reference.fullmatch(v)]
 
 
 def test_oauth_handle_prefers_the_providers_own_handle_field() -> None:

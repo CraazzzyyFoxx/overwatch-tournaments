@@ -1,4 +1,4 @@
-"""Unit tests for ``src.services.newcomer_status.load_prior_participation``.
+"""Unit tests for ``shared.services.newcomer_status.load_prior_participation``.
 
 Runs the *real* queries against a real SQL engine (SQLite standing in for
 Postgres, no aiosqlite installed -- see ``_AsyncSessionShim``) rather than
@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-backend_root = Path(__file__).resolve().parents[1]
+backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
 
 from shared.disciplines import discipline  # noqa: E402
@@ -34,8 +34,8 @@ from shared.models.tenancy.workspace import Workspace, WorkspaceMember  # noqa: 
 from shared.models.tournament.player_role import PlayerRole  # noqa: E402
 from shared.models.tournament.team import Player, Team  # noqa: E402
 from shared.models.tournament.tournament import Tournament  # noqa: E402
+from shared.services.newcomer_status import load_prior_participation  # noqa: E402
 from shared.testing import create_sqlite_tables, install_postgres_type_shims  # noqa: E402
-from src.services.newcomer_status import load_prior_participation  # noqa: E402
 
 install_postgres_type_shims()
 

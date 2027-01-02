@@ -31,9 +31,9 @@ from shared.models.tournament.tournament import Tournament
 from shared.repository import get_or_create_workspace_member
 from shared.repository.roles import CatalogRoleRepository
 from shared.schemas.role import RoleRef
+from shared.services.newcomer_status import load_prior_participation
 from shared.services.ontology import rated_leaf, resolve_role_ref
 from shared.services.team_format import tournament_format
-from src.services.newcomer_status import load_prior_participation
 from src.services.team_export.identity import find_users_by_handles
 
 __all__ = (

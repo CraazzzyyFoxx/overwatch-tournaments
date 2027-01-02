@@ -24,7 +24,7 @@ from shared.schemas.team_format import TeamFormatWrite
 from shared.services.division_grid import cache as division_grid_cache
 from shared.services.division_grid.access import get_workspace_division_grid_version_id, require_event_grid
 from shared.services.ontology import assert_discipline_enabled
-from shared.services.realtime import Resource, Scope, emit
+from shared.services.realtime import Resource, Scope, emit, emit_visibility_changed
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.services.team_format import copy_for_tournament, save_tournament_format
 from shared.services.tournament.slug import generate_unique_tournament_slug
@@ -413,8 +413,11 @@ class AdminTournamentService:
             update_data["division_grid_version_id"] != tournament.division_grid_version_id
         )
 
+        was_hidden = tournament.is_hidden
         for field, value in update_data.items():
             setattr(tournament, field, value)
+        if tournament.is_hidden != was_hidden:
+            await emit_visibility_changed(session, tournament.workspace_id)
 
         await publish_tournament_invalidation(session, tournament_id, STRUCTURE_RESOURCES)
         await session.commit()

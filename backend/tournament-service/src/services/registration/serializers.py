@@ -215,7 +215,7 @@ def serialize_registration_form_template(
         workspace_id=template.workspace_id,
         discipline=template.discipline,
         name=template.name,
-        form_schema=FormSchema.model_validate(template.schema_json),
+        form_schema=FormSchema.from_stored(template.schema_json),
         # ``updated_at`` is only set by ``onupdate`` -- NULL until the first edit.
         updated_at=template.updated_at or template.created_at,
     )

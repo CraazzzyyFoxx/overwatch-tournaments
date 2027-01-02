@@ -1,5 +1,7 @@
 """Registration form schema: invariants, builtin catalog and default form."""
 
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 
@@ -10,6 +12,7 @@ from shared.domain.forms import (
     default_schema,
     evaluate_condition,
     normalize_answers,
+    schema_from_form,
 )
 from shared.domain.forms.builtins import (
     IDENTITY_PROVIDERS,
@@ -184,6 +187,17 @@ def test_an_uncompilable_validation_regex_is_refused_when_the_schema_is_saved():
         _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "^[a-"}))
     with pytest.raises(ValidationError, match=r"validation\.regex"):
         _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "a" * 257}))
+
+
+def test_a_stored_pattern_the_engine_refuses_fails_the_answer_and_not_the_form():
+    """Lookahead ran on Python's ``re``, so saved forms may have one: the form still loads (and can be repaired), only
+    the answer is refused."""
+    field = {"key": "phone", "kind": "text", "label": "P", "validation": {"regex": "(?!0).+"}}
+    raw = {"sections": [{"key": "s", "fields": [field]}]}
+    with pytest.raises(ValidationError, match=r"validation\.regex"):
+        FormSchema.model_validate(raw)
+    schema = schema_from_form(SimpleNamespace(current_version=SimpleNamespace(schema_json=raw)))
+    assert _codes(normalize_answers(schema, {"phone": "123"})) == {("phone", "schema_invalid")}
 
 
 def _s(*fields):

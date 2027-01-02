@@ -12,19 +12,26 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.core.chrono import chrono_sort_key, tournament_chrono_key
+from shared.core.chrono import ChronoRow, chrono_sort_key, tournament_chrono_key
 from shared.models.tenancy.workspace import Workspace, WorkspaceMember
 from shared.models.tournament.team import Player
 from shared.models.tournament.tournament import Tournament
 
-__all__ = ("NewcomerScope", "PriorParticipation", "load_prior_participation")
+__all__ = ("NewcomerScope", "PriorParticipation", "TargetTournament", "load_prior_participation")
 
 NewcomerScope = Literal["global", "workspace"]
+
+
+class TargetTournament(ChronoRow, Protocol):
+    """The columns read of the tournament the players join; a ``Tournament`` or a row of them."""
+
+    @property
+    def workspace_id(self) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -44,7 +51,7 @@ class PriorParticipation:
 async def load_prior_participation(
     session: AsyncSession,
     *,
-    tournament: Tournament,
+    tournament: TargetTournament,
     user_ids: Collection[int],
 ) -> PriorParticipation:
     """Batch-resolve prior participation for ``user_ids`` relative to ``tournament``.

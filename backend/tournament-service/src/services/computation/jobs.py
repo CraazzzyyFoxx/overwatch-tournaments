@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.jobs import JobService, Retry, Status, Unlimited
+from shared.observability import observe_scheduled_job
 from shared.repository import (
     TournamentComputationJobRepository,
     TournamentRecalculationStateRepository,
@@ -30,6 +31,12 @@ MAX_ATTEMPTS = 3
 #: How long ``purge_finished_jobs`` keeps terminal jobs (the admin job list) before deleting them.
 FINISHED_RETENTION = timedelta(days=30)
 PURGE_BATCH = 5000
+#: An active job nobody wrote for this long lost its message or its worker. Longer than any part of an execution that
+#: does not hold the job's row lock.
+STALE_AFTER = timedelta(minutes=5)
+#: An organizer's bracket command this old is failed, not run: the stage has moved on without it.
+BRACKET_EXPIRES_AFTER = timedelta(days=1)
+RECOVERY_BATCH = 100
 
 
 def failure_message(exc: Exception) -> str:
@@ -186,9 +193,15 @@ class ComputationJobsService:
         job_id: int,
         *,
         kind: JobKind,
+        redelivered: bool = False,
     ) -> models.TournamentComputationJob | None:
+        """Start an attempt; ``None`` when this delivery has nothing to do. ``redelivered`` is the broker's flag."""
         job = await self.get_job(session, job_id, for_update=True)
         if job is None or job.kind != kind or job.status in TERMINAL_STATUSES:
+            return None
+        if job.status == "running" and not redelivered and job.started_at > datetime.now(UTC) - STALE_AFTER:
+            # A second message of a job another worker just started (recovery sent it while the first one was
+            # queued). Only a redelivery, or silence, means that worker is gone.
             return None
         if job.status == "running" and job.attempts >= MAX_ATTEMPTS:
             # Every attempt ended in a redelivery, not a failure: the worker died mid-job (an OOM kill does
@@ -209,6 +222,28 @@ class ComputationJobsService:
         job.attempts += 1
         await session.commit()
         return job
+
+    async def recover_stale(self, session: AsyncSession) -> int:
+        """Send a new message for every active job whose own one is gone; returns how many were stale.
+
+        The status stays, so ``claim_job`` sees what it would on a redelivery and its attempt limit still ends a job
+        that kills its worker. The touch on ``updated_at`` is what keeps the next tick, here or on another replica,
+        from sending it again right away.
+        """
+        now = datetime.now(UTC)
+        stale = await self.job_repo.lock_untouched_since(
+            session, statuses=ACTIVE_STATUSES, cutoff=now - STALE_AFTER, limit=RECOVERY_BATCH
+        )
+        for job in stale:
+            if job.kind == "bracket" and job.created_at < now - BRACKET_EXPIRES_AFTER:
+                job.status = "failed"
+                job.error = "The worker was lost and the command is over a day old: start it again"
+                job.finished_at = now
+                continue
+            job.updated_at = now
+            await dispatch_job(session, job)
+        await session.commit()
+        return len(stale)
 
     async def mark_job_succeeded(
         self,
@@ -262,6 +297,15 @@ class ComputationJobsService:
 
 
 jobs_service = ComputationJobsService()
+
+
+async def recover_stale_computation_jobs(session_factory: Any = db.async_session_maker) -> int:
+    """Startup and scheduler entrypoint of ``recover_stale``; safe on every replica."""
+    async with observe_scheduled_job("computation_job_recovery"), session_factory() as session:
+        count = await jobs_service.recover_stale(session)
+    if count:
+        logger.warning("Recovered {} stale computation jobs", count)
+    return count
 
 
 async def purge_finished_jobs(session_factory: Any = db.async_session_maker) -> int:

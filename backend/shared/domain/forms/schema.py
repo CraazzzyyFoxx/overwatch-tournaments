@@ -11,7 +11,7 @@ import json
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, ValidationError, ValidationInfo, model_validator
 
 from shared.core.social import InvalidHandlePattern, SocialProvider, compile_handle_pattern
 from shared.domain.forms.builtins import IDENTITY_KEY_PREFIX, builtin_spec, identity_key, is_builtin_key
@@ -88,7 +88,7 @@ class FormSchema(BaseModel):
     sections: list[FormSection] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _invariants(self) -> FormSchema:
+    def _invariants(self, info: ValidationInfo) -> FormSchema:
         seen_sections: set[str] = set()
         seen_fields: dict[str, int] = {}
         order = 0
@@ -139,7 +139,7 @@ class FormSchema(BaseModel):
                     if target == field.key or target not in seen_fields:
                         raise ValueError(f"{path}.visible_when: must reference an earlier field")
                 regex = field.validation.regex if field.validation else None
-                if regex:
+                if regex and not (info.context or {}).get("stored"):
                     # Compiled here, at save time, so a pattern that cannot run --
                     # or is long enough to be a ReDoS -- never reaches a submission.
                     try:
@@ -149,6 +149,12 @@ class FormSchema(BaseModel):
                 seen_fields[field.key] = order
                 order += 1
         return self
+
+    @classmethod
+    def from_stored(cls, raw: Any) -> FormSchema:
+        """A saved document. Its patterns are not compiled: one this engine refuses must not make the whole form
+        unreadable, editor included. ``normalize_answers`` reports it on the answer (``schema_invalid``)."""
+        return cls.model_validate(raw, context={"stored": True})
 
     def fields(self) -> list[FormField]:
         return [f for s in self.sections for f in s.fields]
@@ -199,7 +205,7 @@ def schema_from_version(version: Any) -> FormSchema | None:
     """The schema stored on one ``registration_form_version`` row; ``None`` when
     there is no version or it carries no document."""
     raw = getattr(version, "schema_json", None) if version is not None else None
-    return FormSchema.model_validate(raw) if raw else None
+    return FormSchema.from_stored(raw) if raw else None
 
 
 def schema_from_form(form: Any) -> FormSchema | None:
