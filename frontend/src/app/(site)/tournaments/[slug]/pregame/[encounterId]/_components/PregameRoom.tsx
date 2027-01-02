@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { createElement, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
@@ -18,6 +18,7 @@ import { EncounterRostersModal } from "@/components/EncounterRostersModal";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
 import { LogUploadDialog, type LogUploadHandle } from "@/components/logs/LogUploadDialog";
 import { useCastState } from "@/hooks/cast/useCastState";
+import { lobbyCodeCard } from "@/disciplines/registry/lobby-code";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { RETURN_TO_PARAM, safeReturnPath } from "@/lib/auth/return-to";
@@ -283,8 +284,9 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     children: ReactNode,
     {
       playing = null,
-      notice = null
-    }: Partial<Pick<ComponentProps<typeof PregameStage>, "playing" | "notice">> = {}
+      notice = null,
+      lobbyCode = null
+    }: Partial<Pick<ComponentProps<typeof PregameStage>, "playing" | "notice"> & { lobbyCode: ReactNode }> = {}
   ) => (
     <div className="flex flex-col gap-5 pb-6">
       <PregameStage
@@ -342,6 +344,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
           onConnectLogs={canUploadLog ? () => logDialog.current?.open({ turnOnAuto: true }) : undefined}
         />
       )}
+      {lobbyCode}
       {/* A cancelled kind leaves no phase behind, so without this line the
           room simply looks like one that never had a veto — and the captains
           naming their own map have no idea why. */}
@@ -440,6 +443,12 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     loop.phase !== "map" && playingName != null
       ? { name: playingName, picture: playingItem?.image_path ?? null }
       : null;
+  // A caster may make the lobby too, and files its log.
+  const codeCard =
+    playing != null && (canUploadLog || hasWorkspacePermission(workspaceId, "cast.control"))
+      ? lobbyCodeCard(encounter.discipline)
+      : null;
+  const lobbyCode = codeCard && createElement(codeCard, { encounterId, mapName: playingItem?.name ?? null });
 
   if (loop.phase === "report" && loop.reportRound != null) {
     const reportSides = heroState.starting_sides ?? mapState.starting_sides;
@@ -500,6 +509,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
       </>,
       {
         playing,
+        lobbyCode,
         notice: {
           title: reportMapName,
           hint: t("mapResult.eyebrow"),
@@ -538,7 +548,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
         {playableCard}
         {adminPanel()}
       </>,
-      { playing, notice: { title: t(copy.titleKey), hint: t(copy.hintKey) } }
+      { playing, lobbyCode, notice: { title: t(copy.titleKey), hint: t(copy.hintKey) } }
     );
   }
 
@@ -566,7 +576,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
       />
       {playableCard}
     </>,
-    { playing }
+    { playing, lobbyCode }
   );
 }
 
