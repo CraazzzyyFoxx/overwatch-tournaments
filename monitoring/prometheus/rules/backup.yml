@@ -86,7 +86,7 @@ groups:
           summary: "The host's configuration has no fresh backup"
           description: >-
             The env files, the proxies' configuration and the crontab were not uploaded with the last two daily dumps.
-            /var/log/pg-backup.log says why: no certificate on the host, or the archive failed.
+            /var/log/pg-backup.log says why: no certificate on the host, or the archive or its upload failed.
             Setup: docs/backup-rustfs.md, "Host configuration".
 
       - alert: BackupDumpSuspiciouslySmall
