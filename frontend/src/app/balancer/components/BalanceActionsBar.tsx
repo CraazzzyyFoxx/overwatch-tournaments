@@ -73,7 +73,7 @@ export function BalanceActionsBar({
   return (
     // One line at every width: the figures shorten (`BalanceStatsRow`), then the commands.
     <div className="@container/actions flex items-center gap-x-4 whitespace-nowrap p-2.5">
-      <BalanceStatsRow stats={activeVariantStats} />
+      <BalanceStatsRow stats={activeVariantStats} teams={activeVariant?.payload.teams ?? []} />
 
       <div className="ml-auto flex shrink-0 items-center gap-2 @max-[45.5rem]/actions:gap-1.5">
         <Button

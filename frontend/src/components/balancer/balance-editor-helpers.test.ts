@@ -13,6 +13,7 @@ import {
   calculateOffRoleCountFromPayload,
   calculateTeamDiscomfortFromPayload,
   calculateTeamVarianceFromPayload,
+  explainBalance,
 } from "@/components/balancer/balancer-page-helpers";
 import { LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
 import type {
@@ -111,6 +112,21 @@ describe("statistics after a move by hand", () => {
   it("calls nobody off-role on an open slot, as the server does", () => {
     const [team] = makePayload([{ flex: [makePlayer({ role_preferences: ["support"] })] }]).teams;
     expect(calculateOffRoleCountFromPayload(team)).toBe(0);
+  });
+});
+
+describe("explainBalance", () => {
+  it("measures the widest gap of averages and names who is off their role", () => {
+    const { teams } = makePayload([
+      { tank: [makePlayer({ name: "Nova#1", assigned_rating: 3040 })] },
+      { damage: [makePlayer({ name: "Dune#2", assigned_rating: 3000 })] },
+      { tank: [makePlayer({ name: "Rune#3", assigned_rating: 3010 })] },
+      // Nobody seated yet: no average to be far from.
+      {},
+    ]);
+
+    expect(explainBalance(teams)).toEqual({ gap: 40, offRole: ["Dune"] });
+    expect(explainBalance(teams.slice(2)).gap).toBeNull();
   });
 });
 

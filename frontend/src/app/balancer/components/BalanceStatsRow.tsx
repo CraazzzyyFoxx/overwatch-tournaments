@@ -19,8 +19,10 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { explainBalance } from "@/components/balancer/balancer-page-helpers";
 import { useRoleCodeName } from "@/hooks/useRoleName";
 import { cn } from "@/lib/utils";
+import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import type { FeasibilityReport } from "@/types/balancer.types";
 
 export type VariantStats = {
@@ -79,8 +81,12 @@ function StatChip({
  * button at its shortest. The pool diagnostics that explain *why* the balancer could not do better (per-role supply,
  * the structural off-role floor, flex headroom) sit one click away.
  */
-export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
+export function BalanceStatsRow({
+  stats,
+  teams
+}: Readonly<{ stats: VariantStats; teams: InternalBalancePayload["teams"] }>) {
   const t = useTranslations("balancerTool.page.stats");
+  const reasons = useReasons(teams);
   if (!stats) {
     return null;
   }
@@ -92,10 +98,6 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
   const benched = stats.unbalanced_count;
   const score = stats.composite_score?.toFixed(2);
   const stdDev = stats.mmr_std_dev?.toFixed(1);
-  const objectives = t("objectives", {
-    balance: stats.balance_objective_norm?.toFixed(3) ?? stats.balance_objective?.toFixed(3) ?? "—",
-    comfort: stats.comfort_objective_norm?.toFixed(3) ?? stats.comfort_objective?.toFixed(3) ?? "—"
-  });
 
   const chips = (
     <>
@@ -104,7 +106,7 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
           icon={Sparkles}
           tone="success"
           // The deviation too: its own chip is the first to go.
-          title={stdDev != null ? `${objectives} · ${t("stdDev", { value: stdDev })}` : objectives}
+          title={[...reasons, stdDev != null ? t("stdDev", { value: stdDev }) : null].filter(Boolean).join(" ")}
           label={t("quality", { score })}
           value={score}
         />
@@ -153,7 +155,7 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
     <>
       <div className={cn("flex shrink-0 items-center gap-1.5", fold.row)}>
         {chips}
-        {feasibility ? (
+        {feasibility || reasons.length > 0 ? (
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -172,7 +174,8 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 p-0">
-              <PoolDiagnostics stats={stats} feasibility={feasibility} />
+              <Reasons lines={reasons} stats={stats} />
+              {feasibility ? <PoolDiagnostics stats={stats} feasibility={feasibility} /> : null}
             </PopoverContent>
           </Popover>
         ) : null}
@@ -195,11 +198,48 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0">
             <div className="flex flex-wrap gap-1.5 p-3">{chips}</div>
+            <Reasons lines={reasons} stats={stats} />
             {feasibility ? <PoolDiagnostics stats={stats} feasibility={feasibility} /> : null}
           </PopoverContent>
         </Popover>
       ) : null}
     </>
+  );
+}
+
+/** Names told in the sentence before the rest become a number. */
+const NAMED = 5;
+
+/** Why the teams are equal, in words. They follow a move by hand, the solver's scores do not. */
+function useReasons(teams: InternalBalancePayload["teams"]): string[] {
+  const t = useTranslations("balancerTool.page.stats");
+  const { gap, offRole } = explainBalance(teams);
+  // Nothing to compare yet.
+  if (gap === null) return [];
+  return [
+    t("gap", { gap }),
+    offRole.length === 0
+      ? t("offRoleNobody")
+      : t("offRoleNames", { names: offRole.slice(0, NAMED).join(", "), more: Math.max(0, offRole.length - NAMED) })
+  ];
+}
+
+function Reasons({ lines, stats }: Readonly<{ lines: string[]; stats: NonNullable<VariantStats> }>) {
+  const t = useTranslations("balancerTool.page.stats");
+  const balance = stats.balance_objective_norm ?? stats.balance_objective;
+  const comfort = stats.comfort_objective_norm ?? stats.comfort_objective;
+  if (lines.length === 0) return null;
+  return (
+    <div className="space-y-1.5 border-b border-border/60 px-3 py-2.5 text-xs wrap-anywhere">
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {balance != null && comfort != null ? (
+        <p className="text-label text-muted-foreground">
+          {t("objectives", { balance: balance.toFixed(3), comfort: comfort.toFixed(3) })}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

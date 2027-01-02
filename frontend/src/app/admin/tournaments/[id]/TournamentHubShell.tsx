@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { formatDateRange } from "@/lib/datetime";
@@ -29,6 +29,7 @@ import {
   useHubTeamsCountQuery,
   useHubTournamentQuery
 } from "./hubQueries";
+import { helpFor } from "./help-links";
 import { useSubTabSegment, useTabAccess } from "./sub-tabs";
 import { allowedTab, isLegacyTabSegment, TAB_KEYS } from "./tab-guards";
 
@@ -59,6 +60,7 @@ export function TournamentHubShell({
   const { canAccessPermission, isLoaded: permissionsLoaded, isSuperuser } = usePermissions();
 
   const basePath = `/admin/tournaments/${tournamentId}`;
+  const help = helpFor(basePath, usePathname());
   // Segment right after the id is the tab; deeper segments (sub-tabs like
   // registration/entries) still resolve to their parent tab. A segment that
   // used to be a tab and has not moved yet highlights nothing rather than
@@ -255,6 +257,18 @@ export function TournamentHubShell({
               className="underline-offset-4 hover:text-foreground hover:underline"
             >
               {t("openAnalytics")}
+            </Link>
+          ) : null,
+          help ? (
+            // A new tab: an unsaved form stays where it is.
+            <Link
+              key="help"
+              href={help.href}
+              target="_blank"
+              prefetch={false}
+              className="underline-offset-4 hover:text-foreground hover:underline"
+            >
+              {t(`help.${help.topic}`)}
             </Link>
           ) : null
         ]}
