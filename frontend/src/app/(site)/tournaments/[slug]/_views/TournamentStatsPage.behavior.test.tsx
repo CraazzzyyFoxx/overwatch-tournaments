@@ -137,13 +137,11 @@ vi.mock("@/hooks/useTournamentClientData", () => ({
 function makeTournament(): Tournament {
   return {
     id: TOURNAMENT_ID,
-    created_at: new Date("2025-01-01T00:00:00Z"),
-    updated_at: null,
     workspace_id: WORKSPACE_ID,
     name: "Anak Open",
     slug: "anak-open",
-    start_date: new Date("2025-02-01T00:00:00Z"),
-    end_date: new Date("2025-02-10T00:00:00Z"),
+    start_date: "2025-02-01T00:00:00Z",
+    end_date: "2025-02-10T00:00:00Z",
     description: null,
     challonge_id: null,
     challonge_slug: null,

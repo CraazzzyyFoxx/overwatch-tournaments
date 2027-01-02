@@ -35,7 +35,7 @@ export function TeamInspectorPanel({ team }: Readonly<{ team: Team }>) {
   const captain = players.find((player) => player.user_id === team.captain_id);
   const captainName = captain ? (
     <PersonLabel display={captain.display} showCanonical />
-  ) : team.captain_id > 0 ? (
+  ) : team.captain_id ? (
     t("userId", { id: team.captain_id })
   ) : null;
 

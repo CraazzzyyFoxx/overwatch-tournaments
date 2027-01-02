@@ -24,8 +24,6 @@ function seats(one: number, two: number): Encounter["teams"] {
 function encounter(overrides: Partial<Encounter>): Encounter {
   return {
     id: 1,
-    created_at: new Date("2026-05-01T12:00:00Z"),
-    updated_at: null,
     workspace_id: 1,
     discipline: "overwatch",
     name: "A vs B",

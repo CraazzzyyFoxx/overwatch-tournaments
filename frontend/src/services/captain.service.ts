@@ -1,33 +1,12 @@
 import { apiFetch } from "@/lib/api/fetch";
+import type { Schema } from "@/types/api";
 import type { CaptainReport, CaptainReportsResponse } from "@/types/encounter.types";
-interface CaptainMapCodeInput {
-  map_index: number;
-  code: string;
-}
-
-/** One participation's line of a series report: its wins in a duel, its points in a lobby. */
-interface CaptainReportResultInput {
-  encounter_team_id: number;
-  score: number;
-  placement?: number | null;
-  /** Omitted when the encounter's rule does not count wins (a lobby's card). */
-  wins?: number | null;
-}
-
-/** `TeamReportIn`: the finished series as one captain saw it. */
-interface CaptainReportInput {
-  /** The `encounter.result_version` the form was filled against. */
-  basis_version: number;
-  /** Draws included: how many of the series' positions were actually played. */
-  games_played: number;
-  /** One line per live participation. */
-  results: CaptainReportResultInput[];
-  /** 1..10, or null when the tournament disables/does not require match quality. */
-  closeness: number | null;
-  map_codes: CaptainMapCodeInput[];
-  comment?: string | null;
-  custom_fields?: Record<string, string>;
-}
+/** The finished series as one captain saw it; `basis_version` is the `encounter.result_version` the form was filled against. */
+type CaptainReportInput = Pick<
+  Required<Schema<"tournament.TeamReportIn">>,
+  "basis_version" | "games_played" | "results" | "closeness" | "map_codes"
+> &
+  Schema<"tournament.TeamReportIn">;
 
 export interface CaptainReportSubmitResult {
   id: number;

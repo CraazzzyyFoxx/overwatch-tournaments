@@ -46,7 +46,7 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
     workspace_id: tournament?.workspace_id ?? 0,
     discipline: tournament?.discipline ?? "",
     status: tournament?.status ?? "announcement",
-    flow_nodes: tournament?.flow_nodes
+    flow_nodes: tournament?.flow_nodes ?? []
   } as const;
 
   // Memoised for its identity, not its cost: `stageId`/`stageType` below are

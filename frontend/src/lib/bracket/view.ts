@@ -37,7 +37,7 @@ export interface BracketMatch {
   /** The live seats, in slot order; an empty seat is absent. */
   teams: BracketSeat[];
   /** Only read by the interactive footer, which a preview does not render. */
-  tournament_id?: number;
+  tournament_id?: number | null;
   result_status?: EncounterResultStatus | null;
   scheduled_at?: Date | string | null;
   started_at?: Date | string | null;

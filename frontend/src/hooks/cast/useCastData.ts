@@ -320,7 +320,7 @@ function toTeam(
   grid: DivisionGridVersion | null
 ): CastTeam {
   const captainId = seat.team?.captain_id;
-  const captainHero = captainId === undefined ? undefined : heroes[captainId]?.[0];
+  const captainHero = captainId == null ? undefined : heroes[captainId]?.[0];
   return {
     id: seat.id,
     teamId: seat.team_id,
@@ -451,7 +451,7 @@ export function useCastData(
   const cardUserIds = [
     ...new Set(
       (encounter?.teams ?? []).flatMap((seat) => [
-        ...(seat.team ? [seat.team.captain_id] : []),
+        ...(seat.team?.captain_id ? [seat.team.captain_id] : []),
         ...(needRosters ? activePlayers(seat).map((player) => player.user_id) : [])
       ])
     )

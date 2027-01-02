@@ -386,14 +386,14 @@ const EncounterPage = async (props: {
                   team={seatOne?.team ?? null}
                   slot={1}
                   workspaceId={encounter.workspace_id}
-                  discipline={encounter.tournament.discipline}
+                  discipline={encounter.discipline}
                   tournamentGrid={tournamentGrid}
                 />
                 <EncounterRosterPanel
                   team={seatTwo?.team ?? null}
                   slot={2}
                   workspaceId={encounter.workspace_id}
-                  discipline={encounter.tournament.discipline}
+                  discipline={encounter.discipline}
                   tournamentGrid={tournamentGrid}
                 />
               </div>

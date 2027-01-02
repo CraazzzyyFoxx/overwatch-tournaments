@@ -55,8 +55,6 @@ function player(id: number, name: string, overrides: Partial<Player> = {}): Play
 function team(id: number, name: string, players: Player[]): Team {
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     name,
     image_url: null,
     avg_sr: 3000,

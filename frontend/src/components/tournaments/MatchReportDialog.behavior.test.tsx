@@ -66,8 +66,6 @@ function seats(one: number, two: number): EncounterTeam[] {
 function encounter(overrides: Partial<Encounter> = {}): Encounter {
   return {
     id: 42,
-    created_at: new Date(0),
-    updated_at: null,
     name: "A vs B",
     round: 1,
     best_of: 3,

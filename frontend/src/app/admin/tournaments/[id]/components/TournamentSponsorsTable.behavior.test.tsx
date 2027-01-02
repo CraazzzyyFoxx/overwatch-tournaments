@@ -37,8 +37,6 @@ vi.mock("next/navigation", () => ({
 const TEXT = en.adminTournament.sponsors;
 const VOLTIK: TournamentSponsor = {
   id: 5,
-  created_at: new Date("2026-12-24T00:00:00Z"),
-  updated_at: null,
   tournament_id: 64,
   name: "Voltik",
   label: null,

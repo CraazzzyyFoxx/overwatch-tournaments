@@ -110,8 +110,6 @@ function player(overrides: Partial<Player> = {}): Player {
 function team(overrides: Partial<Team> = {}): Team {
   return {
     id: 42,
-    created_at: new Date("2026-01-01T00:00:00Z"),
-    updated_at: null,
     name: "Wombat Warriors",
     image_url: null,
     avg_sr: 3350.4,
