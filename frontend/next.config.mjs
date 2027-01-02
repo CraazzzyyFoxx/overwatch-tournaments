@@ -36,6 +36,10 @@ const nextConfig = {
   turbopack: {
     root: __dirname
   },
+  // nginx compresses (nginx/nginx.conf, `gzip`). Here it would run on the one
+  // event loop that renders every page. Without nginx in front (`next start`,
+  // a test) responses are simply not compressed.
+  compress: false,
   // Dynamic segments default to a 0s client Router Cache stale time (Next 15+),
   // so every client-side navigation under a `force-dynamic` layout (e.g.
   // /tournaments/[id]/*) refetches that layout's RSC payload from scratch.

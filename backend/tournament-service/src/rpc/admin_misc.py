@@ -138,7 +138,7 @@ def register(broker: Any, logger: Any) -> None:
                 after={"match_id": match_id, **body.model_dump(mode="json", exclude_unset=True)},
             )
             # update_match commits internally; the edited observation comes back as the native match header.
-            match = await enc_service.encounter_service.update_match(session, match_id, body, actor=user)
+            match = await enc_service.encounter_service.update_match(session, match_id, body)
             return _dump(schemas.MatchRead(**match_header_fields(match)))
 
         return await _run(logger, op)

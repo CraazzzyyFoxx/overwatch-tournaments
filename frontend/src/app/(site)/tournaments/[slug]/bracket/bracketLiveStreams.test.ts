@@ -114,7 +114,7 @@ describe("buildLiveTeamStreams", () => {
     );
   });
 
-  // The bracket refetches every 15s while a tournament is live. Without a total
+  // The bracket keeps refetching while a tournament is live. Without a total
   // order, two equally-watched streams would swap the named player on each poll.
   it("resolves a tie the same way regardless of arrival order", () => {
     const alpha = participant("alpha", "Alpha", { id: 7, name: "Nova" }, 50);

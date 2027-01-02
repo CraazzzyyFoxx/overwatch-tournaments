@@ -337,8 +337,8 @@ const DYNAMIC_ROUND_RULES: Record<string, true> = { team_avg_asc: true, team_avg
  */
 export function roundDirection(board: DraftBoard, round: number): RoundDirection {
   const picks = roundPicks(board, round);
-  const dynamic =
-    board.session.format === "custom" && DYNAMIC_ROUND_RULES[board.session.settings_json.round_rules?.[round - 1]];
+  const rules = board.session.format === "custom" ? board.session.settings_json.round_rules : null;
+  const dynamic = Array.isArray(rules) && DYNAMIC_ROUND_RULES[rules[round - 1]];
   if (dynamic && picks.every((pick) => pick.status === "upcoming")) return "pending";
   const position = new Map(board.teams.map((team) => [team.id, team.draft_position]));
   const seats = picks.map((pick) => position.get(pick.draft_team_id) ?? 0);

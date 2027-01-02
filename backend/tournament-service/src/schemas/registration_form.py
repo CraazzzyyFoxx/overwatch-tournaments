@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from shared.domain.forms import FormSchema
+from shared.domain.forms import FormSchema, WrittenFormSchema
 from src.schemas.registration import SubroleOption
 
 
@@ -56,7 +56,7 @@ class RegistrationFormUpsert(BaseModel):
     hide_registrations: bool = False
     #: The whole question set, full-replace. A save whose canonical JSON differs
     #: from the current version appends a new version; an identical one does not.
-    form_schema: FormSchema
+    form_schema: WrittenFormSchema
 
 
 class RegistrationFormTemplateRead(BaseModel):
@@ -73,7 +73,7 @@ class RegistrationFormTemplateUpsert(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     #: Required on create (a game the workspace runs). On update omitted or equal; another game is a 409.
     discipline: str | None = None
-    form_schema: FormSchema
+    form_schema: WrittenFormSchema
 
 
 class RegistrationFormTemplateApply(BaseModel):

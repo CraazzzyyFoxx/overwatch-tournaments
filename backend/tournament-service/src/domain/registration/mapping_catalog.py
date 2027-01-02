@@ -15,11 +15,16 @@ unit-testable without a database.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from shared.core.social import GAME_PROVIDERS, SocialProvider
+from shared.core.social import (
+    GAME_PROVIDERS,
+    HandlePattern,
+    InvalidHandlePattern,
+    SocialProvider,
+    compile_handle_pattern,
+)
 from shared.domain.forms import IDENTITY_PROVIDERS, FormField, FormSchema, identity_key
 from shared.domain.player_sub_roles import catalog_slugs, normalize_sub_role
 from src.domain.registration.utils import (
@@ -397,15 +402,15 @@ class CoercionResult:
     warning: str | None = None
 
 
-def _compile_regex(pattern: str | None) -> re.Pattern[str] | None:
+def _compile_regex(pattern: str | None) -> HandlePattern | None:
     if not pattern:
         return None
     normalized = pattern.strip()
     if not normalized:
         return None
     try:
-        return re.compile(normalized)
-    except re.error:
+        return compile_handle_pattern(normalized)
+    except InvalidHandlePattern:
         return None
 
 

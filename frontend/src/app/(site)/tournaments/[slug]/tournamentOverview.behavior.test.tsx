@@ -50,13 +50,11 @@ const { default: TournamentLayout, generateMetadata } = await import("./layout")
 
 const overviewFixture: Tournament = {
   id: 72,
-  created_at: new Date("2026-01-01T00:00:00Z"),
-  updated_at: null,
   workspace_id: 4,
   name: "Summer Clash",
   slug: "summer-clash",
-  start_date: new Date("2026-07-15T12:00:00Z"),
-  end_date: new Date("2026-07-16T12:00:00Z"),
+  start_date: "2026-07-15T12:00:00Z",
+  end_date: "2026-07-16T12:00:00Z",
   description: "Public tournament",
   challonge_id: null,
   challonge_slug: null,

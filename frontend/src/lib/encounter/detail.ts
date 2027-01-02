@@ -1,9 +1,9 @@
 import type {
   Encounter,
-  EncounterGameWithMap,
   Match,
   MatchParticipant
 } from "@/types/encounter.types";
+import type { EncounterGame } from "@/types/tournament.types";
 import { acceptedScore, seriesMatchesByPosition } from "@/components/pick-ban/pick-ban-model";
 import { mapWithModeName } from "@/lib/catalog/mode";
 import { duelSeats, duelWinner, seatsBySlot, type Duel, type DuelSlot } from "@/lib/encounter/seats";
@@ -66,7 +66,7 @@ export interface SeriesSlot {
   /** 1-based position in the series; `null` for a log nobody could place in it (`looseSlots`). */
   index: number | null;
   /** The encounter's own result for this position, when present. */
-  game: EncounterGameWithMap | null;
+  game: EncounterGame | null;
   match: Match | null;
   /** The parsed log's score, in the encounter's seat order. */
   parsedScore: Duel<number> | null;

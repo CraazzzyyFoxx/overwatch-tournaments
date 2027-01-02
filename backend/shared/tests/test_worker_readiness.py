@@ -1,14 +1,20 @@
-"""A worker's ``GET /health`` reflects the broker connection and the consumers, not that Python is up."""
+"""A worker's metrics port: ``GET /health`` reflects the broker connection and the consumers, not that Python is up, and
+``/metrics`` carries the event loop's worst lag and the DB pools."""
 
 from __future__ import annotations
 
 import asyncio
 import socket
+import time
 import urllib.error
 import urllib.request
 from types import SimpleNamespace
 
-from shared.observability import Readiness, start_worker_metrics_server
+from prometheus_client.parser import text_string_to_metric_families
+from sqlalchemy import create_engine
+from sqlalchemy.pool import QueuePool
+
+from shared.observability import Readiness, start_worker_metrics_server, worker
 
 
 class _Broker:
@@ -63,21 +69,79 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def test_the_metrics_listener_answers_health_with_the_probe_and_still_serves_metrics(monkeypatch) -> None:
-    from shared.observability import worker
+async def _get(url: str) -> str:
+    def read() -> str:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return response.read().decode()
 
+    return await asyncio.to_thread(read)
+
+
+def _start(monkeypatch, *, ready, service: str = "test-svc", engines=()) -> str:
     monkeypatch.setattr(worker, "_metrics_server_started", False)
-    state = {"ok": False}
     port = _free_port()
-    start_worker_metrics_server(port, ready=lambda: (state["ok"], "ok" if state["ok"] else "starting"))
-    base = f"http://127.0.0.1:{port}"
+    start_worker_metrics_server(port, service=service, engines=dict(engines), ready=ready)
+    return f"http://127.0.0.1:{port}"
 
-    try:
-        urllib.request.urlopen(f"{base}/health", timeout=5)
-        raise AssertionError("an unready process answered 200")
-    except urllib.error.HTTPError as exc:
-        assert exc.code == 503 and exc.read() == b"starting"
 
-    state["ok"] = True
-    assert urllib.request.urlopen(f"{base}/health", timeout=5).status == 200
-    assert b"worker_messages_received_total" in urllib.request.urlopen(f"{base}/metrics", timeout=5).read()
+def test_the_metrics_listener_answers_health_with_the_probe_and_still_serves_metrics(monkeypatch) -> None:
+    state = {"ok": False}
+
+    async def main() -> None:
+        base = _start(monkeypatch, ready=lambda: (state["ok"], "ok" if state["ok"] else "starting"))
+        try:
+            await _get(f"{base}/health")
+            raise AssertionError("an unready process answered 200")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 503 and exc.read() == b"starting"
+
+        state["ok"] = True
+        assert await _get(f"{base}/health") == "ok"
+        assert "worker_messages_received_total" in await _get(f"{base}/metrics")
+
+    asyncio.run(main())
+
+
+def _samples(exposition: str, metric: str, service: str) -> dict[str | None, float]:
+    """``metric``'s values of ``service`` by their ``engine`` label."""
+    return {
+        sample.labels.get("engine"): sample.value
+        for family in text_string_to_metric_families(exposition)
+        for sample in family.samples
+        if sample.name == metric and sample.labels.get("service") == service
+    }
+
+
+def test_a_stall_between_two_scrapes_is_reported_once_at_its_full_length(monkeypatch) -> None:
+    monkeypatch.setattr(worker, "_LAG_SAMPLE_SECONDS", 0.01)
+
+    async def main() -> None:
+        base = _start(monkeypatch, ready=lambda: (True, "ok"), service="stall-svc")
+        await asyncio.sleep(0.05)
+        time.sleep(0.5)  # noqa: ASYNC251 -- the blocking call under test
+        await asyncio.sleep(0.2)  # many punctual samples later ...
+        await _get(f"{base}/health")  # ... and a healthcheck, which is no scrape
+
+        assert _samples(await _get(f"{base}/metrics"), "event_loop_lag_seconds", "stall-svc")[None] >= 0.4
+        await asyncio.sleep(0.05)
+        assert _samples(await _get(f"{base}/metrics"), "event_loop_lag_seconds", "stall-svc")[None] < 0.4
+
+    asyncio.run(main())
+
+
+def test_every_engine_of_the_process_exports_its_own_pool(monkeypatch) -> None:
+    def engine(size: int, overflow: int):
+        return create_engine("sqlite://", poolclass=QueuePool, pool_size=size, max_overflow=overflow)
+
+    engines = {"main": engine(2, 1), "olap": engine(1, 0)}
+
+    async def main() -> str:
+        base = _start(monkeypatch, ready=lambda: (True, "ok"), service="pool-svc", engines=engines)
+        with engines["main"].connect(), engines["main"].connect(), engines["main"].connect():
+            return await _get(f"{base}/metrics")
+
+    exposition = asyncio.run(main())
+    assert _samples(exposition, "db_pool_checked_out", "pool-svc") == {"main": 3, "olap": 0}
+    assert _samples(exposition, "db_pool_overflow", "pool-svc") == {"main": 1, "olap": 0}
+    assert _samples(exposition, "db_pool_size", "pool-svc") == {"main": 2, "olap": 1}
+    assert _samples(exposition, "db_pool_max_overflow", "pool-svc") == {"main": 1, "olap": 0}

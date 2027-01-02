@@ -746,6 +746,7 @@ async def collect_outputs(session: AsyncSession, ids: dict[str, int]) -> dict[st
     return _legacy_catalog(_json(output))
 
 
+@pytest.mark.usefixtures("frozen_history_scope")
 def test_app_readers_preserve_captured_p3_outputs(stats_parity_database: tuple[str, dict[str, int]]) -> None:
     """Missing scope/grain predicates, changed denominators/ranks or DTOs fail here."""
     from tests.stats_reader_numeric_parity import assert_app_golden
@@ -1398,6 +1399,8 @@ def test_native_reductions_ignore_physical_line_order(
 
     async def run() -> None:
         async with _database_session(url) as session:
+            # Every observation of the player counts, the seed's hidden tournament's too.
+            await session.execute(sa.update(models.Tournament).values(is_hidden=False))
             codes = (enums.LogStatsName.ScopedAccuracy, enums.LogStatsName.WeaponAccuracy)
             definitions = dict(
                 (

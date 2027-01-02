@@ -168,7 +168,7 @@ Every call reaches its domain service with a time budget (120 seconds by default
 | `502` | the service's answer could not be parsed |
 | `404` | a path under `/api/v1/` matched no route |
 
-A JSON request body is read up to 12 MiB; anything larger is truncated and answers `400`. A quota may impose its own, smaller body cap — that one answers `413`.
+A JSON request body may be up to 12 MiB, up to 64 KiB under `/api/v1/auth/`, and less on a few routes that take short bodies. A larger one answers `413`. A quota may impose its own body cap, which answers `413` too.
 
 ## Where the full endpoint list lives
 

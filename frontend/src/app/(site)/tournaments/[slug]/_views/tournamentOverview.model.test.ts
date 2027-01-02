@@ -79,8 +79,6 @@ function series(
 ): Encounter {
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     workspace_id: 1,
     discipline: "overwatch",
     name: `${one} vs ${two}`,

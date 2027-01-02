@@ -36,7 +36,7 @@ const isPaired = (series: Encounter) => duelSeats(series.teams).every((seat) => 
  * An open series counts only while its tournament runs: an abandoned one stays open, even "live", for ever.
  */
 export function pickPlayerMatch(all: readonly Encounter[], playerId: number, now: number): PlayerMatch | null {
-  const open = all.filter((series) => !isEncounterCompleted(series) && series.tournament.status === "live");
+  const open = all.filter((series) => !isEncounterCompleted(series) && series.tournament?.status === "live");
   const live = open
     .filter(isEncounterLive)
     .sort((left, right) => Number(isPlayed(right)) - Number(isPlayed(left)) || bySchedule(left, right))

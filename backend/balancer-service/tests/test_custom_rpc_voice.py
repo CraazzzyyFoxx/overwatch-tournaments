@@ -91,12 +91,14 @@ class MixVoiceRpcTests(IsolatedAsyncioTestCase):
         self.broker = _CapturingBroker()
         custom.register(self.broker, _FakeLogger())
         self.service = AsyncMock()
-        self.service.voice_move = AsyncMock(return_value=REPORT)
-        self.service.voice_return = AsyncMock(return_value=REPORT)
+        self.voice = AsyncMock()
+        self.voice.voice_move = AsyncMock(return_value=REPORT)
+        self.voice.voice_return = AsyncMock(return_value=REPORT)
         self.service.games.get = AsyncMock(return_value=SimpleNamespace(id=GAME_ID, workspace_id=WORKSPACE_ID))
         patches = (
             patch.object(custom, "_SF", lambda: self.session),
             patch.object(custom, "custom_game_service", self.service),
+            patch.object(custom, "mix_voice_service", self.voice),
         )
         for item in patches:
             item.start()
@@ -109,7 +111,7 @@ class MixVoiceRpcTests(IsolatedAsyncioTestCase):
 
         self.assertTrue(result["ok"], result)
         self.assertEqual(REPORT, result["data"])
-        kwargs = self.service.voice_move.await_args.kwargs
+        kwargs = self.voice.voice_move.await_args.kwargs
         self.assertEqual(
             (WORKSPACE_ID, GAME_ID, 0),
             (kwargs["workspace_id"], kwargs["custom_game_id"], kwargs["lobby_index"]),
@@ -128,7 +130,7 @@ class MixVoiceRpcTests(IsolatedAsyncioTestCase):
 
         self.assertTrue(result["ok"], result)
         self.service.games.get.assert_not_awaited()
-        self.assertIsNone(self.service.voice_return.await_args.kwargs["lobby_index"])
+        self.assertIsNone(self.voice.voice_return.await_args.kwargs["lobby_index"])
 
     async def test_a_move_naming_a_mix_that_is_gone_404(self) -> None:
         self.service.games.get = AsyncMock(return_value=None)
@@ -139,7 +141,7 @@ class MixVoiceRpcTests(IsolatedAsyncioTestCase):
 
         self.assertFalse(result["ok"], result)
         self.assertEqual("not_found", result["error"]["code"])
-        self.service.voice_move.assert_not_awaited()
+        self.voice.voice_move.assert_not_awaited()
 
 
 class MixStartMatchRpcTests(IsolatedAsyncioTestCase):
@@ -153,14 +155,16 @@ class MixStartMatchRpcTests(IsolatedAsyncioTestCase):
         self.broker = _CapturingBroker()
         custom.register(self.broker, _FakeLogger())
         self.service = AsyncMock()
+        self.voice = AsyncMock()
         self.service.start_match = AsyncMock(return_value=SimpleNamespace(id=GAME_ID))
-        self.service.voice_move = AsyncMock(side_effect=lambda *_a, **_k: self.session.events.append("move") or REPORT)
+        self.voice.voice_move = AsyncMock(side_effect=lambda *_a, **_k: self.session.events.append("move") or REPORT)
         self.service.lobbies.get = AsyncMock(
             return_value=SimpleNamespace(team1_voice_channel_id=1, team2_voice_channel_id=2)
         )
         patches = (
             patch.object(custom, "_SF", lambda: self.session),
             patch.object(custom, "custom_game_service", self.service),
+            patch.object(custom, "mix_voice_service", self.voice),
             patch.object(custom, "emit_pickup_mix_changed", AsyncMock()),
             patch.object(custom, "_with_roster", AsyncMock(return_value={"id": GAME_ID})),
         )

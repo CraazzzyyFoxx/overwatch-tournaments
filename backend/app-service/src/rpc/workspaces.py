@@ -6,7 +6,8 @@ platform's reserved slugs; the tier RPC that lifts a new workspace out of
 ``unverified`` (``verification_set``) is the superuser-only half. Member ops are
 workspace-scoped (workspace_member.{read,create,update,delete}); granting or
 revoking the ``owner`` role additionally takes ``owner`` there (or a superuser,
-``ensure_owner_role_change_allowed``). workspace
+``ensure_owner_role_change_allowed``), and no one grants a role stronger than
+their own (``ensure_can_grant_roles``). workspace
 update/delete go through the shared CRUD engine (see services/workspace/registry.py
 + rpc/admin_crud.py). The custom-domain set/verify/clear trio is bespoke too —
 like member ops, gated on the workspace-scoped ``workspace.update`` permission —
@@ -76,7 +77,19 @@ def _avatar_url(auth_user: models.AuthUser | None) -> str | None:
     return player.avatar_url if player else None
 
 
-async def _member_payload(session: AsyncSession, member: models.WorkspaceMember) -> schemas.WorkspaceMemberRead:
+def _contacts(auth_user: models.AuthUser | None, viewer: models.AuthUser) -> dict[str, str | None]:
+    """``auth_user``'s email and real name, for a platform operator only (global ``auth_user.read``); else nulls.
+
+    Whoever runs a workspace adds any account to it by id, or hands it over to one, without asking that person. So a
+    membership shows no consent to be read, and a workspace role opens no contacts: the same bar as identity's list.
+    """
+    shown = auth_user is not None and viewer.has_permission("auth_user", "read")
+    return {name: getattr(auth_user, name) if shown else None for name in ("email", "first_name", "last_name")}
+
+
+async def _member_payload(
+    session: AsyncSession, member: models.WorkspaceMember, viewer: models.AuthUser
+) -> schemas.WorkspaceMemberRead:
     auth_user_id = await workspace_service.get_member_auth_user_id(session, member)
     auth_user = await _auth_user_repo.get_identity(session, auth_user_id, include_player=True)
     roles = await workspace_service.get_member_workspace_roles(session, member.workspace_id, auth_user_id)
@@ -88,9 +101,7 @@ async def _member_payload(session: AsyncSession, member: models.WorkspaceMember)
             "workspace_id": member.workspace_id,
             "auth_user_id": auth_user_id,
             "username": auth_user.username if auth_user else None,
-            "email": auth_user.email if auth_user else None,
-            "first_name": auth_user.first_name if auth_user else None,
-            "last_name": auth_user.last_name if auth_user else None,
+            **_contacts(auth_user, viewer),
             "avatar_url": _avatar_url(auth_user),
             "rbac_roles": roles,
         }
@@ -101,6 +112,7 @@ def _member_read(
     member: models.WorkspaceMember,
     auth_user: models.AuthUser,
     roles: list[models.Role],
+    viewer: models.AuthUser,
 ) -> schemas.WorkspaceMemberRead:
     """Build a member payload from already-loaded rows (no queries) — the batched
     counterpart of ``_member_payload``; ``auth_user.player`` comes eager from the
@@ -115,16 +127,16 @@ def _member_read(
             "workspace_id": member.workspace_id,
             "auth_user_id": auth_user.id,
             "username": auth_user.username,
-            "email": auth_user.email,
-            "first_name": auth_user.first_name,
-            "last_name": auth_user.last_name,
+            **_contacts(auth_user, viewer),
             "avatar_url": _avatar_url(auth_user),
             "rbac_roles": sorted(roles, key=lambda role: (not role.is_system, role.name)),
         }
     )
 
 
-async def _owner_payload(session: AsyncSession, workspace: models.Workspace) -> schemas.WorkspaceOwnerRead | None:
+async def _owner_payload(
+    session: AsyncSession, workspace: models.Workspace, viewer: models.AuthUser
+) -> schemas.WorkspaceOwnerRead | None:
     """``Workspace.owner_id`` resolved to a person, or ``None`` when unstamped.
 
     Same transport-level enrichment as ``_member_payload``: one auth-user read
@@ -141,9 +153,7 @@ async def _owner_payload(session: AsyncSession, workspace: models.Workspace) -> 
     return schemas.WorkspaceOwnerRead(
         auth_user_id=owner_id,
         username=auth_user.username if auth_user else None,
-        email=auth_user.email if auth_user else None,
-        first_name=auth_user.first_name if auth_user else None,
-        last_name=auth_user.last_name if auth_user else None,
+        **_contacts(auth_user, viewer),
         avatar_url=_avatar_url(auth_user),
     )
 
@@ -364,7 +374,7 @@ def register(broker: Any, logger: Any) -> None:
                 page=page,
                 per_page=per_page,
                 total=total,
-                results=[_member_read(member, auth_user, roles) for (member, auth_user, roles) in rows],
+                results=[_member_read(member, auth_user, roles, user) for (member, auth_user, roles) in rows],
             )
 
         return await c.envelope(logger, "workspaces.members_list", op, session_factory=_SF)
@@ -412,6 +422,9 @@ def register(broker: Any, logger: Any) -> None:
             await workspace_service.ensure_owner_role_change_allowed(
                 session, workspace_id, user, target_auth_user_id=body.auth_user_id, role_ids=role_ids
             )
+            await workspace_service.ensure_can_grant_roles(
+                session, workspace_id, user, target_auth_user_id=body.auth_user_id, role_ids=role_ids
+            )
             await record_admin_audit(
                 session,
                 action="workspace.member_add",
@@ -428,7 +441,7 @@ def register(broker: Any, logger: Any) -> None:
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=Refusal("roles_not_in_workspace", str(exc))) from exc
-            return await _member_payload(session, member)
+            return await _member_payload(session, member, user)
 
         return await c.envelope(logger, "workspaces.member_add", op, session_factory=_SF)
 
@@ -452,6 +465,9 @@ def register(broker: Any, logger: Any) -> None:
             await workspace_service.ensure_owner_role_change_allowed(
                 session, workspace_id, user, target_auth_user_id=auth_user_id, role_ids=role_ids
             )
+            await workspace_service.ensure_can_grant_roles(
+                session, workspace_id, user, target_auth_user_id=auth_user_id, role_ids=role_ids
+            )
             await record_admin_audit(
                 session,
                 action="workspace.member_update",
@@ -466,7 +482,7 @@ def register(broker: Any, logger: Any) -> None:
                 member = await workspace_service.change_member_roles(session, member, role_ids=role_ids)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=Refusal("roles_not_in_workspace", str(exc))) from exc
-            return await _member_payload(session, member)
+            return await _member_payload(session, member, user)
 
         return await c.envelope(logger, "workspaces.member_update", op, session_factory=_SF)
 
@@ -663,8 +679,8 @@ def register(broker: Any, logger: Any) -> None:
         """Who is accountable for this workspace.
 
         ``workspace.update``-gated like the other settings reads here: this
-        resolves an internal ``auth_user_id`` to a name and an email,
-        which the public ``WorkspaceRead`` deliberately refuses to publish.
+        resolves an internal ``auth_user_id`` to a person, which the public
+        ``WorkspaceRead`` deliberately refuses to publish.
         """
 
         async def op(session: Any) -> Any:
@@ -675,7 +691,7 @@ def register(broker: Any, logger: Any) -> None:
             workspace = await workspace_service.get_by_id(session, workspace_id)
             if not workspace:
                 raise HTTPException(status_code=404, detail="Workspace not found")
-            return await _owner_payload(session, workspace)
+            return await _owner_payload(session, workspace, user)
 
         return await c.envelope(logger, "workspaces.owner_get", op, session_factory=_SF)
 
@@ -702,7 +718,7 @@ def register(broker: Any, logger: Any) -> None:
             if body.auth_user_id is not None and not await _auth_user_repo.get(session, body.auth_user_id):
                 raise HTTPException(status_code=404, detail="Auth user not found")
             workspace = await workspace_service.set_owner(session, workspace, body.auth_user_id, actor=user)
-            return await _owner_payload(session, workspace)
+            return await _owner_payload(session, workspace, user)
 
         return await c.envelope(logger, "workspaces.owner_set", op, session_factory=_SF)
 
@@ -741,7 +757,7 @@ def register(broker: Any, logger: Any) -> None:
             if not user.is_superuser:
                 await workspace_service.ensure_create_limit(session, recipient, detail="workspace_owner_limit_reached")
             workspace = await workspace_service.transfer_ownership(session, workspace, body.auth_user_id, actor=user)
-            return await _owner_payload(session, workspace)
+            return await _owner_payload(session, workspace, user)
 
         return await c.envelope(logger, "workspaces.owner_transfer", op, session_factory=_SF)
 

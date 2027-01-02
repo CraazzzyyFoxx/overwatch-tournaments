@@ -598,10 +598,6 @@ class RankStateService:
         now = now or _now()
         await self.repo.defer(session, social_account_id=social_account_id, delay_seconds=delay_seconds, now=now)
 
-    async def purge_fetch_log(self, session: AsyncSession, *, retention: timedelta) -> int:
-        """Drop ``fetch_log`` rows older than ``retention``; returns how many went."""
-        return await self.log_repo.delete_older_than(session, _now() - retention, discipline=DISCIPLINE)
-
 
 rank_state_service = RankStateService()
 
@@ -627,4 +623,3 @@ record_result = rank_state_service.record_result
 record_failure = rank_state_service.record_failure
 reenable_disabled = rank_state_service.reenable_disabled
 defer_tag = rank_state_service.defer_tag
-purge_fetch_log = rank_state_service.purge_fetch_log

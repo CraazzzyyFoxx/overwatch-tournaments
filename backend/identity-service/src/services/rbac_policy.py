@@ -7,13 +7,11 @@ the strings are part of the admin client's contract, so they are not unified.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
-from shared.models.identity.rbac import Permission, Role
+from shared.models.identity.rbac import Role
 from src.schemas.auth import permission_key
 
 
@@ -145,38 +143,6 @@ class RbacPolicy:
     def require_role_access(self, user: models.AuthUser, role: Role, required_action: str) -> None:
         """Check access control for a role based on its scope (global vs workspace)."""
         self.require_role_scope(user, role.workspace_id, required_action, global_fallback=False)
-
-    def require_can_grant(
-        self,
-        user: models.AuthUser,
-        permissions: Sequence[Permission],
-        workspace_id: int | None,
-    ) -> None:
-        """Privilege ceiling: a role an actor creates, updates or assigns may only
-        carry permissions the actor effectively holds in that scope.
-
-        Without it ``role.create`` + ``role.update`` (or a workspace ``role.*``)
-        would let a limited operator mint a role more powerful than their own.
-        Superusers (and, via ``has_*_permission``, global-admin-equivalent
-        holders / workspace wildcard owners) bypass, since they hold everything.
-        """
-        if getattr(user, "is_superuser", False):
-            return
-        for permission in permissions:
-            if workspace_id is None:
-                allowed = user.has_permission(permission.resource, permission.action)
-            else:
-                allowed = user.has_workspace_permission(workspace_id, permission.resource, permission.action)
-            if not allowed:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=Refusal(
-                        "permission_required",
-                        "Permission denied: cannot grant a role carrying a permission you do not "
-                        f"hold ({permission_key(permission.resource, permission.action)})",
-                        permission=permission_key(permission.resource, permission.action),
-                    ),
-                )
 
 
 rbac_policy = RbacPolicy()

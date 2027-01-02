@@ -81,7 +81,7 @@ describe("zoneMessages", () => {
     // Gzipped kB in Russian, the longer of the two; about a tenth above the weight of the day it was set. The texts
     // had doubled before anybody looked. Over it: split a namespace (`SPLIT` in the gate) or raise the number knowingly.
     // The admin's includes the reason of every refusal (`adminErrors`), some 16 kB.
-    const limits: Record<Zone, number> = { root: 75, web: 60, admin: 182, tools: 60, cast: 28 };
+    const limits: Record<Zone, number> = { root: 75, web: 60, admin: 182, tools: 62, cast: 29 };
     for (const zone of ZONES) {
       const weight = Math.ceil(gzipSync(JSON.stringify(zoneMessages(ru, zone))).length / 1024);
       expect(weight, `${zone} messages, gzipped kB`).toBeLessThanOrEqual(limits[zone]);

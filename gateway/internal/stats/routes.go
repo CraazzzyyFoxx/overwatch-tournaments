@@ -107,7 +107,7 @@ var Routes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/users/{id}/career", Queue: "rpc.stats.rank.user_career", IDParam: "id", Query: []string{"discipline"}, Auth: edge.AuthNone},
 	// What the player played, by day: theirs alone until they show it (the handler decides by identity).
 	{Method: "GET", Pattern: "/api/v1/users/{id}/play-days", Queue: "rpc.stats.rank.play_days", IDParam: "id", Query: []string{"day", "tz", "discipline"}, Auth: edge.AuthOptional},
-	{Method: "POST", Pattern: "/api/v1/users/{id}/play-days/refresh", Queue: "rpc.stats.rank.play_refresh", IDParam: "id", Query: []string{"discipline"}, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/users/{id}/play-days/refresh", Queue: "rpc.stats.rank.play_refresh", IDParam: "id", Query: []string{"discipline"}, Auth: edge.AuthRequired, SessionOnly: true},
 
 	// Rank collection admin (src/rpc/rank.py); rank.read / rank.update, where `workspace_id` is both the
 	// authorization scope and the data filter, and `discipline` names the game's collector.

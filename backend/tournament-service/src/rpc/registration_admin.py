@@ -264,10 +264,12 @@ async def _registration_response(session: Any, ctx: _Ctx, entry: models.Registra
     await session.commit()
     # The game comes off the row's tournament, so the engine does not read it again.
     discipline = (await _owner_tournament(session, registration)).discipline
+    form = await form_service.get_form(session, registration.tournament_id)
     rosters = await roster_engine.resolve(
         session,
         [registration],
         workspace_id=ctx.ws_id,
+        form=form,
         discipline=discipline,
         role_codes=rated_role_codes(discipline),
         entries={registration.id: entry},
@@ -279,6 +281,7 @@ async def _registration_response(session: Any, ctx: _Ctx, entry: models.Registra
             workspace_id=ctx.ws_id,
             provider=identity_provider(discipline),
             status_meta_map=status_meta_map,
+            current_form_version_id=form.current_version_id if form is not None else None,
             roster=rosters.get(registration.id),
         )
     )

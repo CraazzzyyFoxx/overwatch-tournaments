@@ -18,7 +18,11 @@ from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
 from shared.repository.stats_queries import stat_value
 from shared.repository.stats_reads import duel_matches
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
-from shared.services.tournament.visibility import community_scope, visible_tournament_ids_subquery
+from shared.services.tournament.visibility import (
+    community_history_scope,
+    visible_facts_scope,
+    visible_tournament_ids_subquery,
+)
 from src.services.discipline_queries import DisciplineQueries
 
 __all__ = ("HeroQueries",)
@@ -90,9 +94,10 @@ class HeroQueries(DisciplineQueries):
                 models.Encounter.tournament_id == tournament_id
             )
 
-        overall_play_time_subquery = overall_play_time_subquery.where(
-            community_scope(models.Encounter.workspace_id, workspace_id, tournament_id)
+        in_scope = community_history_scope(
+            models.Encounter.workspace_id, models.Encounter.tournament_id, workspace_id, tournament_id
         )
+        overall_play_time_subquery = overall_play_time_subquery.where(in_scope)
 
         query = (
             sa.select(
@@ -123,7 +128,7 @@ class HeroQueries(DisciplineQueries):
         if tournament_id is not None:
             query = query.where(models.Encounter.tournament_id == tournament_id)
 
-        query = query.where(community_scope(models.Encounter.workspace_id, workspace_id, tournament_id))
+        query = query.where(in_scope)
 
         query = query.group_by(models.CatalogEntity.id, self._matches.c.map_entity_id).order_by(
             sa.text("playtime DESC")
@@ -177,7 +182,9 @@ class HeroQueries(DisciplineQueries):
                     self._matches.c.map_entity_id.in_(maps_ids),
                     # Mix stats live only inside the mix (mix encounters have no tournament).
                     self._matches.c.tournament_id.is_not(None),
-                    community_scope(self._matches.c.workspace_id, workspace_id, tournament_id),
+                    community_history_scope(
+                        self._matches.c.workspace_id, self._matches.c.tournament_id, workspace_id, tournament_id
+                    ),
                 )
             )
         )
@@ -440,6 +447,10 @@ class HeroQueries(DisciplineQueries):
             .where(sums_cte.c.total_playtime >= 600)
         ).cte("stats_agg")
 
+        # The row names a team and a rank: never from a tournament the public may not see, but the one asked for.
+        in_sight = visible_facts_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
+        if tournament_id is not None:
+            in_sight = sa.or_(models.Tournament.id == tournament_id, in_sight)
         player_rn_subq = (
             sa.select(
                 models.WorkspaceMember.player_id.label("user_id"),
@@ -463,7 +474,7 @@ class HeroQueries(DisciplineQueries):
             .join(models.Team, models.Team.id == models.Player.team_id)
             .join(models.Tournament, models.Tournament.id == models.Player.tournament_id)
             .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
-            .where(models.Player.is_substitution.is_(False), models.Tournament.discipline == self.discipline)
+            .where(models.Player.is_substitution.is_(False), models.Tournament.discipline == self.discipline, in_sight)
         ).subquery("player_rn")
 
         # The division and the grid it is a number on, for each player's latest row only. A scoped read puts every

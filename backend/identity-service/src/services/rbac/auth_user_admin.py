@@ -63,8 +63,8 @@ class AuthUserAdminService:
         """List auth users (paginated, server-side filters).
 
         - No ``workspace_id``: every account; global ``auth_user.read``.
-        - ``workspace_id``, no ``search``: that workspace's active members only, full rows; ``auth_user.read``
-          there.
+        - ``workspace_id``, no ``search``: that workspace's active members only; ``auth_user.read`` there. Email and
+          real name stay null without the global grant: a workspace adds any account without asking its person.
         - ``workspace_id`` + ``search`` (trimmed; under 3 characters is an empty page): a global reader gets
           the global search; a workspace reader gets at most 20 ``AuthUserLookupRead`` (id, username, avatar)
           whose username contains it or whose email is exactly it.
@@ -72,15 +72,18 @@ class AuthUserAdminService:
         self._policy.require_scoped_permission(current_user, params.workspace_id, "auth_user", "read")
 
         member_of = None
+        global_reader = self._policy.has_global(current_user, "auth_user", "read")
         if params.workspace_id is not None:
             search = (params.search or "").strip()
             if not search:
                 member_of = params.workspace_id
             elif len(search) < _LOOKUP_MIN_SEARCH:
                 return pagination.paginated_dict([], 0, params)
-            elif not self._policy.has_global(current_user, "auth_user", "read"):
+            elif not global_reader:
                 return await self._lookup(session, params, search)
 
+        if not global_reader and params.sort == "email":
+            params = replace(params, sort="username")  # the order would tell what the rows do not
         users, total = await self._users.list_with_rbac(
             session,
             params,
@@ -92,9 +95,10 @@ class AuthUserAdminService:
             include_player=True,
             member_of_workspace_id=member_of,
         )
-        return pagination.paginated_dict(
-            [schemas.AuthUserListRead.model_validate(_auth_user_list_payload(user)) for user in users], total, params
-        )
+        rows = [schemas.AuthUserListRead.model_validate(_auth_user_list_payload(user)) for user in users]
+        if not global_reader:
+            rows = [row.model_copy(update=dict.fromkeys(("email", "first_name", "last_name"))) for row in rows]
+        return pagination.paginated_dict(rows, total, params)
 
     async def _lookup(self, session: AsyncSession, params: schemas.AuthUserListParams, search: str) -> dict:
         """Identity-only global search; every other filter and sorting by email are ignored (they would leak)."""

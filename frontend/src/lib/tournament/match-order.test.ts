@@ -6,8 +6,6 @@ import { sortStandingsMatches } from "@/lib/tournament/match-order";
 function createEncounter(id: number, round: number): Encounter {
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     name: `Match ${id}`,
     home_team_id: 1,
     away_team_id: 2,

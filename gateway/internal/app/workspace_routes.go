@@ -10,7 +10,7 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 // These are flat: distinct methods + segment counts mean no ServeMux conflict
 // with the Phase 1 GET /workspaces and GET /workspaces/{id} reads.
 var WorkspaceWriteRoutes = []edge.RouteSpec{
-	{Method: "POST", Pattern: "/api/v1/workspaces", Queue: "rpc.app.workspaces.create", Body: true, Auth: edge.AuthRequired, Success: 201},
+	{Method: "POST", Pattern: "/api/v1/workspaces", Queue: "rpc.app.workspaces.create", Body: true, Auth: edge.AuthRequired, SessionOnly: true, Success: 201},
 	{Method: "PATCH", Pattern: "/api/v1/workspaces/{id}", Queue: "rpc.app.admin.update", Entity: "workspace", Action: "update", IDParam: "id", Body: true, Auth: edge.AuthRequired},
 	{Method: "DELETE", Pattern: "/api/v1/workspaces/{id}", Queue: "rpc.app.admin.delete", Entity: "workspace", Action: "delete", IDParam: "id", Auth: edge.AuthRequired, Success: 204},
 	{Method: "GET", Pattern: "/api/v1/workspaces/{workspace_id}/team-formats/{discipline}", Queue: "rpc.app.workspaces.team_format_get", Path: []string{"workspace_id", "discipline"}, Auth: edge.AuthRequired},
@@ -43,7 +43,7 @@ var WorkspaceWriteRoutes = []edge.RouteSpec{
 	// Transfer moves the stamp and the owner role together, and is open to the
 	// current owner as well as superusers -- the person on the hook is the one
 	// entitled to get off it. Enforced in app-service, not here.
-	{Method: "POST", Pattern: "/api/v1/workspaces/{workspace_id}/owner/transfer", Queue: "rpc.app.workspaces.owner_transfer", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/workspaces/{workspace_id}/owner/transfer", Queue: "rpc.app.workspaces.owner_transfer", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// --- quota (rate-limit design §4.7): the tenant's own budget and the
 	// ceiling it sets for its keys, plus a read of what has been spent. The
 	// write is one scope at a time, because each scope is its own override row:

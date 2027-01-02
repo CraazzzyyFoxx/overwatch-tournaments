@@ -132,6 +132,11 @@ beyond this set is fine; a `core/` module that grew a query or a business rule i
 | is a table | `shared/models/` + an Alembic revision in `backend/migrations/` |
 | is a fact other services must learn about | an event in `shared/schemas/events.py`, sent via the outbox |
 
+The gateway only proves who is calling, so every `rpc.*` handler decides whether they may. One that
+reaches no permission or visibility check fails `backend/tests/test_rpc_authorization.py` until it
+gets one or is listed there with the reason it needs none (public, internal, the caller's own rows,
+checked in a named service).
+
 ## `shared/` vs `src/`, for session-taking code
 
 `shared/domain/` is the easy half (pure logic, two+ consumers). The harder half is
@@ -256,8 +261,9 @@ second (tournament, stats-worker, app, balancer, analytics-svc, the discord bot)
 `FOR UPDATE SKIP LOCKED` and holds the locks until the one commit that ends the pass, so any
 number of drains across services and replicas never publish a row twice; each publish gets 10 s, a batch starts
 none after 20 s and ends at its first timeout (so it commits inside pgBouncer's 60 s idle-in-transaction limit),
-failures retry with exponential backoff capped at 300 s, and the 20th failure parks the row as
-`dead` (kept for inspection, never drained again; `outbox_dead_total`). Published rows are
+failures retry with exponential backoff capped at 300 s, and the 20th failure of the event itself (an unknown
+exchange, a refused or unencodable message) parks the row as `dead` (kept for inspection, never drained again;
+`outbox_dead_total`). A broker that is down or unreachable never counts toward the 20. Published rows are
 deleted after 7 days by `purge_outbox`, a daily job tournament-svc alone schedules (the purge is
 table-wide). One relay per service means no service's events stop
 flowing because another service is down (they all did, when tournament-service ran the only
@@ -560,11 +566,19 @@ zero permissions — there is no implicit default.
 Key and session management stay JWT-only, and structurally so rather than by an explicit check:
 those handlers resolve the caller through `src/rpc/_common.py::with_active_user` →
 `TokenValidationService.resolve_active_user` → `_resolve_bearer`, which JWT-decodes the bearer
-(`services/token_validation.py:99-102`). An `owt_sk_` string is not a JWT, so it 401s. That
+(`services/token_validation.py:99-102`). An `owt_sk_` string is not a JWT, so it would 401 (the
+gateway already refuses it with 403 `session_required`). That
 covers creating/updating/revoking keys, logout and logout-all, session list and revoke, and the
 `/api/auth/me` family (profile read/update, delete, password change) — a key can neither mint
 another key nor extend a session. Login and refresh never see a bearer at all: they take
 credentials or a refresh token from the request body.
+
+The same problem exists outside identity: a handler that authorizes by `user.id` (a workspace's
+owner, a team's captain, "my inbox") never consults `rbac_permissions`, so a key's scopes do not
+bound it. Such a route is marked `SessionOnly` in the gateway's route table, which refuses an API key
+with 403 `session_required` before the RPC. The worker needs no branch of its own. Adding a handler
+like that means setting the flag; see [`../gateway/README.md`](../gateway/README.md) § "Session-only
+routes".
 
 A third payload never rides a bearer at all: **`credential_type="discord"`**, the bot acting for
 the account that linked the Discord user who pressed a button on a notification card.

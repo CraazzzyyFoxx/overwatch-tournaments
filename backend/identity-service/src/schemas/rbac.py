@@ -116,10 +116,13 @@ class AuthUserLinkedPlayerRead(BaseModel):
 
 
 class AuthUserListRead(BaseModel):
-    """Schema for listing auth users with assigned roles."""
+    """Schema for listing auth users with assigned roles.
+
+    ``email``, ``first_name`` and ``last_name`` are null for a caller who reads accounts in one workspace only.
+    """
 
     id: int
-    email: str
+    email: str | None
     username: str
     first_name: str | None = None
     last_name: str | None = None
@@ -138,6 +141,7 @@ class AuthUserListRead(BaseModel):
 class AuthUserDetailRead(AuthUserListRead):
     """Schema for auth-user detail view with effective permissions."""
 
+    email: str
     effective_permissions: list[str] = Field(default_factory=list)
 
 

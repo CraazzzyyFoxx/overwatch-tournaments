@@ -83,7 +83,7 @@ export function lobbyViews(
 
   const lobbies = (detail ?? game).lobbies.map((lobby) => {
     const state =
-      lobby.state ?? (lobby.live_encounter_id != null ? "live" : lobby.balanced_at !== null ? "ready" : "idle");
+      "state" in lobby ? lobby.state : lobby.live_encounter_id != null ? "live" : lobby.balanced_at !== null ? "ready" : "idle";
     let seats: LobbyView["seats"] = null;
     if (all !== null && state === "idle") {
       const pinned = Math.min(all, queue.filter((player) => player.lobby_pin === lobby.lobby_index).length);

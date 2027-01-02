@@ -63,8 +63,10 @@ import {
 } from "./operation-steps";
 import {
   CUSTOM_PRESET,
+  EMPTY_SETTINGS,
   areBalancerConfigsEqual,
   findMatchingPreset,
+  receiveSavedConfig,
   resolveInitialBalancerConfig,
   sanitizeBalancerConfig
 } from "./balancer-config-helpers";
@@ -72,7 +74,8 @@ import {
   getCanRunBalance,
   getPresetOptions,
   replaceVariantPayload,
-  upsertSavedVariant,
+  isEditOfOlderSave,
+  receiveSavedVariant,
   buildBalancerPageCollections,
   poolMismatch
 } from "./balancer-page-selectors";
@@ -141,7 +144,6 @@ export function BalancerMainPageClient() {
   const sidebarRef = useRef<BalancingPoolSidebarHandle>(null);
   const isWideLayout = useIsWideBalancerLayout();
 
-  const [selectedPreset, setSelectedPreset] = useState("DEFAULT");
   const [jobState, dispatchJob] = useBalancerJob();
   const [variants, setVariants] = useState<BalanceVariant[]>([]);
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
@@ -170,10 +172,8 @@ export function BalancerMainPageClient() {
   const [jsonImportSummary, setJsonImportSummary] = useState<string | null>(null);
   const [jsonImportError, setJsonImportError] = useState<string | null>(null);
   const [lastJsonImportFile, setLastJsonImportFile] = useState<File | null>(null);
-  const [draftConfig, setDraftConfig] = useState<BalancerConfig>({});
-  const [savedTournamentConfig, setSavedTournamentConfig] = useState<BalancerConfig>({});
-  /** What "Cancel" in the settings goes back to: a preset picked in the header before opening them stays picked. */
-  const [configBeforeEdit, setConfigBeforeEdit] = useState<{ config: BalancerConfig; preset: string } | null>(null);
+  const [settings, setSettings] = useState(EMPTY_SETTINGS);
+  const { draft: draftConfig, saved: savedTournamentConfig, preset: selectedPreset } = settings;
   // Owner metadata supplies both roster shape and the player editor's grid pin.
   // Reuse the public shell's query and embedded version rather than refetching it.
   const tournamentQuery = useQuery({
@@ -267,8 +267,7 @@ export function BalancerMainPageClient() {
     setJsonImportSummary(null);
     setJsonImportError(null);
     setLastJsonImportFile(null);
-    setDraftConfig({});
-    setSavedTournamentConfig({});
+    setSettings(EMPTY_SETTINGS);
   }, [tournamentId, formationNodeId, poolPanelRef]);
 
   useEffect(() => {
@@ -277,12 +276,10 @@ export function BalancerMainPageClient() {
     }
 
     const nextConfig = resolveInitialBalancerConfig(balancerConfigQuery.data, tournamentConfigQuery.data?.config_json);
-    setDraftConfig(nextConfig);
-    setSavedTournamentConfig(nextConfig);
-    setSelectedPreset(
+    const nextPreset =
       findMatchingPreset(nextConfig, balancerConfigQuery.data.presets, balancerConfigQuery.data.defaults) ??
-        (tournamentConfigQuery.data ? CUSTOM_PRESET : "DEFAULT")
-    );
+      (tournamentConfigQuery.data ? CUSTOM_PRESET : "DEFAULT");
+    setSettings((current) => receiveSavedConfig(current, nextConfig, nextPreset));
   }, [balancerConfigQuery.data, tournamentConfigQuery.data]);
 
   useEffect(() => {
@@ -291,7 +288,7 @@ export function BalancerMainPageClient() {
     }
 
     const savedVariant = buildVariantFromSavedBalance(savedBalanceQuery.data);
-    setVariants((current) => upsertSavedVariant(current, savedVariant));
+    setVariants((current) => receiveSavedVariant(current, savedVariant));
     setActiveVariantId((current) => current ?? savedVariant.id);
   }, [savedBalanceQuery.data]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -420,8 +417,7 @@ export function BalancerMainPageClient() {
       return saved.config_json as BalancerConfig;
     },
     onSuccess: async (config) => {
-      setDraftConfig(config);
-      setSavedTournamentConfig(config);
+      setSettings((current) => ({ ...current, draft: config, saved: config }));
       await queryClient.invalidateQueries({
         queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId)
       });
@@ -459,7 +455,7 @@ export function BalancerMainPageClient() {
   const handleSelectPreset = useCallback(
     (preset: string) => {
       if (preset === CUSTOM_PRESET) {
-        setSelectedPreset(CUSTOM_PRESET);
+        setSettings((current) => ({ ...current, preset: CUSTOM_PRESET }));
         return;
       }
 
@@ -468,39 +464,37 @@ export function BalancerMainPageClient() {
         return;
       }
 
-      setSelectedPreset(preset);
-      setDraftConfig(sanitizeBalancerConfig(config));
+      setSettings((current) => ({ ...current, draft: sanitizeBalancerConfig(config), preset }));
     },
     [balancerConfigQuery.data]
   );
 
   const handleConfigChange = (patch: BalancerConfig) => {
     const nextConfig = sanitizeBalancerConfig({ ...draftConfig, ...patch });
-    setDraftConfig(nextConfig);
-    setSelectedPreset(
+    const preset =
       findMatchingPreset(nextConfig, balancerConfigQuery.data?.presets ?? {}, balancerConfigQuery.data?.defaults) ??
-        CUSTOM_PRESET
-    );
+      CUSTOM_PRESET;
+    setSettings((current) => ({ ...current, draft: nextConfig, preset }));
   };
 
   const openSettings = () => {
-    setConfigBeforeEdit({ config: draftConfig, preset: selectedPreset });
+    setSettings((current) => ({ ...current, beforeEdit: { config: current.draft, preset: current.preset } }));
     setIsConfigDrawerOpen(true);
   };
 
   const cancelSettings = () => {
-    if (configBeforeEdit) {
-      setDraftConfig(configBeforeEdit.config);
-      setSelectedPreset(configBeforeEdit.preset);
-    }
+    setSettings((current) =>
+      current.beforeEdit
+        ? { ...current, draft: current.beforeEdit.config, preset: current.beforeEdit.preset }
+        : current
+    );
     setIsConfigDrawerOpen(false);
   };
 
   const handleConfigSavedFromRun = useCallback(
     (config: BalancerConfig) => {
       const sanitized = sanitizeBalancerConfig(config);
-      setDraftConfig(sanitized);
-      setSavedTournamentConfig(sanitized);
+      setSettings((current) => ({ ...current, draft: sanitized, saved: sanitized }));
       void queryClient.invalidateQueries({
         queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId)
       });
@@ -510,8 +504,7 @@ export function BalancerMainPageClient() {
 
   const handleResetConfig = useCallback(() => {
     const nextConfig = balancerConfigQuery.data?.defaults ?? {};
-    setDraftConfig(sanitizeBalancerConfig(nextConfig));
-    setSelectedPreset("DEFAULT");
+    setSettings((current) => ({ ...current, draft: sanitizeBalancerConfig(nextConfig), preset: "DEFAULT" }));
   }, [balancerConfigQuery.data?.defaults]);
 
   const { registerLocalJob } = useBalancerRealtime({
@@ -842,6 +835,13 @@ export function BalancerMainPageClient() {
         />
       ) : null}
       <UnlinkedRegistrationsNotice count={countUnlinkedRegistrations(registrations)} />
+      {isEditOfOlderSave(activeVariant, savedBalanceQuery.data) ? (
+        <Alert tone="warning">
+          <AlertTriangle aria-hidden />
+          <AlertTitle>{t("newerSave.title")}</AlertTitle>
+          <AlertDescription>{t("newerSave.description")}</AlertDescription>
+        </Alert>
+      ) : null}
       {activeMismatch ? (
         <Alert tone="warning">
           <AlertTriangle aria-hidden />

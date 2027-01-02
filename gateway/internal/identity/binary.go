@@ -47,9 +47,8 @@ func NewBinary(h *Handler, resolver IdentityResolver) *Binary {
 
 // AvatarSet: POST /api/v1/auth/me/avatar. Multipart "file" -> base64 RPC body.
 func (b *Binary) AvatarSet(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	// Validate the token up front (not just its presence) so an invalid bearer is
@@ -102,9 +101,8 @@ func (b *Binary) AvatarSet(w http.ResponseWriter, r *http.Request) {
 
 // AvatarDelete: DELETE /api/v1/auth/me/avatar.
 func (b *Binary) AvatarDelete(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"access_token": token})

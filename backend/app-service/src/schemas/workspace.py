@@ -311,13 +311,14 @@ class WorkspaceOwnerRead(BaseModel):
 
     Deliberately NOT a field on ``WorkspaceRead``: that model is served
     anonymously (``GET /api/v1/workspaces/{id}``, and the list is publicly
-    cached at the edge), so an owner's username and email sit behind the same
+    cached at the edge), so who owns it sits behind the same
     ``workspace.update`` gate as the Discord role/channel reads -- for the same
     reason ``discord_guild_verified_by_auth_user_id`` was kept off the public
     model.
 
-    ``username``/``email`` are optional so a workspace whose owner row vanished
-    between the two reads still answers with the id it has, rather than 500.
+    ``username`` is optional so a workspace whose owner row vanished between
+    the two reads still answers with the id it has, rather than 500. ``email``
+    and the real name are null for anyone but a platform operator.
     """
 
     auth_user_id: int
@@ -369,6 +370,8 @@ class WorkspaceMemberRoleRead(BaseModel):
 
 
 class WorkspaceMemberRead(BaseRead):
+    """``email``, ``first_name`` and ``last_name`` are null for anyone but a platform operator (``auth_user.read``)."""
+
     workspace_id: int
     auth_user_id: int
     username: str | None = None

@@ -215,6 +215,7 @@ function TrialRoom({
     id: slot,
     slot,
     team_id: null,
+    team: null,
     seed: slot,
     placement: null,
     active: true,

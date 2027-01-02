@@ -40,6 +40,7 @@ from shared.models.registration.registration import Registration  # noqa: E402
 WORKSPACE_ID = 1
 REGISTRATION_ID = 55
 NODE_ID = 9
+CURRENT_FORM_VERSION_ID = 4
 
 #: Grants the "registration" gates the handlers check on workspace 1 (moved off
 #: the legacy blanket "team" resource these handlers used to share with the
@@ -224,6 +225,13 @@ class RegistrationAuditTests(IsolatedAsyncioTestCase):
         async def fake_rosters(*_args, **_kwargs):
             return {}
 
+        async def fake_form(_session, _tournament_id):
+            return SimpleNamespace(current_version_id=CURRENT_FORM_VERSION_ID)
+
+        def fake_serialize(registration, _entry, **kwargs):
+            # The one field of the answer these paths decide; the rest is the serializer's own.
+            return {"current_form_version_id": kwargs["current_form_version_id"]}
+
         with (
             patch.object(helpers.db, "async_session_maker", FakeSessionMaker(session)),
             patch.object(registration_admin.auth, "get_registration_workspace_id", fake_ws_id),
@@ -233,7 +241,8 @@ class RegistrationAuditTests(IsolatedAsyncioTestCase):
             patch.object(registration_admin.lifecycle.lifecycle_service, service_attr, fake_service),
             patch.object(registration_admin, "get_status_metas_map", fake_status_metas),
             patch.object(registration_admin, "emit_balancer_registrations_changed", fake_emit),
-            patch.object(registration_admin, "serialize_registration", lambda *a, **k: {}),
+            patch.object(registration_admin, "serialize_registration", fake_serialize),
+            patch.object(registration_admin.form_service, "get_form", fake_form),
             patch.object(registration_admin.roster_engine, "resolve", fake_rosters),
         ):
             envelope = await broker.handlers[subject](data, None)
@@ -281,6 +290,17 @@ class RegistrationAuditTests(IsolatedAsyncioTestCase):
         self.assertEqual("smurf suspected", row.after_json["admin_notes"])
         self.assertEqual(30, row.before_json["roles"][0]["rank_value"])
         self.assertEqual(42, row.after_json["roles"][0]["rank_value"])
+
+    async def test_an_edit_answers_against_the_current_form_version(self):
+        """Without it the answer would say "not stale", and the table would drop the warning it was showing."""
+        envelope, _, _ = await self._invoke(
+            "rpc.tournament.reg_update",
+            {"identity": IDENTITY, "id": REGISTRATION_ID, "payload": _update_payload()},
+            stored=_registration(),
+            service_attr="update_registration_profile",
+        )
+
+        self.assertEqual({"current_form_version_id": CURRENT_FORM_VERSION_ID}, envelope["data"])
 
     async def test_edit_that_changes_nothing_records_nothing(self):
         envelope, session, _ = await self._invoke(

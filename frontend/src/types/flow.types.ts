@@ -7,7 +7,7 @@ export type FlowRead = Schema<"tournament.FlowRead">;
 export type FlowNodeUpsert = Schema<"tournament.FlowNodeUpsert">;
 
 /** The stage a new `stage` node creates (`FlowNodeUpsert.stage`). */
-export type FlowStageCreate = NonNullable<FlowNodeUpsert["stage"]>;
+export type FlowStageCreate = Schema<"tournament.StageCreate">;
 
 /** The graph the admin screen reads: the flow plus the validator's issues, the port catalogue and the node config seeds. */
 export type AdminFlowRead = Schema<"tournament.AdminFlowRead">;
@@ -25,27 +25,22 @@ export type FlowParticipantRead = Schema<"tournament.FlowParticipantRead">;
 /** The config each node kind starts with. */
 export type FlowConfigDefaults = Schema<"tournament.FlowConfigDefaults">;
 
-/** A node's kind and its port unit as string literals (the generated fields are TS enums). */
-export type FlowNodeKind = `${Schema<"tournament.FlowNodeRead">["kind"]}`;
-export type FlowUnit = `${NonNullable<FlowPortRead["unit"]>}`;
+export type FlowNodeKind = FlowNodeRead["kind"];
+export type FlowUnit = NonNullable<FlowPortRead["unit"]>;
 
 /**
  * A partial graph edit for `PUT /admin/tournaments/{id}/flow`: node/edge upserts and deletes. A node upsert names its
  * `kind` and `name`; every other field (`ref`, `stage_id`, position) may be left out.
  */
-export type FlowChanges = Omit<Schema<"tournament.FlowChanges">, "nodes"> & {
-  nodes?: (Pick<FlowNodeUpsert, "kind" | "name"> & Partial<FlowNodeUpsert>)[];
-};
+export type FlowChanges = Schema<"tournament.FlowChanges">;
 
 export type FlowNodeRead = Schema<"tournament.FlowNodeRead">;
 
 /** Lifecycle status of a node; which values apply depends on its kind. */
-export type FlowNodeStatus = `${Schema<"tournament.FlowNodeStatus">}`;
+export type FlowNodeStatus = Schema<"tournament.FlowNodeStatus">;
 
 /** One phase window (`open`, `check_in`, `start`) of a node. */
-export type FlowNodeScheduleEntry = Omit<Schema<"tournament.FlowNodeScheduleEntry">, "phase"> & {
-  phase: `${Schema<"tournament.FlowNodeScheduleEntry">["phase"]}`;
-};
+export type FlowNodeScheduleEntry = Schema<"tournament.FlowNodeScheduleEntry">;
 
 /** A registration, formation, stage or leaderboard node as `TournamentRead.flow_nodes` carries it. */
 export type TournamentFlowNode = Schema<"tournament.TournamentFlowNodeRead">;

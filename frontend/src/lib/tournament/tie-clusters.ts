@@ -13,7 +13,7 @@
  * table's whole message namespace into every zone that renders a lobby.
  */
 export function straddlingTieGroups(
-  rows: ReadonlyArray<{ position: number; tie_group: number | null }>,
+  rows: ReadonlyArray<{ position: number; tie_group?: number | null }>,
   boundary: number
 ): Set<number> {
   const groups = new Set<number>();

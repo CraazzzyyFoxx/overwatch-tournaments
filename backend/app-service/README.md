@@ -38,7 +38,9 @@ layering every backend service follows.
 - **Tenancy** — workspaces, membership and roles, custom domains, and Discord guild claim. Granting
   the workspace `owner` role, or taking it from a member (role update or removal), takes `owner` in
   that workspace or a superuser on top of the `workspace_member.*` permission; otherwise 403 "Only a
-  workspace owner can grant or revoke the owner role". Ownership transfer keeps its own rule.
+  workspace owner can grant or revoke the owner role". Ownership transfer keeps its own rule. Nobody
+  grants a role carrying a permission they do not hold (`shared.rbac.bootstrap.ensure_can_grant`, the
+  rule identity applies to its role writes too); `player`, which every sign-up gets, is exempt.
 - **Notifications** — the inbox and announcements, the operator view of a workspace's
   notifications (without the `favorite.*` kinds, which would tell it who stars whom), the Discord
   DM switches per kind group (all on except `favorites`), and Discord delivery of notification rows
@@ -174,17 +176,21 @@ There are no per-service migrations. All models live in one SQLAlchemy metadata 
 - `achievements` — `override` and `evaluation_result`, only to repoint `workspace_member_id` during a
   merge ([achievements](../../docs/database_erd.md#achievements--achievements)).
 
-Profile merge also repoints `tournament.team.captain_id` and `stats.ingest_job.uploader_user_id`.
-Member-anchored tournament, registration and achievement references follow their resolved member.
+Profile merge also moves every other row that names the player or one of their members, in any schema: the lists
+`PLAYER_REFERENCES` and `MEMBER_REFERENCES` in `src/services/admin/user_merge.py` carry each column with its collision
+rule, and `tests/test_user_merge_coverage.py` fails for a foreign key that is in no list. Member-anchored tournament,
+registration and achievement references follow their resolved member. Both players in the lobbies of one running mix,
+in a stored lineup or a running draft, is a 409 `merge_mix_seat_conflict`. A table that goes with a deleted sign-in
+account needs a rule in `shared/repository/auth_merge.py`; the same test fails without one.
 Native `stats.match_player`, the observation lines and both actor/target identities in `stats.event` move via
 `StatsMatchRepository.merge_member_history`, within one workspace. Any same-match overlap is a
 409 `stats_member_history_conflict`, never a sum or deduplication. With no target membership, the
 source membership id is retained and its player identity changes; no member is fabricated.
-The original `UserMergeAudit` preview JSON retains complete global/member mappings and stable
-native statistics audit ids.
+The merge counts the observations in the source's matches before and after the move and rolls back on a difference; the
+`UserMergeAudit` preview JSON retains which member each of the source's became.
 
-User/workspace deletion captures native evidence, flushes the deletion and stages its audit in
-the same transaction. Played-member deletion remains refused. Match-log downloads resolve
+User/workspace deletion first locks the tournaments, encounters, games, ingest jobs, matches and members
+it is about to take (`shared/services/stats_owner_delete.py`). Played-member deletion remains refused. Match-log downloads resolve
 `StatsMatch` → `IngestJob.raw_ref` and game → encounter tournament, authorize visibility before
 fetching that actual S3 key, and use the filename only for display.
 

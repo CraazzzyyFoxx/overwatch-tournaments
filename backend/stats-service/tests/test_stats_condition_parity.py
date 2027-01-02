@@ -494,14 +494,12 @@ def test_overwatch_conditions_ignore_same_code_native_lol_rows(stats_parity_data
     asyncio.run(compare())
 
 
-def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_parity_database):
-    """A real runner/import/seed/reset lifecycle records every reference change."""
+def test_rule_results_and_overrides_are_atomic_and_idempotent(stats_parity_database):
+    """A real runner/import/seed/reset lifecycle over one rule's results and overrides."""
     from dataclasses import replace
     from unittest.mock import AsyncMock, patch
 
-    from shared.models.platform.audit import AuditLog
     from shared.repository.support import AchievementEvaluationResultRepository, AchievementRuleRepository
-    from shared.services.stats_evidence import validate_transition
     from src.services.achievement.engine.seeder import AchievementSeederService
     from src.services.achievement.import_export import PortableAchievementRule, import_portable_rules
 
@@ -511,7 +509,6 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
         engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
         try:
             async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-                initial_audit = await session.scalar(sa.select(sa.func.max(AuditLog.id))) or 0
                 service = AchievementRuleService()
                 rule = await service.create_rule(
                     session,
@@ -563,13 +560,6 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
                 assert all("winner_score" in row.evidence_json for row in stored)
                 result_ids = {row.id for row in stored}
                 run_id = run.id
-                audited_before_repeat = await session.scalar(
-                    sa.select(sa.func.count())
-                    .select_from(AuditLog)
-                    .where(
-                        AuditLog.action == "stats.reference_update",
-                    )
-                )
                 repeat = await runner.run_evaluation(
                     session,
                     ids["workspace"],
@@ -579,33 +569,13 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
                     changed_tables=["tournament.encounter"],
                 )
                 assert (repeat.results_created, repeat.results_removed) == (0, 0)
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(AuditLog)
-                        .where(
-                            AuditLog.action == "stats.reference_update",
-                        )
-                    )
-                    == audited_before_repeat
-                )
 
-                # A repository update and its evidence must roll back together.
+                # A repository update rolls back with its transaction.
                 original_dependencies = list(rule.depends_on)
                 await AchievementRuleRepository().update_fields(session, rule, {"depends_on": ["stats.event"]})
                 await session.rollback()
                 await session.refresh(rule)
                 assert rule.depends_on == original_dependencies
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(AuditLog)
-                        .where(
-                            AuditLog.action == "stats.reference_update",
-                        )
-                    )
-                    == audited_before_repeat
-                )
 
                 workspace = await session.get(models.Workspace, ids["workspace"])
                 source_workspace = await session.get(models.Workspace, ids["workspace_other"])
@@ -672,8 +642,7 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
                     ),
                 )
                 override_id = override.id
-                # More than one evidence chunk, including duplicates within and
-                # across chunks: PostgreSQL's functional conflict index is the oracle.
+                # Duplicates within one call and across calls: PostgreSQL's functional conflict index is the oracle.
                 values = [
                     {
                         "achievement_rule_id": rule.id,
@@ -715,24 +684,7 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
                 seeder = AchievementSeederService()
                 seeded, _ = await seeder.seed_workspace(session, ids["workspace"], discipline="overwatch")
                 assert seeded > 0
-                seeded_audit_count = await session.scalar(
-                    sa.select(sa.func.count())
-                    .select_from(AuditLog)
-                    .where(
-                        AuditLog.action == "stats.reference_update",
-                    )
-                )
                 assert (await seeder.seed_workspace(session, ids["workspace"], discipline="overwatch"))[0] == seeded
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(AuditLog)
-                        .where(
-                            AuditLog.action == "stats.reference_update",
-                        )
-                    )
-                    == seeded_audit_count
-                )
                 seeded_rule_id = await session.scalar(
                     sa.select(AchievementRule.id)
                     .where(
@@ -756,37 +708,6 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
                 )
                 assert cleared >= 1
                 assert reset_run.status == "done", reset_run.error_message
-
-                audits = list(
-                    await session.scalars(
-                        sa.select(AuditLog)
-                        .where(
-                            AuditLog.id > initial_audit,
-                            AuditLog.action == "stats.reference_update",
-                        )
-                        .order_by(AuditLog.id)
-                    )
-                )
-                transitions = set()
-                for audit in audits:
-                    before = audit.before_json["stats_evidence"]["states"]
-                    after = audit.after_json["stats_evidence"]["states"]
-                    assert 1 <= len(before) <= 100
-                    assert validate_transition(
-                        "stats.reference_update",
-                        before,
-                        after,
-                        before_values=audit.before_json["stats_values"],
-                        after_values=audit.after_json["stats_values"],
-                    )
-                    for old, new in zip(before, after, strict=True):
-                        transitions.add(
-                            (old["owner_kind"], tuple(old["owner_key"]), old["owner_exists"], new["owner_exists"])
-                        )
-                for kind, row_ids in (("rule", {rule_id}), ("override", {override_id}), ("evaluation", result_ids)):
-                    for row_id in row_ids:
-                        assert (kind, (row_id,), False, True) in transitions
-                        assert (kind, (row_id,), True, False) in transitions
         finally:
             await engine.dispose()
 
@@ -795,7 +716,6 @@ def test_native_reference_mutations_are_atomic_bounded_and_idempotent(stats_pari
 
 def test_native_diff_resolves_global_identity_to_one_scoped_member(stats_parity_database):
     """Real PostgreSQL replaces the former compiled-SQL/fake-session tests."""
-    from shared.models.platform.audit import AuditLog
     from src.services.achievement.engine.differ import diff_and_apply
 
     url, ids = stats_parity_database
@@ -834,13 +754,6 @@ def test_native_diff_resolves_global_identity_to_one_scoped_member(stats_parity_
                     (ids["player_no_member"], ids["tournament_hidden"]),
                     (ids["player"], ids["tournament"]),
                 }
-                member_audits = await session.scalar(
-                    sa.select(sa.func.count())
-                    .select_from(AuditLog)
-                    .where(
-                        AuditLog.action == "stats.member_create",
-                    )
-                )
                 first = await diff_and_apply(session, rule, results, run.id)
                 await session.commit()
                 assert len(first.to_insert) == 3 and not first.to_delete
@@ -877,16 +790,6 @@ def test_native_diff_resolves_global_identity_to_one_scoped_member(stats_parity_
                             AchievementEvaluationResult.achievement_rule_id == rule.id,
                         )
                     )
-                )
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(AuditLog)
-                        .where(
-                            AuditLog.action == "stats.member_create",
-                        )
-                    )
-                    == member_audits + 1
                 )
         finally:
             await engine.dispose()

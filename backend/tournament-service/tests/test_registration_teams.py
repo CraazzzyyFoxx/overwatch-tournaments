@@ -299,6 +299,7 @@ class OrganizerRejectionTests(TestCase):
         team = models.RegistrationTeam(
             id=1,
             tournament_id=2,
+            registration_node_id=3,
             name="Roster",
             status=teams.TEAM_REJECTED,
             rejection_reason="Duplicate roster",

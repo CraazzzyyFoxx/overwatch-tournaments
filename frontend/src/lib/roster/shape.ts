@@ -28,7 +28,7 @@ export type RosterSlotMap = Partial<Record<SlotCode, number>>;
  * `draft_rounds` and `has_role_slots` from here, never recompute them.
  */
 export interface RosterShape {
-  dimension: string | null;
+  dimension?: string | null;
   /** Normalized: no zero counts, canonical order. */
   slots: RosterSlotMap;
   team_size: number;
@@ -37,7 +37,7 @@ export interface RosterShape {
   has_role_slots: boolean;
   draft_rounds: number;
   /** The owner copy, workspace template, or module preset. */
-  source: "tournament" | "custom_game" | "workspace" | "preset" | null;
+  source?: "tournament" | "custom_game" | "workspace" | "preset" | null;
 }
 
 /** Present codes in the server's (canonical) order. Absent (and zeroed) codes are dropped. */

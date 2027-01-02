@@ -19,8 +19,7 @@ import { DiscordChannelSelect } from "@/components/discord/DiscordChannelSelect"
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
 import notificationService from "@/services/notification.service";
 import type {
-  NotificationWorkspaceConfig,
-  NotificationWorkspaceConfigUpdate
+  NotificationWorkspaceConfig
 } from "@/types/notification.types";
 import type { Workspace } from "@/types/workspace.types";
 import { announcementFailure } from "./errors";
@@ -46,7 +45,10 @@ const KIND_MESSAGE_KEYS: Record<
   "tournament.finished": "tournamentFinished"
 };
 
-type AnnouncementFields = Required<NotificationWorkspaceConfigUpdate>;
+type AnnouncementFields = Pick<
+  NotificationWorkspaceConfig,
+  "discord_channel_id" | "discord_channels" | "locale" | "broadcast_kinds"
+>;
 
 /** The fields that differ from the stored config; their count is the save bar's summary. */
 function announcementDiff(

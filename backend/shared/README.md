@@ -78,7 +78,7 @@ System overview (processes, RabbitMQ, gateway, deployment):
 | `quota/` | The one quota gate: policy resolution over the `quota` schema (plans, per-operation cost, the two override tables), the Redis counters and lease sets behind `charge`/`lease`/`release`, and the admin writes those tables take. A service calls it; it owns every number | Deciding *which* operations cost something — that is a `charge()` line at the call site, plus a `quota.operation` row |
 | `rbac/` | The grant-only `PERMISSION_CATALOG`, workspace system roles, scope normalization and legacy aliases, and the bootstrap that reconciles them plus the `user_permission_deny` overlay | Per-route authorization decisions; those are `rpc/` gates |
 | `tenancy/` | Host → workspace hostname rules: the platform zone, reserved subdomains, label validation, custom-domain normalization | The workspace lookup queries (those are `rbac/workspace_lookup.py` and `services/workspace_scope.py`) |
-| `observability/` | Loguru setup, correlation ids, OTel tracing and SQLAlchemy instrumentation, Sentry, dependency health checks, worker metrics (`start_worker_metrics_server`), and `make_rabbit_broker` — which always prepends `DeadlineDropMiddleware` to a broker's middleware stack | Business metrics; those are counters next to the code that moves them |
+| `observability/` | Loguru setup, correlation ids, OTel tracing and SQLAlchemy instrumentation, Sentry, dependency health checks, worker metrics (`start_worker_metrics_server`, which also exports the process's event-loop lag and DB pools), and `make_rabbit_broker` — which always prepends `DeadlineDropMiddleware` to a broker's middleware stack | Business metrics; those are counters next to the code that moves them |
 | `clients/` | External-API clients with two or more consumers: `ChallongeClient`, `S3Client`, `ResilientHttpClient`, `CircuitBreaker` | Constructing them from settings — that is one line in the service's `src/clients/<name>.py` |
 | `balancer/` | The `BalancerAlgorithm` protocol and its IO types (`PlayerInput`, `RoleMask`, `BalanceOutput`, …), so a caller can depend on a balancer without importing one | Any concrete balancing algorithm |
 | `testing/` | pytest scaffolding every service's `conftest.py` imports: dotenv load (local `.env` then committed `testing/test.env`) so `Settings()` constructs, cashews backend setup, a real-Postgres session that probes with a 2s timeout (or starts `docker-compose.test.yml` on the dummy DSN), skips cleanly when none answers, fails when the migrations do not apply, and refuses production databases, factories, SQLite dialect shims | Service-specific fixtures |
@@ -142,8 +142,8 @@ The domain packages are exactly the sections of
 
 Migrations live only in `backend/migrations/` (config: `backend/alembic.ini`); its `env.py` imports
 `shared.core.db` and `shared.models` and diffs against that same metadata. Baseline revision is
-`initial_v6` — see [`../migrations/README`](../migrations/README) for the fresh-database vs.
-already-migrated procedure.
+`tournews01` — see [`../migrations/README`](../migrations/README) for what to do with a database older
+than it.
 
 **What one metadata buys.** A single migration ordering for the whole platform, so no service can
 half-apply another's schema change. Relationships and joins that span domains, because every mapper

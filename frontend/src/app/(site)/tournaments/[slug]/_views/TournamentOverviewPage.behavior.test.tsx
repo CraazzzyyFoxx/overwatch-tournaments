@@ -228,8 +228,8 @@ function makeTournament(status: TournamentStatus, overrides: Partial<Tournament>
     workspace_id: WORKSPACE_ID,
     name: "Anak Cup",
     slug: SLUG,
-    start_date: new Date("2024-08-12T10:00:00Z"),
-    end_date: new Date("2024-08-13T22:00:00Z"),
+    start_date: "2024-08-12T10:00:00Z",
+    end_date: "2024-08-13T22:00:00Z",
     description: "Players may swap roles between matches.",
     challonge_id: null,
     challonge_slug: null,
@@ -326,8 +326,6 @@ function makeEncounter(
 ): Encounter {
   return {
     id,
-    created_at: new Date("2024-08-12T12:00:00Z"),
-    updated_at: null,
     name: `M${id}`,
     slot_count: 2,
     round,

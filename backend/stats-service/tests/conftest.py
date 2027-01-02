@@ -25,7 +25,7 @@ from shared.testing import apply_test_env_defaults
 apply_test_env_defaults()
 
 import pytest  # noqa: E402
-from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy import create_engine, true  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
 from shared.testing import (  # noqa: E402,F401
@@ -53,6 +53,17 @@ configure_test_cache()
 def pytest_configure(config: pytest.Config) -> None:
     # Same marker app-service's pytest.ini declares; the moved /users/* read tests carry it.
     config.addinivalue_line("markers", "validation: validates request payload/query constraints without DB data")
+
+
+@pytest.fixture
+def frozen_history_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Player history as the frozen golden has it: its readers counted the parity seed's hidden tournament. That one
+    predicate is off; ``test_hidden_community_profiles_db`` proves it."""
+    from shared.services import achievement_effective
+    from shared.services.tournament import visibility
+
+    for module in (visibility, achievement_effective):
+        monkeypatch.setattr(module, "outside_hidden_tournaments", lambda _column: true())
 
 
 #: A smoke read of a populated developer database: it names real players, tournaments and achievements (user 599,

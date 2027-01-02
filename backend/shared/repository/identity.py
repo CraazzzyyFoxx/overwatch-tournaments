@@ -1112,31 +1112,6 @@ class OAuthConnectionRepository(BaseRepository[models.OAuthConnection]):
         result = await session.execute(query)
         return result.rowcount or 0
 
-    async def auth_user_ids_for_handles(
-        self,
-        session: AsyncSession,
-        handles: Sequence[tuple[str, str]],
-    ) -> set[int]:
-        """Auth users reachable from ``(provider, lowercased username)`` pairs.
-
-        One statement for the whole candidate set: the caller only needs to know
-        whether the pairs converge on exactly one auth user, and probing them one
-        by one made that a query per social account.
-        """
-        if not handles:
-            return set()
-        conditions = [
-            sa.and_(
-                models.OAuthConnection.provider == provider,
-                sa.func.lower(models.OAuthConnection.username) == username,
-            )
-            for provider, username in handles
-        ]
-        result = await session.execute(
-            sa.select(models.OAuthConnection.auth_user_id).distinct().where(sa.or_(*conditions))
-        )
-        return {row for row in result.scalars().all() if row is not None}
-
     async def list_admin(
         self,
         session: AsyncSession,

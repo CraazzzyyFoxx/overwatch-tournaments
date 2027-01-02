@@ -158,8 +158,6 @@ function team(
   const roles = ["Tank", "Damage", "Damage", "Support", "Support"];
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     name,
     image_url: null,
     avg_sr: avgSr,
@@ -219,8 +217,6 @@ function encounter(id: number, one: Team, two: Team, scores: [number, number]): 
   });
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     name: `E${id}`,
     slot_count: 2,
     round: 1,

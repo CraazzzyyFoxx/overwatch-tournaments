@@ -1,15 +1,25 @@
 import asyncio
 import sys
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from shared import models  # noqa: E402
 from shared.models.identity.user import User  # noqa: E402
+from shared.testing import real_db_sessionmaker  # noqa: E402
 from src import schemas  # noqa: E402
 from src.services.oauth_accounts import OAuthAccountService, oauth_accounts  # noqa: E402
+from src.services.players import players  # noqa: E402
+from tests._fakes import make_oauth_info  # noqa: E402
 
 
 class _FakeScalarsResult:
@@ -172,7 +182,6 @@ def test_find_or_create_oauth_user_reuses_existing_user_by_provider_user_id() ->
             [player],
             # _find_auth_user_for_player: player.auth_user_id set → AuthUser lookup
             [existing_user],
-            # matched_player.auth_user_id already == auth_user.id → no backfill query
             # _attach_verified_social_account: subject miss then fallback miss → no-op
             [],  # subject match → none
             [],  # players.user.auth_user_id fallback → none
@@ -207,7 +216,7 @@ def test_find_or_create_oauth_user_reuses_existing_user_by_provider_user_id() ->
 
 
 # ---------------------------------------------------------------------------
-# _link_player_if_unowned: the shared guard behind both OAuth link sites.
+# _link_player_if_unowned: the guard behind the OAuth signup link.
 # ---------------------------------------------------------------------------
 
 
@@ -312,48 +321,101 @@ def test_find_or_create_oauth_user_provisions_own_player_when_matched_player_is_
     assert provisioned_players[0] is not foreign_player
 
 
-def test_find_or_create_oauth_user_never_overwrites_conflicting_player_link() -> None:
-    """A race condition: between ``_find_existing_auth_user`` resolving its
-    (auth_user, matched_player) pair and the backfill running, the player got
-    linked to a *different* auth user (e.g. a concurrent request). The backfill
-    must detect the mismatch and leave the existing link untouched rather than
-    overwrite it — no flush attempted for the (non-)update."""
-    existing_user = SimpleNamespace(id=31, email="conflict@local", username="conflict-user")
-    other_owner_id = 777
-    # Simulates the player having been linked to `other_owner_id` concurrently,
-    # after _find_existing_auth_user already decided to pair it with existing_user.
-    player = SimpleNamespace(id=310, auth_user_id=other_owner_id)
-    session = _FakeSession(
-        [
-            [],  # OAuthConnection lookup → none
-            # _attach_verified_social_account: no player found by provider record → no-op
-            [],  # subject match
-            [],  # players.user.auth_user_id lookup for auth_user → none
-        ]
-    )
-    oauth_info = schemas.OAuthUserInfo(
-        provider=schemas.OAuthProvider.BATTLENET,
-        provider_user_id="bnet-conflict",
-        email=None,
-        username="Conflict#1234",
-        display_name="Conflict#1234",
-        raw_data={"battletag": "Conflict#1234"},
+# ---------------------------------------------------------------------------
+# A player with no account behind it, on real Postgres.
+# ---------------------------------------------------------------------------
+
+
+def _handle(player: User, provider: str, username: str, subject: str | None = None) -> models.SocialAccount:
+    return models.SocialAccount(
+        user_id=player.id,
+        provider=provider,
+        username=username,
+        username_normalized=username.casefold(),
+        is_verified=subject is not None,
+        provider_user_id=subject,
     )
 
-    async def _fake_find_existing(_self, _session, _oauth_info):
-        return existing_user, player
 
-    with patch.object(OAuthAccountService, "_find_existing_auth_user", _fake_find_existing):
-        auth_user = asyncio.run(
-            oauth_accounts.find_or_create_user(
-                session,
-                oauth_info,
-                {"access_token": "access-token", "expires_in": 3600},
+def _twitch(tag: str, username: str) -> schemas.OAuthUserInfo:
+    return make_oauth_info(
+        provider="twitch", provider_user_id=f"tw-{tag}", username=username, display_name=username, email=None
+    )
+
+
+@asynccontextmanager
+async def _people(tag: str) -> AsyncIterator[AsyncSession]:
+    """A session of its own for one test; everyone it made, whose names all carry ``tag``, is deleted afterwards."""
+    async with real_db_sessionmaker() as maker, maker() as session:
+        try:
+            yield session
+        finally:
+            await session.rollback()
+            await session.execute(sa.delete(User).where(User.name.contains(tag)))
+            await session.execute(sa.delete(models.AuthUser).where(models.AuthUser.username.contains(tag)))
+            await session.commit()
+
+
+async def _account(session, tag: str) -> models.AuthUser:
+    account = models.AuthUser(email=f"{tag}@example.test", username=tag, hashed_password="x")
+    session.add(account)
+    await session.flush()
+    return account
+
+
+def test_a_sign_in_never_lands_on_the_account_behind_a_handle_typed_into_the_profile() -> None:
+    """The profile's other handles are unproven text: one of them naming a stranger's Discord opens nothing of theirs."""
+    tag = uuid.uuid4().hex[:10]
+
+    async def _run():
+        async with _people(tag) as session:
+            stranger = await _account(session, f"stranger-{tag}")
+            player = User(name=f"player-{tag}")
+            session.add(player)
+            await session.flush()
+            session.add_all(
+                [
+                    models.OAuthConnection(
+                        auth_user_id=stranger.id, provider="discord", provider_user_id=f"d-{tag}", username=f"d_{tag}"
+                    ),
+                    _handle(player, "discord", f"d_{tag}"),
+                    _handle(player, "twitch", f"t_{tag}", f"tw-{tag}"),
+                ]
             )
-        )
+            await session.flush()
 
-    assert auth_user is existing_user
-    # The player's link must remain pointed at its original (different) owner —
-    # never silently reassigned to existing_user.
-    assert player.auth_user_id == other_owner_id
-    assert session.flush_calls == 1  # the new connection's insert only: no backfill
+            account = await oauth_accounts.find_or_create_user(
+                session, _twitch(tag, f"t_{tag}"), {"access_token": "access"}
+            )
+            owner_id = await session.scalar(sa.select(User.auth_user_id).where(User.id == player.id))
+            return account.id, stranger.id, owner_id
+
+    account_id, stranger_id, owner_id = asyncio.run(_run())
+    assert account_id != stranger_id
+    assert owner_id == account_id  # the player this sign-in proved is theirs
+
+
+def test_an_unlinked_player_is_not_found_again_by_the_proof_it_used_to_carry() -> None:
+    tag = uuid.uuid4().hex[:10]
+
+    async def _run():
+        async with _people(tag) as session:
+            owner = await _account(session, f"owner-{tag}")
+            player = User(name=f"player-{tag}", auth_user_id=owner.id)
+            session.add(player)
+            await session.flush()
+            session.add(_handle(player, "twitch", f"t_{tag}", f"tw-{tag}"))
+            await session.flush()
+            await players.unlink(session, owner, player.id)
+
+            # Same Twitch account, renamed since: only the old proof could still name that player.
+            account = await oauth_accounts.find_or_create_user(
+                session, _twitch(tag, f"renamed_{tag}"), {"access_token": "access"}
+            )
+            owner_id = await session.scalar(sa.select(User.auth_user_id).where(User.id == player.id))
+            own_id = await session.scalar(sa.select(User.id).where(User.auth_user_id == account.id))
+            return owner_id, own_id, player.id
+
+    owner_id, own_id, player_id = asyncio.run(_run())
+    assert owner_id is None
+    assert own_id not in (None, player_id)

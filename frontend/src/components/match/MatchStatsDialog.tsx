@@ -23,7 +23,8 @@ import { encounterSeatScore, observedScore, scoreLine } from "@/lib/encounter/de
 import { duelSeats, duelWinner, seatsBySlot, seatTeam, type Duel, type DuelSlot } from "@/lib/encounter/seats";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { formatLength } from "@/lib/format";
-import type { EncounterGameWithMap, Match } from "@/types/encounter.types";
+import type { Match } from "@/types/encounter.types";
+import type { EncounterGame } from "@/types/tournament.types";
 
 /** What one map of the series already knows: enough to draw the dialog's chrome before its statistics land. */
 export interface MatchStatsSeriesEntry {
@@ -31,7 +32,7 @@ export interface MatchStatsSeriesEntry {
   index: number | null;
   matchId: number;
   summary: Match;
-  game: EncounterGameWithMap | null;
+  game: EncounterGame | null;
   /** The parsed log's score, in seat order. */
   score: Duel<number> | null;
 }
@@ -198,7 +199,7 @@ export default function MatchStatsDialog({
   summary?: Match | null;
   names?: Duel<string>;
   score?: Duel<number> | null;
-  game?: EncounterGameWithMap | null;
+  game?: EncounterGame | null;
   series?: MatchStatsSeriesEntry[];
   lobby?: boolean;
   showMatchLink?: boolean;

@@ -171,17 +171,23 @@ func (a *Authenticator) Verify(token string) *User {
 	return &User{ID: id, ExpiresAt: exp.Time, Token: token}
 }
 
+// BearerToken returns the credential of an "Authorization: Bearer <x>" header, or
+// "". It is the only credential a REST route reads: a cookie behind a mutating
+// route would be a CSRF surface.
+func BearerToken(r *http.Request) string {
+	scheme, creds, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	if found && strings.EqualFold(scheme, "bearer") {
+		return strings.TrimSpace(creds)
+	}
+	return ""
+}
+
 // TokenFromRequest returns the request's credential: the Authorization bearer,
 // else the access-token cookie. Never the query string — a credential in a URL
 // lands in every proxy access log and in browser history.
 func TokenFromRequest(r *http.Request) string {
-	if h := r.Header.Get("Authorization"); h != "" {
-		scheme, creds, found := strings.Cut(h, " ")
-		if found && strings.EqualFold(scheme, "bearer") {
-			if c := strings.TrimSpace(creds); c != "" {
-				return c
-			}
-		}
+	if t := BearerToken(r); t != "" {
+		return t
 	}
 
 	for _, name := range []string{CookieName, LegacyCookieName} {

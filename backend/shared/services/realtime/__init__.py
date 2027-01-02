@@ -5,6 +5,7 @@ from shared.services.realtime.emit import (
     DomainEvent,
     configure_realtime,
     emit,
+    emit_visibility_changed,
     enqueue_invalidation_outbox,
 )
 from shared.services.realtime.resources import (
@@ -25,6 +26,7 @@ __all__ = (
     "ScopeKind",
     "configure_realtime",
     "emit",
+    "emit_visibility_changed",
     "enqueue_invalidation_outbox",
     "load_manifest",
     "resource_generation",

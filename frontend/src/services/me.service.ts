@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/fetch";
-import type { MinimizedUser, User } from "@/types/user.types";
+import type { FavoritePlayer, User } from "@/types/user.types";
 
 /** Self-service account management for the current user (own player's social
  *  identities + own avatar). Adding social accounts is OAuth-only (start the
@@ -96,7 +96,7 @@ const meService = {
 
   /** The current account's bookmarked players (auth-account scoped, not tied
    *  to the caller's own linked player). Newest-favorited first. */
-  async getFavoritePlayers(): Promise<MinimizedUser[]> {
+  async getFavoritePlayers(): Promise<FavoritePlayer[]> {
     const res = await apiFetch("/api/v1/me/favorite-players");
     return res.json();
   },

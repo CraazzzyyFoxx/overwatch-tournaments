@@ -154,9 +154,7 @@ export function EncounterEditDialog({
     encounter.result_version,
     encounter.status ?? "open",
     encounter.closeness ?? "none",
-    encounter.scheduled_at instanceof Date
-      ? encounter.scheduled_at.toISOString()
-      : (encounter.scheduled_at ?? "none")
+    encounter.scheduled_at ?? "none"
   ].join(":");
 
   const writing = useIsMutating({ mutationKey: writeKey(encounter.id) }) > 0;

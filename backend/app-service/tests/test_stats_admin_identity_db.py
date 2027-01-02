@@ -6,19 +6,17 @@ import asyncio
 import base64
 import copy
 import hashlib
-import tracemalloc
 from importlib import import_module
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.repository.stats import StatsMatchRepository
-from shared.services.stats_evidence import EvidenceError, capture_stats_evidence, owner_scopes
 from shared.testing import configure_test_cache
 from shared.testing.db import create_test_async_engine, ensure_test_postgres
 from shared.testing.facts import put_facts
@@ -94,35 +92,11 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
         await self.session.flush()
         return job
 
-    async def _evidence(self, audit_id):
+    async def _members(self, audit_id):
         merge = await self.session.get(models.UserMergeAudit, audit_id)
-        original = merge.preview_snapshot_json["stats_evidence"]
-        self.assertEqual(self.source_id, original["source_user_id"])
-        self.assertEqual(self.target_id, original["target_user_id"])
         self.assertIsNone(merge.source_user_id)
-        audits = (
-            await self.session.scalars(
-                sa.select(models.AuditLog)
-                .where(
-                    models.AuditLog.id.in_(original["audit_ids"]),
-                )
-                .order_by(models.AuditLog.id)
-            )
-        ).all()
-        self.assertEqual(len(original["audit_ids"]), len(audits))
-        for audit in audits:
-            states = audit.before_json["stats_evidence"]["states"]
-            self.assertLessEqual(len({(s["owner_kind"], tuple(s["owner_key"])) for s in states}), 100)
-            mapping = audit.before_json["stats_evidence"]["identity_map"]
-            self.assertLessEqual(len(mapping), 100)
-            member_owners = {state["owner_key"][0] for state in states if state["owner_kind"] == "member"}
-            if member_owners:
-                self.assertEqual(
-                    member_owners, {entry[key] for entry in mapping for key in ("source_member_id", "target_member_id")}
-                )
-            if all(state["owner_kind"] == "job" for state in states):
-                self.assertEqual([{"source_user_id": self.source_id, "target_user_id": self.target_id}], mapping)
-        return original, audits
+        self.assertEqual(self.source_id, merge.preview_snapshot_json["source"]["id"])
+        return merge.preview_snapshot_json["members"]
 
     async def test_overlap_preview_and_execute_refuse_without_mutation(self):
         target_id = self.seed["users"][1].id
@@ -193,20 +167,15 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
                 )
             ),
         )
-        original, audits = await self._evidence(result.audit_id)
-        self.assertTrue(audits)
         self.assertEqual(
             [
                 {
                     "workspace_id": self.seed["workspace"].id,
                     "source_member_id": self.source_member_id,
                     "target_member_id": self.source_member_id,
-                    "mode": "move",
-                    "source_user_id": self.source_id,
-                    "target_user_id": self.target_id,
                 }
             ],
-            original["identity_map"],
+            await self._members(result.audit_id),
         )
         self.assertEqual(
             (1, 1, 1, 1),
@@ -230,41 +199,6 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             name, await self.session.scalar(sa.select(models.User.name).where(models.User.id == self.target_id))
         )
-
-    async def test_a_capture_reads_a_large_match_in_batches_and_closes_its_cursors(self):
-        # Production's driver: psycopg, which the other tests use, closes a server-side cursor by itself.
-        engine = create_async_engine(self.engine.url.set(drivername="postgresql+asyncpg"))
-        try:
-            async with AsyncSession(engine) as session:
-                seed = await seed_native_stats(session, f"large-{uuid4().hex[:12]}")
-                match_id = seed["match"].id
-                await session.execute(
-                    sa.text(
-                        "INSERT INTO stats.event (match_id, segment, t, type_id, data) "
-                        "SELECT e.match_id, e.segment, n, e.type_id, jsonb_build_object('text', repeat('x', 4000)) "
-                        "FROM (SELECT * FROM stats.event WHERE match_id = :match_id LIMIT 1) e, "
-                        "generate_series(1, 6000) n"
-                    ),
-                    {"match_id": match_id},
-                )
-                tracemalloc.start()
-                try:
-                    states = await capture_stats_evidence(session, scopes=owner_scopes("match", (match_id,)))
-                    _, peak = tracemalloc.get_traced_memory()
-                finally:
-                    tracemalloc.stop()
-                # A refused owner closes its cursor too: the caller may go on in the same transaction.
-                await session.execute(
-                    sa.text("UPDATE stats.match SET duration_s = 'NaN' WHERE id = :match_id"), {"match_id": match_id}
-                )
-                with self.assertRaisesRegex(EvidenceError, "non-finite"):
-                    await capture_stats_evidence(session, scopes=owner_scopes("match", (match_id,)))
-                left = await session.scalar(sa.text("SELECT count(*) FROM pg_cursors WHERE name <> ''"))
-        finally:
-            await engine.dispose()
-        self.assertGreater(max(state["row_count"] for state in states), 6000)
-        self.assertLess(peak, 12 * 1024 * 1024, "all 24 MB of the match's events were held at once")
-        self.assertEqual(0, left)
 
     async def test_preview_counts_every_observed_stat_and_no_gap(self):
         fact = self.seed["observations"]["facts"][0]
@@ -346,31 +280,80 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
                 )
             )
         )
-        original, _ = await self._evidence(result.audit_id)
-        self.assertEqual("retain", original["identity_map"][0]["mode"])
-        self.assertEqual(target_member_id, original["identity_map"][0]["target_member_id"])
+        self.assertEqual(
+            [
+                {
+                    "workspace_id": self.seed["workspace"].id,
+                    "source_member_id": self.source_member_id,
+                    "target_member_id": target_member_id,
+                }
+            ],
+            await self._members(result.audit_id),
+        )
         await self.session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
 
-    async def test_uploader_only_merge_has_global_pair_and_bounded_job_chunks(self):
+    async def test_a_merge_that_loses_an_observation_rolls_back(self):
+        """The repoint is trusted only after the same matches, lines and events are counted on the survivor."""
+        member = models.WorkspaceMember(workspace_id=self.seed["workspace"].id, player_id=self.target_id)
+        self.session.add(member)
+        await self.session.commit()
+        _, request = await self._request()
+        repoint = StatsMatchRepository.merge_member_history
+
+        async def lossy(repository, session, **members):
+            moved = await repoint(repository, session, **members)
+            await session.execute(
+                sa.delete(models.StatsEvent).where(models.StatsEvent.match_id == self.seed["match"].id)
+            )
+            return moved
+
+        match_id = self.seed["match"].id
+        with (
+            patch.object(StatsMatchRepository, "merge_member_history", lossy),
+            self.assertRaisesRegex(RuntimeError, "changed the observed statistics"),
+        ):
+            await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+        self.assertIsNotNone(await self.session.get(models.User, self.source_id))
+        self.assertTrue(
+            await self.session.scalar(
+                sa.select(sa.func.count()).select_from(models.StatsEvent).where(models.StatsEvent.match_id == match_id)
+            )
+        )
+
+    async def test_a_delete_elsewhere_does_not_abort_a_merge(self):
+        """The survivor's own history in another community is no part of the merge, so it may shrink meanwhile."""
+        other = await seed_native_stats(self.session, f"elsewhere-{uuid4().hex[:12]}")
+        target_id, match_id = other["users"][0].id, other["match"].id
+        await self.session.commit()
+        _, request = await self._request(target_id=target_id)
+        move = UserMergeService._move_favorite_events
+
+        async def meanwhile(service, session, **players):
+            await session.execute(sa.delete(models.StatsMatch).where(models.StatsMatch.id == match_id))
+            await move(service, session, **players)
+
+        with patch.object(UserMergeService, "_move_favorite_events", meanwhile):
+            await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
+        self.assertEqual(
+            target_id,
+            await self.session.scalar(
+                sa.select(models.WorkspaceMember.player_id).where(models.WorkspaceMember.id == self.source_member_id)
+            ),
+        )
+
+    async def test_uploader_only_merge_moves_the_jobs_and_creates_no_membership(self):
         source = models.User(name=f"uploader-{uuid4().hex}")
         self.session.add(source)
         await self.session.flush()
         self.source_id = source.id
-        for index in range(101):
+        for index in range(3):
             await self._job(uploader=source.id, raw_ref=f"prepared/{index}")
         await self.session.commit()
         _, request = await self._request()
         result = await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
-        original, audits = await self._evidence(result.audit_id)
-        self.assertEqual([], original["identity_map"])
-        self.assertEqual(2, len(audits))
-        for audit in audits:
-            self.assertEqual(
-                [{"source_user_id": self.source_id, "target_user_id": self.target_id}],
-                audit.before_json["stats_evidence"]["identity_map"],
-            )
+        self.assertEqual([], await self._members(result.audit_id))
         self.assertEqual(
-            101,
+            3,
             await self.session.scalar(
                 sa.select(sa.func.count())
                 .select_from(models.IngestJob)
@@ -505,7 +488,7 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             self.assertEqual("prepared/nested/original-object", job.raw_ref)
             self.assertEqual(models.RawSourceStatus.AVAILABLE, job.raw_status)
 
-    async def test_auth_merge_preserves_member_and_chains_key_deletion_before_identity(self):
+    async def test_auth_merge_preserves_member_and_deletes_the_key_its_job_named(self):
         from shared.schemas.user_merge_auth import AuthMergeOAuthDestination, AuthMergePolicy
 
         tag = uuid4().hex
@@ -639,32 +622,6 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             ),
         )
         self.assertEqual([oauth_id], result.auth_merge.moved_oauth_connection_ids)
-        original, merge_audits = await self._evidence(result.audit_id)
-        self.assertEqual("move", original["identity_map"][0]["mode"])
-        key_audits = (
-            await self.session.scalars(
-                sa.select(models.AuditLog).where(
-                    models.AuditLog.action == "stats.owner_delete",
-                    models.AuditLog.entity_type == "auth_merge",
-                    models.AuditLog.entity_id == self.target_id,
-                )
-            )
-        ).all()
-        self.assertTrue(key_audits)
-        self.assertLess(max(a.id for a in key_audits), min(a.id for a in merge_audits))
-        key_after = {
-            s["subset"]: s
-            for a in key_audits
-            for s in a.after_json["stats_evidence"]["states"]
-            if s["owner_kind"] == "job" and s["owner_key"] == [job_id]
-        }
-        merge_before = {
-            s["subset"]: s
-            for a in merge_audits
-            for s in a.before_json["stats_evidence"]["states"]
-            if s["owner_kind"] == "job" and s["owner_key"] == [job_id]
-        }
-        self.assertEqual(key_after["identity"]["sha256"], merge_before["identity"]["sha256"])
         await self.session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
 
     async def test_alias_breadcrumb_joins_native_job_tournament(self):
@@ -697,37 +654,7 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             await service.fetch_log_bytes(raw_ref, raw_status=raw_status, content_hash=content_hash)
         self.assertEqual(404, caught.exception.status_code)
 
-    async def test_member_evidence_chunks_cover_each_original_member_once(self):
-        members = [self.source_member_id]
-        for index in range(100):
-            workspace = models.Workspace(slug=f"merge-{uuid4().hex}", name=f"Merge {index}")
-            self.session.add(workspace)
-            await self.session.flush()
-            member = models.WorkspaceMember(workspace_id=workspace.id, player_id=self.source_id)
-            self.session.add(member)
-            await self.session.flush()
-            members.append(member.id)
-            if index % 2 == 0:
-                target_member = models.WorkspaceMember(workspace_id=workspace.id, player_id=self.target_id)
-                self.session.add(target_member)
-                await self.session.flush()
-                members.append(target_member.id)
-        await self.session.commit()
-        _, request = await self._request()
-        result = await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
-        original, audits = await self._evidence(result.audit_id)
-        self.assertEqual(101, len(original["identity_map"]))
-        self.assertEqual(50, sum(entry["mode"] == "retain" for entry in original["identity_map"]))
-        self.assertEqual(51, sum(entry["mode"] == "move" for entry in original["identity_map"]))
-        observed = [
-            state["owner_key"][0]
-            for audit in audits
-            for state in audit.before_json["stats_evidence"]["states"]
-            if state["owner_kind"] == "member"
-        ]
-        self.assertCountEqual(members, observed)
-
-    async def test_user_delete_preserves_uploader_null_evidence(self):
+    async def test_user_delete_keeps_the_uploaded_job_without_its_uploader(self):
         source = models.User(name=f"delete-uploader-{uuid4().hex}")
         self.session.add(source)
         await self.session.flush()
@@ -742,34 +669,12 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
                 )
             )
         )
-        audits = (
-            await self.session.scalars(
-                sa.select(models.AuditLog).where(
-                    models.AuditLog.action == "stats.owner_delete",
-                    models.AuditLog.entity_id == user_id,
-                )
-            )
-        ).all()
-        self.assertTrue(audits)
-        self.assertEqual("stats.owner_delete", audits[0].after_json["stats_evidence"]["operation"])
 
-    async def test_workspace_delete_captures_match_disappearance_before_commit(self):
-        workspace_id, match_id = self.seed["workspace"].id, self.seed["match"].id
+    async def test_workspace_delete_takes_its_matches_and_rolls_back_with_them(self):
+        match_id = self.seed["match"].id
         await WorkspaceService().delete(self.session, self.seed["workspace"])
-        audits = (
-            await self.session.scalars(
-                sa.select(models.AuditLog).where(
-                    models.AuditLog.action == "stats.owner_delete",
-                    models.AuditLog.entity_id == workspace_id,
-                )
-            )
-        ).all()
-        states = [state for audit in audits for state in audit.after_json["stats_evidence"]["states"]]
-        self.assertTrue(
-            any(
-                state["owner_kind"] == "match" and state["owner_key"] == [match_id] and not state["owner_exists"]
-                for state in states
-            )
+        self.assertIsNone(
+            await self.session.scalar(sa.select(models.StatsMatch.id).where(models.StatsMatch.id == match_id))
         )
         await self.session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
         await self.session.rollback()

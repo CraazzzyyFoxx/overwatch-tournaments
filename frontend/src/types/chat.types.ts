@@ -1,3 +1,5 @@
+import type { Narrow, Schema } from "@/types/api";
+
 /**
  * The room chat wire shape (`shared/services/chat/schemas.py`). Identical for
  * every room kind by construction — one component, one hook and one service
@@ -13,55 +15,29 @@
  */
 type ChatRole = "home" | "away" | "captain" | "player" | "staff" | "spectator";
 
-export interface ChatMessage {
-  /** The message's identity AND its total order. */
-  id: number;
-  created_at: string;
-  auth_user_id: number;
-  /** Snapshot of the author's name at send time. */
-  author_name: string;
-  author_role: ChatRole;
-  body: string;
-  /**
-   * The author's avatar as it is NOW — resolved per read, unlike
-   * `author_name`, which is the snapshot taken when the message was sent.
-   * `null` for an account that has not set one.
-   */
-  author_avatar_url: string | null;
-}
+export type ChatMessage = Narrow<
+  Schema<"tournament.ChatMessageRead">,
+  { author_role: ChatRole }
+>;
 
-export interface ChatSettings {
-  spectators_can_read: boolean;
-}
+export type ChatSettings = Schema<"tournament.ChatSettings">;
 
-interface ChatViewer {
-  role: ChatRole;
-  can_write: boolean;
-  can_moderate: boolean;
-  /** Set while this viewer is muted; `null` means an indefinite mute is absent. */
-  muted_until: string | null;
-}
+type ChatViewer = Narrow<
+  Schema<"tournament.ChatViewer">,
+  { role: ChatRole }
+>;
 
-export interface ChatMute {
-  auth_user_id: number;
-  /** `null` = until an organizer lifts it. */
-  muted_until: string | null;
-  reason: string | null;
-  created_by_auth_user_id: number;
-  created_at: string;
-}
+export type ChatMute = Schema<"tournament.ChatMuteRead">;
 
 /**
  * One round trip answers everything the panel renders: the messages, whether
  * this viewer may type, whether they are muted, whether spectators can see the
  * room at all, and — for a moderator only — who is currently muted.
  */
-export interface ChatEnvelope {
-  messages: ChatMessage[];
-  settings: ChatSettings;
-  viewer: ChatViewer;
-  mutes: ChatMute[];
-}
+export type ChatEnvelope = Narrow<
+  Schema<"tournament.ChatEnvelope">,
+  { messages: ChatMessage[]; viewer: ChatViewer }
+>;
 
 /**
  * Every `chat.*` realtime payload, flattened into one optional-field shape the

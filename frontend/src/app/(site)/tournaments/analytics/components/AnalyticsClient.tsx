@@ -218,6 +218,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
             tournamentId: owner.id,
             workspaceId: owner.workspace_id,
             metadata,
+            tournamentGrid: owner.division_grid_version,
             // v2 ML reads (performance, Monte-Carlo distribution, match quality, SHAP) are permission-gated
             // server-side; gating the board's fetches keeps the public baseline from firing a 403.
             canReadV2: canAccessPermission("analytics.read", owner.workspace_id),

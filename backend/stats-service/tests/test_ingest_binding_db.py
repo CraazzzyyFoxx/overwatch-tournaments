@@ -21,7 +21,6 @@ from shared.models.stats.match import fact_rows
 from shared.repository.workspace import WorkspaceMemberRepository, get_or_create_workspace_member
 from shared.rpc.common import http_error
 from shared.rpc.identity import rehydrate_user
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from shared.services.tournament.visibility import can_view_workspace_tournaments
 from src.schemas.ingest import BindIngestRequest
 from src.services.ingest import jobs, process
@@ -670,11 +669,10 @@ def test_admin_bind_refuses_unauthorized_busy_done_and_stale_revisions_and_keeps
         assert (await snapshot(env, case))["revision"] == 1
 
         async def header():
+            match = models.StatsMatch
+            columns = (match.id, match.encounter_id, match.encounter_game_id, match.map_entity_id, match.created_at)
             async with db(env) as session:
-                states = await capture_stats_evidence(
-                    session, scopes=owner_scopes("match", ((await snapshot(env, case))["match_id"],))
-                )
-            return [state for state in states if state["subset"] == "header"]
+                return (await session.execute(sa.select(*columns).where(match.encounter_game_id == case.game_id))).one()
 
         header_before = await header()
         read = await bind(expected_revision=1)

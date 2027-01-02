@@ -25,6 +25,7 @@ import { SectionToolbar } from "../_components/SectionToolbar";
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentRankingSkeleton } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
+import { useLivePollMs } from "../_hooks/useLivePollMs";
 import { playerStandingsQueryOptions } from "../_queries/individualSwiss";
 import { SortableTable, type SortableColumn } from "./_components/SortableTable";
 import { orderPlayerStandings, playerStandingsCutAfter } from "./playerStandings.model";
@@ -33,7 +34,10 @@ const TournamentRankingView = ({ tournament }: { tournament: Tournament }) => {
   const t = useTranslations();
   const tRoles = useTranslations("common.roles");
   const format = useFormatter();
-  const standingsQuery = useQuery(playerStandingsQueryOptions(tournament));
+  const standingsQuery = useQuery({
+    ...playerStandingsQueryOptions(tournament),
+    refetchInterval: useLivePollMs(tournament.status)
+  });
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
 

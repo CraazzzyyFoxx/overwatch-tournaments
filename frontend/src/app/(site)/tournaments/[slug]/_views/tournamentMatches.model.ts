@@ -35,8 +35,8 @@ function dayKey(date: Date): string {
 }
 
 /** A stage chip's URL value. `null` is a real bucket (a scrim-shaped encounter), not "all". */
-export function stageKey(stageId: number | null): string {
-  return stageId === null ? "none" : String(stageId);
+export function stageKey(stageId: number | null | undefined): string {
+  return stageId == null ? "none" : String(stageId);
 }
 
 /** Whether a stage type draws a bracket, so its rounds carry match numbers. */
@@ -62,11 +62,12 @@ export type StageMeta = {
 export function collectStages(encounters: Encounter[], tournament: Tournament): StageMeta[] {
   const byId = new Map<number | null, StageMeta>();
   for (const encounter of encounters) {
-    if (byId.has(encounter.stage_id)) continue;
+    const stageId = encounter.stage_id ?? null;
+    if (byId.has(stageId)) continue;
     const summary =
-      tournament.stages.find((stage) => stage.id === encounter.stage_id) ?? encounter.stage ?? null;
-    byId.set(encounter.stage_id, {
-      id: encounter.stage_id,
+      tournament.stages.find((stage) => stage.id === stageId) ?? encounter.stage ?? null;
+    byId.set(stageId, {
+      id: stageId,
       name: summary?.name ?? "",
       order: summary?.order ?? -1,
       type: summary?.stage_type

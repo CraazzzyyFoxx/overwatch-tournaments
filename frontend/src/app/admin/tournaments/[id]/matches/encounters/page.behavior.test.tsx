@@ -102,8 +102,6 @@ vi.mock("next/navigation", () => ({
 function encounter(overrides: Partial<Encounter> = {}): Encounter {
   return {
     id: 8812,
-    created_at: new Date("2026-05-01T00:00:00Z"),
-    updated_at: null,
     name: "Team C vs Team D",
     home_team_id: 3,
     away_team_id: 4,

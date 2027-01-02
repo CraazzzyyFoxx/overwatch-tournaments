@@ -921,6 +921,23 @@ class TournamentComputationJobRepository(BaseRepository[models.TournamentComputa
         result = await session.scalars(query.order_by(models.TournamentComputationJob.id.desc()).limit(limit))
         return result.all()
 
+    async def lock_untouched_since(
+        self, session: AsyncSession, *, statuses: Sequence[str], cutoff: datetime, limit: int
+    ) -> Sequence[models.TournamentComputationJob]:
+        """Lock up to ``limit`` jobs in ``statuses`` whose row nobody wrote since ``cutoff``, oldest first.
+
+        ``SKIP LOCKED`` passes over a job whose worker is executing it (the execution holds the row) and one another
+        replica is looking at."""
+        job = models.TournamentComputationJob
+        result = await session.scalars(
+            self.select()
+            .where(job.status.in_(tuple(statuses)), sa.func.coalesce(job.updated_at, job.created_at) < cutoff)
+            .order_by(job.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        return result.all()
+
     async def delete_finished_before(
         self, session: AsyncSession, *, statuses: Sequence[str], cutoff: datetime, limit: int
     ) -> int:
@@ -973,6 +990,20 @@ class TournamentRecalculationStateRepository(BaseRepository[models.TournamentRec
             statement = statement.on_conflict_do_nothing(index_elements=[state.tournament_id])
         await session.execute(statement)
         return await session.scalar(self.select().where(state.tournament_id == tournament_id).with_for_update())
+
+    async def lock_if_free(
+        self, session: AsyncSession, tournament_id: int
+    ) -> models.TournamentRecalculationState | None:
+        """The state row locked ``FOR UPDATE``, or ``None`` while another transaction holds it.
+
+        Held, it keeps every change that moves the standings from committing: each one raises the generation in its own
+        transaction. Never waits, so it may be taken after any other lock: some of those changes (a Challonge import, a
+        node move) raise the generation first and lock more rows afterwards.
+        """
+        state = models.TournamentRecalculationState
+        return await session.scalar(
+            self.select().where(state.tournament_id == tournament_id).with_for_update(skip_locked=True)
+        )
 
     async def requested(self, session: AsyncSession, tournament_id: int, *, lock: bool = False) -> int | None:
         """The requested generation. ``lock``: whatever changes the tournament then waits to raise it, so nothing it

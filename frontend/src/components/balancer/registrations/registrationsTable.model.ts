@@ -13,6 +13,13 @@ export function adminRoleForm(tournament: { id: number; workspace_id: number; di
     tournament_id: tournament.id,
     workspace_id: tournament.workspace_id,
     discipline: tournament.discipline,
+    require_open_profile: false,
+    open_profile_scope: "main",
+    show_ranks: false,
+    hide_registrations: false,
+    subscription_requirement_json: {},
+    stale_registrations: null,
+    subrole_catalog: {},
     form_schema: { schema_version: 1, sections: [] },
     version_id: 0,
     version_number: 0

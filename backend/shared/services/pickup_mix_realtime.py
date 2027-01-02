@@ -53,8 +53,9 @@ async def emit_pickup_mix_changed(
     """Stage both signals on the transaction that made the edit.
 
     ``change`` (``roster``/``rank``/``member``/``balance``/...) names which
-    mutation fired and is diagnostic only -- every consumer re-reads the same
-    state regardless. ``custom_game_id`` is the mix that changed, or ``None``
+    mutation fired and is diagnostic -- every consumer re-reads the same state
+    regardless -- but for ``hard_delete``: the mix page re-reads the scoreboard
+    on it. ``custom_game_id`` is the mix that changed, or ``None``
     for a workspace-wide change (a renamed player, a corrected rank) that every
     mix of the workspace shows.
 

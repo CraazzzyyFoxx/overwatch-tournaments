@@ -242,6 +242,7 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
               <SettingRow
                 htmlFor="workspace-custom-domain"
                 label={t("domainLabel")}
+                hint={ws.verification_status === "unverified" ? t("signInAfterReview") : undefined}
                 error={draftError}
                 stacked
               >

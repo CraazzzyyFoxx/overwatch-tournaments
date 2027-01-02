@@ -41,7 +41,8 @@ class IntervalScheduler:
     ) -> None:
         """Start the interval job unless already running. No-op otherwise.
 
-        ``run_now`` fires the first run at start instead of one interval later.
+        ``run_now`` fires the first run at start instead of one interval later. A daily job needs it: a worker replaced
+        more often than daily never reaches the end of its first interval.
         """
         if self._scheduler is not None:
             return
@@ -55,7 +56,8 @@ class IntervalScheduler:
             coalesce=True,
             args=list(args),
             kwargs=kwargs or {},
-            **({"next_run_time": datetime.now(UTC)} if run_now else {}),
+            # Startup may hold the loop past APScheduler's one second of grace, which would skip the run.
+            **({"next_run_time": datetime.now(UTC), "misfire_grace_time": None} if run_now else {}),
         )
         self._scheduler.start()
         self._logger.info("{} scheduler started (tick={}s)", self._label, seconds)

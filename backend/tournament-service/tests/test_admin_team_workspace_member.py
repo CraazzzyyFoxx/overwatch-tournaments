@@ -82,6 +82,8 @@ class AdminTeamWorkspaceMemberTests(IsolatedAsyncioTestCase):
             user_id=9,
             team_id=4,
             tournament_id=101,
+            is_newcomer=False,
+            is_newcomer_role=False,
         )
 
         with (

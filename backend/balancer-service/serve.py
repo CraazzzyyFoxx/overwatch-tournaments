@@ -144,7 +144,12 @@ async def setup_worker_observability() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        config.worker_metrics_port,
+        service="balancer-svc",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     _outbox_scheduler.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     logger.info("Balancer worker started")
 

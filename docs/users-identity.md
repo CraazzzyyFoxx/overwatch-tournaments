@@ -495,6 +495,7 @@ otherwise _find_existing_auth_user:
   2. otherwise exactly one unowned player by handle
   → if the player already has an auth_user_id — reuse that account
   → if the player has no owner — create an AuthUser and _link_player_if_unowned
+    (its other handles are unproven text and never point at an account)
 otherwise create an AuthUser + ensure_player (bare)
 create oauth_connections
 ```
@@ -527,7 +528,7 @@ Blocked (409 plus a list of workspace names) if the account holds any role **oth
 
 The baseline `player` role does **not** block unlink: it is what every participant holds.
 
-After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`.
+After unlink the player is virtual again. History, roster slots, and registrations stay on `player_id`. Its social accounts keep their handles and lose the verified mark and the `provider_user_id` pin, as on account deletion: a proof left behind would hand the player to whoever signs in with that provider next.
 
 ### 6.5. Authenticated OAuth link (attaching a provider)
 
@@ -539,7 +540,7 @@ Not to be confused with a player link. `OAuthAccountService.link_to_user` attach
 
 `claim_subject=True` releases a stale verification/pin from a *different* `players.user` (a deleted account, an admin unlink, an unmerged profile) and attaches the verified social account to *this* auth user's player. Without that release the link "succeeds" while the linker's profile stays empty.
 
-On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Otherwise the apex cookie and the custom-domain cookie are two different people.
+On a custom domain the link is not performed in the apex callback: a one-time ticket is issued and redeemed on the workspace's own domain from *its* session (`OAuthService.link` / `link_complete`). Only the domain of a `verified` or `trusted` workspace gets a ticket. Otherwise the apex cookie and the custom-domain cookie are two different people.
 
 ### 6.6. What a link does **not** do
 
@@ -743,17 +744,21 @@ Two registrations or two tags for the same `player_id` in the same workspace con
 
 - In each workspace, an existing target member survives; if none exists, the source member keeps its ID and changes `player_id`. A merge does not fabricate a replacement membership.
 - `tournament.player`, achievements, and `registration.registration` move through `workspace_member_id`, not through the old `user_id`.
-- Direct global references are the team captain and `stats.ingest_job.uploader_user_id`. Native observations use workspace-member identities, not legacy statistics/kill-feed user columns.
+- Everything else that names the person moves too: rank history, streams, recaps, other people's bookmarks, team captaincy, uploaded logs, match reports and confirmations, and, where both are members of one workspace, mix rosters, ranks, hidden mix ratings, individual stage standings, tournament results and draft seats. Where both players have a row under one unique key, the survivor's stays and the source's goes; of two reads of one game account the later stays, above all whether its career is open. What belongs to a game account the operator left unticked is deleted with the source, and the preview and the audit count its rank records apart from the moved ones (`rank.rank_snapshot.discarded`). Play sessions and broadcasts either player had hidden stay hidden on the survivor. The lists with each collision rule are `PLAYER_REFERENCES` and `MEMBER_REFERENCES`; a foreign key to a player or a member that no list names fails `app-service/tests/test_user_merge_coverage.py`. Hidden mix ratings are derived: the moved ones are approximate until the workspace's next rebuild.
+- A selected source game account that the survivor also has is dropped as a duplicate, and its rank history, career and play sessions move onto the survivor's account. A source account the operator did not select is deleted with everything collected for it.
+- The stored lineup of a mix lobby names members by id, so the survivor takes the source's seat in it. Both players in the lobbies of one running mix, in a stored lineup or in a running draft, is refused with 409 `merge_mix_seat_conflict`, both in one running draft with `merge_draft_seat_conflict`; both on a mix's roster alone collapse into the survivor's row. A finished mix that seated both keeps its lineup as played.
+- The survivor keeps their own community nickname and takes the source's when they have none. An admitted source member makes the survivor's removed or observation-only row a real membership.
+- Native observations use workspace-member identities, not legacy statistics/kill-feed user columns.
 - Before mutation, overlapping `stats.match_player` history is reported in preview and refused with HTTP 409 `stats_member_history_conflict`; facts are never summed or deduplicated. Disjoint history inserts target match-player rows, repoints facts and both event endpoints, then removes source match-player rows, preserving historical handles, roles, teams and values.
-- `UserMergeAudit.preview_snapshot_json.stats_evidence` preserves the original source/target global IDs, the complete retain/move member map, and stable stats audit IDs. An uploader-only merge has an empty member map and retains its global identity pair; it creates no membership. Match/member/job evidence is chunked to at most 100 owners and staged before the source-user deletion and transaction commit.
-  Member chunks keep each retain pair together; match chunks include only mappings for their actual workspaces, and job chunks use the global uploader pair. Each chunk bounds both owners and mappings to 100 without truncating the complete original merge map.
+- The source's observed matches are locked, and both players' observations in them (participants, stat lines, events) are counted before the move and on the survivor after it; a different count rolls the merge back. The survivor's other matches are no part of that count. A log or match of the source that is being processed meanwhile refuses the merge with 409 `merge_logs_busy`; the same preview can be executed again a moment later. The whole lock order is in `UserMergeService._lock_for_merge`.
+- `UserMergeAudit.preview_snapshot_json` keeps both players as they were and, in `members`, which member each of the source's became (itself where the survivor had none).
 
 Both profiles may have an auth account. The superuser previews an explicit `auth_policy`:
 
 - `surviving_auth_user_id` chooses the account linked to the target player; the other account is kept unlinked or deleted.
 - `oauth_destinations` selects an owner for each real OAuth connection independently of the player’s selected social accounts. A connection cannot remain on an account being deleted.
 - Keeping an account requires a usable login and cannot strand an operational workspace role.
-- Deletion transfers subscriptions, authored/subject ranks, favorites, saved encounter views, balancer settings, notification preferences, resource access and ownership, roles and explicit denies. Colliding values require `conflict_choices`; `source` means incoming from the transferring account, `target` means existing on the surviving account. Subscription verdicts and roster shapes are selected as whole records, not synthesized.
+- Deletion transfers subscriptions, authored/subject ranks, favorites, saved encounter views, balancer settings, notification preferences, recap notices and published recap cards, resource access and ownership, roles and explicit denies. Colliding values require `conflict_choices`; `source` means incoming from the transferring account, `target` means existing on the surviving account. Subscription verdicts and roster shapes are selected as whole records, not synthesized.
 - Passwords, email, active status and the superuser flag remain those of the selected account. Roles do not remove denies; a merge cannot delete the current operator or last active platform superuser, or leave workspace ownership incapable of administration. Unsupported mapped cascade-owned data blocks account deletion.
 - Sign-in/account changes, auth deletion and permission/access changes require independent acknowledgements, in addition to confirmation of deleting the source player. Moving OAuth sign-in access also requires permission review. Editing the dialog plan clears all acknowledgements.
 
@@ -761,7 +766,7 @@ Execute rechecks a fingerprint of the auth/resource state under ordered locks. A
 
 Before commit, app-service requires identity-service to blacklist both accounts’ existing session IDs for the access-token lifetime and invalidate their RBAC caches using a strict Redis transaction. An unavailable identity/Redis finalizer rolls back the database merge. A later database commit failure may still leave old sessions revoked; the accounts must sign in again. Refresh tokens and API keys for both accounts are deleted, never transferred. App-service clears RBAC/profile caches again after commit. Authorization propagation remains bounded by the gateway’s existing short credential cache; subsequent Redis outages retain the platform’s existing fail-soft token-validation policy.
 
-The identity threat boundary remains server-side: only a superuser can execute a merge, the preview is revalidated under locks, and every native member rewrite stays within its original workspace. Failure—including history overlap or unavailable identity finalization—rolls back observations and their evidence together. Ordinary user deletion does not bypass the played-member foreign-key guard. Raw downloads resolve the stored ingest job's `raw_ref`, authorize the bound encounter's tournament before accessing storage, and use the sanitized filename only for presentation, never to reconstruct an object key.
+The identity threat boundary remains server-side: only a superuser can execute a merge, the preview is revalidated under locks, and every native member rewrite stays within its original workspace. Failure—including history overlap or unavailable identity finalization—rolls everything back. Ordinary user deletion does not bypass the played-member foreign-key guard. Raw downloads resolve the stored ingest job's `raw_ref`, authorize the bound encounter's tournament before accessing storage, and use the sanitized filename only for presentation, never to reconstruct an object key.
 
 This is the only legitimate way to say "these two people turned out to be one". Auto-link and identity collapse on registration **deliberately** do not do this.
 
@@ -777,7 +782,7 @@ The access token still returns `linked_players` as an array of length 0 or 1 (`L
 
 ### 9.2. Workspace members (app-service)
 
-`WorkspaceMemberRead`: `auth_user_id`, username/email/name, `rbac_roles`. Virtual rows never reach this read model.
+`WorkspaceMemberRead`: `auth_user_id`, username, avatar, `rbac_roles`. `email`, `first_name` and `last_name` are null unless the caller holds the global `auth_user.read`: whoever runs a workspace adds any account to it by id, without asking that person. The same holds for the workspace owner (`WorkspaceOwnerRead`) and for identity's account list read with one workspace's grant. Virtual rows never reach this read model.
 
 `WorkspaceMemberCreate`: `auth_user_id` plus an optional `role` (`owner|admin|member`) or `role_ids`.
 

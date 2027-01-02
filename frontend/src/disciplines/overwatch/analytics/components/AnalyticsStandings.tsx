@@ -44,6 +44,7 @@ import type {
   StandingsDistribution,
   TeamAnalytics
 } from "@/types/analytics.types";
+import type { DivisionGridVersion } from "@/types/workspace.types";
 import type { GlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
 import { standingsRank } from "@/disciplines/overwatch/analytics/analytics.helpers";
 import AnomalyFlag, { AnomalyKinds } from "@/disciplines/overwatch/analytics/components/AnomalyFlag";
@@ -61,6 +62,8 @@ interface AnalyticsStandingsProps {
   distributionByTeam?: Map<number, StandingsDistribution>;
   /** The tournament's own role dictionary (its game's metadata): role glyphs, names and roster order. */
   ontology: RoleOntology;
+  /** The tournament's own division grid, which every division here is a number on. */
+  tournamentGrid: DivisionGridVersion | null | undefined;
   /** Trailing control on the toolbar row (the list/table view toggle). */
   headerEnd?: ReactNode;
   /** The viewer may read the v2 model: the Strength and vs-similar columns exist only then. */
@@ -161,6 +164,7 @@ function TeamRows({
   distribution,
   performanceByPlayer,
   ontology,
+  tournamentGrid,
   canReadV2,
   canSeeFlags,
   canEdit,
@@ -174,6 +178,7 @@ function TeamRows({
   distribution?: StandingsDistribution;
   performanceByPlayer: Map<number, PerformanceV2>;
   ontology: RoleOntology;
+  tournamentGrid: DivisionGridVersion | null | undefined;
   canReadV2: boolean;
   canSeeFlags: boolean;
   canEdit: boolean;
@@ -184,7 +189,6 @@ function TeamRows({
   const t = useTranslations();
   const format = useFormatter();
   const players = useMemo(() => sortTeamPlayers(team.players, ontology), [team.players, ontology]);
-  const tournamentGrid = team.tournament?.division_grid_version;
   const decimal = (value: number, digits = 2) => format.number(value, { maximumFractionDigits: digits });
   // A move is stored in canonical divisions ×100; an unknown one (no earlier ranked tournament) shows a dash.
   const move = (value: number | null) => (value === null ? "—" : decimal(value / 100));
@@ -364,7 +368,7 @@ function TeamRows({
                 <TableCell className={cn(CELL_CLASS, NUM_CLASS)}>{percent(player.confidence)}</TableCell>
                 <TableCell className={cn(CELL_CLASS, NUM_CLASS)}>
                   <span className="inline-flex items-center gap-1">
-                    {decimal(player.shift)}
+                    {player.shift === null ? "—" : decimal(player.shift)}
                     {canEdit ? (
                       <IconTooltip label={editLabel} control>
                         <Button
@@ -437,6 +441,7 @@ const AnalyticsStandings = ({
   performanceByPlayer,
   distributionByTeam,
   ontology,
+  tournamentGrid,
   headerEnd,
   canReadV2,
   canSeeFlags,
@@ -522,6 +527,7 @@ const AnalyticsStandings = ({
                 distribution={distributionByTeam?.get(team.id)}
                 performanceByPlayer={performanceByPlayer}
                 ontology={ontology}
+                tournamentGrid={tournamentGrid}
                 canReadV2={canReadV2}
                 canSeeFlags={canSeeFlags}
                 canEdit={canEdit}

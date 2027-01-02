@@ -26,6 +26,7 @@ import type { Encounter } from "@/types/encounter.types";
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentBracketSkeleton } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
+import { useLivePollMs } from "../_hooks/useLivePollMs";
 import { useTournamentStreamsQuery } from "../_hooks/useTournamentStreams";
 import { flowQueryOptions } from "../_queries/flow";
 import { createBracketQueryPlan, deriveBracketLoadState } from "./bracketData";
@@ -43,10 +44,6 @@ import { FfaStagePanel } from "./FfaStagePanel";
 import { GroupStagePanel } from "./GroupStagePanel";
 import { IndividualSwissStagePanel } from "./IndividualSwissStagePanel";
 import { useBracketActions, useBracketViewer } from "./useBracketActions";
-// Re-exported purely so TournamentBracketPage.test.ts's dynamic-import probe
-// (`bracketModule.getBracketRefetchInterval?.(status)`) can assert the
-// lifecycle polling policy without reaching into bracketData.ts directly.
-export { getBracketRefetchInterval } from "./bracketData";
 
 function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations();
@@ -70,8 +67,9 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     () => createBracketQueryPlan(tournament, selectedStageParam, stagesQuery.data),
     [selectedStageParam, stagesQuery.data, tournament]
   );
-  const encountersQuery = useQuery(queryPlan.encounters);
-  const standingsQuery = useQuery(queryPlan.standings);
+  const refetchInterval = useLivePollMs(tournament.status);
+  const encountersQuery = useQuery({ ...queryPlan.encounters, refetchInterval });
+  const standingsQuery = useQuery({ ...queryPlan.standings, refetchInterval });
   // A stage the organizer generated ahead of time (`is_published=false`) is a
   // preview: shown to everyone with a badge, look-only (`isStagePreview` — the
   // panels drop every link and action for it).
@@ -100,7 +98,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
   });
 
   // The flow only groups the bracket by branch; when it fails to load, the stages still render ungrouped.
-  const flowQuery = useQuery(flowQueryOptions(tournament));
+  const flowQuery = useQuery({ ...flowQueryOptions(tournament), refetchInterval });
   const branches = useMemo(() => bracketBranches(flowQuery.data), [flowQuery.data]);
   const branch = branchOf(branches, queryPlan.initialStageId);
   const selection = selectBracketStages(
@@ -112,7 +110,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     selection;
 
   const stageIdsWithMatches = useMemo(
-    () => new Set((encountersQuery.data?.results ?? []).map((encounter) => encounter.stage_id)),
+    () => new Set((encountersQuery.data?.results ?? []).map((encounter) => encounter.stage_id ?? null)),
     [encountersQuery.data?.results]
   );
 

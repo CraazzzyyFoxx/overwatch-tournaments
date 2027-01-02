@@ -49,7 +49,7 @@ from shared.services.realtime.resources import Resource, resource_generation, sc
 from shared.services.realtime.scope import Scope
 from shared.services.realtime_publisher import event_to_envelope, publish_event_to_redis_url
 
-__all__ = ("DomainEvent", "configure_realtime", "emit")
+__all__ = ("DomainEvent", "configure_realtime", "emit", "emit_visibility_changed")
 
 INVALIDATION_EVENT_TYPE = "cache.invalidated"
 
@@ -149,6 +149,19 @@ async def emit(
 
     if data is not None:
         staged.domain.append((scope, data, actor_user_id))
+
+
+async def emit_visibility_changed(session: Any, workspace_id: int) -> None:
+    """Who may watch this workspace's tournaments changed: it or one of them was hidden or shown.
+
+    The gateway's cue (``ws.TopicRevoker``) to drop its cached hidden flags and re-check every live subscriber of a
+    tournament, encounter or draft topic; the topic ACL otherwise runs at subscribe time only.
+    """
+    await emit(
+        session,
+        scope=Scope.workspace(workspace_id),
+        data=DomainEvent(domain="visibility", event_type="workspace.visibility_changed", durable=False),
+    )
 
 
 def _staged(session: Any) -> _Staged | None:
@@ -383,7 +396,8 @@ async def enqueue_invalidation_outbox(
     """Durable half of a cross-service invalidation: one outbox row.
 
     The drain retries a failed publish with backoff and parks the row as ``dead`` after
-    ``shared.messaging.outbox.MAX_ATTEMPTS`` (counted and alerted; there is no producer-side DLQ).
+    ``shared.messaging.outbox.MAX_ATTEMPTS`` refusals of the event itself (counted and alerted; there is no
+    producer-side DLQ).
     ``emit`` already bumps the shared cache generations at commit, but that bump
     is a single attempt. Each consuming service re-bumps the ones that bump missed
     from this row (and hangs its own follow-up work off it), so a bump lost to a

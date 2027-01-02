@@ -5,7 +5,7 @@
 // choice. Pinned here: the requested game reaches every list read (and is part of its key, so a game's rows never
 // serve another's), an invalid choice makes no read at all, creating a mix names its game, a mix nobody closed is
 // history and not "now", and `?view=rating` is the full scoreboard alone.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -345,6 +345,32 @@ describe("mix directory browsing game", () => {
       expect.stringContaining("Aria")
     ]);
     expect(container.querySelector('input[placeholder="Mix or host"]')).toBeNull();
+  });
+});
+
+describe("the full scoreboard left open", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    focusManager.setFocused(undefined);
+  });
+
+  it("is read again every two minutes, in a visible tab only", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await mountPage("/balancer/mix?view=rating&discipline=lol");
+    const wait = async (ms: number) => {
+      await act(async () => vi.advanceTimersByTime(ms));
+      await settle();
+    };
+    expect(mocks.stats).toHaveBeenCalledTimes(1);
+
+    await wait(119_000);
+    expect(mocks.stats).toHaveBeenCalledTimes(1);
+    await wait(1_000);
+    expect(mocks.stats).toHaveBeenCalledTimes(2);
+
+    focusManager.setFocused(false);
+    await wait(240_000);
+    expect(mocks.stats).toHaveBeenCalledTimes(2);
   });
 });
 

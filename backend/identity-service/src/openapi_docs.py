@@ -97,7 +97,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.identity.oauth_callback": {
         "summary": "OAuth callback",
-        "description": "Permission: public; no authentication required — the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 422 if provider/code/state are missing.",
+        "description": "Permission: public; no authentication required — the provider's code+state is the credential. Exchanges the provider's code+state for an access+refresh token, logging in or creating the user; 403 `custom_domain_unreviewed` when the flow started on a custom domain whose workspace is not `verified` or `trusted`; 422 if provider/code/state are missing.",
     },
     "rpc.identity.sso_exchange": {
         "summary": "Redeem SSO ticket",
@@ -113,7 +113,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.identity.oauth_link": {
         "summary": "Link OAuth provider",
-        "description": "Permission: public entry point; a bearer is optional and resolved best-effort — a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead.",
+        "description": "Permission: public entry point; a bearer is optional and resolved best-effort — a platform-host link needs a resolvable active user, a custom-domain link needs none. Exchanges the provider code+state and links the connection to the active user (platform apex/subdomain), or -- for a workspace custom domain, which has no live session here -- mints a single-use provider-identity ticket (mode='link_ticket') for rpc.identity.link_complete to redeem instead, unless its workspace is not `verified` or `trusted` (403 `custom_domain_unreviewed`).",
     },
     "rpc.identity.link_complete": {
         "summary": "Complete custom-domain OAuth link",
@@ -226,7 +226,7 @@ DOCS: dict[str, dict] = {
     # ── RBAC: auth users ───────────────────────────────────────────────────
     "rpc.identity.rbac.list_auth_users": {
         "summary": "List auth users",
-        "description": "Permission: `auth_user.read` — checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
+        "description": "Permission: `auth_user.read` — checked in the workspace when workspace_id is given, globally otherwise. Without workspace_id: every account, filtered by search/role_id/exclude_role_id/is_active/is_superuser (`exclude_role_id` drops users holding any listed role). With workspace_id and no search: only that workspace's active members, same filters; `email`, `first_name` and `last_name` are null for a caller without the global grant. With workspace_id and search (trimmed; under 3 characters returns an empty page): a caller holding global `auth_user.read` gets the global search; any other caller gets at most 20 `AuthUserLookupRead` items (`id`, `username`, `avatar_url`) whose username contains the search or whose email equals it, other filters ignored.",
     },
     "rpc.identity.rbac.get_auth_user": {
         "summary": "Get auth user",

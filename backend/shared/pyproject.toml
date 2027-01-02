@@ -51,6 +51,8 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.67b2",
     "opentelemetry-exporter-otlp>=1.27.0",
+    # Linear-time regex engine for organizer-written patterns (shared/core/social.py).
+    "google-re2>=1.1.20261208",
     # Small copies of avatars (shared/clients/s3/upload.py).
     "pillow>=12.3.0",
     # `faststream run` picks it up when installed (faststream/_internal/cli/main.py).

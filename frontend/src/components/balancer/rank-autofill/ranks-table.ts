@@ -20,7 +20,7 @@ export interface RankTableOptions {
   addToBalancer: boolean;
 }
 
-export function roleKey(role: Pick<RegistrationRankAutofillRole, "role">): string {
+export function roleKey(role: Pick<RegistrationTypedRank, "role">): string {
   return `${role.role.dimension}:${role.role.role}`;
 }
 

@@ -15,8 +15,8 @@ from shared.division_grid import DivisionGrid, division_filter_predicates
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
-from shared.services.achievement_effective import build_effective_achievement_rows_subquery
-from shared.services.tournament.visibility import community_scope
+from shared.services.achievement_effective import build_effective_achievement_rows_subquery, earned_in_sight
+from shared.services.tournament.visibility import community_history_scope, community_scope
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat, user_live_seat_ids
 
@@ -136,7 +136,7 @@ class UserCompareQueries(DisciplineQueries):
 
         filters: list[typing.Any] = [
             models.Player.is_substitution.is_(False),
-            community_scope(models.Tournament.workspace_id, workspace_id, tournament_id),
+            community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id, tournament_id),
         ]
         if user_ids is not None:
             filters.append(models.WorkspaceMember.player_id.in_(user_ids))
@@ -265,7 +265,9 @@ class UserCompareQueries(DisciplineQueries):
                     encounter_tournament.is_finished.is_(True),
                     encounter_tournament.discipline == self.discipline,
                     *([encounter_tournament.id == tournament_id] if tournament_id is not None else []),
-                    community_scope(encounter_tournament.workspace_id, workspace_id, tournament_id),
+                    community_history_scope(
+                        encounter_tournament.workspace_id, encounter_tournament.id, workspace_id, tournament_id
+                    ),
                     *([models.WorkspaceMember.player_id.in_(user_ids)] if user_ids is not None else []),
                 )
             )
@@ -413,6 +415,8 @@ class UserCompareQueries(DisciplineQueries):
             .select_from(effective_achievements)
             .join(candidates, candidates.c.id == effective_achievements.c.user_id)
         )
+        if tournament_id is None:
+            achievements_query = achievements_query.where(earned_in_sight(effective_achievements))
         if workspace_id is None:
             achievements_query = achievements_query.join(
                 AchievementRule, AchievementRule.id == effective_achievements.c.achievement_rule_id
@@ -475,7 +479,9 @@ class UserCompareQueries(DisciplineQueries):
             stat_lines = stat_lines.where(lines.c.player_id.in_(user_ids))
         if workspace_id is None:
             # One workspace's lines are the roster filter's below.
-            stat_lines = stat_lines.where(community_scope(lines.c.workspace_id, None, tournament_id))
+            stat_lines = stat_lines.where(
+                community_history_scope(lines.c.workspace_id, lines.c.tournament_id, None, tournament_id)
+            )
         if has_roster_filter:
             stat_lines = stat_lines.where(
                 sa.tuple_(lines.c.player_id, lines.c.tournament_team_id).in_(
@@ -774,7 +780,9 @@ class UserCompareQueries(DisciplineQueries):
             played = played.where(lines.c.player_id.in_(user_ids))
         if workspace_id is None:
             # One workspace's lines are the roster filter's below.
-            played = played.where(community_scope(lines.c.workspace_id, None, tournament_id))
+            played = played.where(
+                community_history_scope(lines.c.workspace_id, lines.c.tournament_id, None, tournament_id)
+            )
         if tournament_id is not None:
             played = played.where(lines.c.tournament_id == tournament_id)
         if hero_id is not None:

@@ -16,11 +16,15 @@ import type { Tournament } from "@/types/tournament.types";
 
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentRankingSkeleton } from "../_components/TournamentSkeletons";
+import { useLivePollMs } from "../_hooks/useLivePollMs";
 import { flowQueryOptions } from "../_queries/flow";
 
 const TournamentTableView = ({ tournament }: { tournament: Tournament }) => {
   const t = useTranslations("tournamentDetail.table");
-  const flowQuery = useQuery(flowQueryOptions(tournament));
+  const flowQuery = useQuery({
+    ...flowQueryOptions(tournament),
+    refetchInterval: useLivePollMs(tournament.status)
+  });
   const metadata = useDisciplineMetadata(tournament.workspace_id, tournament.discipline);
   const ontology = metadata.data ?? null;
   const table = useMemo(

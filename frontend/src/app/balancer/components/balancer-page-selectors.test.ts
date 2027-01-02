@@ -64,7 +64,7 @@ describe("replaceVariantPayload", () => {
 });
 
 describe("upsertSavedVariant", () => {
-  it("replaces a dirty saved variant with the clean persisted one", () => {
+  it("replaces a dirty saved variant with the clean persisted one after the own save", () => {
     const edited = replaceVariantPayload(
       [createSavedVariant()],
       "saved-1",

@@ -54,13 +54,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function tournament(id: number, name: string): Tournament {
   return {
     id,
-    created_at: new Date("2026-01-01T00:00:00Z"),
-    updated_at: new Date("2026-01-02T00:00:00Z"),
     workspace_id: 1,
     name,
     slug: name.toLowerCase().replace(/\s+/g, "-"),
-    start_date: new Date("2026-02-01T00:00:00Z"),
-    end_date: new Date("2026-02-08T00:00:00Z"),
+    start_date: "2026-02-01T00:00:00Z",
+    end_date: "2026-02-08T00:00:00Z",
     description: null,
     challonge_id: null,
     challonge_slug: null,

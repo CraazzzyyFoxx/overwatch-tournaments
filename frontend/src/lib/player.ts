@@ -9,10 +9,10 @@ import { subRoleOf, type RoleRef } from "@/lib/roster/role-ref";
  */
 export interface SortableRosterPlayer {
   id: number;
-  role: RoleRef | null;
-  rank: number | null;
+  role?: RoleRef | null;
+  rank?: number | null;
   is_substitution: boolean;
-  related_player_id: number | null;
+  related_player_id?: number | null;
   relative_player?: number | null;
 }
 
@@ -21,7 +21,7 @@ export interface TeamRosterPlayer extends SortableRosterPlayer {
   name: string;
   /** What the roster's surface shows for this person; `display.canonical` builds the profile link. */
   display: PersonDisplay;
-  division: number | null;
+  division?: number | null;
   is_newcomer: boolean;
   is_newcomer_role: boolean;
   /** Owning user id — set on user-scoped rosters so a table can flag "you". */
@@ -143,7 +143,7 @@ export const splitHandle = (handle: string): { name: string; suffix: string | nu
 };
 
 /** A canonical `players.user.name` as a `PersonDisplay`: what cross-game surfaces (profile, mixed lists) show. */
-export const canonicalDisplay = (name: string): PersonDisplay => {
+export const canonicalDisplay = (name: string): Required<PersonDisplay> => {
   const { name: shown, suffix } = splitHandle(name);
   return { name: shown, tag: suffix, canonical: name, snapshot: null };
 };

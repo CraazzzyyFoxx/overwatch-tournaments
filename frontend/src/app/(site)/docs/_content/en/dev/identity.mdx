@@ -127,17 +127,21 @@ Revocation (`DELETE /api/v1/auth/api-keys/{id}`) and `expires_at` are not instan
 
 ### Session-only and key-only routes
 
-Everything under `/api/v1/auth/` acts on your own account, sessions or credentials, so those operations accept a session token only. An API key gets 401 there.
+Some routes act as you rather than within a workspace permission, and a key's scopes say nothing about those. They accept a session token only: an API key gets 403 with `code` `session_required`. The [endpoint reference](/api/docs) lists `bearerAuth` alone on each of them.
 
 | Route | Session | Key |
 | --- | --- | --- |
 | `GET /api/v1/auth/me` | yes | yes |
 | `GET /api/v1/auth/api-keys/self`, `.../self/quota` | no (403) | yes |
-| `/api/v1/auth/logout`, `/logout-all`, `/sessions`, `/set-password`, `DELETE /me` | yes | no (401) |
-| Creating, renaming, revoking keys and editing their quota | yes | no (401) |
-| Domain routes (`/api/v1/tournaments`, `/registration`, ...) | yes | yes, within its scopes |
+| The rest of `/api/v1/auth/`: sessions, password, profile, linked accounts, keys and their quota, role administration | yes | no (403) |
+| `/api/v1/me/*`, `/api/v1/notifications*` | yes | no (403) |
+| Creating a workspace, transferring its ownership | yes | no (403) |
+| A captain's or player's actions: match reports, pick/ban, draft picks, chat messages, team management and invites, scrim rooms, your entry after signing up, your mix seat, predictions, recap | yes | no (403) |
+| Other domain routes (`/api/v1/tournaments`, `/api/v1/admin/...`) | yes | yes, within its scopes |
+| Signing up (`POST .../registration`) | yes | yes, as the key's owner |
+| Running a mix as its host or co-host | yes | yes, when the key's owner runs the mix and the key has the `custom_game.*` scope |
 
-The rule behind the table is one sentence: a key cannot mint another key, extend a session, or touch the account.
+The rule behind the table: a key cannot mint another key, extend a session, touch the account or play on its owner's behalf.
 
 ## Quotas
 
@@ -193,8 +197,8 @@ Quotas run on a shared counter, and the gateway meters every key against its own
 
 ## 401 versus 403
 
-- **401** — no credential, an unrecognised one, or one that no longer works: a missing `Authorization` header on a route that requires it; an expired, revoked or malformed token; a key with a wrong secret, revoked, expired, or whose owner or workspace is disabled; an API key on a session-only route. The reasons are deliberately indistinguishable from outside.
-- **403** — the credential is recognised but the action is not allowed: a missing permission in the workspace, a scope the key was not granted, a deny on the owner, or a session token asking for something only a key can answer.
+- **401** — no credential, an unrecognised one, or one that no longer works: a missing `Authorization` header on a route that requires it; an expired, revoked or malformed token; a key with a wrong secret, revoked, expired, or whose owner or workspace is disabled. The reasons are deliberately indistinguishable from outside.
+- **403** — the credential is recognised but the action is not allowed: a missing permission in the workspace, a scope the key was not granted, a deny on the owner, an API key on a session-only route (`session_required`), or a session token asking for something only a key can answer.
 
 There is a third case, **503**: the gateway could not get a verdict from the identity service (overload, disconnect, timeout). That is not "you are logged out"; the response carries `Retry-After: 1`, and the right reaction is to retry rather than to drop the session.
 

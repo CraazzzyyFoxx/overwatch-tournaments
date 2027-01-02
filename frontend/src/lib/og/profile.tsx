@@ -70,7 +70,7 @@ export async function renderProfileOg(slug: string): Promise<Response> {
         : []
     ]);
 
-    const places = tournaments.map((row) => row.placement).filter((place) => place > 0);
+    const places = tournaments.flatMap((row) => row.placement || []);
     const facts = [
       ...(profile.maps_total > 0
         ? [{ value: t("percent", { value: Math.round((profile.maps_won / profile.maps_total) * 100) }), label: t("mapsWon") }]

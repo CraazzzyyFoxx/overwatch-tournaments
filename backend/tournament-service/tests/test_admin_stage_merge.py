@@ -192,7 +192,7 @@ class AdminStageDeleteOrderTests(IsolatedAsyncioTestCase):
 
         with (
             patch.object(stage_service.stage_service, "get_stage", AsyncMock(return_value=deleted_stage)),
-            patch.object(stage_crud, "capture_owner_delete", AsyncMock(return_value=[])),
+            patch.object(stage_crud, "lock_owner_delete", AsyncMock()),
             patch.object(stage_service.stage_service.encounter_repo, "delete_for_stage", AsyncMock()),
             patch.object(stage_service.stage_service.standing_repo, "delete_for_stage", AsyncMock()),
             patch.object(stage_service.stage_service, "_publish_structure_changed", AsyncMock()),

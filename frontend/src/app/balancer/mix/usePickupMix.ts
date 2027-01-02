@@ -5,6 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useTranslations } from "next-intl";
 
 import { useInvalidation } from "@/hooks/useInvalidation";
+import { useRealtimeCoalescedRefetch } from "@/hooks/useRealtimeCoalescedRefetch";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import { WordedError } from "@/lib/worded-error";
@@ -15,6 +16,7 @@ import {
   type CustomGamePlayer,
   type CustomGamePlayerPatch,
   type HeroRoomPatch,
+  type MixListPage,
   type MixSelfSignup,
   type MixSelfState,
   type MixTeamFormation,
@@ -24,7 +26,7 @@ import {
 import { mixPreferencesKeys } from "@/services/mix-preferences.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 
-import { OPEN_MIXES } from "@/lib/balancer/open-mixes";
+import { OPEN_MIXES, progressOf } from "@/lib/balancer/open-mixes";
 import {
   computeRotationHintPatches,
   participationEntries,
@@ -32,6 +34,7 @@ import {
   waitingQueuePosition,
   type PickupRecordOutcomeInput,
 } from "@/app/balancer/mix/pickup-lineup";
+import { pickupMixTopic } from "@/app/balancer/mix/_hooks/useScoreboardPollMs";
 import { summaryPostOf } from "@/app/balancer/mix/pickup-signup";
 import { voiceFailures, voiceRefusal } from "@/app/balancer/mix/pickup-voice";
 import { botLobbyRefusal } from "@/app/balancer/mix/pickup-bot-lobby";
@@ -123,9 +126,18 @@ export function usePickupMix(
   // Every open mix of the workspace, whatever its game: the voice panel names the channels this workspace's OTHER
   // open mixes already took, and voice channels are shared across games. The same page the directory's "now" block
   // reads, so the two share one cache entry.
+  const gamesKey = customGameKeys.list(workspaceId, null, OPEN_MIXES);
   const gamesQuery = useQuery({
-    queryKey: customGameKeys.list(workspaceId, null, OPEN_MIXES),
-    queryFn: ({ signal }) => customGameService.list(workspaceId, null, OPEN_MIXES, { signal }),
+    queryKey: gamesKey,
+    queryFn: async ({ signal }) => {
+      const page = await customGameService.list(workspaceId, null, OPEN_MIXES, { signal });
+      const before = queryClient.getQueryData<MixListPage>(gamesKey);
+      // Every write and every echo reads this list again, so a result recorded or undone anywhere shows here first.
+      if (before && progressOf(before) !== progressOf(page)) {
+        void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) });
+      }
+      return page;
+    },
     select: (page) => page.items,
   });
 
@@ -231,6 +243,17 @@ export function usePickupMix(
     queryFn: () => customGameService.voiceOptions(workspaceId, selectedGameId as number),
     enabled: selectedGameId != null && options.voiceEnabled === true,
     staleTime: 60_000,
+  });
+
+  // A finished mix is in no list read here, so its deletion, results and all, is known by this event alone. A lost
+  // connection may have missed one: coming back flushes too.
+  useRealtimeCoalescedRefetch<{ change?: string }>(pickupMixTopic(workspaceId), {
+    minDelayMs: 250,
+    jitterMs: 2_500,
+    onEvent: (event, schedule) => {
+      if (event.data?.change === "hard_delete") schedule();
+    },
+    onFlush: () => void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) }),
   });
 
   // Another host editing this workspace's mixes (roster, ranks, bench, role
@@ -648,6 +671,8 @@ export function usePickupMix(
     mutationFn: () => customGameService.hardDelete(workspaceId, selectedGameId as number),
     onSuccess: async () => {
       queryClient.removeQueries({ queryKey: customGameKeys.one(workspaceId, selectedGameId ?? 0) });
+      // Its recorded results went with it.
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.statsAll(workspaceId) });
       await queryClient.invalidateQueries({ queryKey: customGameKeys.lists(workspaceId) });
       notify.success(tToast("mixDeleted"));
     },

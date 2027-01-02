@@ -2,8 +2,7 @@
 
 Raw and character facts remain untouched. The kill-feed event counts and every ``impact_v3`` fact are recomputed from
 the stored per-hero facts, the stored kill feed (fights are re-assigned deterministically) and the active baselines;
-ownership always comes from match_player, even after a roster change or removal. Each caller's per-match commit
-includes complete evidence and tracked JSON fight updates.
+ownership always comes from match_player, even after a roster change or removal. The caller commits per match.
 """
 
 from __future__ import annotations
@@ -23,7 +22,6 @@ from shared.disciplines.overwatch.impact_backfill import NEW_STAT_MEMBERS
 from shared.disciplines.overwatch.rank_quintiles import match_quintiles
 from shared.models.stats.match import fact_rows
 from shared.repository.stats import StatDefRepository, StatsMatchRepository
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -128,7 +126,7 @@ class BackfillService:
         return self._hero_types_cache
 
     async def backfill_match(self, session: AsyncSession, match_id: int) -> bool:
-        """Recompute the event counts, impact facts and fights; flush/evidence here, commit in the caller."""
+        """Recompute the event counts, impact facts and fights; flush here, commit in the caller."""
         match = await session.scalar(
             sa.select(models.StatsMatch)
             .where(
@@ -142,8 +140,6 @@ class BackfillService:
         stat_rows = await self._load_stat_rows(session, match_id)
         if stat_rows.empty:
             return False
-        scopes = owner_scopes("match", (match_id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
         kill_feed = await self._load_kills(session, match_id)
         impact.assign_fights(kill_feed)
         ownership = await self._load_ownership(session, match_id)
@@ -177,17 +173,6 @@ class BackfillService:
             rows=objects,
         )
         await session.flush()
-        after = await capture_stats_evidence(session, scopes=scopes)
-        if before != after:
-            await stage_stats_evidence(
-                session,
-                operation="stats.derived_backfill",
-                before=before,
-                after=after,
-                workspace_id=match.workspace_id,
-                entity_type="stats_match",
-                entity_id=match_id,
-            )
         return True
 
     @staticmethod

@@ -1,7 +1,7 @@
-"""Task 4 atomic observation replacement, revisions, evidence and the match.ingested outbox (real PostgreSQL).
+"""Atomic observation replacement, revisions and the match.ingested outbox (real PostgreSQL).
 
 Independent sessions and barriers drive simultaneous replacements; failures are injected at the real repository flush
-boundary; assertions read the native tables, the outbox and the audit journal back.
+boundary; assertions read the native tables and the outbox back.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import sqlalchemy as sa
 from shared import models
 from shared.models.stats.match import fact_rows
 from shared.repository import stats as stats_repository
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from src.services.ingest import jobs, process, writer
 from src.services.ingest.jobs import IngestRejected
 from tests._ingest_support import open_environment
@@ -82,47 +81,12 @@ async def run_replacement_with_failure(env, job_id, *, fail_at):
             return await process.process_ingest_job(session, job_id, env.s3, is_raise=True)
 
 
-async def audit_operations(env, workspace_id):
-    async with db(env) as session:
-        rows = (
-            await session.execute(
-                sa.select(models.AuditLog.entity_type, models.AuditLog.entity_id, models.AuditLog.after_json)
-                .where(models.AuditLog.workspace_id == workspace_id)
-                .order_by(models.AuditLog.id)
-            )
-        ).all()
-    return [
-        (entity_type, entity_id, (after or {}).get("stats_evidence", {}).get("operation"))
-        for entity_type, entity_id, after in rows
-        if (after or {}).get("stats_evidence")
-    ]
-
-
-def test_first_publication_stages_disjoint_match_and_job_audits_and_one_event(ingest_database):
+def test_first_publication_stages_one_event(ingest_database):
     async def scenario(env):
         case = await new_case(env, "audit")
         job_id = await submit(env, case)
         assert await process_job(env, job_id) == Status.DONE
         snap = await snapshot(env, case)
-        operations = await audit_operations(env, case.workspace_id)
-        assert ("stats_match", snap["match_id"], "stats.reparse") in operations
-        assert ("ingest_job", job_id, "stats.job_transition") in operations
-        # the match audit never mentions the job owner and vice versa: two disjoint records
-        async with db(env) as session:
-            rows = (
-                await session.execute(
-                    sa.select(models.AuditLog.entity_type, models.AuditLog.after_json).where(
-                        models.AuditLog.workspace_id == case.workspace_id,
-                        models.AuditLog.entity_type.in_(["stats_match", "ingest_job"]),
-                    )
-                )
-            ).all()
-        for _entity_type, after in rows:
-            kinds = {state["owner_kind"] for state in after["stats_evidence"]["states"]}
-            if after["stats_evidence"]["operation"] == "stats.reparse":
-                assert kinds == {"match"}
-            elif after["stats_evidence"]["operation"] == "stats.job_transition":
-                assert kinds == {"job"}
         async with db(env) as session:
             assert await count_revision_events(session, snap["match_id"], 1) == 1
             event = (
@@ -183,8 +147,6 @@ def test_explicit_reparse_requires_the_seen_revision_and_replaces_with_the_same_
         assert await process_job(env, job_id) == Status.DONE
         one = await snapshot(env, case)
         async with db(env) as session:
-            before = await capture_stats_evidence(session, scopes=owner_scopes("match", (one["match_id"],)))
-        async with db(env) as session:
             with pytest.raises(IngestRejected) as stale:
                 await process.reparse_ingest_job(
                     session, job_id=job_id, expected_revision=5, user=admin(case), s3=env.s3
@@ -200,13 +162,7 @@ def test_explicit_reparse_requires_the_seen_revision_and_replaces_with_the_same_
         two = await snapshot(env, case)
         assert two["teams"] == one["teams"] and two["players"] == one["players"] and two["facts"] == one["facts"]
         assert two["revision"] == 2
-        async with db(env) as session:
-            after = await capture_stats_evidence(session, scopes=owner_scopes("match", (one["match_id"],)))
-
-        def header(states):
-            return [state for state in states if state["subset"] == "header"]
-
-        assert header(before) == header(after), "bind/reparse never rebinds the immutable header"
+        assert two["match_id"] == one["match_id"]
         async with db(env) as session:
             assert await count_revision_events(session, one["match_id"], 2) == 1
 
@@ -220,7 +176,6 @@ def test_failure_inside_replacement_leaves_the_old_revision_and_no_success_trace
         first = await submit(env, case, with_stat_values(case, "fail-1", 0))
         assert await process_job(env, first) == Status.DONE
         old = await snapshot(env, case)
-        operations = await audit_operations(env, case.workspace_id)
         second = await submit(env, case, with_stat_values(case, "fail-2", 10))
 
         with pytest.raises(InjectedWriteFailure):
@@ -229,12 +184,6 @@ def test_failure_inside_replacement_leaves_the_old_revision_and_no_success_trace
         assert await snapshot(env, case) == old
         async with db(env) as session:
             assert await count_revision_events(session, old["match_id"], old["revision"] + 1) == 0
-        # only the fenced failed-job transition of the attempt is recorded: no second stats.reparse
-        after = await audit_operations(env, case.workspace_id)
-        new = after[len(operations) :]
-        assert ("stats_match", old["match_id"], "stats.reparse") not in new
-        assert {entry[2] for entry in new} <= {"stats.job_transition", "stats.reference_update"}, new
-        assert {entry[1] for entry in new if entry[0] == "ingest_job"} == {second}, new
         failed = await job_row(env, second)
         assert failed.status == Status.FAILED
         assert jobs.decode_error(failed.error_message).code == "internal_error"

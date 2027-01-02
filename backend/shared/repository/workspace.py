@@ -503,8 +503,14 @@ class WorkspaceMemberRepository(BaseRepository[models.WorkspaceMember]):
             )
         )
         if search and search.strip():
-            like = f"%{search.strip()}%"
-            base = base.where(sa.or_(models.AuthUser.username.ilike(like), models.AuthUser.email.ilike(like)))
+            # The whole email or nothing: a part of one would let a reader who is not shown emails guess them by letter.
+            term = search.strip()
+            base = base.where(
+                sa.or_(
+                    models.AuthUser.username.icontains(term, autoescape=True),
+                    sa.func.lower(models.AuthUser.email) == term.lower(),
+                )
+            )
         if role_id is not None:
             base = base.where(
                 sa.exists().where(
@@ -581,71 +587,30 @@ async def insert_missing_workspace_members(
 
     ``observed_only`` marks anchors made by a stats observation: not a membership until a real admission.
     """
-    from shared.services.stats_evidence import (
-        OWNER_BATCH,
-        capture_stats_evidence,
-        owner_scopes,
-        stage_stats_evidence,
-    )
-
     if not pairs:
         return {}
+    member = models.WorkspaceMember
     existing = await session.execute(
-        sa.select(models.WorkspaceMember.workspace_id, models.WorkspaceMember.player_id).where(
-            sa.tuple_(models.WorkspaceMember.workspace_id, models.WorkspaceMember.player_id).in_(pairs)
+        sa.select(member.workspace_id, member.player_id).where(
+            sa.tuple_(member.workspace_id, member.player_id).in_(pairs)
         )
     )
+    # Only the missing ones, so a repeat does not burn ids; sorted, so concurrent callers wait for each other in order.
     missing = sorted(set(pairs) - set(existing.all()))
-    created = {}
-    for offset in range(0, len(missing), OWNER_BATCH):
-        batch = missing[offset : offset + OWNER_BATCH]
-        ids = list(
-            await session.scalars(
-                sa.text(
-                    "SELECT nextval(pg_get_serial_sequence('workspace_member','id')) FROM generate_series(1,:count)"
-                ),
-                {"count": len(batch)},
-            )
+    if not missing:
+        return {}
+    rows = await session.execute(
+        pg_insert(member)
+        .values(
+            [
+                {"workspace_id": workspace_id, "player_id": player_id, "observed_only": observed_only}
+                for workspace_id, player_id in missing
+            ]
         )
-        # Separate sealed captures let ON CONFLICT discard race losers without
-        # claiming that their reserved, still-absent owner ids were created.
-        before = {
-            member_id: await capture_stats_evidence(session, scopes=owner_scopes("member", (member_id,)))
-            for member_id in ids
-        }
-        rows = (
-            await session.execute(
-                pg_insert(models.WorkspaceMember)
-                .values(
-                    [
-                        {
-                            "id": member_id,
-                            "workspace_id": workspace_id,
-                            "player_id": player_id,
-                            "observed_only": observed_only,
-                        }
-                        for member_id, (workspace_id, player_id) in zip(ids, batch, strict=True)
-                    ]
-                )
-                .on_conflict_do_nothing(constraint="uq_workspace_member_workspace_player")
-                .returning(
-                    models.WorkspaceMember.id, models.WorkspaceMember.workspace_id, models.WorkspaceMember.player_id
-                )
-            )
-        ).all()
-        for member_id, workspace_id, player_id in rows:
-            after = await capture_stats_evidence(session, scopes=owner_scopes("member", (member_id,)))
-            await stage_stats_evidence(
-                session,
-                operation="stats.member_create",
-                before=before[member_id],
-                after=after,
-                workspace_id=workspace_id,
-                entity_type="workspace_member",
-                entity_id=member_id,
-            )
-            created[(workspace_id, player_id)] = member_id
-    return created
+        .on_conflict_do_nothing(constraint="uq_workspace_member_workspace_player")
+        .returning(member.id, member.workspace_id, member.player_id)
+    )
+    return {(workspace_id, player_id): member_id for member_id, workspace_id, player_id in rows}
 
 
 async def insert_observation_members(session: AsyncSession, pairs: Sequence[tuple[int, int]]) -> None:

@@ -38,7 +38,8 @@ function tournament(id: number, name: string, discipline: string): Tournament {
 }
 // Newest first, as the list reads them: the newest is a League event.
 const LOL_CUP = tournament(30, "League Cup", "lol");
-const OW_CUP = tournament(20, "Overwatch Cup", "overwatch");
+const OW_GRID = { id: 5, version: 2, tiers: [] };
+const OW_CUP = { ...tournament(20, "Overwatch Cup", "overwatch"), division_grid_version: OW_GRID };
 const OW_OPEN = tournament(10, "Overwatch Open", "overwatch");
 const ALL = [LOL_CUP, OW_CUP, OW_OPEN];
 
@@ -178,7 +179,9 @@ describe("tournament analytics host", () => {
       workspaceId: OW_WORKSPACE,
       canReadV2: true,
       canUpdate: false,
-      canSeeFlags: true
+      canSeeFlags: true,
+      // Every division the board draws is a number on the tournament's own grid.
+      tournamentGrid: OW_GRID
     });
     expect(props.metadata.discipline.code).toBe("overwatch");
     // The host's hero carries the board's controls and counts, and the tournament's own identity.

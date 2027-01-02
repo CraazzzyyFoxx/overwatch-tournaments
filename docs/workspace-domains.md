@@ -245,6 +245,8 @@ All record names, token formats, and gates below are quoted from the actual impl
 
 - **Domain normalization/guardrails** — `backend/shared/tenancy/hostnames.py` (`normalize_custom_domain`): lowercases, strips port/trailing dot, requires a valid multi-label FQDN, and explicitly rejects anything under the platform zone (`owt.craazzzyyfoxx.me` or a subdomain of it) — a customer cannot claim a domain that collides with a workspace subdomain.
 
+- **Sign-in needs a reviewed workspace** — DNS proves who owns the domain, not that they may receive other people's sessions. identity-svc mints the single-use SSO (or account-link) ticket for a custom domain only while its workspace's `verification_status` is `verified` or `trusted` (`_require_reviewed_domain`, `backend/identity-service/src/services/oauth.py`), checked before the provider's code is exchanged. Any other custom domain is refused with 403 `custom_domain_unreviewed`, and the apex callback shows "Sign-in isn't allowed from this domain". The pages themselves are served either way, and platform subdomains sign in for every workspace.
+
 - **Resolver fail-closed** — `get_by_verified_custom_domain` (`backend/shared/repository/workspace.py`) only matches rows where `custom_domain_verified_at IS NOT NULL`. A domain that is set-but-unverified never resolves to a workspace, in `by_host`, in the gateway's WS origin check, or anywhere else.
 
 ### 5.2 Customer DNS records
@@ -284,6 +286,7 @@ To drop a domain, remove its certificate from the terminator.
 3. Enter the domain (e.g. `tourney.example.com`) → click **Save**. This calls `POST /api/v1/workspaces/{workspace_id}/custom-domain` (`rpc.app.workspaces.set_custom_domain`), which stores the normalized domain plus a fresh `owt-verify-...` token and resets `custom_domain_verified_at` to unset. The UI flips to a **"Pending verification"** badge and shows the TXT + CNAME records to add (Section 5.2).
 4. Give the customer the two DNS records; they add them at their registrar/DNS provider.
 5. Once DNS has propagated, click **Verify**. This calls `POST /api/v1/workspaces/{workspace_id}/custom-domain/verify` (`rpc.app.workspaces.verify_custom_domain`), which does the live `_owt-verify.<domain>` TXT lookup. On success the badge flips to **"Verified"** and the domain input locks (with a **Remove** button in its place). On failure the UI shows: *"Verification record not found yet — DNS changes can take time to propagate"* — just retry Verify after DNS propagates; there's no separate retry limit or cooldown in the code.
+6. Until a superuser moves the workspace to `verified` or `trusted` (`rpc.app.workspaces.verification_set`), nobody can sign in on the custom domain; the **Domain** field says so.
 
 ### 5.5 End-to-end verification checklist
 
@@ -303,7 +306,7 @@ Run these in order — each is independently checkable, and later steps assume e
    # expect: {"data": {"workspace_id": <id>, "slug": "..."}, ...}
    ```
    Note the frontend (`frontend/src/proxy.ts`) and this RPC both cache host→workspace lookups for up to 60 seconds (`CACHE_TTL_MS = 60_000`); allow up to a minute after verification before this check is guaranteed fresh.
-5. **OAuth login round-trips.** From `https://tourney.example.com`, click Login. Confirm:
+5. **OAuth login round-trips.** The workspace must be `verified` or `trusted` (Section 5.1). From `https://tourney.example.com`, click Login. Confirm:
    - The browser is bounced to `https://owt.craazzzyyfoxx.me/auth/<provider>/login?origin=https://tourney.example.com&guard_hash=...` (`frontend/src/lib/auth/oauth-login.ts`'s `onCustomDomain` branch) — a host-only `owt_xdomain_guard` cookie is set on `tourney.example.com` *before* this bounce, carrying no `domain` attribute.
    - After provider consent, the apex callback redirects back to `https://tourney.example.com/auth/sso?ticket=...&next=...`.
    - `frontend/src/app/(site)/auth/sso/route.ts` redeems the ticket (requires the `owt_xdomain_guard` cookie set in the first bullet — fails closed with `invalid_state` if missing), sets `owt_access_token`/`owt_refresh_token` **host-only** (no `domain` attribute — these are NOT the `.owt.craazzzyyfoxx.me`-scoped subdomain cookies) on `tourney.example.com`, and clears the guard cookie.

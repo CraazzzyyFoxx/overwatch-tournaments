@@ -15,7 +15,7 @@ from shared import models
 from shared.core import pagination, utils
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
-from shared.services.achievement_effective import build_effective_achievement_rows_subquery
+from shared.services.achievement_effective import build_effective_achievement_rows_subquery, earned_in_sight
 from shared.services.cache_generations import versioned
 from shared.services.tournament.visibility import community_scope
 from shared.services.user_cache import RARITY_GENERATIONS
@@ -310,10 +310,14 @@ class AchievementQueries:
             rule_ids=rule_ids,
             name="count_effective_rows",
         )
-        query = sa.select(
-            effective_rows.c.achievement_rule_id,
-            sa.func.count(sa.distinct(effective_rows.c.user_id)).label("count"),
-        ).group_by(effective_rows.c.achievement_rule_id)
+        query = (
+            sa.select(
+                effective_rows.c.achievement_rule_id,
+                sa.func.count(sa.distinct(effective_rows.c.user_id)).label("count"),
+            )
+            .where(earned_in_sight(effective_rows))
+            .group_by(effective_rows.c.achievement_rule_id)
+        )
         results = await session.execute(query)
         return {row[0]: row[1] for row in results.all()}
 
@@ -350,6 +354,7 @@ class AchievementQueries:
             )
             .select_from(effective_rows)
             .join(AchievementRule, AchievementRule.id == effective_rows.c.achievement_rule_id)
+            .where(earned_in_sight(effective_rows))
             .group_by(AchievementRule.discipline, AchievementRule.slug)
         )
         results = await session.execute(query)
@@ -387,7 +392,9 @@ class AchievementQueries:
             rule_ids = list((await session.execute(copies)).scalars()) or rule_ids
         effective_rows = _effective_rows_subq(rule_ids=rule_ids, name="rule_users_effective_rows")
 
-        total_query = sa.select(sa.func.count(sa.distinct(effective_rows.c.user_id)))
+        total_query = sa.select(sa.func.count(sa.distinct(effective_rows.c.user_id))).where(
+            earned_in_sight(effective_rows)
+        )
 
         query = (
             sa.select(
@@ -398,6 +405,7 @@ class AchievementQueries:
             )
             .select_from(effective_rows)
             .join(models.User, models.User.id == effective_rows.c.user_id)
+            .where(earned_in_sight(effective_rows))
             .group_by(models.User.id)
             .order_by(sa.desc(sa.text("total")))
         )
@@ -443,8 +451,12 @@ class AchievementQueries:
             )
         )
 
-        if tournament_id is not None:
-            query = query.where(effective_rows.c.tournament_id == tournament_id)
+        # One tournament is gated by itself; the rest leave hidden ones out.
+        query = query.where(
+            effective_rows.c.tournament_id == tournament_id
+            if tournament_id is not None
+            else earned_in_sight(effective_rows)
+        )
 
         if without_tournament:
             query = query.where(effective_rows.c.tournament_id.is_(None))

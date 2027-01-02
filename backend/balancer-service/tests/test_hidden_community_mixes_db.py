@@ -291,6 +291,34 @@ class HiddenCommunityMixesTests(EncounterWriterCase):
         self.assertIsNotNone(reply["data"]["seat"])
         self.assertEqual(1, await self._memberships())
 
+    async def test_an_api_key_runs_its_owners_mix_only_with_the_scope(self) -> None:
+        """Through both host checks: ``_require_mix`` for the mix's own writes, ``is_mix_host`` for its draft."""
+        async with self.Session() as s:
+            (await s.get_one(models.CustomGame, self.mix_id)).host_user_id = self.newcomer
+            await s.commit()
+
+        def host(credential: str, *actions: str) -> dict:
+            permissions = [{"resource": "custom_game", "action": action} for action in actions]
+            workspace = {"workspace_id": self.ids["ws"], "rbac_permissions": permissions}
+            return self._identity(credential_type=credential, workspaces=[workspace])
+
+        requests = {
+            "rpc.balancer.custom.rename": {"custom_game_id": self.mix_id, "payload": {"name": "Renamed"}},
+            "rpc.balancer.draft.journal": {"id": self.draft_id},
+        }
+        for who, identity, allowed in (
+            ("session", host("access_token"), True),
+            ("bot", host("discord"), True),
+            ("key with the scope", host("api_key", "update"), True),
+            ("key without it", host("api_key", "create"), False),
+        ):
+            for subject, data in requests.items():
+                with self.subTest(who=who, subject=subject):
+                    reply = await self._ask(subject, identity, **data)
+                    self.assertEqual(allowed, reply["ok"], reply)
+                    if not allowed:
+                        self.assertEqual("forbidden", reply["error"]["code"])
+
     async def _memberships(self) -> int:
         async with self.Session() as s:
             return await s.scalar(

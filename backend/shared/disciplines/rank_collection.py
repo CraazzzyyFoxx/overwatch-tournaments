@@ -18,6 +18,7 @@ from shared.observability import publish_message
 from shared.observability.broker import require_broker
 from shared.repository.ranks import (
     RankAccountStateRepository,
+    RankFetchLogRepository,
     compute_per_tick,
     jittered_interval,
     workspace_account_ids,
@@ -28,6 +29,7 @@ PENDING_TTL_SECONDS = 15 * 60
 NOT_FOUND_INTERVAL_FACTOR = 8
 MAX_BACKOFF_SECONDS = 6 * 60 * 60
 MANUAL_PRIORITY_TIER = 2
+FETCH_LOG_PURGE_BATCH = 5000
 _INACTIVE_TOURNAMENT_STATUSES = tuple(sorted(status.value for status in FINISHED_STATUSES))
 
 
@@ -76,6 +78,24 @@ def mark_failure(
     backoff = min(config.backoff_base_seconds * (2 ** min(state.consecutive_failures - 1, 16)), MAX_BACKOFF_SECONDS)
     state.status = str(status)
     state.next_eligible_at = now + timedelta(seconds=backoff)
+
+
+async def purge_fetch_log(session_factory: Any, *, discipline: str, cutoff: datetime) -> int:
+    """Delete a game's ``fetch_log`` rows created before ``cutoff``; returns how many went.
+
+    ``FETCH_LOG_PURGE_BATCH`` rows per transaction: the run at startup may find the backlog of every day no worker
+    lived to its daily run.
+    """
+    deleted = 0
+    while True:
+        async with session_factory() as session:
+            count = await RankFetchLogRepository().delete_older_than(
+                session, cutoff, discipline=discipline, limit=FETCH_LOG_PURGE_BATCH
+            )
+            await session.commit()
+        deleted += count
+        if count < FETCH_LOG_PURGE_BATCH:
+            return deleted
 
 
 async def enqueue_once(

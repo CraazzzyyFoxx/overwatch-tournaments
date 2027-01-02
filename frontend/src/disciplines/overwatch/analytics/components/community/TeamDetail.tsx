@@ -11,6 +11,7 @@ import { useFormatter } from "@/lib/datetime/client";
 import { sortTeamPlayers } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { StandingsDistribution } from "@/types/analytics.types";
+import type { DivisionGridVersion } from "@/types/workspace.types";
 import { formatPlace } from "@/disciplines/overwatch/analytics/analytics.helpers";
 import type { TeamVM } from "@/disciplines/overwatch/analytics/useAnalyticsViewModel";
 
@@ -24,6 +25,8 @@ interface TeamDetailProps {
   distribution?: StandingsDistribution;
   /** The tournament's own role dictionary (its game's metadata): roster order and role glyphs. */
   ontology: RoleOntology;
+  /** The tournament's own division grid, which every division here is a number on. */
+  tournamentGrid: DivisionGridVersion | null | undefined;
   /** The bracket has several groups, so the header names this team's. */
   showGroup: boolean;
   onSelectPlayer: (playerId: number) => void;
@@ -83,12 +86,12 @@ export default function TeamDetail({
   team,
   distribution,
   ontology,
+  tournamentGrid,
   showGroup,
   onSelectPlayer
 }: Readonly<TeamDetailProps>) {
   const t = useTranslations();
   const locale = useLocale() as "en" | "ru";
-  const tournamentGrid = team.tournament?.division_grid_version;
   const players = useMemo(() => sortTeamPlayers(team.players, ontology), [team.players, ontology]);
   const record = `${team.wins}–${team.losses}`;
 

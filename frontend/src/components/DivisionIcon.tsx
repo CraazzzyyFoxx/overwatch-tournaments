@@ -10,7 +10,7 @@ import type { DivisionGrid, DivisionGridVersion } from "@/types/workspace.types"
 
 interface DivisionIconProps {
   /** `null` (an unranked player) draws nothing. */
-  division: number | null;
+  division: number | null | undefined;
   tournamentGrid?: DivisionGridVersion | DivisionGrid | null;
   discipline?: string;
   width?: number;

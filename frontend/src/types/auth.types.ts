@@ -1,38 +1,15 @@
-export interface TokenPair {
-  access_token: string;
-  refresh_token: string;
-  token_type?: "bearer" | string;
-}
+import type { Narrow, Schema } from "@/types/api";
+
+export type TokenPair = Schema<"identity.Token">;
 
 type AccountSessionStatus = "active" | "revoked" | "expired";
 
-export interface AccountSession {
-  session_id: string;
-  is_current: boolean;
-  status: AccountSessionStatus;
-  login_at: string;
-  last_seen_at: string;
-  expires_at: string;
-  revoked_at?: string | null;
-  user_agent?: string | null;
-  ip_address?: string | null;
-}
+export type AccountSession = Narrow<
+  Schema<"identity.SessionRead">,
+  { status: AccountSessionStatus }
+>;
 
-export interface AccountApiKey {
-  id: number;
-  name: string;
-  workspace_id: number;
-  public_id: string;
-  owner_id: number;
-  owner_username: string;
-  scopes: string[];
-  is_superuser?: boolean;
-  expires_at?: string | null;
-  revoked_at?: string | null;
-  last_used_at?: string | null;
-  created_at: string;
-  updated_at?: string | null;
-}
+export type AccountApiKey = Schema<"identity.ApiKeyRead">;
 
 /**
  * Create payload for a workspace-scoped API key.
@@ -42,19 +19,9 @@ export interface AccountApiKey {
  * caller actually holds. An empty list is accepted and produces a key that
  * authenticates but passes no permission check.
  */
-export interface AccountApiKeyCreateInput {
-  name: string;
-  workspace_id: number;
-  scopes: string[];
-  expires_at?: string | null;
-  /** Superuser-only; the server also demands a future `expires_at`. */
-  is_superuser?: boolean;
-}
+export type AccountApiKeyCreateInput = Schema<"identity.ApiKeyCreate">;
 
-export interface AccountApiKeyCreateResponse {
-  api_key: AccountApiKey;
-  key: string;
-}
+export type AccountApiKeyCreateResponse = Schema<"identity.ApiKeyCreateResponse">;
 
 /**
  * The three enforcement scopes a metered call is subject to. A principal is
@@ -80,48 +47,16 @@ export type QuotaDimension = (typeof QUOTA_DIMENSIONS)[number];
  * is unlimited, not zero; `*_reset_in` is seconds until the counter's window
  * rolls over, and is `null` when nothing is counted yet.
  */
-export interface QuotaScopeUsage {
-  scope: QuotaScope;
-  requests_per_minute: number | null;
-  requests_used: number;
-  requests_reset_in: number | null;
-  heavy_per_day: number | null;
-  heavy_used: number;
-  heavy_reset_in: number | null;
-  concurrent_heavy: number | null;
-  concurrent_used: number;
-  max_upload_bytes: number | null;
-  max_items_per_request: number | null;
-  /**
-   * Workspace scope only: requests this minute that named the workspace from
-   * outside it (anonymous visitors, signed-in non-members). Statistics — never
-   * limited and not part of `requests_used`.
-   */
-  public_requests_used?: number | null;
-}
+export type QuotaScopeUsage = Schema<"identity.QuotaScopeUsage">;
 
-export interface QuotaUsage {
-  plan_slug: string | null;
-  workspace_id: number | null;
-  scopes: QuotaScopeUsage[];
-  /**
-   * Editable policy per scope. Empty on reads that only report consumption.
-   */
-  policy: QuotaScopePolicy[];
-}
+export type QuotaUsage = Schema<"identity.QuotaUsageRead">;
 
 /**
  * An override write. An absent or `null` dimension means *inherit* — from the
  * workspace override, then from the plan — never zero, which would block the
  * operation outright. An all-`null` payload deletes the override row.
  */
-export interface QuotaLimitsPayload {
-  requests_per_minute?: number | null;
-  heavy_per_day?: number | null;
-  concurrent_heavy?: number | null;
-  max_upload_bytes?: number | null;
-  max_items_per_request?: number | null;
-}
+export type QuotaLimitsPayload = Schema<"identity.QuotaLimitsWrite">;
 
 /**
  * What is stored for one scope, and the ceiling a write must stay under.
@@ -134,38 +69,15 @@ export interface QuotaLimitsPayload {
  * `inherited` is the same bound the server enforces for this scope: a value
  * above it is a raise, and a raise is superuser-only.
  */
-export interface QuotaScopePolicy {
-  scope: QuotaScope;
-  override: QuotaLimitsPayload;
-  inherited: QuotaLimitsPayload;
-}
+export type QuotaScopePolicy = Schema<"identity.QuotaScopePolicy">;
 
-export interface AuthUser {
-  id: number;
-  email: string;
-  username: string;
-  first_name?: string | null;
-  last_name?: string | null;
-  avatar_url?: string | null;
-  is_active: boolean;
-  is_superuser: boolean;
-  is_verified: boolean;
-  roles: string[];
-  permissions: string[];
-  linked_players: LinkedPlayer[];
-  created_at: string;
-  updated_at?: string | null;
-}
+export type AuthUser = Schema<"identity.AuthUser">;
 
-export interface LinkedPlayer {
-  player_id: number;
-  player_name: string;
-  is_primary: boolean;
-  linked_at: string;
-}
+export type LinkedPlayer = Schema<"identity.LinkedPlayer">;
 
 export type OAuthProviderName = "discord" | "twitch" | "battlenet" | "riot" | "steam";
 
-export interface OAuthProviderAvailability {
-  provider: OAuthProviderName;
-}
+export type OAuthProviderAvailability = Narrow<
+  Schema<"identity.OAuthProviderAvailability">,
+  { provider: OAuthProviderName }
+>;

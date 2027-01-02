@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import sqlalchemy as sa
 from faststream.exceptions import RejectMessage
 from loguru import logger
 
 from shared import models
 from shared.repository import TournamentRepository
-from shared.services.tournament.computation import dispatch_job
+from shared.services.tournament.computation import create_job, dispatch_job
 from src.core import db
 from src.services.admin.stage import stage_service as admin_stage_service
 from src.services.computation.jobs import failure_message, is_refusal, jobs_service
@@ -41,6 +43,11 @@ _STANDINGS_CHANGED_TABLES = [
 ]
 
 
+# A standings job by kind on purpose: a worker of the previous release runs it as the full recalculation it knows, which
+# makes the round on its way. Under a kind or queue of its own that worker would drop or fail it.
+INDIVIDUAL_ROUND = "generate_individual_swiss_round"
+
+
 async def _isolated(session, what: str, tournament_id: int, step):
     """Run ``step`` in a savepoint; ``None`` when it failed.
 
@@ -60,7 +67,7 @@ async def _isolated(session, what: str, tournament_id: int, step):
 
 
 async def _requeue_contended_job(session, job: models.TournamentComputationJob) -> None:
-    """Hand a lock-contended job back to the queue as if it had never run.
+    """Hand a job that lost a race to another writer back to the queue as if it had never run.
 
     ``claim_job`` already spent an attempt on this delivery; losing the race for
     the tournament row is not a failed attempt, so it is given back — otherwise
@@ -75,16 +82,85 @@ async def _requeue_contended_job(session, job: models.TournamentComputationJob) 
     await session.commit()
 
 
-async def process_standings_job(job_id: int) -> None:
+async def _request_individual_rounds(session, tournament_id: int) -> None:
+    """Queue the next round of every individual Swiss stage that is due one, in the commit of the standings it is made
+    from. One active job per stage: a request behind a running one is answered by it (see its re-read)."""
+    for stage_id in await individual_swiss_rounds_service.due_stage_ids(session, tournament_id):
+        await create_job(
+            session,
+            kind="standings",
+            operation=INDIVIDUAL_ROUND,
+            tournament_id=tournament_id,
+            stage_id=stage_id,
+            stage_item_id=None,
+            payload={},
+            requested_by_user_id=None,
+            idempotency_key=f"individual_round:{stage_id}",
+        )
+
+
+async def _generate_individual_round(job: models.TournamentComputationJob) -> None:
+    """Read the pool, ask the solver with no transaction open, then write the round under the locks.
+
+    The solver takes up to a minute. What it was given is read again under the locks: when a corrected result moved it
+    meanwhile, the job starts over instead of seating teams nobody is in any more.
+    """
+    stage_id = int(job.stage_id)
     async with db.async_session_maker() as session:
-        job = await jobs_service.claim_job(session, job_id, kind="standings")
+        due = await individual_swiss_rounds_service.due_round(session, stage_id)
+    teams = await individual_swiss_rounds_service.form_teams(due) if due is not None else None
+
+    async with db.async_session_maker() as session:
+        current = await jobs_service.get_claimed_job(session, job.id, job.started_at)
+        if current is None:
+            return
+        # Tournament, then stage: the order of every other writer of a stage. Then the recalculation state, to the
+        # commit: a correction that would land between the checks below and the insert waits for the round instead.
+        # None of them is waited for, as in the standings job, so this cannot deadlock with a writer that holds the
+        # state and wants the stage. All three rows exist: deleting one takes this job with it, and the standings job
+        # that queued this one wrote the state.
+        stage_lock = sa.select(models.Stage.id).where(models.Stage.id == stage_id)
+        if (
+            await _tournaments.lock_for_computation(session, current.tournament_id, skip_locked=True) is None
+            or await session.scalar(stage_lock.with_for_update(key_share=True, skip_locked=True)) is None
+            or (state := await jobs_service.state_repo.lock_if_free(session, current.tournament_id)) is None
+        ):
+            await _requeue_contended_job(session, current)
+            return
+        if state.requested_generation > state.completed_generation:
+            # A result changed and the table does not say so yet, so the re-read below would find the old pool
+            # "unchanged". The standings job needs the lock held here; once it has run, it queues the round anew.
+            await jobs_service.request_followup_standings_job(session, current.tournament_id)
+            current.status = "superseded"
+            current.finished_at = datetime.now(UTC)
+            await session.commit()
+            return
+        if await individual_swiss_rounds_service.due_round(session, stage_id) != due:
+            await _requeue_contended_job(session, current)
+            return
+        generated = []
+        if due is not None:
+            generated = await individual_swiss_rounds_service.generate_due_round(session, stage_id, due, teams)
+            await publish_tournament_invalidation(session, current.tournament_id, STRUCTURE_RESOURCES)
+        await jobs_service.mark_job_succeeded(
+            session, current, {"generated": len(generated), "encounter_ids": [e.id for e in generated]}
+        )
+        await session.commit()
+
+
+async def process_standings_job(job_id: int, *, redelivered: bool = False) -> None:
+    async with db.async_session_maker() as session:
+        job = await jobs_service.claim_job(session, job_id, kind="standings", redelivered=redelivered)
     if job is None:
         return
 
     try:
+        if job.operation == INDIVIDUAL_ROUND:
+            await _generate_individual_round(job)
+            return
         async with db.async_session_maker() as session:
-            current = await jobs_service.get_job(session, job_id, for_update=True)
-            if current is None or current.status != "running":
+            current = await jobs_service.get_claimed_job(session, job_id, job.started_at)
+            if current is None:
                 return
             # SKIP LOCKED, not a plain wait: whoever else is writing this
             # tournament (a bracket job, an admin transition) holds this row for
@@ -154,13 +230,12 @@ async def process_standings_job(job_id: int) -> None:
                     ),
                 )
                 # Its own read, not ``stages``: the pass after a rolled-back savepoint must not touch expired rows.
-                individual = await _isolated(
+                await _isolated(
                     session,
-                    "Individual Swiss round generation",
+                    "Individual Swiss round request",
                     tournament_id,
-                    lambda: individual_swiss_rounds_service.generate_ready_rounds(session, tournament_id),
+                    lambda: _request_individual_rounds(session, tournament_id),
                 )
-                generated = [*(generated or []), *(individual or [])]
                 # The finish stays silent while this job is due, so the post is made here even for an unchanged table;
                 # not after a failed recompute, whose final table is the old one.
                 if recomputed is not None:
@@ -197,6 +272,6 @@ async def process_standings_job(job_id: int) -> None:
         else:
             logger.exception("Standings computation job failed", job_id=job_id)
         async with db.async_session_maker() as session:
-            disposition = await jobs_service.mark_job_failed(session, job_id, exc)
+            disposition = await jobs_service.mark_job_failed(session, job_id, exc, claimed_at=job.started_at)
         if disposition == "failed":
             raise RejectMessage() from exc

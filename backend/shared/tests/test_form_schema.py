@@ -1,15 +1,19 @@
 """Registration form schema: invariants, builtin catalog and default form."""
 
+from types import SimpleNamespace
+
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from shared.domain.forms import (
     FormField,
     FormSchema,
     FormSection,
+    WrittenFormSchema,
     default_schema,
     evaluate_condition,
     normalize_answers,
+    schema_from_form,
 )
 from shared.domain.forms.builtins import (
     IDENTITY_PROVIDERS,
@@ -179,11 +183,24 @@ def test_visible_when_may_not_reference_itself():
         _schema(FormField(key="phone", kind="text", label="P", visible_when={"field": "phone", "op": "truthy"}))
 
 
-def test_an_uncompilable_validation_regex_is_refused_when_the_schema_is_saved():
-    with pytest.raises(ValidationError, match=r"validation\.regex"):
-        _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "^[a-"}))
-    with pytest.raises(ValidationError, match=r"validation\.regex"):
-        _schema(FormField(key="phone", kind="text", label="P", validation={"regex": "a" * 257}))
+def _raw_with_pattern(regex: str) -> dict:
+    field = {"key": "phone", "kind": "text", "label": "P", "validation": {"regex": regex}}
+    return {"sections": [{"key": "s", "fields": [field]}]}
+
+
+@pytest.mark.parametrize("regex", ["^[a-", "a" * 257, "(?!0).+", r"\p{L}+"])
+def test_an_unusable_validation_regex_is_refused_when_the_schema_is_saved(regex):
+    """Anything Python's ``re`` or RE2 cannot compile: a browser and a worker must read the pattern the same way."""
+    with pytest.raises(ValidationError, match=r"sections\[0\]\.fields\[0\]\.validation\.regex"):
+        TypeAdapter(WrittenFormSchema).validate_python(_raw_with_pattern(regex))
+
+
+def test_a_stored_pattern_the_engine_refuses_fails_the_answer_and_not_the_form():
+    """Lookahead ran on Python's ``re``, so saved forms may have one: the form still loads (and can be repaired), only
+    the answer is refused."""
+    version = SimpleNamespace(schema_json=_raw_with_pattern("(?!0).+"))
+    schema = schema_from_form(SimpleNamespace(current_version=version))
+    assert _codes(normalize_answers(schema, {"phone": "123"})) == {("phone", "schema_invalid")}
 
 
 def _s(*fields):
@@ -377,6 +394,28 @@ def test_default_patterns_apply_server_side_and_explicit_regex_wins():
         ("identity_battlenet", "invalid_format"),
     }
     assert next(e for e in r.errors if e.field == "identity_battlenet").msg == "X only"
+
+
+def test_an_organizers_regex_narrows_an_accounts_format_and_never_replaces_it():
+    def battletag(regex):
+        return FormField(
+            key="identity_battlenet", kind="builtin", validation={"regex": regex, "error_message": "Team accounts only"}
+        )
+
+    def refusal(field, handle):
+        errors = normalize_answers(_s(field), {field.key: [handle]}).errors
+        return errors[0].msg if errors else None
+
+    # A looser regex opens nothing, and its message is not shown for a rule that is not its own.
+    assert refusal(battletag(".*"), "not a battletag") == "Invalid format."
+    assert refusal(battletag(".*"), "Player#1234") is None
+    # A stricter one still applies on top, and one equal to the built-in format keeps the organizer's wording.
+    assert refusal(battletag("owt.*"), "Player#1234") == "Team accounts only"
+    assert refusal(battletag("owt.*"), "OwtPlayer#1234") is None
+    assert refusal(battletag("([^#]{2,12}#[0-9]{4,})"), "not a battletag") == "Team accounts only"
+
+    site = FormField(key="site", kind="url", label="S", validation={"regex": "example\\.org/.+"})
+    assert normalize_answers(_s(site), {"site": "example.org/me"}).errors == []
 
 
 def test_unknown_key_and_partial_semantics():

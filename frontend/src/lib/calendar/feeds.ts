@@ -117,7 +117,7 @@ async function readTimedMatches(tournament: Tournament): Promise<TimedMatch[]> {
               .filter(Boolean)
               .join(" · ")
           },
-          encounter.scheduled_at,
+          encounter.scheduled_at ?? null,
           encounter.best_of,
           encounter.ended_at
         );

@@ -34,6 +34,7 @@ import type { TournamentStreams } from "@/types/stream.types";
 import type { Stage, Tournament } from "@/types/tournament.types";
 
 import { ViewSegment, readViewParam } from "../_components/ViewSegment";
+import { useLivePollMs } from "../_hooks/useLivePollMs";
 import { individualRoundsQueryOptions } from "../_queries/individualSwiss";
 import {
   buildRoundViews,
@@ -70,7 +71,10 @@ export function IndividualSwissStagePanel({
 }>) {
   const t = useTranslations();
   const searchParams = useSearchParams();
-  const roundsQuery = useQuery(individualRoundsQueryOptions(tournament, stage.id));
+  const roundsQuery = useQuery({
+    ...individualRoundsQueryOptions(tournament, stage.id),
+    refetchInterval: useLivePollMs(tournament.status)
+  });
   useErrorShown(roundsQuery.error);
   const ontology = useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
   // Encounter ids are unique across rounds, so switching rounds needs no reset.

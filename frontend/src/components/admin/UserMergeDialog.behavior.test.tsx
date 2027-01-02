@@ -58,8 +58,6 @@ vi.mock("@/components/kit/UserSearchCombobox", () => ({
 const source: User = {
   id: 1,
   name: "Source",
-  created_at: new Date("2026-01-01T00:00:00Z"),
-  updated_at: null,
   avatar_url: null,
   social_accounts: []
 };
@@ -79,7 +77,7 @@ function preview(targetId = 2, authPolicy: AuthMergePolicy | null = policy()): U
     source: {
       id: 1, name: "Source", avatar_url: null, auth_links: authPolicy ? 1 : 0,
       auth_user_id: authPolicy ? 11 : null,
-      social_accounts: [{ id: 201, provider: "discord", value: "source-social", duplicate_on_target: false }]
+      social_accounts: [{ id: 201, provider: "discord", value: "source-social", duplicate_on_target: false, rank_snapshots: 0 }]
     },
     target: {
       id: targetId, name: `Target ${targetId}`, avatar_url: null, social_accounts: [],
@@ -378,6 +376,19 @@ describe("profile/auth merge review boundaries", () => {
     expect(labelledControl<HTMLButtonElement>("I understand that Source").getAttribute("aria-checked")).toBe("false");
     await click(button("Merge and delete source"));
     expect(executeMerge).not.toHaveBeenCalled();
+  });
+
+  it("counts the rank history of an unticked account as deleted, not as moving", async () => {
+    const reviewed = preview(2, null);
+    reviewed.source.social_accounts[0].rank_snapshots = 3;
+    previewMerge.mockResolvedValue({ ...reviewed, affected_counts: { "rank.rank_snapshot.user_id": 5 } });
+    await prepare();
+    const moving = () => document.body.querySelector('[aria-labelledby="merge-affected-records"]')?.textContent;
+    expect(moving()).toBe("Game rank history5");
+    expect(document.body.textContent).not.toContain("will be deleted with the source profile");
+    await click(document.body.querySelector<HTMLButtonElement>('[aria-label="Move the Discord identity source-social to the target profile"]')!);
+    expect(moving()).toBe("Game rank history2");
+    expect(document.body.textContent).toContain("3 rank records of the accounts you left unticked will be deleted");
   });
 
   it("clears confirmation for profile field and social changes without blocking non-auth merges", async () => {

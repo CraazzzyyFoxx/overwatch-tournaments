@@ -87,7 +87,10 @@ var RosterRoutes = []edge.RouteSpec{
 	// host_user_id. AuthOptional all the same: the worker answers for a hidden
 	// community's mixes to its members only, and the single-mix read adds the
 	// signed-in viewer's own remembered bot lobby region. Every write below stays
-	// AuthRequired plus host-or-co-host in the worker.
+	// AuthRequired plus host-or-co-host in the worker. That check is by account, yet
+	// the writes are not SessionOnly: the API docs offer running mixes to keys, of
+	// which the worker also asks the custom_game.* scope. Only the player's own seat
+	// (/me) is.
 	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.list", Path: []string{"workspace_id"}, Query: []string{"discipline", "status", "q", "limit", "before_id"}, Auth: edge.AuthOptional, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games", Queue: "rpc.balancer.custom.create", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
 	// Workspace-wide mix scoreboard, not a per-game read. ServeMux precedence
@@ -127,12 +130,12 @@ var RosterRoutes = []edge.RouteSpec{
 	// re-role it. AuthRequired because the worker authorizes the clicker (the bot
 	// forwards the linked account's identity the same way the site does); the
 	// worker, not this table, decides whether signup is open.
-	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_get", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
-	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_join", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
-	{Method: "DELETE", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_leave", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
-	{Method: "PATCH", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_update", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_get", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, SessionOnly: true, Timeout: fastReadTimeout},
+	{Method: "POST", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_join", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "DELETE", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_leave", IDParam: "game_id", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "PATCH", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me", Queue: "rpc.balancer.custom.self_update", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// The player's own away switch (spec §7.4): gated like a role edit minus the host's switch.
-	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me/away", Queue: "rpc.balancer.custom.self_away", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/me/away", Queue: "rpc.balancer.custom.self_away", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Host-only: whether players may seat themselves at all, and whether a
 	// seated one may re-order their own roles.
 	{Method: "PUT", Pattern: "/api/v1/balancer/workspaces/{workspace_id}/custom-games/{game_id}/self-service", Queue: "rpc.balancer.custom.set_self_service", IDParam: "game_id", Path: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired},
@@ -179,8 +182,8 @@ var RosterRoutes = []edge.RouteSpec{
 	// The mix solver knobs are the host's, not the mix's, so they carry no
 	// workspace segment: one account, one set of preferences, every mix it
 	// hosts. {workspace_id} would imply a per-workspace copy that does not exist.
-	{Method: "GET", Pattern: "/api/v1/balancer/me/mix-preferences", Queue: "rpc.balancer.prefs.get", Auth: edge.AuthRequired, Timeout: fastReadTimeout},
-	{Method: "PUT", Pattern: "/api/v1/balancer/me/mix-preferences", Queue: "rpc.balancer.prefs.upsert", Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/balancer/me/mix-preferences", Queue: "rpc.balancer.prefs.get", Auth: edge.AuthRequired, SessionOnly: true, Timeout: fastReadTimeout},
+	{Method: "PUT", Pattern: "/api/v1/balancer/me/mix-preferences", Queue: "rpc.balancer.prefs.upsert", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 }
 
 // JobRoutes are the authenticated public job API reads (status poll + result)
@@ -221,14 +224,14 @@ var DraftReadRoutes = []edge.RouteSpec{
 var DraftRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/suggestions", Queue: "rpc.balancer.draft.suggestions", IDParam: "session_id", Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/feasibility", Queue: "rpc.balancer.draft.feasibility", IDParam: "session_id", Auth: edge.AuthRequired},
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/options", Queue: "rpc.balancer.draft.pick_options", IDParam: "pick_id", Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/options", Queue: "rpc.balancer.draft.pick_options", IDParam: "pick_id", Auth: edge.AuthRequired, SessionOnly: true},
 	// Team-scoped draft reads: the fit column and the captain's private pick
 	// queue. The worker gates each on "this team's captain OR a workspace
 	// permission", so neither is on the public board. The organizer journal is
 	// session-scoped and workspace-gated.
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/fit", Queue: "rpc.balancer.draft.team_fit", IDParam: "session_id", Path: []string{"team_id"}, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
-	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue", Queue: "rpc.balancer.draft.queue_get", IDParam: "session_id", Path: []string{"team_id"}, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
-	{Method: "PUT", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue", Queue: "rpc.balancer.draft.queue_set", IDParam: "session_id", Path: []string{"team_id"}, Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/fit", Queue: "rpc.balancer.draft.team_fit", IDParam: "session_id", Path: []string{"team_id"}, Auth: edge.AuthRequired, SessionOnly: true, Timeout: fastReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue", Queue: "rpc.balancer.draft.queue_get", IDParam: "session_id", Path: []string{"team_id"}, Auth: edge.AuthRequired, SessionOnly: true, Timeout: fastReadTimeout},
+	{Method: "PUT", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/teams/{team_id}/queue", Queue: "rpc.balancer.draft.queue_set", IDParam: "session_id", Path: []string{"team_id"}, Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/journal", Queue: "rpc.balancer.draft.journal", IDParam: "session_id", Query: []string{"limit"}, Auth: edge.AuthRequired, Timeout: fastReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/players/{player_id}/roles", Queue: "rpc.balancer.draft.player_role_edit", IDParam: "player_id", Path: []string{"session_id"}, Body: true, Auth: edge.AuthRequired},
 	// tournament-only admin
@@ -247,7 +250,7 @@ var DraftRoutes = []edge.RouteSpec{
 	// Rank-only re-export: leaves the exported teams in place, refreshes their ranks.
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/tournaments/{tournament_id}/sessions/{session_id}/export-ranks", Queue: "rpc.balancer.draft.export_ranks", IDParam: "session_id", Path: []string{"tournament_id"}, Auth: edge.AuthRequired},
 	// pick actions
-	{Method: "POST", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/select", Queue: "rpc.balancer.draft.pick_select", IDParam: "pick_id", Body: true, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/select", Queue: "rpc.balancer.draft.pick_select", IDParam: "pick_id", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/autopick", Queue: "rpc.balancer.draft.pick_autopick", IDParam: "pick_id", Body: true, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/extend", Queue: "rpc.balancer.draft.pick_extend", IDParam: "pick_id", Body: true, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/balancer/draft/picks/{pick_id}/override", Queue: "rpc.balancer.draft.pick_override", IDParam: "pick_id", Body: true, Auth: edge.AuthRequired},
@@ -258,7 +261,7 @@ var DraftRoutes = []edge.RouteSpec{
 	// than AuthRequired — a draft is a show and spectators read it by default,
 	// anonymous ones included — while every write stays AuthRequired.
 	{Method: "GET", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat", Queue: "rpc.balancer.draft.chat_history", IDParam: "session_id", AllQuery: true, Auth: edge.AuthOptional},
-	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat", Queue: "rpc.balancer.draft.chat_post", IDParam: "session_id", Body: true, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat", Queue: "rpc.balancer.draft.chat_post", IDParam: "session_id", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	{Method: "DELETE", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat/{message_id}", Queue: "rpc.balancer.draft.chat_delete", IDParam: "session_id", Path: []string{"message_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat/settings", Queue: "rpc.balancer.draft.chat_settings", IDParam: "session_id", Body: true, Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/balancer/draft/sessions/{session_id}/chat/mutes/{target_user_id}", Queue: "rpc.balancer.draft.chat_mute_set", IDParam: "session_id", Path: []string{"target_user_id"}, Body: true, Auth: edge.AuthRequired},
