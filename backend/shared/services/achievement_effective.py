@@ -12,7 +12,10 @@ from shared.models.achievements.achievement import (
     AchievementOverrideAction,
     AchievementRule,
 )
+from shared.models.encounter.encounter import Encounter
+from shared.models.stats.match import StatsMatch
 from shared.models.tenancy.workspace import WorkspaceMember
+from shared.services.tournament.visibility import outside_hidden_tournaments
 
 
 def override_applies_to_scope_sql(
@@ -38,6 +41,19 @@ def override_applies_to_scope_sql(
             override_tournament_id.is_(None),
         ),
     )
+
+
+def earned_in_sight(rows: sa.Subquery) -> sa.ColumnElement[bool]:
+    """The effective row was not earned in a hidden tournament. A grant may name only its match, whose tournament then
+    decides; an award of no tournament stays."""
+    match_tournament = (
+        sa.select(Encounter.tournament_id)
+        .join(StatsMatch, StatsMatch.encounter_id == Encounter.id)
+        .where(StatsMatch.id == rows.c.match_id)
+        .correlate(rows)
+        .scalar_subquery()
+    )
+    return outside_hidden_tournaments(sa.func.coalesce(rows.c.tournament_id, match_tournament))
 
 
 def build_effective_achievement_rows_subquery(

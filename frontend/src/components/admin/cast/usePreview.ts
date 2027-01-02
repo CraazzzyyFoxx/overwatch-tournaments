@@ -68,8 +68,8 @@ function withLongSeats(
   const present = [...new Set(seats.flatMap(({ teamId }) => teamId ?? []))];
   // Without a match there are no two teams to speak of: any two show how the names fit.
   const [a, b] = teams.a === null && teams.b === null ? present : [teams.a, teams.b];
-  const longName = (teamId: number | null) => {
-    if (teamId === null) return null;
+  const longName = (teamId: number | null | undefined) => {
+    if (teamId == null) return null;
     if (teamId === a) return names.a;
     return teamId === b ? names.b : null;
   };

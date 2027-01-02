@@ -6,8 +6,12 @@ four teams per round, so two encounters. The stage sets no points, so a result p
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections import defaultdict
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import sqlalchemy as sa
@@ -15,6 +19,7 @@ import sqlalchemy as sa
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.models.platform.outbox import EventOutbox
 from shared.models.registration.registration import Registration, RegistrationRole
 from shared.repository import CatalogRoleRepository
 from shared.schemas.rpc import RpcReply
@@ -23,7 +28,8 @@ from shared.services.encounter.result import apply_result
 from shared.testing.factories import add_entry
 from src import schemas
 from src.services.admin.stage import stage_service
-from src.services.individual_swiss import individual_swiss_rounds_service
+from src.services.computation import standings_worker
+from src.services.computation.jobs import MAX_ATTEMPTS, STALE_AFTER, jobs_service, recover_stale_computation_jobs
 from src.services.individual_swiss import rounds as rounds_module
 from src.services.individual_swiss.qualification import qualification_service
 from src.services.standings.service import standings_service
@@ -138,7 +144,8 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
                 members[seat_id].append((member_id, is_captain))
             return [(seat.team_id, seat.name, members[seat.id]) for seat in seats]
 
-    async def _confirm(self, encounter_id: int, first: float, second: float) -> None:
+    async def _confirm(self, encounter_id: int, first: float, second: float, *, recalculate: bool = False) -> None:
+        """``recalculate`` requests the standings in the same transaction, as every production path does."""
         async with self.Session() as s:
             encounter = await s.get_one(models.Encounter, encounter_id)
             seats = await active_teams(s, encounter_id)
@@ -154,15 +161,35 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
                 actor_user_id=None,
                 reason="test",
             )
+            if recalculate:
+                await jobs_service.request_standings_recalculation(s, self.tournament_id)
             await s.commit()
 
-    async def _recalculate_and_generate(self, stage_id: int) -> list[models.Encounter]:
+    async def _run_job(self, job_id: int, *, redelivered: bool = False) -> models.TournamentComputationJob:
+        with patch.object(standings_worker.db, "async_session_maker", self.Session):
+            await standings_worker.process_standings_job(job_id, redelivered=redelivered)
         async with self.Session() as s:
-            await standings_service.recalculate_for_tournament(s, self.tournament_id)
+            return await s.get_one(models.TournamentComputationJob, job_id)
+
+    async def _recalculate(self, stage_id: int) -> int | None:
+        """Run the standings job; the id of the round job it queued for the stage, if any."""
         async with self.Session() as s:
-            generated = await individual_swiss_rounds_service.generate_ready_rounds(s, self.tournament_id)
+            job = await jobs_service.request_standings_recalculation(s, self.tournament_id)
             await s.commit()
-            return generated
+        self.assertEqual("succeeded", (await self._run_job(job.id)).status)
+        async with self.Session() as s:
+            return await s.scalar(
+                sa.select(models.TournamentComputationJob.id).where(
+                    models.TournamentComputationJob.stage_id == stage_id,
+                    models.TournamentComputationJob.operation == standings_worker.INDIVIDUAL_ROUND,
+                    models.TournamentComputationJob.status.in_(("pending", "running")),
+                )
+            )
+
+    async def _recalculate_and_generate(self, stage_id: int) -> list[int]:
+        """The standings job, then the round job it queues: the encounter ids of the new round."""
+        job_id = await self._recalculate(stage_id)
+        return [] if job_id is None else (await self._run_job(job_id)).result_json["encounter_ids"]
 
     async def _table(self, stage_id: int) -> dict[int, models.PlayerStanding]:
         async with self.Session() as s:
@@ -378,6 +405,256 @@ class IndividualSwissRoundsTests(EncounterLayerCase):
         self.assertEqual(
             [order[0:2], order[2:4]], sorted(sorted(total[tuple(team)] for team in match) for match in matches)
         )
+
+    @asynccontextmanager
+    async def _balancer(self, during: Callable[[int], Awaitable[None]] | None = None) -> AsyncIterator[list[dict]]:
+        """balancer-service stubbed: players in pool order fill the teams. ``during(n)`` runs while the ``n``-th call
+        is out. Yields the pools it was asked about."""
+        asked: list[dict] = []
+
+        async def solve(_broker, payload, _subject, *, timeout):
+            asked.append({p["id"]: p["rank"] for p in payload["players"]})
+            if during is not None:
+                await during(len(asked))
+            by_role: dict[str, list[int]] = defaultdict(list)
+            for player in payload["players"]:
+                by_role[player["role"]].append(player["id"])
+            teams = [
+                [m for role, n in payload["shape"].items() for m in by_role[role][i * n : (i + 1) * n]]
+                for i in range(4)
+            ]
+            return RpcReply(ok=True, data={"teams": teams})
+
+        with (
+            patch.object(rounds_module, "optional_broker", return_value=object()),
+            patch.object(rounds_module, "request_rpc", side_effect=solve),
+        ):
+            yield asked
+
+    async def _closed_first_round(self, **fields) -> tuple[int, int]:
+        """A live ``balance`` stage whose round 1 is over; ``(stage_id, id of the round job the standings queued)``."""
+        await self._seed_pool(ROLES)
+        async with self._balancer():
+            stage_id = await self._start(pairing_mode=enums.StagePairingMode.BALANCE, **fields)
+        for encounter_id in await self._round(stage_id, 1):
+            await self._confirm(encounter_id, 2, 0)
+        job_id = await self._recalculate(stage_id)
+        assert job_id is not None
+        return stage_id, job_id
+
+    async def test_the_solver_runs_after_the_standings_commit_and_holds_no_lock(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+        self.assertEqual(10, sum(row.wins for row in (await self._table(stage_id)).values()))
+        self.assertEqual([], await self._round(stage_id, 2))
+
+        async def nothing_is_locked(_call: int) -> None:
+            async with self.Session() as s:
+                for model, row_id in (
+                    (models.Tournament, self.tournament_id),
+                    (models.Stage, stage_id),
+                    (models.TournamentComputationJob, job_id),
+                ):
+                    await s.execute(sa.select(model.id).where(model.id == row_id).with_for_update(nowait=True))
+
+        async with self._balancer(nothing_is_locked) as asked:
+            job = await self._run_job(job_id)
+        self.assertEqual(1, len(asked))
+        self.assertEqual("succeeded", job.status)
+        self.assertEqual(await self._round(stage_id, 2), job.result_json["encounter_ids"])
+        self.assertEqual(2, len(job.result_json["encounter_ids"]))
+
+    async def test_a_result_corrected_during_the_solve_makes_the_round_start_over(self) -> None:
+        stage_id, job_id = await self._closed_first_round(rank_win_delta=50, rank_loss_delta=30)
+        first_match = (await self._round(stage_id, 1))[0]
+
+        async def correct(call: int) -> None:
+            if call == 1:
+                await self._confirm(first_match, 0, 2)
+                self.assertEqual(job_id, await self._recalculate(stage_id), "answered by the running job")
+
+        async with self._balancer(correct) as asked:
+            job = await self._run_job(job_id)
+            self.assertEqual(("pending", 0), (job.status, job.attempts))
+            self.assertEqual([], await self._round(stage_id, 2))
+            self.assertEqual("succeeded", (await self._run_job(job_id)).status)
+        ranks = {member: row.rank for member, row in (await self._table(stage_id)).items()}
+        self.assertNotEqual(ranks, asked[0])
+        self.assertEqual(ranks, asked[1])
+        self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_a_correction_still_waiting_for_its_recalculation_defers_the_round(self) -> None:
+        """The correction is committed, the table is not recalculated yet: the pool read under the locks still has the
+        old ranks and looks unchanged."""
+        stage_id, job_id = await self._closed_first_round(rank_win_delta=50, rank_loss_delta=30)
+        first_match = (await self._round(stage_id, 1))[0]
+
+        async def correct(_call: int) -> None:
+            await self._confirm(first_match, 0, 2, recalculate=True)
+
+        async with self._balancer(correct):
+            self.assertEqual("superseded", (await self._run_job(job_id)).status)
+        self.assertEqual([], await self._round(stage_id, 2))
+
+        async with self._balancer() as asked:
+            self.assertEqual(2, len(await self._recalculate_and_generate(stage_id)))
+        self.assertEqual([{m: row.rank for m, row in (await self._table(stage_id)).items()}], asked)
+
+    async def test_a_correction_during_the_write_waits_for_the_round(self) -> None:
+        """It arrives after the job saw the table is current and before the round is inserted: it may not commit in
+        between, or the round would be seated from ranks already obsolete."""
+        stage_id, job_id = await self._closed_first_round(rank_win_delta=50, rank_loss_delta=30)
+        async with self.Session() as s:
+            await s.execute(sa.update(models.Stage).where(models.Stage.id == stage_id).values(max_rounds=3))
+            await s.commit()
+        first_match = (await self._round(stage_id, 1))[0]
+        ranks = {member: row.rank for member, row in (await self._table(stage_id)).items()}
+        service, corrections = standings_worker.individual_swiss_rounds_service, []
+        due_round = service.due_round
+
+        async def correct_on_the_last_read(session, stage: int):
+            if session.in_transaction():
+                correction = asyncio.create_task(self._confirm(first_match, 0, 2, recalculate=True))
+                corrections.append(correction)
+                await asyncio.wait([correction], timeout=1)
+                self.assertFalse(correction.done(), "the correction committed under the round being written")
+            return await due_round(session, stage)
+
+        async with asyncio.timeout(20), self._balancer() as asked:
+            with patch.object(service, "due_round", correct_on_the_last_read):
+                self.assertEqual("succeeded", (await self._run_job(job_id)).status)
+            self.assertEqual([ranks], asked)
+            (correction,) = corrections
+            await correction
+
+            # The correction came second: the round stays, and the next one is made from the corrected table.
+            round_two = await self._round(stage_id, 2)
+            self.assertEqual(2, len(round_two))
+            self.assertEqual([], await self._recalculate_and_generate(stage_id))
+            self.assertEqual(round_two, await self._round(stage_id, 2))
+            for encounter_id in round_two:
+                await self._confirm(encounter_id, 2, 0)
+            self.assertEqual(2, len(await self._recalculate_and_generate(stage_id)))
+        table = await self._table(stage_id)
+        self.assertEqual({member: row.rank for member, row in table.items()}, asked[1])
+        corrected = {m for m, _ in (await self._seats(first_match))[0][2]}
+        self.assertTrue(all(table[member].losses for member in corrected))
+
+    async def test_an_attempt_that_lost_its_claim_cannot_fail_the_job(self) -> None:
+        """Attempt 2 is still asking the solver when its message is redelivered and attempt 3, the last, claims the job.
+        Attempt 2 then times out: the job is not its own any more."""
+        stage_id, job_id = await self._closed_first_round()
+        async with self.Session() as s:
+            (await s.get_one(models.TournamentComputationJob, job_id)).attempts = MAX_ATTEMPTS - 2
+            await s.commit()
+        solving, first_failed = [asyncio.Event(), asyncio.Event()], asyncio.Event()
+
+        async def overlap(call: int) -> None:
+            solving[call - 1].set()
+            if call == 1:
+                await solving[1].wait()
+                raise TimeoutError
+            await first_failed.wait()
+
+        async with asyncio.timeout(20), self._balancer(overlap):
+            first = asyncio.create_task(self._run_job(job_id))
+            await solving[0].wait()
+            second = asyncio.create_task(self._run_job(job_id, redelivered=True))
+            self.assertEqual("running", (await first).status)
+            first_failed.set()
+            job = await second
+        self.assertEqual(("succeeded", MAX_ATTEMPTS), (job.status, job.attempts))
+        self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_a_row_another_writer_holds_does_not_spend_an_attempt(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+        for column, value in (
+            (models.Tournament.id, self.tournament_id),
+            (models.Stage.id, stage_id),
+            (models.TournamentRecalculationState.tournament_id, self.tournament_id),
+        ):
+            async with self._balancer(), self.Session() as writer:
+                await writer.execute(sa.select(column).where(column == value).with_for_update())
+                async with asyncio.timeout(10):
+                    job = await self._run_job(job_id)
+            self.assertEqual(("pending", 0), (job.status, job.attempts), column)
+        async with self._balancer():
+            self.assertEqual("succeeded", (await self._run_job(job_id)).status)
+
+    async def test_a_round_reopened_during_the_solve_is_not_generated(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+        first_match = (await self._round(stage_id, 1))[0]
+
+        async def reopen(_call: int) -> None:
+            async with self.Session() as s:
+                await s.execute(
+                    sa.update(models.Encounter)
+                    .where(models.Encounter.id == first_match)
+                    .values(status=enums.EncounterStatus.OPEN, result_status=enums.EncounterResultStatus.NONE)
+                )
+                await s.commit()
+
+        async with self._balancer(reopen) as asked:
+            await self._run_job(job_id)
+            job = await self._run_job(job_id)
+        self.assertEqual(1, len(asked))
+        self.assertEqual(("succeeded", 0), (job.status, job.result_json["generated"]))
+        self.assertEqual([], await self._round(stage_id, 2))
+
+    async def test_a_worker_killed_during_the_solve_leaves_a_job_recovery_runs(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+
+        async def killed(call: int) -> None:
+            if call == 1:
+                raise asyncio.CancelledError
+
+        async with self._balancer(killed):
+            with self.assertRaises(asyncio.CancelledError):
+                await self._run_job(job_id)
+            async with self.Session() as s:
+                job = await s.get_one(models.TournamentComputationJob, job_id)
+                self.assertEqual("running", job.status)
+                job.started_at = job.updated_at = datetime.now(UTC) - 2 * STALE_AFTER
+                await s.commit()
+            await recover_stale_computation_jobs(self.Session)
+            async with self.Session() as s:
+                sent = await s.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(EventOutbox)
+                    .where(
+                        EventOutbox.routing_key == "tournament.compute.standings",
+                        EventOutbox.payload_json["job_id"].as_integer() == job_id,
+                    )
+                )
+            self.assertEqual(2, sent)
+            self.assertEqual("succeeded", (await self._run_job(job_id)).status)
+        self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_two_replicas_on_one_round_write_it_once(self) -> None:
+        """The broker lost the first worker's connection and redelivered while that worker was still solving."""
+        stage_id, job_id = await self._closed_first_round()
+        solving = [asyncio.Event(), asyncio.Event()]
+
+        async def until_both_solve(call: int) -> None:
+            solving[call - 1].set()
+            await solving[1].wait()
+
+        async with asyncio.timeout(20), self._balancer(until_both_solve):
+            first = asyncio.create_task(self._run_job(job_id))
+            await solving[0].wait()
+            await asyncio.gather(first, self._run_job(job_id, redelivered=True))
+        async with self.Session() as s:
+            self.assertEqual("succeeded", (await s.get_one(models.TournamentComputationJob, job_id)).status)
+        self.assertEqual(2, len(await self._round(stage_id, 2)))
+
+    async def test_an_unreachable_balancer_is_retried_and_leaves_the_standings(self) -> None:
+        stage_id, job_id = await self._closed_first_round()
+        with patch.object(rounds_module, "optional_broker", return_value=None):
+            job = await self._run_job(job_id)
+        self.assertEqual(("pending", 1), (job.status, job.attempts))
+        self.assertIn("balancer_unavailable", job.error)
+        self.assertEqual(10, sum(row.wins for row in (await self._table(stage_id)).values()))
+        async with self._balancer():
+            self.assertEqual("succeeded", (await self._run_job(job_id)).status)
 
     async def test_balance_mode_refuses_the_round_without_the_balancer(self) -> None:
         await self._seed_pool(ROLES)

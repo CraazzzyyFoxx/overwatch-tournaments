@@ -14,16 +14,16 @@ from src.services.tournament.events import STRUCTURE_RESOURCES, publish_tourname
 _tournaments = TournamentRepository()
 
 
-async def process_bracket_job(job_id: int) -> None:
+async def process_bracket_job(job_id: int, *, redelivered: bool = False) -> None:
     async with db.async_session_maker() as session:
-        job = await jobs_service.claim_job(session, job_id, kind="bracket")
+        job = await jobs_service.claim_job(session, job_id, kind="bracket", redelivered=redelivered)
     if job is None:
         return
 
     try:
         async with db.async_session_maker() as session:
-            current = await jobs_service.get_job(session, job_id, for_update=True)
-            if current is None or current.status != "running" or current.stage_id is None:
+            current = await jobs_service.get_claimed_job(session, job_id, job.started_at)
+            if current is None or current.stage_id is None:
                 return
 
             await _tournaments.lock_for_computation(session, current.tournament_id)
@@ -43,7 +43,7 @@ async def process_bracket_job(job_id: int) -> None:
         else:
             logger.exception("Bracket computation job failed", job_id=job_id)
         async with db.async_session_maker() as session:
-            disposition = await jobs_service.mark_job_failed(session, job_id, exc)
+            disposition = await jobs_service.mark_job_failed(session, job_id, exc, claimed_at=job.started_at)
         if disposition == "failed":
             raise RejectMessage() from exc
 

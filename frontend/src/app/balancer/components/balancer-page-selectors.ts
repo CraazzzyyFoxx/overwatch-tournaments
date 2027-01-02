@@ -3,6 +3,7 @@ import type {
   BalancerApplication,
   BalancerPlayerRecord,
   InternalBalancePayload,
+  SavedBalance,
 } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
@@ -151,11 +152,35 @@ export function replaceVariantPayload(
   );
 }
 
+/** After the organizer's own save: what is persisted now is their own work, edited variant included. */
 export function upsertSavedVariant(
   variants: BalanceVariant[],
   savedVariant: BalanceVariant,
 ): BalanceVariant[] {
   return [savedVariant, ...variants.filter((variant) => variant.source !== "saved")];
+}
+
+/** After a read of the persisted balance, which anyone may have saved: unsaved edits on screen win over it. */
+export function receiveSavedVariant(
+  variants: BalanceVariant[],
+  savedVariant: BalanceVariant,
+): BalanceVariant[] {
+  return variants.some((variant) => variant.source === "saved" && variant.dirty)
+    ? variants
+    : upsertSavedVariant(variants, savedVariant);
+}
+
+/** Whether the variant holds unsaved edits of a balance that has been saved again since. */
+export function isEditOfOlderSave(
+  variant: BalanceVariant | null,
+  savedBalance: Pick<SavedBalance, "saved_at"> | null | undefined,
+): boolean {
+  return Boolean(
+    variant?.dirty &&
+      variant.savedAt &&
+      savedBalance &&
+      Date.parse(savedBalance.saved_at) > Date.parse(variant.savedAt),
+  );
 }
 
 export type PoolMismatch = {

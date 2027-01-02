@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hashKey, queryOptions, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
+import { useFallbackPollMs } from "@/hooks/useFallbackPollMs";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import draftService from "@/services/draft.service";
@@ -56,14 +57,6 @@ const REALTIME_DERIVED = { staleTime: Infinity, retry: false } as const;
 const DERIVED_FLUSH_MS = 250;
 const ALL_DERIVED: DraftDerivedScope = { teams: "all", feasibility: true };
 
-/**
- * The board poll is a safety net that every viewer runs, anonymous spectators
- * included. While the socket is up it only repairs a pub/sub frame lost without
- * a disconnect, so it is slow; while the socket is down it is the only feed.
- */
-const BOARD_POLL_CONNECTED_MS = 120_000;
-const BOARD_POLL_DISCONNECTED_MS = 30_000;
-
 function derivedQueryKeys(sessionId: number, scope: DraftDerivedScope | null): QueryKey[] {
   // The journal logs clock changes too; it is only read while an organizer has it open.
   const keys: QueryKey[] = [tournamentQueryKeys.draftJournal(sessionId)];
@@ -114,8 +107,7 @@ registerRealtimeResource<DraftBoard, DraftEventData>(DRAFT_BOARD_RESOURCE, (boar
  * board, so the room starts from it instead of reading the board a second time.
  */
 export function useDraftBoardQuery(sessionId: number | null, seed?: { board: DraftBoard; updatedAt: number }) {
-  const connected = useRealtimeStore((s) => s.connectionState === "connected");
-  const pollMs = connected ? BOARD_POLL_CONNECTED_MS : BOARD_POLL_DISCONNECTED_MS;
+  const pollMs = useFallbackPollMs();
   return useQuery({
     queryKey: tournamentQueryKeys.draftSessionBoard(sessionId ?? 0),
     queryFn: () => draftService.getSessionBoard(sessionId!),

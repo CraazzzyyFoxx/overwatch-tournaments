@@ -11,11 +11,12 @@ restart.
 from __future__ import annotations
 
 import math
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from loguru import logger
 
+from shared.disciplines.rank_collection import purge_fetch_log
 from shared.observability import observe_scheduled_job
 from shared.repository.ranks import compute_per_tick
 from shared.schemas.events import FetchRankEvent
@@ -167,9 +168,9 @@ async def run_fetch_log_purge(*, session_factory: Any | None = None) -> int:
     session_factory = session_factory or runtime.session_factory()
     async with observe_scheduled_job("ow_rank_fetch_log_purge"):
         try:
-            async with session_factory() as session:
-                deleted = await service.purge_fetch_log(session, retention=FETCH_LOG_RETENTION)
-                await session.commit()
+            deleted = await purge_fetch_log(
+                session_factory, discipline=service.DISCIPLINE, cutoff=datetime.now(UTC) - FETCH_LOG_RETENTION
+            )
             if deleted:
                 logger.info("OverFast fetch_log purge: dropped {} rows older than {}", deleted, FETCH_LOG_RETENTION)
             return deleted
@@ -180,7 +181,7 @@ async def run_fetch_log_purge(*, session_factory: Any | None = None) -> int:
 
 def start_scheduler() -> None:
     _scheduler.start(run_collection_tick, seconds=SCHEDULER_TICK_SECONDS)
-    _purge_scheduler.start(run_fetch_log_purge, seconds=FETCH_LOG_PURGE_TICK_SECONDS)
+    _purge_scheduler.start(run_fetch_log_purge, seconds=FETCH_LOG_PURGE_TICK_SECONDS, run_now=True)
     _rates_scheduler.start(character_rates.run_tick, seconds=character_rates.TICK_SECONDS)
 
 

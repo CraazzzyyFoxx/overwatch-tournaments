@@ -933,6 +933,11 @@ class MixDraftTests(EncounterWriterCase):
         self.assertEqual("paused", await self._status(draft_id))
         self.assertNotIn(self.ids["m3"], pool)
 
+    async def _read(self, s) -> dict:
+        """The single-mix read as the site receives it."""
+        mix = await s.get_one(models.CustomGame, self.cg_id)
+        return (await custom._with_roster(s, mix)).model_dump(mode="json")
+
     async def test_a_ready_draft_repairs_an_away_player_and_every_read_names_the_lobby(self) -> None:
         """R-S1: ready -> m3 steps away (leaves the pool, the draft cannot start) -> m4 comes back themselves and the
         host adds them -> start. Meanwhile the busy, detail and self reads agree on who the draft holds."""
@@ -952,8 +957,7 @@ class MixDraftTests(EncounterWriterCase):
         await self._start(draft_id, host)
 
         async with self.Session() as s:
-            game = await s.get_one(models.CustomGame, self.cg_id)
-            read = await custom._with_roster(s, game)
+            read = await self._read(s)
             seat = (await custom_game_service.self_state(s, custom_game_id=self.cg_id, auth_user=account))["seat"]
         current = {row["workspace_member_id"]: row["current_lobby"] for row in read["players"]}
 
@@ -1049,7 +1053,7 @@ class MixDraftTests(EncounterWriterCase):
         host, _ = await self._host()
         draft_id = await self._seed_lobby(host)
         async with self.Session() as s:
-            read = await custom._with_roster(s, await s.get_one(models.CustomGame, self.cg_id))
+            read = await self._read(s)
 
         [lobby] = read["lobbies"]
         self.assertEqual(("draft_setup", draft_id), (lobby["state"], lobby["draft_session_id"]))
@@ -1060,7 +1064,7 @@ class MixDraftTests(EncounterWriterCase):
         host, _ = await self._host()
         draft_id = await self._seed_lobby(host)
         async with self.Session() as s:
-            [setup] = (await custom._with_roster(s, await s.get_one(models.CustomGame, self.cg_id)))["lobbies"]
+            [setup] = (await self._read(s))["lobbies"]
         await self._start(draft_id, host)
         async with self.Session() as s:
             started = await s.scalar(
@@ -1068,7 +1072,7 @@ class MixDraftTests(EncounterWriterCase):
                     models.DraftPick.session_id == draft_id, models.DraftPick.overall_no == 1
                 )
             )
-            [live] = (await custom._with_roster(s, await s.get_one(models.CustomGame, self.cg_id)))["lobbies"]
+            [live] = (await self._read(s))["lobbies"]
 
         self.assertEqual(("draft_setup", None), (setup["state"], setup["live_started_at"]))
         self.assertEqual(("draft_live", started.isoformat()), (live["state"], live["live_started_at"]))

@@ -1,10 +1,15 @@
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from shared.models.identity.auth_user import AuthUser
+from shared.rpc.identity import rehydrate_user
+from src.rpc import workspaces as workspaces_rpc
 from src.rpc.workspaces import register
 
 _IDENTITY = {"user_id": 1, "is_superuser": True, "is_active": True}
@@ -63,3 +68,39 @@ class WorkspaceMembersListRPCTests(IsolatedAsyncioTestCase):
             )
         self.assertNotIn("error", result)
         self.assertEqual(page.call_args.kwargs["sort"], "username")
+
+
+class MemberContactsTests(IsolatedAsyncioTestCase):
+    """An owner adds any account by id, or hands the workspace over to it, without asking that person."""
+
+    async def _contacts(self, viewer: dict) -> list[tuple]:
+        """Username, email and names as every producer of an account's row answers them to ``viewer``."""
+        account = AuthUser(id=22, username="ada", email="ada@example.com", first_name="Ada", last_name="Lovelace")
+        member = SimpleNamespace(id=1, workspace_id=7, created_at=datetime.now(UTC), updated_at=None)
+        user = rehydrate_user(viewer)
+        with (
+            patch.object(workspaces_rpc._auth_user_repo, "get_identity", AsyncMock(return_value=account)),
+            patch.object(workspaces_rpc.workspace_service, "get_member_auth_user_id", AsyncMock(return_value=22)),
+            patch.object(workspaces_rpc.workspace_service, "get_member_workspace_roles", AsyncMock(return_value=[])),
+        ):
+            rows = (
+                await workspaces_rpc._member_payload(MagicMock(), member, user),
+                workspaces_rpc._member_read(member, account, [], user),
+                await workspaces_rpc._owner_payload(MagicMock(), SimpleNamespace(owner_id=22), user),
+            )
+        return [(row.username, row.email, row.first_name, row.last_name) for row in rows]
+
+    async def test_a_workspace_owner_is_not_shown_an_accounts_contacts(self) -> None:
+        owner = {
+            "user_id": 42,
+            "workspaces": [
+                {"workspace_id": 7, "rbac_roles": ["owner"], "rbac_permissions": [{"resource": "*", "action": "*"}]}
+            ],
+        }
+        self.assertEqual([("ada", None, None, None)] * 3, await self._contacts(owner))
+
+    async def test_a_platform_operator_is(self) -> None:
+        shown = [("ada", "ada@example.com", "Ada", "Lovelace")] * 3
+        self.assertEqual(shown, await self._contacts(_IDENTITY))
+        reader = {"user_id": 42, "permissions": [{"resource": "auth_user", "action": "read"}]}
+        self.assertEqual(shown, await self._contacts(reader))

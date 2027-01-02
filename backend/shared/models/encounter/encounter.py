@@ -138,7 +138,7 @@ class Encounter(db.TimeStampIntegerMixin):
     # ENCOUNTER_STATUS_ENUM persists the member NAME (COMPLETED/PENDING/OPEN), not
     # its .value (completed/pending/open) -- there is no values_callable, so any
     # raw SQL/partial-index predicate against `status` must use the uppercase NAME
-    # labels (see migrations/versions/perfidx04_encounter_status_indexes.py).
+    # labels.
     status: Mapped[enums.EncounterStatus] = mapped_column(ENCOUNTER_STATUS_ENUM, default=enums.EncounterStatus.OPEN)
     result_status: Mapped[enums.EncounterResultStatus] = mapped_column(
         ENCOUNTER_RESULT_STATUS_ENUM,

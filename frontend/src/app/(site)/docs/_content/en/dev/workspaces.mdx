@@ -6,7 +6,7 @@ There are exactly two mutually exclusive ways to bind a host to a workspace.
 
 **A subdomain of the platform zone.** A label of 1–63 characters from `a-z`, `0-9` and the hyphen, with no leading or trailing hyphen, and not one of the reserved labels: `www`, `api`, `auth`, `admin`, `app`, `assets`, `static`, `cdn`, `mail`, `ws`. A multi-segment label is rejected, and the zone apex is the platform itself, not a tenant.
 
-**A custom domain.** A fully qualified name of at least two labels, unique, and explicitly **not** under the platform zone. The domain is served only after ownership is proven with a DNS TXT record; until then it resolves to nothing at all — fail-closed by design.
+**A custom domain.** A fully qualified name of at least two labels, unique, and explicitly **not** under the platform zone. The domain is served only after ownership is proven with a DNS TXT record; until then it resolves to nothing at all — fail-closed by design. Visitors can sign in on it once the platform has reviewed the workspace (`verification_status` is `verified` or `trusted`); before that only sign-in on the platform zone works.
 
 Resolution is public and needs no authentication:
 

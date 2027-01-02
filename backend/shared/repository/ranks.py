@@ -103,17 +103,18 @@ class RankFetchLogRepository(BaseRepository[models.RankFetchLog]):
         session.add(row)
         return row
 
-    async def delete_older_than(self, session: AsyncSession, cutoff: datetime, *, discipline: str) -> int:
-        """Drop rows created before ``cutoff``; returns how many went.
+    async def delete_older_than(self, session: AsyncSession, cutoff: datetime, *, discipline: str, limit: int) -> int:
+        """Drop up to ``limit`` rows created before ``cutoff``; returns how many went.
 
         The task feed reads the newest few hundred rows and the health dashboard
         the last 24 hours, so nothing older than the retention window is ever
-        read. ``ix_fetch_log_created_at`` exists for this range.
+        read. ``ix_fetch_log_created_at`` exists for this range. Bounded so a
+        backlog is deleted in short transactions.
         """
+        log = models.RankFetchLog
+        batch = sa.select(log.id).where(log.discipline == discipline, log.created_at < cutoff).limit(limit)
         result = await session.execute(
-            sa.delete(models.RankFetchLog).where(
-                models.RankFetchLog.discipline == discipline, models.RankFetchLog.created_at < cutoff
-            )
+            sa.delete(log).where(log.id.in_(batch)).execution_options(synchronize_session=False)
         )
         return int(result.rowcount or 0)
 

@@ -50,7 +50,7 @@ function tablesOf(rows: Standings[], stages: Stage[]): StandingsTableScope[] {
     byKey.set(key, {
       key,
       stageId: row.stage_id,
-      stageItemId: row.stage_item_id,
+      stageItemId: row.stage_item_id ?? null,
       title: itemName ? `${stageName} · ${itemName}` : stageName,
       rank: [stage?.order ?? Number.MAX_SAFE_INTEGER, item?.order ?? row.stage_item?.order ?? 0],
       rows: [row]

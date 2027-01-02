@@ -43,6 +43,8 @@ export type BalanceVariant = {
    * "there is new work to save/export".
    */
   dirty?: boolean;
+  /** When the persisted balance a `source: "saved"` variant was built from was saved. */
+  savedAt?: string;
 };
 
 /** A validation finding. Its copy is written at render (`useIssueMessage`); the labels here are data it quotes. */
@@ -362,6 +364,7 @@ export function buildVariantFromSavedBalance(balance: SavedBalance): BalanceVari
     labelSource: { kind: "saved", id: balance.id },
     payload: normalizeInternalPayload(balance.result_json),
     source: "saved",
+    savedAt: balance.saved_at,
     config: balance.config_json as BalancerConfig | null
   };
 }

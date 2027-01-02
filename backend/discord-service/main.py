@@ -4,7 +4,7 @@ See ``src/bot.py`` for the bot itself and ``README.md`` for the service's
 responsibilities.
 """
 
-from shared.observability import setup_logging, setup_tracing, start_worker_metrics_server
+from shared.observability import setup_logging, setup_tracing
 from shared.services.realtime import configure_realtime
 from src.bot import LogCollectorBot
 from src.core.config import settings
@@ -31,7 +31,6 @@ def main() -> None:
             release=settings.sentry_release,
             engine=async_engine,
         )
-        start_worker_metrics_server(settings.worker_metrics_port)
         # A discord_message status change stages a realtime signal for the page
         # showing it; shared/services/realtime has no settings of its own to
         # find Redis with.

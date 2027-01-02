@@ -7,6 +7,7 @@ import sqlalchemy as sa
 from loguru import logger
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
@@ -25,7 +26,7 @@ from shared.rbac import (
     replace_user_workspace_roles,
     user_has_only_workspace_owner_role,
 )
-from shared.rbac.bootstrap import ensure_can_change_owner_role, stage_rbac_change
+from shared.rbac.bootstrap import ensure_can_change_owner_role, ensure_can_grant, stage_rbac_change
 from shared.repository import (
     AuthUserRepository,
     RoleRepository,
@@ -39,7 +40,7 @@ from shared.schemas.events import WorkspaceMemberChangedEvent
 from shared.services.audit import record_audit
 from shared.services.division_grid.provisioning import provision_default_grids
 from shared.services.settings_provider import settings_provider
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.stats_owner_delete import lock_owner_delete
 from shared.tenancy.hostnames import RESERVED_SUBDOMAINS, normalize_custom_domain
 
 __all__ = [
@@ -345,16 +346,8 @@ class WorkspaceService:
         )
         affected = await session.scalars(sa.union(members, holders))
         await stage_rbac_change(session, affected, change="workspace_deleted", workspace_id=workspace.id)
-        captures = await capture_owner_delete(session, workspace_id=workspace.id)
+        await lock_owner_delete(session, workspace_id=workspace.id)
         await self.workspace_repo.delete(session, workspace)
-        await stage_owner_delete(
-            session,
-            captures,
-            workspace_id=workspace.id,
-            entity_type="workspace",
-            entity_id=workspace.id,
-            source="admin",
-        )
 
     # --- members ------------------------------------------------------------
 
@@ -575,6 +568,31 @@ class WorkspaceService:
         holds = target_auth_user_id in set(await self.user_role_repo.user_ids_for_role(session, owner.id))
         if holds != (role_ids is not None and owner.id in role_ids):
             await ensure_can_change_owner_role(session, actor=actor, workspace_id=workspace_id)
+
+    async def ensure_can_grant_roles(
+        self,
+        session: AsyncSession,
+        workspace_id: int,
+        actor: typing.Any,
+        *,
+        target_auth_user_id: int,
+        role_ids: list[int],
+    ) -> None:
+        """403 when this member write would give the target a role stronger than ``actor`` (``ensure_can_grant``).
+
+        Only roles the target does not hold yet count: a write carries the whole set, and keeping one is no grant.
+        ``player`` is free: everybody who signs up for a tournament gets it. A role id of another workspace is left to
+        the write itself, which refuses it.
+        """
+        if actor.is_superuser:
+            return
+        held = {role.id for role in await self.get_member_workspace_roles(session, workspace_id, target_auth_user_id)}
+        roles = await self.role_repo.bulk_get(
+            session, sorted(set(role_ids) - held), options=[selectinload(models.Role.permissions)]
+        )
+        for role in roles:
+            if role.workspace_id == workspace_id and not (role.is_system and role.name == "player"):
+                ensure_can_grant(actor, role.permissions, workspace_id)
 
     async def remove_member(self, session: AsyncSession, member: models.WorkspaceMember) -> None:
         """Revoke the member's roles and stamp ``removed_at``; the row stays.

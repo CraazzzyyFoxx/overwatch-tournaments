@@ -9,6 +9,9 @@ from __future__ import annotations
 import ast
 import configparser
 import pathlib
+import re
+
+from shared.disciplines import DISCIPLINES
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
 DISCIPLINES_DIR = BACKEND / "shared" / "disciplines"
@@ -72,3 +75,11 @@ def test_registry_support_contract_names_real_modules() -> None:
         assert (BACKEND / pathlib.Path(*module.split(".")).with_suffix(".py")).is_file(), module
     forbidden = {path.name for path in DISCIPLINES_DIR.iterdir() if path.is_dir() and (path / "__init__.py").is_file()}
     assert {m.rsplit(".", 1)[1] for m in section["forbidden_modules"].split()} == forbidden
+
+
+def test_nginx_keys_the_cached_homepage_by_every_installed_game() -> None:
+    """A game missing there is no filter to nginx: signed-out visitors who picked it get every game's homepage."""
+    config = (BACKEND.parent / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    for capture in ("owt_hl_game", "owt_hl_scope", "owt_hl_last"):
+        (codes,) = re.findall(rf"\(\?<{capture}>([a-z_|]+)\)", config)
+        assert set(codes.split("|")) == set(DISCIPLINES)

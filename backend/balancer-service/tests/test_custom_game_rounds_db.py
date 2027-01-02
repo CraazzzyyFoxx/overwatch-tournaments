@@ -4,7 +4,6 @@ makes of it (D74-D76)."""
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import logging
 import re
@@ -45,6 +44,7 @@ from shared.tests.encounter_writer_case import EncounterWriterCase  # noqa: E402
 from src.domain.balancer.result_serializer import lobby_document  # noqa: E402
 from src.rpc import custom  # noqa: E402
 from src.services.custom_game import CustomGameService  # noqa: E402
+from src.services.mix_discord import MixDiscordService  # noqa: E402
 from src.services.mix_ranker import mix_ranker_service  # noqa: E402
 from src.services.mix_rounds import (  # noqa: E402
     MixMatchDraft,
@@ -53,13 +53,6 @@ from src.services.mix_rounds import (  # noqa: E402
     record_mix_result,
     start_mix_match,
 )
-
-_spec = importlib.util.spec_from_file_location(
-    "mixpts01_revision", REPO_BACKEND_ROOT / "migrations" / "versions" / "mixpts01_points_by_discipline.py"
-)
-assert _spec is not None and _spec.loader is not None
-mixpts01 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mixpts01)
 
 
 class _Broker:
@@ -759,7 +752,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 self.assertFalse(deleting.done())
                 # ... then goes on to the mix's post (mix -> message). The delete must be queued on the mix, not
                 # holding the post: otherwise the two wait on each other and Postgres aborts one as a deadlock.
-                _game, taken_down = await service.delete_discord_post(host, **self._host(), post_id=post.id)
+                _game, taken_down = await MixDiscordService(mixes=service).delete_discord_post(
+                    host, **self._host(), post_id=post.id
+                )
                 await host.commit()
                 left_over = await deleting
                 await admin.commit()
@@ -1129,7 +1124,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual([{"slot": 1, "item_id": 42}, {"slot": 2, "item_id": 40}], played["bans"])
 
@@ -1234,7 +1231,7 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
 
         async def click() -> list[str]:
             async with self.Session() as s:
-                _channel_id, commands = await CustomGameService().summary_post(
+                _channel_id, commands = await MixDiscordService().summary_post(
                     s, workspace_id=self.ids["ws"], custom_game_id=self.cg.id, actor_user_id=host.id
                 )
                 # The transaction stays open a while, as it does while the commands are queued.
@@ -1373,7 +1370,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
         [(match_id,)] = await self._rows("SELECT id FROM stats.match WHERE encounter_id = :id", id=bound)
 
         async with self.Session() as s:
-            rows = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            rows = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual({}, await self.rounds.match_logs(s, []))
 
         self.assertEqual(
@@ -1428,7 +1427,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
             await s.commit()
 
         async with self.Session() as s:
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
 
         self.assertEqual(
             [
@@ -1450,7 +1451,9 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 (newest.role, newest.rank_delta_applied, newest.rank_before, newest.points_per_win_applied),
             )
             # Anybody may read the history: it says the ranker moved ranks, never whose or by how much.
-            [played] = await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id)))
+            [played] = custom.c.dump(
+                await custom._dump_rounds(s, list(await self.rounds.list_for_custom_game(s, self.cg.id))), False
+            )
             self.assertEqual("ranker", played["rank_change"])
             self.assertFalse({"40417", "-40427"} & set(re.findall(r"-?\d+", repr(played))))
 
@@ -1498,54 +1501,6 @@ class CustomGameRoundStoreTests(EncounterWriterCase):
                 ({"deadlock": 100}, "ranker", {"mix_comfort_tilt": 0.5}),
                 (row.points_by_discipline, row.rating_mode, row.config_json),
             )
-
-    async def test_the_backfill_gives_each_game_the_number_its_host_last_meant_for_it(self) -> None:
-        accounts = await self._captain_accounts()
-        host, untouched = accounts["m0"], accounts["m1"]
-        async with self.Session() as s:
-            off = models.AuthUser(username=f"off-{self.cg.id}", email=f"off-{self.cg.id}@example.test")
-            s.add(off)
-            await s.flush()
-            self.accounts.append(off.id)
-            (await s.get_one(models.CustomGame, self.cg.id)).host_user_id = host
-            s.add_all(
-                models.UserBalancerConfig(user_id=user, points_per_win=points)
-                for user, points in ((host, 100), (untouched, 25), (off.id, None))
-            )
-            deadlock = models.CustomGame(
-                workspace_id=self.ids["ws"],
-                name="Deadlock",
-                discipline="deadlock",
-                scoring_rule_id=self.cg.scoring_rule_id,
-                host_user_id=host,
-            )
-            s.add(deadlock)
-            await s.commit()
-        await self._record(self._draft(points=30))
-        await self._record(self._draft(points=50))
-        newest = await self._record(self._draft(points=None, winner=None))
-
-        async with self.Session() as s:
-            # The host's newest match was a Deadlock draw: the number they have now is the one they meant for Deadlock.
-            await s.execute(
-                sa.text("UPDATE encounter.encounter SET custom_game_id = :mix, discipline = 'deadlock' WHERE id = :id"),
-                {"mix": deadlock.id, "id": newest},
-            )
-            await s.execute(sa.text(mixpts01.BACKFILL), {"games": list(mixpts01.GAMES)})
-            rows = dict(
-                (
-                    await s.execute(
-                        sa.select(
-                            models.UserBalancerConfig.user_id, models.UserBalancerConfig.points_by_discipline
-                        ).where(models.UserBalancerConfig.user_id.in_([host, untouched, off.id]))
-                    )
-                ).all()
-            )
-            await s.rollback()
-
-        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 100) | {"overwatch": 50}, rows[host])
-        self.assertEqual(dict.fromkeys(mixpts01.GAMES, 25), rows[untouched])
-        self.assertEqual({}, rows[off.id])
 
     async def test_a_side_picked_game_keeps_its_sides_and_takes_its_score(self) -> None:
         match, result = self._draft()

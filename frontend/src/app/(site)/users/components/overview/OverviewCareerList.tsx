@@ -73,7 +73,9 @@ const OverviewCareerList = async ({ profile, tournaments = [] }: Props) => {
 
   // Finishes distribution from real per-event placements (same source the
   // placement trend uses). count_teams gives an honest top-half / bottom split.
-  const placed = tournaments.filter((tr) => tr.placement && tr.count_teams);
+  const placed = tournaments.filter((tr): tr is UserTournament & { placement: number } =>
+    Boolean(tr.placement && tr.count_teams)
+  );
   let first = 0;
   let second = 0;
   let third = 0;

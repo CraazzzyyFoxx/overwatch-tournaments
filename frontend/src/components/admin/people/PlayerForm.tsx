@@ -94,7 +94,8 @@ export function playerCreatePayload(state: PlayerFormState, dimension: string): 
     tournament_id: state.tournament_id,
     role: roleRefOf(state, dimension),
     rank: state.rank,
-    is_newcomer: state.is_newcomer,
+    // Unticked is not a "no" here: left out, the server works the flag out from earlier tournaments.
+    is_newcomer: state.is_newcomer || undefined,
     is_substitution: state.is_substitution
   };
 }

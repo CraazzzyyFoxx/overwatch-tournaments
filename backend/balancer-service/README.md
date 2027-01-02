@@ -139,9 +139,9 @@ The worker subscribes to `rpc.balancer.*` and consumes one durable job queue. Me
 | `rpc.balancer.ranks.list` | Read-only admin overview: every rank value of every workspace member, one flat row per value |
 
 The full method list with request/response schemas is published at `/api/docs`, generated from
-`src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`). Neither table currently
-carries the `custom.*`, `players.*` or `teams.*` subjects, so those groups are absent from the
-generated documentation; the subject list above is the complete one.
+`src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`); a subject the gateway does not route
+(`custom.discord_view`, `custom.open_active`, `custom.hosted_active`) stays out of it. Every mix answer is a model of
+`src/schemas/custom_game_read.py`, and `tests/test_custom_payloads.py` holds them to the bytes on the wire.
 
 **Queues consumed.** `balancer_jobs` (durable, `x-message-ttl` 15 min, dead-lettered to `dlx` →
 `balancer_jobs.dlq`, declared on startup), on its own channel with `prefetch_count=2` so a
@@ -220,7 +220,7 @@ announces nothing:
 | `tournament:{id}:balancer` | `balancer_job.{queued,running,succeeded,failed}` | Durable, awaited so transitions keep their order |
 | `tournament:{id}:balancer` | `balancer_job.progress` | Ephemeral (`event_id=0`, Redis only) — high-frequency ticks that would pollute the replay cursor |
 | `tournament:{id}:balancer` | `balancer.balance_saved`, `balancer.teams_changed`, `balancer.config_changed` | Durable, but fire-and-forget: the mutation response does not wait on the publish |
-| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — the signal only says "refetch" |
+| `workspace:{id}:pickup_mix` | `pickup_mix.updated` | Non-durable, carries no row data — only which `change` it was; on `hard_delete` the mix page re-reads the scoreboard |
 
 Job realtime is skipped entirely for jobs created without a `tournament_id` (API-key and public
 jobs): there is no page to broadcast to.
@@ -244,7 +244,8 @@ or watches the realtime topic above and skips most of the polling.
 Pick deadlines are the server's, not the client's. Each `LIVE` session gets a clock loop that holds
 a Redis lock (`draft:{id}:clock_owner`, 10 s TTL renewed every 3 s), sleeps until the current pick's
 `clock_expires_at`, and fires an autopick when the deadline passes. Manual picks and pauses publish
-a nudge on `draft:{id}:control` so the loop re-reads state instead of waking on a stale deadline.
+a nudge on `draft:{id}:control` so the loop re-reads state instead of waking on a stale deadline. An
+autopick that fails is logged with its session and pick and tried again after 1 s, or at once on a nudge.
 
 Every finalizing write is an optimistic compare-and-set: the update is conditional on both
 `status = 'on_clock'` and the caller's `expected_version`, so exactly one writer's `rowcount` is 1
@@ -270,6 +271,10 @@ not share a key. The consequences are load-bearing:
   mix has no per-game grant to check); every other mutation re-loads the game and re-checks
   host-or-co-host itself, so a co-host holding only the plain `player` role can still write. A
   superuser (token flag, never an API key) writes every mix.
+- An API key needs both: its owner runs the mix, and the key carries the action's `custom_game.*` scope
+  (`custom_game.delete` to cancel, `custom_game.update` for every other write and for the mix's draft).
+  Keys can only hold scopes their owner has, so a co-host without the workspace `host` role cannot
+  delegate theirs to a key.
 - Reads stop at workspace membership. Watching a mix requires no grant.
 
 ### Rank layers
@@ -279,7 +284,7 @@ inherits, and each **ranking author's own book**, which overrides canon for that
 nullable `author_user_id` is the discriminator; there is deliberately no `scope` column that could
 disagree with it. `players.set_ranks` picks the layer from the request's `scope`, and the author
 layer is always the caller's own — a foreign book is readable by every workspace member and writable
-by nobody else. Deleting a role from a layer is how inheritance is restored. Reads return both
+by nobody else. An API key writes its owner's book only with `custom_game.update`. Deleting a role from a layer is how inheritance is restored. Reads return both
 dictionaries side by side so a client can tell an inherited number from an overridden one.
 
 Both stored layers and `member_hidden_rating` use catalog `role_id` of the discipline's rated

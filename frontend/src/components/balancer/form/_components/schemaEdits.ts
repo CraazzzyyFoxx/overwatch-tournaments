@@ -302,7 +302,7 @@ export function fieldIssues(field: FormField): FieldIssues {
       try {
         // Compiled here for the same reason the server compiles it on save: a
         // pattern that cannot run must never reach a submission. The server
-        // runs Python `re`, so the two dialects can disagree on an exotic
+        // runs RE2, which has no lookaround or backreferences, so the two dialects can disagree on an exotic
         // pattern — this catches the common typo, and a survivor still comes
         // back as a `schema_invalid` filed against this field.
         new RegExp(regex);

@@ -18,20 +18,28 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
 from shared import models
+from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import normalize_social_handle
 from shared.messaging.config import WORKSPACE_MEMBER_CHANGED_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
-from shared.models.mix import CustomGameRoundMember
+from shared.models.encounter import (
+    EncounterGameClaim,
+    EncounterReadiness,
+    EncounterResultAudit,
+    EncounterTeamReport,
+)
+from shared.models.mix import CustomGameLobby, CustomGameRoundMember
 from shared.repository import SocialAccountRepository, UserMergeAuditRepository, get_or_create_workspace_member
 from shared.repository.draft import ACTIVE_DRAFT_STATUSES
 from shared.repository.notification import NotificationRepository
@@ -40,7 +48,6 @@ from shared.schemas.events import WorkspaceMemberChangedEvent
 from shared.schemas.user_merge_auth import AuthMergeResult
 from shared.services import user_cache
 from shared.services.participant_result import write_participant_results
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from src import schemas
 from src.services.admin.auth_merge import apply_auth_merge, preview_auth_merge
 
@@ -51,13 +58,86 @@ EVALUATION_RESULT_MEMBER_REFERENCE_KEY = "achievements.evaluation_result.workspa
 OVERRIDE_MEMBER_REFERENCE_KEY = "achievements.override.workspace_member_id"
 REGISTRATION_MEMBER_REFERENCE_KEY = "registration.registration.workspace_member_id"
 
-# Generic player-id columns, one set-based UPDATE each. References keyed by
-# ``workspace_member_id`` (roster, evaluation_result, override, registration)
-# have dedicated workspace_member-aware counters/mergers instead.
-REFERENCE_CONFIG: tuple[tuple[str, type, str], ...] = (
-    ("tournament.team.captain_id", models.Team, "captain_id"),
-    ("stats.ingest_job.uploader_user_id", models.IngestJob, "uploader_user_id"),
+# What moves row by row: the column that names the person, and the rest of the unique key that column is part of
+# (``None`` when it is in none). Where the survivor already has a row under that key theirs stays and the source's goes.
+# ``app-service/tests/test_user_merge_coverage.py`` fails for a foreign key to a player or a member that is in no list.
+type Reference = tuple[InstrumentedAttribute, tuple[str, ...] | None]
+PLAYER_REFERENCES: tuple[Reference, ...] = (
+    (models.Team.captain_id, None),
+    (models.IngestJob.uploader_user_id, None),
+    (models.UserRankSnapshot.user_id, None),
+    (models.StreamSession.user_id, None),
+    (models.RecapShare.player_id, None),
+    # Not a foreign key, but a finished year is sealed and never built again.
+    (models.RecapProfile.player_id, ("year",)),
+    # Other people's bookmarks. The auth merge has already moved them when either player has a login.
+    (models.FavoritePlayer.player_id, ("auth_user_id",)),
+    (EncounterReadiness.ready_user_id, None),
+    (EncounterResultAudit.actor_user_id, None),
+    (EncounterTeamReport.reporter_user_id, None),
+    (EncounterGameClaim.reporter_user_id, None),
 )
+#: The same for ``workspace_member`` ids, where both players are members of one workspace.
+MEMBER_REFERENCES: tuple[Reference, ...] = (
+    # Derived from the recorded mix rounds and only approximate until the workspace's next rebuild, but a role the
+    # survivor never played keeps its rating instead of starting over.
+    (models.MemberHiddenRating.workspace_member_id, ("role_id",)),
+    # With a login the auth merge has already settled the ranks, asking the operator about each difference.
+    (models.MemberRank.workspace_member_id, ("author_user_id", "role_id")),
+    (models.CustomGamePlayer.workspace_member_id, ("custom_game_id",)),
+    # Left on the source, the player drops out of an individual stage and every later round of it stops pairing.
+    (models.PlayerStanding.workspace_member_id, ("stage_id",)),
+    (models.PlayerStandingPin.workspace_member_id, ("stage_id",)),
+    (models.FlowNodeResult.workspace_member_id, ("node_id", "port", "role")),
+    (models.ParticipantResult.workspace_member_id, ("tournament_id",)),
+    # A seat is moved, never dropped, because picks name it. Two seats of one person in a running draft were refused
+    # up front (``_running_draft_seat_conflicts``).
+    (models.DraftPlayer.workspace_member_id, None),
+    (models.DraftTeam.captain_workspace_member_id, None),
+    (models.DraftPick.picked_by_workspace_member_id, None),
+)
+#: What hangs on a game account that is dropped because the survivor has the same one. The third is when a row was read:
+#: both are reads of one game account, so the later one stays, above all its verdict that the career is open or closed.
+SOCIAL_ACCOUNT_REFERENCES: tuple[tuple[InstrumentedAttribute, tuple[str, ...] | None, str | None], ...] = (
+    (models.UserRankSnapshot.social_account_id, None, None),
+    (models.RankFetchLog.social_account_id, None, None),
+    (models.CareerSnapshot.social_account_id, ("platform", "queue", "character", "season"), "captured_at"),
+    (models.PlaySession.social_account_id, ("ended_at", "platform", "queue", "season"), None),
+    (models.RankAccountState.social_account_id, (), "last_checked_at"),
+    (models.GameAccountProfile.social_account_id, (), "fetched_at"),
+)
+#: PostgreSQL's ``lock_not_available``: a ``NOWAIT`` lock somebody else holds.
+_LOCK_NOT_AVAILABLE = "55P03"
+RANK_HISTORY_KEY = "rank.rank_snapshot.user_id"
+#: Rank records of the game accounts the operator left behind: they go with the source, so they are not in the count above.
+DISCARDED_RANK_HISTORY_KEY = "rank.rank_snapshot.discarded"
+#: Foreign keys with a step of their own below.
+MOVED_BY_A_STEP = frozenset(
+    {
+        "workspace_member.player_id",
+        "players.favorite_event.player_id",
+        "players.social_account.user_id",
+        "tournament.player.workspace_member_id",
+        "registration.registration.workspace_member_id",
+        "achievements.evaluation_result.workspace_member_id",
+        "achievements.override.workspace_member_id",
+        "encounter.team_member.workspace_member_id",
+        "mix.round_member.workspace_member_id",
+        "stats.match_player.workspace_member_id",
+    }
+)
+#: Foreign keys a merge lets go of, each with its reason.
+DROPPED_ON_PURPOSE = {
+    "players.user_merge_audit.source_user_id": "always NULL: the merge that writes the row deletes the player",
+    "players.user_merge_audit.target_user_id": "an earlier merge's record; its snapshot keeps both player ids",
+}
+
+
+RUNNING_MIX_STATUSES = (enums.MixStatus.DRAFT, enums.MixStatus.BALANCED)
+
+
+def reference_key(column: InstrumentedAttribute) -> str:
+    return f"{column.class_.__table__.fullname}.{column.key}"
 
 
 @dataclass
@@ -67,10 +147,12 @@ class MergeContext:
     source_auth_links: int
     target_auth_links: int
     affected_counts: dict[str, int]
+    #: The source's rank records by game account.
+    rank_snapshots: dict[int, int]
 
 
 def empty_affected_counts() -> dict[str, int]:
-    counts = {key: 0 for key, _, _ in REFERENCE_CONFIG}
+    counts = {reference_key(column): 0 for column, _ in (*PLAYER_REFERENCES, *MEMBER_REFERENCES)}
     counts[PLAYER_WORKSPACE_MEMBER_REFERENCE_KEY] = 0
     counts[EVALUATION_RESULT_MEMBER_REFERENCE_KEY] = 0
     counts[OVERRIDE_MEMBER_REFERENCE_KEY] = 0
@@ -92,11 +174,13 @@ def _build_preview_from_context(
         context.source,
         auth_links=context.source_auth_links,
         target_dup_keys=target_dup_keys,
+        rank_snapshots=context.rank_snapshots,
     )
     target_summary = _build_user_summary(
         context.target,
         auth_links=context.target_auth_links,
         target_dup_keys=None,
+        rank_snapshots={},
     )
 
     summary = None
@@ -129,12 +213,13 @@ def _build_user_summary(
     *,
     auth_links: int,
     target_dup_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> schemas.UserMergeUserSummary:
     return schemas.UserMergeUserSummary(
         id=user.id,
         name=user.name,
         avatar_url=user.avatar_url,
-        social_accounts=_build_identity_options(user, target_dup_keys),
+        social_accounts=_build_identity_options(user, target_dup_keys, rank_snapshots),
         auth_links=auth_links,
         auth_user_id=user.auth_user_id,
     )
@@ -142,7 +227,8 @@ def _build_user_summary(
 
 def _build_identity_options(
     user: models.User,
-    duplicate_keys: set[tuple[str, str]] | None = None,
+    duplicate_keys: set[tuple[str, str]] | None,
+    rank_snapshots: dict[int, int],
 ) -> list[schemas.UserMergeIdentityOption]:
     items = []
     for account in sorted(user.social_accounts, key=lambda a: (a.provider, not a.is_primary, a.id)):
@@ -153,6 +239,7 @@ def _build_identity_options(
                 provider=account.provider,
                 value=account.username,
                 duplicate_on_target=duplicate_keys is not None and key in duplicate_keys,
+                rank_snapshots=rank_snapshots.get(account.id, 0),
             )
         )
     return items
@@ -175,6 +262,55 @@ def _build_preview_fingerprint(preview: schemas.UserMergePreviewResponse) -> str
     payload.pop("preview_fingerprint", None)
     serialized = json.dumps(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _names_member(document: Any, member_id: Any) -> sa.ColumnElement[bool]:
+    """Whether a mix lobby's stored lineup names this member, in either form the balancer reads (``as_lobby_document``):
+    a key of ``players``, or, in a document older than that map, the ``uuid`` inside each seat."""
+    return sa.or_(
+        func.coalesce(document["players"].has_key(sa.cast(member_id, sa.Text)), sa.false()),
+        func.coalesce(
+            func.jsonb_path_exists(
+                document,
+                sa.literal_column("'$.**.uuid ? (@ == $text || @ == $number)'::jsonpath"),
+                func.jsonb_build_object(
+                    sa.literal_column("'text'"),
+                    sa.cast(member_id, sa.Text),
+                    sa.literal_column("'number'"),
+                    sa.cast(member_id, sa.BigInteger),
+                ),
+            ),
+            sa.false(),
+        ),
+    )
+
+
+def _reseat(document: Any, source_member_id: int, target_member_id: int) -> Any:
+    """A copy of a mix lobby's stored lineup with the target member wherever it names the source.
+
+    The ids are its ``players`` keys, the entries of its rosters, bench and lane groups, and ``captain_member_id``; in
+    the older form, the ``uuid`` inside each seat.
+    """
+    if isinstance(document, dict):
+        reseated = {
+            str(target_member_id) if key == str(source_member_id) else key: _reseat(
+                value, source_member_id, target_member_id
+            )
+            for key, value in document.items()
+        }
+        if document.get("captain_member_id") == source_member_id:
+            reseated["captain_member_id"] = target_member_id
+        if str(document.get("uuid")) == str(source_member_id):
+            reseated["uuid"] = str(target_member_id)
+        return reseated
+    if isinstance(document, list):
+        return [
+            str(target_member_id)
+            if item == str(source_member_id)
+            else _reseat(item, source_member_id, target_member_id)
+            for item in document
+        ]
+    return document
 
 
 def _group_by_workspace(rows: Sequence[Sequence[int]]) -> dict[int, list[int]]:
@@ -270,6 +406,86 @@ class UserMergeService:
             )
         return schemas.UserMergeRequestSummary(id=request_id, confirmed_by_both=payload["confirmed_by_both"])
 
+    async def _lock_for_merge(self, session: AsyncSession, source_id: int, target_id: int) -> Sequence[int]:
+        """Every lock a merge takes before it writes, in this order, each kind by id; returns the matches the source is
+        observed in.
+
+        1. Running mixes of the communities both are in. A host's write holds its mix while it references the members,
+           and the lobby documents rewritten later must not be overwritten by one that read them earlier.
+        2. Tournaments the source played or was placed in, then their teams and any team the source captains,
+           ``FOR NO KEY UPDATE``. The merge rewrites results there, as another merge and the standings worker do: the
+           lock all of them take first makes them queue (the worker hands its job back) instead of meeting at the
+           result rows and the members. A delete of either row holds it and then waits for the logs and matches below,
+           so it is settled here, while nothing a delete or an ingest needs is held.
+        3. Both players.
+        4. Logs the source uploaded, then the matches the source is observed in, without waiting: an ingest holds them
+           while it adds a membership, which waits for the player locked above. Held, no match can lose an observation
+           between the two counts of ``execute_merge`` but by the merge.
+        5. Members of both.
+        6. Favorite events about them, before ``notification``: the reminders tick holds these rows while it writes
+           there.
+
+        The auth merge locks its own rows after all of these (``load_auth_merge_state``).
+        """
+        game, member = models.CustomGame, models.WorkspaceMember
+        tournament, team, roster = models.Tournament, models.Team, models.Player
+        node, node_result = models.FlowNode, models.FlowNodeResult
+        job, match, observed = models.IngestJob, models.StatsMatch, models.StatsMatchPlayer
+
+        async def lock(model: Any, *conditions: sa.ColumnElement[bool], **strength: bool) -> Sequence[int]:
+            query = select(model.id).where(*conditions).order_by(model.id).with_for_update(**strength)
+            return (await session.scalars(query)).all()
+
+        await lock(
+            game,
+            game.status.in_(RUNNING_MIX_STATUSES),
+            *(
+                game.workspace_id.in_(select(member.workspace_id).where(member.player_id == player_id))
+                for player_id in (source_id, target_id)
+            ),
+        )
+        played = (
+            select(roster.tournament_id)
+            .join(member, member.id == roster.workspace_member_id)
+            .where(member.player_id == source_id)
+        )
+        placed = (
+            select(node.tournament_id)
+            .join(node_result, node_result.node_id == node.id)
+            .join(member, member.id == node_result.workspace_member_id)
+            .where(member.player_id == source_id)
+        )
+        affected = await lock(tournament, tournament.id.in_(played.union(placed)), key_share=True)
+        await lock(team, sa.or_(team.tournament_id.in_(affected), team.captain_id == source_id), key_share=True)
+        await lock(models.User, models.User.id.in_((source_id, target_id)))
+        try:
+            await lock(job, job.uploader_user_id == source_id, nowait=True)
+            matches = await lock(
+                match,
+                match.id.in_(
+                    select(observed.match_id)
+                    .join(member, member.id == observed.workspace_member_id)
+                    .where(member.player_id == source_id)
+                ),
+                nowait=True,
+            )
+        except sa.exc.DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+                raise
+            raise ApiHTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=[
+                    ApiExc(
+                        code="merge_logs_busy",
+                        msg="A log or a match of the source player is being processed right now. Nothing was merged: "
+                        "try again in a minute.",
+                    )
+                ],
+            ) from exc
+        await lock(member, member.player_id.in_((source_id, target_id)))
+        await lock(models.FavoriteEvent, models.FavoriteEvent.player_id.in_((source_id, target_id)))
+        return matches
+
     async def execute_merge(
         self,
         session: AsyncSession,
@@ -281,28 +497,7 @@ class UserMergeService:
         _validate_merge_pair(request.source_user_id, request.target_user_id)
         auth_result = None
         try:
-            # Consistent ordering serializes competing merges without A->B/B->A deadlocks.
-            await session.execute(
-                select(models.User.id)
-                .where(models.User.id.in_((request.source_user_id, request.target_user_id)))
-                .order_by(models.User.id)
-                .with_for_update()
-            )
-            await session.execute(
-                select(models.WorkspaceMember.id)
-                .where(
-                    models.WorkspaceMember.player_id.in_((request.source_user_id, request.target_user_id)),
-                )
-                .order_by(models.WorkspaceMember.id)
-                .with_for_update()
-            )
-            # Before the auth merge locks ``notification``: the reminders tick holds these rows while it writes there.
-            await session.execute(
-                select(models.FavoriteEvent.id)
-                .where(models.FavoriteEvent.player_id.in_((request.source_user_id, request.target_user_id)))
-                .order_by(models.FavoriteEvent.id)
-                .with_for_update()
-            )
+            matches = await self._lock_for_merge(session, request.source_user_id, request.target_user_id)
             preview = await self.preview_merge(
                 session,
                 schemas.UserMergePreviewRequest(
@@ -330,13 +525,27 @@ class UserMergeService:
                         )
                     ],
                 )
+            if seated := await self._running_mix_seat_conflicts(
+                session, request.source_user_id, request.target_user_id
+            ):
+                raise ApiHTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=[
+                        ApiExc(
+                            code="merge_mix_seat_conflict",
+                            msg=f"Both players are in the lobbies of running mix(es) {seated}, in a lineup or a draft: the "
+                            "merge would seat one person twice there. Form the teams again without one of them or "
+                            "close the mix, then merge.",
+                        )
+                    ],
+                )
             if preview.preview_fingerprint != request.preview_fingerprint:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=Refusal("merge_preview_stale", "Merge preview is stale. Refresh preview and try again."),
                 )
             context = await self._load_merge_context(session, request.source_user_id, request.target_user_id)
-            identity_map = await self._stats_identity_map(session, context.source.id, context.target.id)
+            members = await self._member_map(session, context.source.id, context.target.id)
             desired_name = _pick_field_value(request.field_policy.name, context.source.name, context.target.name)
             desired_avatar_url = _pick_field_value(
                 request.field_policy.avatar_url, context.source.avatar_url, context.target.avatar_url
@@ -355,31 +564,19 @@ class UserMergeService:
                     operator_auth_user_id=operator_auth_user_id,
                 )
 
-            stats_captures = await self._capture_stats_merge(
-                session,
-                context.source.id,
-                context.target.id,
-                identity_map,
-            )
-            if await self._stats_conflicts(session, context.source.id, context.target.id):
-                raise HTTPException(
-                    status_code=409, detail=Refusal("stats_member_history_conflict", "stats_member_history_conflict")
-                )
+            observed = await self._count_observations(session, matches, (context.source.id, context.target.id))
             identity_result_raw = await self.apply_identity_selection(
                 session, context.source, context.target, request.identity_selection
             )
-            affected_counts = empty_affected_counts()
-            affected_counts.update(
-                {
-                    key: preview.affected_counts[key]
-                    for key in (
-                        "stats_matches",
-                        "stats_players",
-                        "stats_facts",
-                        "stats_events",
-                    )
-                }
+            # Counted under the locks taken above; the steps that count their own rows overwrite theirs below.
+            affected_counts = dict(preview.affected_counts)
+            discarded = sum(
+                account.rank_snapshots
+                for account in preview.source.social_accounts
+                if account.id not in request.identity_selection.social_account_ids
             )
+            affected_counts[RANK_HISTORY_KEY] -= discarded
+            affected_counts[DISCARDED_RANK_HISTORY_KEY] = discarded
             # Move unshared member ids before generic repoint helpers can fabricate
             # target memberships. Existing target members remain a disjoint merge.
             await self._move_source_members(session, source_user_id=context.source.id, target_user_id=context.target.id)
@@ -396,10 +593,9 @@ class UserMergeService:
             affected_counts[OVERRIDE_MEMBER_REFERENCE_KEY] = await self._repoint_achievement_override_workspace_members(
                 session, source_user_id=context.source.id, target_user_id=context.target.id
             )
-            for reference_key, model, column_name in REFERENCE_CONFIG:
-                affected_counts[reference_key] = await self._reassign_reference(
-                    session, model, column_name, source_user_id=context.source.id, target_user_id=context.target.id
-                )
+            await self._readdress_recaps(session, context.source.id, context.target.id)
+            for column, unique_with in PLAYER_REFERENCES:
+                await self._move_rows(session, column, context.source.id, context.target.id, unique_with)
             affected_counts[REGISTRATION_MEMBER_REFERENCE_KEY] = await self._repoint_registration_workspace_members(
                 session, source_user_id=context.source.id, target_user_id=context.target.id
             )
@@ -407,42 +603,27 @@ class UserMergeService:
             if auth_result is not None:
                 affected_counts.update(auth_result.transferred_counts)
 
-            # Remove only now-unreferenced duplicate memberships before sealing
-            # their transition; source-user cascades cannot erase unaudited history.
+            # Only duplicate memberships nothing observed refers to are left: the key of ``stats.match_player`` refuses
+            # the rest.
             await session.execute(
                 sa.delete(models.WorkspaceMember).where(
                     models.WorkspaceMember.player_id == context.source.id,
                 )
             )
             await session.flush()
-            stats_audit_ids = []
-            for scopes, before, mapping in stats_captures:
-                after = await capture_stats_evidence(session, scopes=scopes, identity_map=mapping)
-                stats_audit = await stage_stats_evidence(
-                    session,
-                    operation="stats.member_merge",
-                    before=before,
-                    after=after,
-                    workspace_id=None,
-                    entity_type="user",
-                    entity_id=request.target_user_id,
-                    source="admin",
-                    identity_map=mapping,
-                )
-                stats_audit_ids.append(stats_audit.id)
             await self._delete_source_user_row(session, context.source.id)
             # Names are unique: the source's is free only now.
             context.target.name = desired_name
             context.target.avatar_url = desired_avatar_url
+            # A veto outranks every opt-in: what one of the two hid comes along and must not become public.
+            context.target.sessions_visible &= context.source.sessions_visible
+            context.target.stream_visible &= context.source.stream_visible
             await session.flush()
+            if (kept := await self._count_observations(session, matches, (context.target.id,))) != observed:
+                raise RuntimeError(f"player merge changed the observed statistics: {observed} became {kept}")
 
             snapshot = preview.model_dump(mode="json")
-            snapshot["stats_evidence"] = {
-                "source_user_id": request.source_user_id,
-                "target_user_id": request.target_user_id,
-                "identity_map": identity_map,
-                "audit_ids": stats_audit_ids,
-            }
+            snapshot["members"] = members
             if auth_result is not None:
                 snapshot["auth_execution"] = {
                     "confirm_auth_changes": request.confirm_auth_changes,
@@ -527,17 +708,19 @@ class UserMergeService:
                 continue
             key = (account.provider, normalize_social_handle(account.provider, account.username))
             if key in target_keys:
-                existing = None
-                if account.is_verified:
-                    existing = next(
-                        (
-                            candidate
-                            for candidate in target.social_accounts
-                            if (candidate.provider, normalize_social_handle(candidate.provider, candidate.username))
-                            == key
-                        ),
-                        None,
-                    )
+                # ``None`` when the twin is another of the source's own accounts, moved a step earlier.
+                existing = next(
+                    (
+                        candidate
+                        for candidate in target.social_accounts
+                        if (candidate.provider, normalize_social_handle(candidate.provider, candidate.username)) == key
+                    ),
+                    None,
+                )
+                was_verified = account.is_verified
+                if existing is not None:
+                    for column, unique_with, read_at in SOCIAL_ACCOUNT_REFERENCES:
+                        await self._move_rows(session, column, account.id, existing.id, unique_with, read_at)
                 # Read the losing row's identity out before handing it to the
                 # repository: ``delete`` flushes, which is also exactly the flush
                 # the promotion below needs — the partial unique index on
@@ -547,7 +730,7 @@ class UserMergeService:
                 account_provider_user_id = account.provider_user_id
                 await self.socials.delete(session, account)
                 deduped.append(account_id)
-                if existing is not None and not existing.is_verified:
+                if existing is not None and was_verified and not existing.is_verified:
                     # The pre-existing target duplicate wins the row, but the source's
                     # proof of ownership must not be discarded just because it lost the
                     # dedup.
@@ -600,12 +783,19 @@ class UserMergeService:
         source_auth_links = await self._count_auth_links(session, source_user_id)
         target_auth_links = await self._count_auth_links(session, target_user_id)
         affected_counts = await self._count_affected_rows(session, source_user_id)
+        snapshot = models.UserRankSnapshot
+        rank_snapshots = await session.execute(
+            select(snapshot.social_account_id, func.count())
+            .where(snapshot.user_id == source_user_id)
+            .group_by(snapshot.social_account_id)
+        )
         return MergeContext(
             source=source,
             target=target,
             source_auth_links=source_auth_links,
             target_auth_links=target_auth_links,
             affected_counts=affected_counts,
+            rank_snapshots={row[0]: row[1] for row in rank_snapshots},
         )
 
     async def _get_user_for_merge(self, session: AsyncSession, user_id: int) -> models.User:
@@ -649,12 +839,15 @@ class UserMergeService:
         counts[REGISTRATION_MEMBER_REFERENCE_KEY] = await self._count_workspace_member_rows_for_source(
             session, models.Registration, source_user_id
         )
-        for reference_key, model, column_name in REFERENCE_CONFIG:
-            column = getattr(model, column_name)
-            result = await session.execute(select(func.count()).select_from(model).where(column == source_user_id))
-            counts[reference_key] = int(result.scalar_one())
-        counts["players.user.auth_user_id"] = await self._count_auth_links(session, source_user_id)
         members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id == source_user_id)
+        for column, predicate in (
+            *((column, column == source_user_id) for column, _ in PLAYER_REFERENCES),
+            *((column, column.in_(members)) for column, _ in MEMBER_REFERENCES),
+        ):
+            counts[reference_key(column)] = int(
+                await session.scalar(select(func.count()).select_from(column.class_).where(predicate)) or 0
+            )
+        counts["players.user.auth_user_id"] = await self._count_auth_links(session, source_user_id)
         player, event = models.StatsMatchPlayer, models.StatsEvent
         counts["stats_matches"] = int(
             await session.scalar(
@@ -723,22 +916,56 @@ class UserMergeService:
 
     # ─── Reference repointing ────────────────────────────────────────────────
 
-    async def _reassign_reference(
+    async def _move_rows(
         self,
         session: AsyncSession,
-        model: type,
-        column_name: str,
-        *,
-        source_user_id: int,
-        target_user_id: int,
-    ) -> int:
-        column = getattr(model, column_name)
-        values = {column_name: target_user_id}
-        if model is models.IngestJob:
-            # Uploader identity is a hint change, not a lifecycle transition.
+        column: InstrumentedAttribute,
+        source_id: int,
+        target_id: int,
+        unique_with: tuple[str, ...] | None,
+        read_at: str | None = None,
+    ) -> None:
+        """Hand every row that names ``source_id`` in ``column`` to ``target_id``.
+
+        ``unique_with`` is the rest of the unique key ``column`` is part of: where the survivor has a row under the same
+        key, theirs stays and the source's goes, unless the source's is the later by its ``read_at`` column. ``None``
+        when nothing can collide.
+        """
+        model = column.class_
+        if unique_with is not None:
+            other = sa.orm.aliased(model)
+            same_key = [getattr(other, name).is_not_distinct_from(getattr(model, name)) for name in unique_with]
+            losers = [(source_id, target_id, same_key)]
+            if read_at is not None:
+                losers.insert(0, (target_id, source_id, [*same_key, getattr(other, read_at) > getattr(model, read_at)]))
+            for loser_id, winner_id, conditions in losers:
+                await session.execute(
+                    sa.delete(model)
+                    .where(
+                        column == loser_id,
+                        sa.exists().where(getattr(other, column.key) == winner_id, *conditions).correlate(model),
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+        values = {column.key: target_id}
+        if hasattr(model, "updated_at"):
+            # Whose the row is has changed, not what it says.
             values["updated_at"] = model.updated_at
-        result = await session.execute(sa.update(model).where(column == source_user_id).values(values))
-        return int(result.rowcount or 0)
+        await session.execute(
+            sa.update(model).where(column == source_id).values(values).execution_options(synchronize_session=False)
+        )
+
+    async def _readdress_recaps(self, session: AsyncSession, source_id: int, target_id: int) -> None:
+        """Name the survivor in the source's yearly stories: publishing one and finding its shares read the id there."""
+        profile = models.RecapProfile
+        rows = await session.execute(select(profile.year, profile.stories).where(profile.player_id == source_id))
+        for year, stories in rows.all():
+            await session.execute(
+                sa.update(profile)
+                .where(profile.year == year, profile.player_id == source_id)
+                .values(stories={scope: {**story, "id": str(target_id)} for scope, story in stories.items()})
+                .execution_options(synchronize_session=False)
+            )
 
     async def _repoint_player_workspace_members(
         self,
@@ -789,30 +1016,45 @@ class UserMergeService:
 
         return moved
 
-    async def _stats_identity_map(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict]:
-        member = models.WorkspaceMember
-        rows = (
-            await session.execute(
-                select(member.id, member.workspace_id, member.player_id)
-                .where(
-                    member.player_id.in_((source_id, target_id)),
-                )
-                .order_by(member.workspace_id, member.id)
+    async def _member_map(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict[str, int]]:
+        """Which member each of the source's becomes, for the merge's record: itself where the survivor has none."""
+        source, target = sa.orm.aliased(models.WorkspaceMember), sa.orm.aliased(models.WorkspaceMember)
+        rows = await session.execute(
+            select(
+                source.workspace_id,
+                source.id.label("source_member_id"),
+                func.coalesce(target.id, source.id).label("target_member_id"),
             )
-        ).all()
-        targets = {workspace: member_id for member_id, workspace, user_id in rows if user_id == target_id}
-        return [
-            {
-                "workspace_id": workspace,
-                "source_member_id": member_id,
-                "target_member_id": targets.get(workspace, member_id),
-                "mode": "retain" if workspace in targets else "move",
-                "source_user_id": source_id,
-                "target_user_id": target_id,
-            }
-            for member_id, workspace, user_id in rows
-            if user_id == source_id
-        ]
+            .outerjoin(target, sa.and_(target.workspace_id == source.workspace_id, target.player_id == target_id))
+            .where(source.player_id == source_id)
+            .order_by(source.workspace_id)
+        )
+        return [dict(row) for row in rows.mappings()]
+
+    async def _count_observations(
+        self, session: AsyncSession, match_ids: Sequence[int], player_ids: tuple[int, ...]
+    ) -> tuple[int, ...]:
+        """How often these matches observe these players: as a participant, in their stat lines and in the events they
+        act in or suffer."""
+        event = models.StatsEvent
+        members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id.in_(player_ids))
+        row = await session.execute(
+            select(
+                *(
+                    select(func.count())
+                    .where(column.class_.match_id.in_(match_ids), column.in_(members))
+                    .scalar_subquery()
+                    for column in (
+                        models.StatsMatchPlayer.workspace_member_id,
+                        models.StatsMatchLine.workspace_member_id,
+                        models.StatsRoundLine.workspace_member_id,
+                        event.actor_member_id,
+                        event.target_member_id,
+                    )
+                )
+            )
+        )
+        return tuple(row.one())
 
     async def _stats_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[dict]:
         source = sa.orm.aliased(models.WorkspaceMember)
@@ -834,71 +1076,6 @@ class UserMergeService:
             .order_by(source.workspace_id, observed.match_id)
         )
         return [dict(row) for row in rows.mappings()]
-
-    async def _capture_stats_merge(
-        self,
-        session: AsyncSession,
-        source_id: int,
-        target_id: int,
-        identity_map: list[dict],
-    ) -> list[tuple]:
-        captures = []
-
-        async def capture(owners, mapping):
-            scopes = [scope for kind, key in owners for scope in owner_scopes(kind, (key,))]
-            before = await capture_stats_evidence(session, scopes=scopes, identity_map=mapping)
-            captures.append((scopes, before, mapping))
-
-        # Keep each retain pair together: both owners count against the limit,
-        # while a move has one owner. Every original member appears exactly once.
-        owners, mapping = [], []
-        for entry in identity_map:
-            member_ids = sorted({entry["source_member_id"], entry["target_member_id"]})
-            if len(owners) + len(member_ids) > 100:
-                await capture(owners, mapping)
-                owners, mapping = [], []
-            owners.extend(("member", member_id) for member_id in member_ids)
-            mapping.append(entry)
-        if owners:
-            await capture(owners, mapping)
-
-        # A global player has at most one source member per workspace. A batch
-        # of 100 matches therefore needs at most 100 applicable member mappings.
-        by_workspace = {entry["workspace_id"]: entry for entry in identity_map}
-        player, match = models.StatsMatchPlayer, models.StatsMatch
-        source_members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id == source_id)
-        matches = select(player.match_id).where(player.workspace_member_id.in_(source_members))
-        stream = await session.stream(
-            select(match.id, match.workspace_id)
-            .where(
-                match.id.in_(matches),
-            )
-            .order_by(match.id)
-            .execution_options(yield_per=100)
-        )
-        async for batch in stream.partitions(100):
-            mapping = [by_workspace[workspace_id] for workspace_id in sorted({row.workspace_id for row in batch})]
-            await capture([("match", row.id) for row in batch], mapping)
-        await stream.close()
-
-        # Job hints rewrite only the global uploader pair, never memberships.
-        stream = await session.stream_scalars(
-            select(models.IngestJob.id)
-            .where(
-                models.IngestJob.uploader_user_id == source_id,
-            )
-            .order_by(models.IngestJob.id)
-            .execution_options(yield_per=100)
-        )
-        async for batch in stream.partitions(100):
-            await capture(
-                [("job", job_id) for job_id in batch],
-                [
-                    {"source_user_id": source_id, "target_user_id": target_id},
-                ],
-            )
-        await stream.close()
-        return captures
 
     async def _running_draft_seat_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[int]:
         """Draft sessions still running (setup to paused) that seat both players.
@@ -929,6 +1106,38 @@ class UserMergeService:
             ).all()
         )
 
+    async def _running_mix_seat_conflicts(self, session: AsyncSession, source_id: int, target_id: int) -> list[int]:
+        """Running mixes where both players are in a lobby: in its stored lineup or its running draft.
+
+        On the roster alone they collapse into one row; otherwise the merge would seat one person twice, in one lobby or
+        in two.
+        """
+        game, member, lobby = models.CustomGame, models.WorkspaceMember, CustomGameLobby
+        draft, seat = models.DraftSession, models.DraftPlayer
+
+        def mixes_with(player_id: int) -> sa.CompoundSelect:
+            return sa.union(
+                select(lobby.custom_game_id)
+                .join(game, game.id == lobby.custom_game_id)
+                .join(member, member.workspace_id == game.workspace_id)
+                .where(member.player_id == player_id, _names_member(lobby.balance_result_json, member.id)),
+                select(draft.custom_game_id)
+                .join(seat, seat.session_id == draft.id)
+                .join(member, member.id == seat.workspace_member_id)
+                .where(
+                    member.player_id == player_id,
+                    draft.custom_game_id.is_not(None),
+                    draft.status.in_(ACTIVE_DRAFT_STATUSES),
+                ),
+            )
+
+        query = select(game.id).where(
+            game.status.in_(RUNNING_MIX_STATUSES),
+            game.id.in_(mixes_with(source_id)),
+            game.id.in_(mixes_with(target_id)),
+        )
+        return list((await session.scalars(query.order_by(game.id))).all())
+
     async def _move_source_members(self, session: AsyncSession, *, source_user_id: int, target_user_id: int) -> None:
         """Hand the source player's ``workspace_member`` rows to the survivor.
 
@@ -941,10 +1150,8 @@ class UserMergeService:
         participation, or both active in the same encounter) is dropped, since
         it is the same person twice. The now seat-free source row is the one
         duplicate-identity row the user delete cascades away. The same holds for
-        ``mix.round_member`` rows (one per round and member), ``draft.player``
-        seats (a mix seat has no registration to fall back to) and an individual
-        Swiss stage's pool rows and pinned places (``tournament.player_standing``,
-        ``player_standing_pin``), which cascade with the member.
+        ``mix.round_member`` rows (one per round and member) and for everything in
+        ``MEMBER_REFERENCES``, most of which would cascade with the member.
         """
         source_rows = (
             await session.execute(
@@ -1047,35 +1254,63 @@ class UserMergeService:
                 .values(workspace_member_id=target_member_id)
                 .execution_options(synchronize_session=False)
             )
-            # Draft seats hang on the member the same way; a seat is moved, never dropped, because picks name it. Two
-            # seats of one person in a running draft were refused up front (``_running_draft_seat_conflicts``).
+            await self._reseat_mix_lobbies(session, source_member_id, target_member_id)
+            for column, unique_with in MEMBER_REFERENCES:
+                await self._move_rows(session, column, source_member_id, target_member_id, unique_with)
+            # The survivor's own nickname stays, and an admitted source member makes the survivor's row a real
+            # membership. An auth merge has done the same by now.
+            kept, gone = models.WorkspaceMember, sa.orm.aliased(models.WorkspaceMember)
+            admitted = sa.and_(gone.removed_at.is_(None), gone.observed_only.is_(False))
             await session.execute(
-                sa.update(models.DraftPlayer)
-                .where(models.DraftPlayer.workspace_member_id == source_member_id)
-                .values(workspace_member_id=target_member_id)
+                sa.update(kept)
+                .where(
+                    kept.id == target_member_id,
+                    gone.id == source_member_id,
+                    gone.workspace_id == kept.workspace_id,
+                )
+                .values(
+                    display_name=func.coalesce(kept.display_name, gone.display_name),
+                    removed_at=sa.case((admitted, None), else_=kept.removed_at),
+                    observed_only=sa.and_(kept.observed_only, sa.not_(admitted)),
+                )
                 .execution_options(synchronize_session=False)
             )
-            # An individual Swiss pool row and its pinned place cascade with the member: left on the source, the player
-            # drops out of the stage and every later round of it stops pairing. One row per (stage, member): on a
-            # collision the survivor's row wins.
-            for table in (models.PlayerStanding, models.PlayerStandingPin):
-                other = sa.orm.aliased(table)
-                await session.execute(
-                    sa.delete(table)
-                    .where(
-                        table.workspace_member_id == source_member_id,
-                        sa.exists()
-                        .where(other.workspace_member_id == target_member_id, other.stage_id == table.stage_id)
-                        .correlate(table),
-                    )
-                    .execution_options(synchronize_session=False)
+
+    async def _reseat_mix_lobbies(self, session: AsyncSession, source_member_id: int, target_member_id: int) -> None:
+        """Put the survivor where a mix lobby's stored lineup names the source: a seat there is the bare member id, and
+        recording the match of a seat whose member is gone fails.
+
+        A finished mix that seated both keeps its lineup as it was played; a running one was refused up front
+        (``_running_mix_seat_conflicts``). Runs before the roster rows move: they say which finished mixes to read.
+        """
+        document = CustomGameLobby.balance_result_json
+        roster = models.CustomGamePlayer
+        lobbies = (
+            await session.execute(
+                select(CustomGameLobby.custom_game_id, CustomGameLobby.lobby_index, CustomGameLobby.balance_result_json)
+                .join(models.CustomGame, models.CustomGame.id == CustomGameLobby.custom_game_id)
+                .join(models.WorkspaceMember, models.WorkspaceMember.workspace_id == models.CustomGame.workspace_id)
+                .where(
+                    models.WorkspaceMember.id == source_member_id,
+                    sa.or_(
+                        models.CustomGame.status.in_(RUNNING_MIX_STATUSES),
+                        sa.exists().where(
+                            roster.custom_game_id == models.CustomGame.id,
+                            roster.workspace_member_id == source_member_id,
+                        ),
+                    ),
+                    _names_member(document, source_member_id),
+                    sa.not_(_names_member(document, target_member_id)),
                 )
-                await session.execute(
-                    sa.update(table)
-                    .where(table.workspace_member_id == source_member_id)
-                    .values(workspace_member_id=target_member_id)
-                    .execution_options(synchronize_session=False)
-                )
+            )
+        ).all()
+        for custom_game_id, lobby_index, lineup in lobbies:
+            await session.execute(
+                sa.update(CustomGameLobby)
+                .where(CustomGameLobby.custom_game_id == custom_game_id, CustomGameLobby.lobby_index == lobby_index)
+                .values(balance_result_json=_reseat(lineup, source_member_id, target_member_id))
+                .execution_options(synchronize_session=False)
+            )
 
     async def _move_favorite_events(self, session: AsyncSession, *, source_user_id: int, target_user_id: int) -> None:
         """Hand over what the source player's fans were or will be told (``players.favorite_event``).
@@ -1132,7 +1367,7 @@ class UserMergeService:
         ``_repoint_player_workspace_members`` — the target's member is
         resolved/created per workspace rather than assumed global. Rows that
         would collide with an existing target row on the unique key
-        ``(achievement_rule_id, workspace_member_id, tournament_id, match_id)``
+        ``(achievement_rule_id, workspace_member_id, tournament_id, encounter_id, match_id)``
         are dropped instead of updated (the target already qualified).
 
         Per workspace: one existence probe, one DELETE, one UPDATE — not three
@@ -1146,6 +1381,7 @@ class UserMergeService:
                     result_model.id,
                     result_model.achievement_rule_id,
                     result_model.tournament_id,
+                    result_model.encounter_id,
                     result_model.match_id,
                     models.AchievementRule.workspace_id,
                 )
@@ -1170,7 +1406,7 @@ class UserMergeService:
 
             # One set-based probe for the whole batch instead of an EXISTS scalar
             # per row. A candidate collides iff the target member already holds a
-            # row with the same (rule, tournament, match). Computing every
+            # row with the same (rule, tournament, encounter, match). Computing every
             # collision up front is safe because the candidates all still sit on
             # the *source* member, so no candidate can be its own — or another
             # candidate's — collision partner (the unique key includes
@@ -1186,6 +1422,7 @@ class UserMergeService:
                                 existing.workspace_member_id == target_member_id,
                                 existing.achievement_rule_id == result_model.achievement_rule_id,
                                 existing.tournament_id.is_not_distinct_from(result_model.tournament_id),
+                                existing.encounter_id.is_not_distinct_from(result_model.encounter_id),
                                 existing.match_id.is_not_distinct_from(result_model.match_id),
                             ),
                         )

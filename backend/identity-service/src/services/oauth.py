@@ -35,6 +35,12 @@ cookie never leaves the browser that set it, so the victim cannot satisfy the
 attacker's binding. Issuance is fail-closed too: a ticket-mode callback/link
 whose verified state carries no ``guard_hash`` is an error, never an unbound
 ticket (:meth:`_require_guard_hash_for_ticket`).
+
+The guard proves which browser asks, not who runs the domain. Whoever owns a
+custom domain can serve their own code on it and read a ticket and its guard,
+and a session adopted there is a full platform session. So a custom domain gets
+a ticket only while its workspace is ``verified`` or ``trusted``
+(:meth:`_require_reviewed_domain`).
 """
 
 from __future__ import annotations
@@ -51,7 +57,14 @@ from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
 from shared.core.social import social_provider_for_oauth
-from shared.repository import AuthUserRepository, OAuthConnectionRepository, SocialAccountRepository, UserRepository
+from shared.domain.workspace_tier import is_verified_or_trusted
+from shared.repository import (
+    AuthUserRepository,
+    OAuthConnectionRepository,
+    SocialAccountRepository,
+    UserRepository,
+    WorkspaceRepository,
+)
 from shared.tenancy.hostnames import is_platform_host, normalize_custom_domain
 from src import schemas
 from src.core.cache import _UNAVAILABLE, RedisStore
@@ -103,6 +116,7 @@ class OAuthFlowService:
         socials: SocialAccountRepository = SocialAccountRepository(),
         players: UserRepository = UserRepository(),
         users: AuthUserRepository = AuthUserRepository(),
+        workspaces: WorkspaceRepository = WorkspaceRepository(),
         sso_tickets: TicketStore = SSO_TICKETS,
         link_tickets: TicketStore = LINK_TICKETS,
         config: Settings = settings,
@@ -115,6 +129,7 @@ class OAuthFlowService:
         self.socials = socials
         self.players = players
         self.users = users
+        self.workspaces = workspaces
         self.sso_tickets = sso_tickets
         self.link_tickets = link_tickets
         self.config = config
@@ -169,6 +184,7 @@ class OAuthFlowService:
         payload = self._verify_state_for(provider, state, expected_action="login")
         self._verify_csrf_binding(payload, csrf)
         await self._consume_state_nonce(payload)
+        await self._require_reviewed_domain(session, payload)
 
         auth_user, _ = await self.accounts.handle_callback(
             session, provider, code, state=state, code_verifier=self.state.code_verifier(payload)
@@ -247,6 +263,7 @@ class OAuthFlowService:
         payload = self._verify_state_for(provider, state, expected_action="link")
         self._verify_csrf_binding(payload, csrf)
         await self._consume_state_nonce(payload)
+        await self._require_reviewed_domain(session, payload)
 
         provider_impl = self.providers.get(provider)
         token_data = await provider_impl.exchange_code(
@@ -457,19 +474,15 @@ class OAuthFlowService:
         browser hit) and gets echoed straight back out of ``callback``/``link``
         for the frontend to redirect to — so this is the open-redirect guard.
 
-        identity-svc does not own the workspace database, so it cannot check
-        ``origin`` against the set of verified custom domains. What it CAN do
-        without a round trip is reject anything that isn't even a well-formed
-        host:
+        Starting a flow costs no database read, so this only rejects anything
+        that isn't even a well-formed host:
 
         - the platform apex or a ``.owt`` subdomain: trusted outright.
         - any other syntactically-valid FQDN: accepted as a CANDIDATE custom
           domain. Required, because custom-domain login bounces its start to the
           apex and passes the real custom-domain origin as this parameter.
-          Whether the host is an actual VERIFIED custom domain is enforced
-          elsewhere: the frontend's allow-list and — decisively — the fact that
-          the callback never hands a custom-domain origin raw tokens, only a
-          one-time guard-bound ticket.
+          Whether it is the verified domain of a reviewed workspace is decided
+          where the ticket is minted (:meth:`_require_reviewed_domain`).
         - anything else (malformed URL, no host, ``javascript:``, empty string)
           is rejected here.
         """
@@ -489,6 +502,28 @@ class OAuthFlowService:
         """True when the signed ``origin`` is neither the platform apex nor a ``.owt`` subdomain."""
         origin_host = urlparse(payload.origin).hostname
         return bool(origin_host) and not is_platform_host(origin_host)
+
+    async def _require_reviewed_domain(self, session: AsyncSession, payload: StatePayload) -> None:
+        """Refuse a custom domain whose workspace nobody has reviewed; a platform host always passes.
+
+        A DNS TXT record proves who owns the domain, not that they may receive other people's sessions, and any
+        account can create a workspace. Fails closed: an unknown or unproven domain is refused like an unreviewed one.
+        Runs before the code is exchanged, so a refused sign-in creates neither an account nor a session.
+        """
+        if not self._is_custom_domain(payload):
+            return
+        domain = normalize_custom_domain(urlparse(payload.origin).hostname or "")
+        workspace = await self.workspaces.get_by_verified_custom_domain(session, domain)
+        # Hands the connection back to the pool: the provider's HTTP calls come next.
+        await session.commit()
+        if workspace is None or not is_verified_or_trusted(workspace):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=Refusal(
+                    "custom_domain_unreviewed",
+                    "Sign-in on this domain opens once its workspace has been reviewed",
+                ),
+            )
 
     def _verify_state_for(self, provider: str, state: str, *, expected_action: str) -> StatePayload:
         """Verify a signed ``state``, and that it was minted for THIS provider and action.

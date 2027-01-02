@@ -99,8 +99,6 @@ function mapRow(
 function encounter(status: string, matches: Match[]): Encounter {
   return {
     id: ENCOUNTER_ID,
-    created_at: new Date(0),
-    updated_at: null,
     workspace_id: 1,
     discipline: "overwatch",
     name: "Alpha vs Bravo",

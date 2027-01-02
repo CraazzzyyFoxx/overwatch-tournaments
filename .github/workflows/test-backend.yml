@@ -69,11 +69,8 @@ jobs:
       # shared.testing.db turns an unreachable database or a failed migration
       # into a skip -- exactly how every DB test here used to vanish without a
       # failure. Migrating once up front makes either one a red step instead.
-      # Same environment as its own upgrade: test.env plus the legacy drop.
       - name: Migrate the test database
         working-directory: backend
-        env:
-          OWT_APPLY_LEGACY_DROP: "1"
         run: uv run --env-file shared/testing/test.env alembic upgrade head
       # One pytest per suite (scripts/test.sh); combined in the test-backend job below.
       # Coverage follows the xdist workers through `patch = ["subprocess"]` (pyproject [tool.coverage.run]).

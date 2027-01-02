@@ -81,7 +81,7 @@ export function withLatestResult(match: Encounter, other: Encounter | undefined)
 
 export function toCastHero(id: number, heroes: ReadonlyMap<number, CatalogEntityRead>): CastHero | null {
   const hero = heroes.get(id);
-  return hero ? { id, name: hero.name, imageUrl: hero.image_path } : null;
+  return hero ? { id, name: hero.name, imageUrl: hero.image_path ?? null } : null;
 }
 
 /** The map a scene talks about: the one in play, or the last one once the series is over. */

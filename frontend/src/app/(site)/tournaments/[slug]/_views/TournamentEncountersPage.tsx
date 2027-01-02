@@ -118,7 +118,7 @@ export default function TournamentEncountersPage({
   const stageCounts = new Map(
     stages.map((stage) => [
       stageKey(stage.id),
-      entityFiltered.filter((encounter) => encounter.stage_id === stage.id).length
+      entityFiltered.filter((encounter) => (encounter.stage_id ?? null) === stage.id).length
     ])
   );
   const stageFilter =
@@ -190,7 +190,7 @@ export default function TournamentEncountersPage({
   const stageGroups =
     view === "round"
       ? collectStages(rows, tournament).map((stage) => {
-          const stageRows = rows.filter((encounter) => encounter.stage_id === stage.id);
+          const stageRows = rows.filter((encounter) => (encounter.stage_id ?? null) === stage.id);
           const blocks = buildStageBlocks(stage, stageRows, roundLabel, countLabel);
           const elimination = isEliminationStageType(stage.type);
           // A bracket reads final first, then down the upper bracket, then down the lower: `buildStageBlocks`
@@ -201,7 +201,7 @@ export default function TournamentEncountersPage({
             key: stageKey(stage.id),
             name: stage.name,
             grouped: !elimination,
-            byes: byesByRound(swissStandings.filter((row) => row.stage_id === stage.id)),
+            byes: byesByRound(swissStandings.filter((row) => (row.stage_id ?? null) === stage.id)),
             blocks: elimination
               ? [...blocks].sort((a, b) => {
                   const ra = a.rows[0]?.encounter.round ?? 0;
@@ -233,7 +233,7 @@ export default function TournamentEncountersPage({
   const query = searchParams?.toString() ?? "";
   const returnTo = query ? `${pathname}?${query}` : pathname;
   const bracketHref = (encounter: Encounter) =>
-    encounter.stage_id === null
+    encounter.stage_id == null
       ? undefined
       : `/tournaments/${slug}/bracket?stage=${encounter.stage_id}&match=${encounter.id}`;
   const match = (row: MatchListRow, withGroup: boolean) => (

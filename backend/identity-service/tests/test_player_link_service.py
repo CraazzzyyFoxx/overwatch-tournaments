@@ -376,6 +376,8 @@ def test_unlink_allowed_when_no_workspace_membership_role() -> None:
 
     assert player.auth_user_id is None
     assert session.committed is True
+    # Every proof mark goes with the account, or the next sign-in would find this player by it.
+    assert [(call.user_id, call.provider) for call in service.socials.calls] == [(99, None)]
 
 
 def test_unlink_already_unlinked_is_noop() -> None:
@@ -391,6 +393,7 @@ def test_unlink_already_unlinked_is_noop() -> None:
     guard.assert_not_awaited()
     assert player.auth_user_id is None
     assert session.committed is False
+    assert service.socials.calls == []
 
 
 # ---------------------------------------------------------------------------

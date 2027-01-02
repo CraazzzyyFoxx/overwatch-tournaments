@@ -190,3 +190,21 @@ class SetRanksPermissionGateTests(_GateTests):
 
         assert response["ok"] is True, response
         assert self.set_ranks.await_args.kwargs["author_user_id"] == 501
+
+    async def test_an_api_key_writes_its_owners_book_only_with_the_mix_scope(self) -> None:
+        for caller, credential, allowed in (
+            (_identity("", ("custom_game", "update")), "api_key", True),
+            (_identity("", ("stats", "ingest")), "api_key", False),
+            # The canon's grant says nothing about the owner's own book.
+            (_identity("", ("team", "update")), "api_key", False),
+            (MEMBER, "access_token", True),
+            (MEMBER, "discord", True),
+        ):
+            with self.subTest(credential=credential, caller=caller["workspaces"][0]["rbac_permissions"]):
+                response = await self._set({**caller, "credential_type": credential}, "author")
+                if allowed:
+                    assert response["ok"] is True, response
+                    assert self.set_ranks.await_args.kwargs["author_user_id"] == 501
+                else:
+                    self.assert_forbidden(response)
+                    self.set_ranks.assert_not_awaited()

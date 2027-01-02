@@ -6,7 +6,7 @@ import asyncio
 import gc
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from socketserver import ThreadingMixIn
@@ -67,13 +67,14 @@ WORKER_PUBLISH_FAILURES_TOTAL = Counter(
 )
 EVENT_LOOP_LAG_SECONDS = Gauge(
     "event_loop_lag_seconds",
-    "How late the latest 0.5 s sleep on the process's event loop woke up.",
+    "The latest any 0.5 s sleep on the process's event loop woke up since the previous scrape.",
     ("service",),
 )
-DB_POOL_CHECKED_OUT = Gauge("db_pool_checked_out", "Connections checked out of the SQLAlchemy pool.", ("service",))
-DB_POOL_OVERFLOW = Gauge("db_pool_overflow", "Pool connections open beyond pool_size.", ("service",))
-DB_POOL_SIZE = Gauge("db_pool_size", "SQLAlchemy pool_size.", ("service",))
-DB_POOL_MAX_OVERFLOW = Gauge("db_pool_max_overflow", "SQLAlchemy max_overflow.", ("service",))
+_POOL_LABELS = ("service", "engine")
+DB_POOL_CHECKED_OUT = Gauge("db_pool_checked_out", "Connections checked out of the SQLAlchemy pool.", _POOL_LABELS)
+DB_POOL_OVERFLOW = Gauge("db_pool_overflow", "Pool connections open beyond pool_size.", _POOL_LABELS)
+DB_POOL_SIZE = Gauge("db_pool_size", "SQLAlchemy pool_size.", _POOL_LABELS)
+DB_POOL_MAX_OVERFLOW = Gauge("db_pool_max_overflow", "SQLAlchemy max_overflow.", _POOL_LABELS)
 SCHEDULER_JOB_SKIPPED_TOTAL = Counter(
     "scheduler_job_skipped_total",
     "APScheduler runs skipped: the previous run still going (max_instances) or past its grace time (missed).",
@@ -134,8 +135,13 @@ def freeze_startup_heap() -> None:
     gc.freeze()
 
 
-def start_worker_metrics_server(port: int | None, *, ready: Callable[[], tuple[bool, str]] | None = None) -> None:
-    """Expose a Prometheus endpoint from non-HTTP worker processes.
+def start_worker_metrics_server(
+    port: int | None, *, service: str, engines: Mapping[str, Any], ready: Callable[[], tuple[bool, str]] | None = None
+) -> None:
+    """Expose a Prometheus endpoint from non-HTTP worker processes (call from a startup hook: it samples the loop).
+
+    The process's event-loop lag and the pools of ``engines`` (by the metric's ``engine`` label) are exported under
+    ``service``.
 
     With ``ready`` the same listener also answers ``GET /health`` with 200 or 503 and the probe's one-line detail, so a
     container healthcheck reflects the process's real state rather than that the interpreter is up. ``ready`` runs on a
@@ -158,6 +164,9 @@ def start_worker_metrics_server(port: int | None, *, ready: Callable[[], tuple[b
         _metrics_server_started = True
     # The one startup call every service process makes, once its modules are in.
     freeze_startup_heap()
+    _start_loop_lag_monitor(service)  # after the freeze, a stall of its own
+    for name, engine in engines.items():
+        _register_db_pool_metrics(engine, service, name)
 
 
 class Readiness:
@@ -196,33 +205,45 @@ class Readiness:
         return True, "ok"
 
 
-def start_loop_lag_monitor(service: str) -> None:
-    """Sample the running event loop's lag every 0.5 s into ``event_loop_lag_seconds`` (call from a startup hook).
+def _start_loop_lag_monitor(service: str) -> None:
+    """Sample the running event loop's lag every 0.5 s; ``event_loop_lag_seconds`` reports the peak between two scrapes.
 
-    A handler hogging the CPU or a blocking call delays every other task; this shows it before latency does.
+    A handler hogging the CPU or a blocking call delays every other task; this shows it before latency does. The latest
+    sample alone would hide a stall that ended before the scrape.
     """
     global _lag_task
     if _lag_task is not None and not _lag_task.done():
         return
-    gauge = EVENT_LOOP_LAG_SECONDS.labels(service=service)
+    peak = 0.0
+    lock = Lock()  # a scrape reads on the listener's thread
+
+    def take_peak() -> float:
+        nonlocal peak
+        with lock:
+            taken, peak = peak, 0.0
+        return taken
 
     async def sample() -> None:
+        nonlocal peak
         while True:
             started = time.perf_counter()
             await asyncio.sleep(_LAG_SAMPLE_SECONDS)
-            gauge.set(max(time.perf_counter() - started - _LAG_SAMPLE_SECONDS, 0.0))
+            lag = time.perf_counter() - started - _LAG_SAMPLE_SECONDS
+            with lock:
+                peak = max(peak, lag)
 
+    EVENT_LOOP_LAG_SECONDS.labels(service=service).set_function(take_peak)
     _lag_task = asyncio.get_running_loop().create_task(sample(), name="event-loop-lag")
 
 
-def register_db_pool_metrics(engine: Any, service: str) -> None:
+def _register_db_pool_metrics(engine: Any, service: str, name: str) -> None:
     """Export ``engine``'s pool occupancy, read at scrape time (an ``AsyncEngine`` or a sync ``Engine``)."""
     pool = getattr(engine, "sync_engine", engine).pool
-    DB_POOL_CHECKED_OUT.labels(service=service).set_function(pool.checkedout)
+    DB_POOL_CHECKED_OUT.labels(service, name).set_function(pool.checkedout)
     # QueuePool counts overflow from -pool_size while the pool is still filling.
-    DB_POOL_OVERFLOW.labels(service=service).set_function(lambda: max(pool.overflow(), 0))
-    DB_POOL_SIZE.labels(service=service).set(pool.size())
-    DB_POOL_MAX_OVERFLOW.labels(service=service).set(getattr(pool, "_max_overflow", 0))
+    DB_POOL_OVERFLOW.labels(service, name).set_function(lambda: max(pool.overflow(), 0))
+    DB_POOL_SIZE.labels(service, name).set(pool.size())
+    DB_POOL_MAX_OVERFLOW.labels(service, name).set(getattr(pool, "_max_overflow", 0))
 
 
 def instrument_scheduler(scheduler: Any, service: str) -> None:

@@ -4,20 +4,27 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from aio_pika.exceptions import ChannelNotFoundEntity, ChannelPreconditionFailed
 from loguru import logger
 from prometheus_client import Counter, Gauge
 from pydantic import BaseModel
-from sqlalchemy import case, delete, func, or_, select, text
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.messaging.config import EXCHANGES_BY_NAME
 from shared.models.platform.outbox import EventOutbox
 from shared.observability.worker import observe_scheduled_job
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 PENDING_STATUSES = ("pending", "failed")
-#: Failed publishes after which a row is parked as ``dead``: kept for inspection, never drained again.
+#: Publishes refused over the event itself after which a row is parked as ``dead``: kept for inspection, never drained
+#: again.
 MAX_ATTEMPTS = 20
+#: What only the event can be blamed for: an exchange that does not exist, a message the broker refuses (too large) and
+#: one that cannot be encoded. Everything else (``TimeoutError`` while the robust connection reconnects, aiormq's
+#: connection and closed-channel errors, a nack, aio-pika's bare ``RuntimeError``) is the broker or the way to it, and
+#: would fail any event.
+EVENT_FAULTS = (ChannelNotFoundEntity, ChannelPreconditionFailed, TypeError, ValueError)
+MAX_RETRY_DELAY_SECONDS = 300
 #: Bounds one publish (and the batch's exchange declares): a blocked broker (memory/disk alarm) never answers.
 PUBLISH_TIMEOUT_SECONDS = 10
 #: A batch starts no publish after this many seconds. Its transaction sits idle-in-transaction while it publishes, and
@@ -30,7 +37,7 @@ PURGE_BATCH = 5000
 
 OUTBOX_DEAD_TOTAL = Counter(
     "outbox_dead_total",
-    f"Outbox rows parked as dead after {MAX_ATTEMPTS} failed publishes.",
+    f"Outbox rows parked as dead after {MAX_ATTEMPTS} publishes refused over the event itself.",
 )
 OUTBOX_OLDEST_PENDING_AGE_SECONDS = Gauge(
     "outbox_oldest_pending_age_seconds",
@@ -112,8 +119,7 @@ async def enqueue_outbox_event(
 ) -> EventOutbox:
     """Stage ``event`` in the caller's transaction; the drain publishes it after commit.
 
-    ``flush=False`` only adds the row, for a caller that enqueues a batch and flushes once. A ``changed_tables``
-    payload flushes regardless: its stats evidence is captured around the inserted row.
+    ``flush=False`` only adds the row, for a caller that enqueues a batch and flushes once.
     """
     payload = _event_payload(event)
     resolved_event_id = str(event_id or payload.get("event_id") or "")
@@ -129,25 +135,9 @@ async def enqueue_outbox_event(
         status="pending",
         attempts=0,
     )
-    before = None
-    if "changed_tables" in payload:
-        row.id = await session.scalar(text("SELECT nextval(pg_get_serial_sequence('event_outbox', 'id'))"))
-        scopes = owner_scopes("outbox", (row.id,))
-        before = await capture_stats_evidence(session, scopes=scopes)
     session.add(row)
-    if flush or before is not None:
+    if flush:
         await session.flush()
-    if before is not None:
-        after = await capture_stats_evidence(session, scopes=scopes)
-        await stage_stats_evidence(
-            session,
-            operation="stats.reference_update",
-            before=before,
-            after=after,
-            workspace_id=payload.get("workspace_id"),
-            entity_type="event_outbox",
-            entity_id=row.id,
-        )
     return row
 
 
@@ -254,9 +244,14 @@ async def publish_pending_outbox_events(
 
 
 def _record_failure(row: EventOutbox, exc: Exception, now: datetime) -> None:
-    """Count a failed publish: back off, or park the row as ``dead`` on its ``MAX_ATTEMPTS``-th failure."""
-    row.attempts += 1
+    """Back off after a failed publish; the ``MAX_ATTEMPTS``-th one the event itself caused parks the row as ``dead``."""
     row.last_error = str(exc) or type(exc).__name__
+    if isinstance(exc, EVENT_FAULTS):
+        row.attempts += 1
+        delay = 2 ** (row.attempts - 1)
+    else:
+        # Not counted, so the wait doubles by the row's age instead: it waits as long again as it has waited already.
+        delay = max((now - row.created_at).total_seconds(), 1) if row.status == "failed" else 1
     if row.attempts >= MAX_ATTEMPTS:
         row.status = "dead"
         OUTBOX_DEAD_TOTAL.inc()
@@ -265,12 +260,8 @@ def _record_failure(row: EventOutbox, exc: Exception, now: datetime) -> None:
         )
         return
     row.status = "failed"
-    row.next_attempt_at = now + _retry_delay(row.attempts)
+    row.next_attempt_at = now + timedelta(seconds=min(delay, MAX_RETRY_DELAY_SECONDS))
     logger.warning(
         f"Outbox publish failed for event {row.event_id} (type={row.event_type}, attempt={row.attempts}): "
         f"{row.last_error}"
     )
-
-
-def _retry_delay(attempts: int) -> timedelta:
-    return timedelta(seconds=min(2 ** max(attempts - 1, 0), 300))

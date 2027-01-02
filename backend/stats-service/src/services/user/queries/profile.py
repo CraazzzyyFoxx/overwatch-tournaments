@@ -17,6 +17,7 @@ from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import tournament_effective_version_id_expr
 from shared.services.tournament.visibility import (
+    community_history_scope,
     community_scope,
     community_tournament_ids_subquery,
     visible_tournaments_predicate,
@@ -113,7 +114,7 @@ class UserProfileQueries(DisciplineQueries):
         """``query`` (its encounter joined) kept to this game's tournaments, and to the workspace's when given."""
         return query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id).where(
             *self.discipline_filter(models.Tournament.discipline),
-            community_scope(models.Tournament.workspace_id, workspace_id),
+            community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
         )
 
     async def get_teams(
@@ -229,7 +230,7 @@ class UserProfileQueries(DisciplineQueries):
             .where(
                 models.WorkspaceMember.player_id == user_id,
                 models.ParticipantResult.placement.is_not(None),
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
                 *self.discipline_filter(models.Tournament.discipline),
             )
         )
@@ -300,7 +301,7 @@ class UserProfileQueries(DisciplineQueries):
         scoped = [
             q.where(
                 models.Tournament.discipline == self.discipline,
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
             for q in (team_sides, teamless_sides)
         ]
@@ -712,7 +713,7 @@ class UserProfileQueries(DisciplineQueries):
         teammate_player = sa.orm.aliased(models.Player, name="teammate_player")
         self_member = sa.orm.aliased(models.WorkspaceMember, name="self_member")
         teammate_member = sa.orm.aliased(models.WorkspaceMember, name="teammate_member")
-        in_scope = community_scope(models.Tournament.workspace_id, workspace_id)
+        in_scope = community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id)
 
         shared_teams = (
             sa.select(

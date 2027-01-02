@@ -208,7 +208,8 @@ func (t *TopicRevoker) revokeUnlessAllowed(ctx context.Context, c *Conn, topic, 
 }
 
 // isWorkspaceVisibility matches "workspace:{id}:visibility", which app-service
-// publishes once a change of workspace.is_hidden is committed.
+// publishes once a change of workspace.is_hidden is committed, and
+// tournament-service once one of its tournaments is hidden or shown.
 func isWorkspaceVisibility(topic string) bool {
 	return strings.HasPrefix(topic, "workspace:") && strings.HasSuffix(topic, ":visibility")
 }

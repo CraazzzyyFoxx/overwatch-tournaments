@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import en from "@/i18n/messages/en.json";
-import type { Encounter, EncounterGameWithMap, Match } from "@/types/encounter.types";
+import type { Encounter, Match } from "@/types/encounter.types";
+import type { EncounterGame } from "@/types/tournament.types";
 
 import { MatchCard } from "./MatchCard";
 
@@ -17,7 +18,7 @@ const game = (position: number, name: string | null, score?: [number, number]) =
     map: name && { id: position, name },
     state: score ? "confirmed" : "awaiting_result",
     teams: (score ?? []).map((value, index) => ({ encounter_team_id: index + 1, score: value }))
-  }) as unknown as EncounterGameWithMap;
+  }) as unknown as EncounterGame;
 
 const log = (position: number, name: string, score: [number, number]) =>
   ({

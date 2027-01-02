@@ -27,7 +27,7 @@ export function rollableModes(maps: readonly CatalogEntityRead[]): RollableMode[
   for (const { parent } of maps.filter(inPool)) {
     // A map without a mode adds no chip: there is nothing to roll within.
     if (parent && !byId.has(parent.id)) {
-      byId.set(parent.id, { id: parent.id, name: parent.name, image_path: parent.image_path });
+      byId.set(parent.id, { id: parent.id, name: parent.name, image_path: parent.image_path ?? null });
     }
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -80,9 +80,10 @@ export function rollNextMap(
   // Maps without a mode share one bucket (`null`), so a mode-less game is a single bucket and rolls its maps directly.
   const byMode = new Map<number | null, CatalogEntityRead[]>();
   for (const map of pool) {
-    const bucket = byMode.get(map.parent_id);
+    const modeId = map.parent_id ?? null;
+    const bucket = byMode.get(modeId);
     if (bucket) bucket.push(map);
-    else byMode.set(map.parent_id, [map]);
+    else byMode.set(modeId, [map]);
   }
   // Modes in catalogue order, so the same `random` value lands on the same
   // mode regardless of how the maps were sorted upstream.

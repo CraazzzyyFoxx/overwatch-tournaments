@@ -64,9 +64,12 @@ func (b *Binary) TeamImageUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // RegistrationTeamImageUpload: POST /api/v1/registration-teams/{team_id}/image
-// (captain-gated in the worker, not workspace-permission-gated). The id travels
+// (captain-gated in the worker, not workspace-permission-gated, hence session-only). The id travels
 // as "team_id" — the key the regteam_* subjects read — not TeamImageUpload's "id".
 func (b *Binary) RegistrationTeamImageUpload(w http.ResponseWriter, r *http.Request) {
+	if edge.RefuseAPIKey(w, r) {
+		return
+	}
 	data, ok := b.identityInto(w, r, map[string]any{"team_id": r.PathValue("team_id")})
 	if !ok {
 		return

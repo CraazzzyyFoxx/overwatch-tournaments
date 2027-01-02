@@ -23,7 +23,12 @@ import { ApiError } from "@/lib/api/error";
 import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
-import type { CustomGame, CustomGamePlayerPatch, MixSelfState } from "@/services/custom-game.service";
+import {
+  customGameKeys,
+  type CustomGame,
+  type CustomGamePlayerPatch,
+  type MixSelfState,
+} from "@/services/custom-game.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 
 import { usePickupMix } from "./usePickupMix";
@@ -52,49 +57,12 @@ const updateMySeat = vi.fn();
 const setSelfService = vi.fn();
 const postSignup = vi.fn();
 const postSummary = vi.fn();
+const hardDelete = vi.fn();
 const voiceMove = vi.fn();
 
 // Start and the points go through the real service down to `fetch`: the request is what reaches the server.
 vi.mock("@/services/custom-game.service", async (importOriginal) => ({
-  customGameKeys: {
-    all: (workspaceId: number) => ["custom-games", workspaceId],
-    lists: (workspaceId: number) => ["custom-games", workspaceId, "list"],
-    list: (workspaceId: number, discipline: string | null = null, filter: { status?: string } = {}) => [
-      "custom-games",
-      workspaceId,
-      "list",
-      discipline ?? "all",
-      filter.status ?? "all",
-    ],
-    one: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId],
-    matches: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId, "matches"],
-    rotationAll: (workspaceId: number, gameId: number) => [
-      "custom-games",
-      workspaceId,
-      gameId,
-      "rotation",
-    ],
-    rotation: (workspaceId: number, gameId: number, lobbyIndex: number) => [
-      "custom-games",
-      workspaceId,
-      gameId,
-      "rotation",
-      lobbyIndex,
-    ],
-    me: (workspaceId: number, gameId: number, accountId: number | null) => [
-      "custom-games",
-      workspaceId,
-      gameId,
-      "me",
-      accountId,
-    ],
-    voiceOptions: (workspaceId: number, gameId: number) => [
-      "custom-games",
-      workspaceId,
-      gameId,
-      "voice-options",
-    ],
-  },
+  customGameKeys: (await importOriginal<typeof CustomGameModule>()).customGameKeys,
   customGameService: {
     list: (...args: unknown[]) => listGames(...args),
     getById: (...args: unknown[]) => getGame(...args),
@@ -114,6 +82,7 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => ({
     setSelfService: (...args: unknown[]) => setSelfService(...args),
     postSignup: (...args: unknown[]) => postSignup(...args),
     postSummary: (...args: unknown[]) => postSummary(...args),
+    hardDelete: (...args: unknown[]) => hardDelete(...args),
     voiceOptions: vi.fn(),
     setVoiceChannels: vi.fn(),
     voiceMove: (...args: unknown[]) => voiceMove(...args),
@@ -130,7 +99,7 @@ vi.mock("@/services/workspace-player.service", () => ({
 }));
 
 type CoalescedOptions = {
-  onEvent: (event: { data?: { resources?: string[] } }, schedule: () => void) => void;
+  onEvent: (event: { data?: { resources?: string[]; change?: string } }, schedule: () => void) => void;
   onFlush: () => void;
 };
 const realtimeCalls: Array<{ topic: unknown } & CoalescedOptions> = [];
@@ -243,6 +212,7 @@ type HarnessApi = {
   setPointsPerWin: (points: number) => Promise<unknown>;
   joinMix: () => void;
   postSummary: () => void;
+  hardDeleteMix: () => void;
   mySeat: MixSelfState | undefined;
   client: QueryClient;
   activeLobby: number;
@@ -273,6 +243,7 @@ function Harness({
     setPointsPerWin,
     joinMix: join,
     postSummary: summary,
+    hardDeleteMix,
     mySeatQuery,
     activeLobby,
     myQueuePosition,
@@ -290,6 +261,7 @@ function Harness({
     setPointsPerWin: (points) => setPointsPerWin.mutateAsync(points),
     joinMix: () => join.mutate(),
     postSummary: () => summary.mutate(),
+    hardDeleteMix: () => hardDeleteMix.mutate(),
     mySeat: mySeatQuery.data,
     client,
     activeLobby,
@@ -691,6 +663,63 @@ describe("usePickupMix", () => {
 
     expect(client.getQueryState(playerKey)?.isInvalidated).toBe(true);
     expect(client.getQueryState(gameKey)?.isInvalidated).toBe(true);
+  });
+
+  it("reads the scoreboard again once a result is recorded, not on a host's other edits", async () => {
+    const { client } = await mount();
+    const key = customGameKeys.stats(WORKSPACE_ID, null, "overwatch");
+    client.setQueryData(key, { since: null, members: [], mixes: 0, matches: 0 });
+    const echo = () =>
+      act(async () => {
+        const latest = realtimeCalls[realtimeCalls.length - 1];
+        latest.onEvent({ data: { resources: ["workspace.pickup_mix"] } }, () => {});
+        latest.onFlush();
+        await tick();
+        await tick();
+      });
+
+    listGames.mockResolvedValue({ items: [game({ name: "Renamed" })], next_before_id: null });
+    await echo();
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+
+    listGames.mockResolvedValue({ items: [game({ matches_count: 1 })], next_before_id: null });
+    await echo();
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  // A finished mix is in no list of open ones: these never change while its results leave the scoreboard.
+  describe("the scoreboard after a finished mix is deleted", () => {
+    const key = customGameKeys.stats(WORKSPACE_ID, null, "overwatch");
+    const mountScored = async () => {
+      const api = await mount();
+      api.client.setQueryData(key, { since: null, members: [], mixes: 1, matches: 3 });
+      return api;
+    };
+
+    it("is read again by whoever deleted it", async () => {
+      hardDelete.mockResolvedValue(undefined);
+      const { client, hardDeleteMix } = await mountScored();
+      await act(async () => {
+        hardDeleteMix();
+        await tick();
+        await tick();
+      });
+      expect(hardDelete).toHaveBeenCalledWith(WORKSPACE_ID, GAME_ID);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
+    it("is read again by everybody else, and by no other edit", async () => {
+      const { client } = await mountScored();
+      const told = (change: string) => {
+        const pickupMix = realtimeCalls.findLast((call) => call.topic === `workspace:${WORKSPACE_ID}:pickup_mix`);
+        pickupMix?.onEvent({ data: { change } }, pickupMix.onFlush);
+      };
+
+      told("roster");
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      told("hard_delete");
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
   });
 
   it("applies every rotation hint in one atomic write, then reseeds the caches", async () => {

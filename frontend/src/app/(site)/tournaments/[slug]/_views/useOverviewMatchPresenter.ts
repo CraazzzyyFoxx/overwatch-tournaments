@@ -19,7 +19,7 @@ import { liveChannelsOf } from "../bracket/bracketLiveStreams";
  * streams).
  */
 export type OverviewMatchPresenter = {
-  clock: (value: Date | string | null) => string | null;
+  clock: (value: string | null | undefined) => string | null;
   encounterRound: (encounter: Encounter) => string;
   eyebrowOf: (encounter: Encounter) => string;
   /** Channels on air from both teams. */
@@ -44,8 +44,8 @@ export function useOverviewMatchPresenter({
   const t = useTranslations("bracket");
   const roundLabel = useBracketRoundLabel();
 
-  const clock = (value: Date | string | null) => {
-    if (value === null) return null;
+  const clock = (value: string | null | undefined) => {
+    if (value == null) return null;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return null;
     // No explicit zone: next-intl's configured deployment zone is the same on
@@ -56,7 +56,7 @@ export function useOverviewMatchPresenter({
   const encounterRound = (encounter: Encounter) =>
     encounter.is_third_place ? t("thirdPlace") : roundLabel(
       encounter.round,
-      (encounter.stage_id === null ? undefined : roundShapeByStage[encounter.stage_id]) ??
+      (encounter.stage_id == null ? undefined : roundShapeByStage[encounter.stage_id]) ??
         UNKNOWN_ROUND_SHAPE
     );
 

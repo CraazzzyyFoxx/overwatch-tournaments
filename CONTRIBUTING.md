@@ -74,7 +74,9 @@ rpc → services → domain → repository → models
 
 ## Database changes
 
-One Alembic project, `backend/migrations/`, over one database shared by every service.
+One Alembic project, `backend/migrations/`, over one database shared by every service. Its first revision,
+`tournews01`, is the whole schema of v2.22.26 ([`backend/migrations/README`](./backend/migrations/README) says why,
+and what to do with an older database). Never edit it: a change is a new revision on top.
 
 1. Change the ORM model in `backend/shared/models/<domain>/`.
 2. Autogenerate a revision, review it by hand — autogenerate does not see server defaults,
@@ -84,6 +86,11 @@ One Alembic project, `backend/migrations/`, over one database shared by every se
    `cd backend && uv run python scripts/export_erd.py`. The entity diagrams in
    [`docs/database_erd.md`](./docs/database_erd.md) come from `Base.metadata`; the prose
    around them does not. CI fails if the two disagree.
+
+**A migration waits at most 5 s for a lock.** `migrations/env.py` sets `lock_timeout = '5s'` on every
+migration transaction: an `ALTER` waiting for a busy table would otherwise queue every reader behind it.
+A revision that times out rolls back; run it again, or give it its own `SET LOCAL lock_timeout` at its
+start, which wins. Statements in an `autocommit_block` (`CREATE INDEX CONCURRENTLY`) have no such limit.
 
 **Destructive migrations are gated.** A migration that drops a column or table must not run
 from a plain `upgrade head` while readers still reference it — the 2026-07-05 production
@@ -95,8 +102,8 @@ incident came from exactly that. Ship it in two deploys:
    (`OWT_APPLY_<THING>_DROP=1`), and it removes the ORM field in the same deploy. Verify the
    deployed image, not the checkout, and check data parity before applying. Never run
    `upgrade head` without the flag first: that stamps the revision as applied and the real
-   drop then needs a fresh migration. Safer, as `legacy01` does: without the flag, raise when the
-   storage still holds rows (nothing dropped, nothing stamped) and drop when it is empty.
+   drop then needs a fresh migration. Safer: without the flag, raise when the storage still holds
+   rows (nothing dropped, nothing stamped) and drop when it is empty.
 
 **The same holds for messages.** A release runs old and new copies side by side for a few minutes
 ([`ops/deploy/rollout.sh`](./ops/deploy/rollout.sh)): the old gateway calls new workers, an old worker
@@ -105,11 +112,12 @@ old form in the next.
 
 ## Generated artifacts
 
-Three files are committed but derived, and CI fails if they drift:
+Four files are committed but derived, and CI fails if they drift:
 
 | Artifact | Source of truth | Regenerate |
 | --- | --- | --- |
 | Gateway OpenAPI manifest | the services' Pydantic models | `cd backend && bash scripts/export_openapi_schemas.sh` |
+| `frontend/src/types/api.generated.ts` | the component schemas of that manifest | `cd frontend && bun run gen:api` |
 | `frontend/src/disciplines/overwatch/ladder/ow-ladder.generated.json` | `backend/shared/disciplines/overwatch/ladder.py` | `cd backend && uv run python scripts/export_ow_ladder.py` |
 | Entity diagrams in `docs/database_erd.md` | `Base.metadata` (`backend/shared/models/`) | `cd backend && uv run python scripts/export_erd.py` |
 
@@ -157,12 +165,7 @@ The backend type check is `ty` against `backend/ty-gate.toml`: every rule is an 
 ones listed there, which already had hits when the gate landed (their counts are beside them). Fix
 a listed rule's hits, then delete its line. The backend suites run in CI against a real Postgres
 (the `docker-compose.test.yml` container, as a service), so DB-integration tests run there rather
-than skip. The exception is the historical migration cutover proofs in `backend/tests`
-(`test_stats01_*`, `test_enclayer01_*`, `test_discipline01*_upgrade`, …): the parts that rebuild
-scratch databases at old revisions take hours, so they skip unless
-`shared.testing.db.migration_proofs_enabled()` — `OWT_MIGRATION_PROOFS=1` on that ephemeral test
-Postgres. Their tests that need no scratch database still run.
-CI proves the current chain with `alembic upgrade head` instead. `next build` runs only on
+than skip. CI proves the migration chain with `alembic upgrade head`. `next build` runs only on
 `master`, not on pull requests — do not run it locally to test a change; `bun run typecheck` and
 `bun run lint` are the fast signal.
 

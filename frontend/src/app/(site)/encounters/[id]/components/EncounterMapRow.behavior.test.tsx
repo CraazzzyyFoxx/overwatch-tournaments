@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/i18n/messages/en.json";
 import type { SeriesSlot } from "@/lib/encounter/detail";
-import type { Encounter, EncounterGameWithMap, Match } from "@/types/encounter.types";
+import type { Encounter, Match } from "@/types/encounter.types";
+import type { EncounterGame } from "@/types/tournament.types";
 import EncounterMapRow from "./EncounterMapRow";
 
 vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ status: "anonymous" }) }));
@@ -39,7 +40,7 @@ const confirmed = (one: number, two: number) =>
       { encounter_team_id: 1, score: one },
       { encounter_team_id: 2, score: two }
     ]
-  }) as unknown as EncounterGameWithMap;
+  }) as unknown as EncounterGame;
 
 const slot = (overrides: Partial<SeriesSlot>): SeriesSlot => ({
   index: 3,

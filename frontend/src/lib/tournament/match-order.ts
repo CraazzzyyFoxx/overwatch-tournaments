@@ -1,4 +1,4 @@
-import type { Encounter } from "@/types/encounter.types";
+import type { EncounterSummary } from "@/types/encounter.types";
 
 function getDoubleEliminationRoundOrder(roundNum: number): number {
   if (roundNum === 1) return 1.0;
@@ -17,7 +17,7 @@ function getDoubleEliminationRoundOrder(roundNum: number): number {
   return 0.0;
 }
 
-export function sortStandingsMatches(matches: Encounter[]): Encounter[] {
+export function sortStandingsMatches<M extends Pick<EncounterSummary, "id" | "round">>(matches: M[]): M[] {
   if (matches.length === 0) {
     return [];
   }

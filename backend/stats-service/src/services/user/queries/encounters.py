@@ -25,7 +25,7 @@ from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.match import NativeFact
 from shared.schemas.role import RoleRef
 from shared.services.person_display import game_handle_of
-from shared.services.tournament.visibility import community_scope
+from shared.services.tournament.visibility import community_history_scope
 from src.schemas.user import UserMatchViewer
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat, user_live_seat_ids
@@ -163,7 +163,7 @@ class UserEncounterQueries(DisciplineQueries):
         seat = Seat()
         history_seats = _user_history_seats(user_id, self._matches)
         in_scope = (
-            community_scope(models.Encounter.workspace_id, workspace_id),
+            community_history_scope(models.Encounter.workspace_id, models.Encounter.tournament_id, workspace_id),
             *self.discipline_filter(models.Encounter.discipline),
         )
         total_query = (
@@ -575,7 +575,7 @@ class UserEncounterQueries(DisciplineQueries):
             .where(
                 seat.team.id.in_(user_live_seat_ids(user_id)),
                 models.Encounter.discipline == self.discipline,
-                community_scope(models.Encounter.workspace_id, workspace_id),
+                community_history_scope(models.Encounter.workspace_id, models.Encounter.tournament_id, workspace_id),
             )
         )
 
@@ -618,7 +618,7 @@ class UserEncounterQueries(DisciplineQueries):
             .where(
                 seat.team.id.in_(user_live_seat_ids(user_id)),
                 models.Encounter.discipline == self.discipline,
-                community_scope(models.Encounter.workspace_id, workspace_id),
+                community_history_scope(models.Encounter.workspace_id, models.Encounter.tournament_id, workspace_id),
             )
         )
 
@@ -819,7 +819,9 @@ class UserEncounterQueries(DisciplineQueries):
             hero_match_q = hero_match_q.where(lines.c.player_id == user_id)
         if user_id is not None or workspace_id is not None:
             # fk_encounter_owner pins this workspace to the tournament's; constrain the member scan too.
-            hero_match_q = hero_match_q.where(community_scope(lines.c.workspace_id, workspace_id, tournament_id))
+            hero_match_q = hero_match_q.where(
+                community_history_scope(lines.c.workspace_id, lines.c.tournament_id, workspace_id, tournament_id)
+            )
         if tournament_id is not None:
             hero_match_q = hero_match_q.where(lines.c.tournament_id == tournament_id)
 
@@ -902,7 +904,7 @@ class UserEncounterQueries(DisciplineQueries):
                 lines.c.player_id == user_id,
                 lines.c.entity_id.is_(None),
                 stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
-                community_scope(models.Tournament.workspace_id, workspace_id),
+                community_history_scope(models.Tournament.workspace_id, models.Tournament.id, workspace_id),
             )
         )
         result = await session.execute(query)

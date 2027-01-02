@@ -1,4 +1,5 @@
-"""A hidden workspace on player profiles and in the lists, through the RPC handlers on real PostgreSQL.
+"""A hidden workspace, and a hidden tournament of a public one, on player profiles and in the lists, through the RPC
+handlers on real PostgreSQL.
 
 One rolled-back transaction. ``player`` and ``mate`` beat ``rival`` 2-1 in one tournament of a public workspace and in one
 of a hidden workspace, with the same character and map; everything of the hidden one is named ``secret-…``.
@@ -23,6 +24,7 @@ from shared.core import enums
 from shared.models.achievements.achievement import AchievementEvaluationResult, AchievementRule
 from shared.repository import CatalogRoleRepository
 from shared.services.realtime import Resource, resource_generation
+from shared.services.tournament.visibility import community_history_scope
 from shared.services.user_cache import invalidate_after_commit
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from shared.testing.facts import put_facts
@@ -61,6 +63,47 @@ LISTS: dict[str, dict[str, Any]] = {
     "achievements.list": {"entities": ["count"]},
     "statistics.champion": {"sort": "value", "order": "desc"},
     "statistics.winrate": {"sort": "value", "order": "desc"},
+}
+
+
+# ``_numbers`` while the public tournament alone counts, and with a second one of the same shape beside it.
+ONE_TOURNAMENT: dict[str, Any] = {
+    "tournaments": (1, 1),
+    "every game": (3, [1]),
+    "maps": 3,
+    "placement": 1,
+    "roles": 1,
+    "tournament list": 1,
+    "encounters": 1,
+    "opponents": 1,
+    "map games": (1, 1),
+    "map characters": [1],
+    "character": (1, 600),
+    "teammates": 0,  # a teammate shares at least two tournaments
+    "rivals": (1, 1),
+    "achievements": 2,
+    "compare": (1, 3, 1, 1),
+    "head to head": 1,
+    "compare characters": 600,
+}
+TWO_TOURNAMENTS: dict[str, Any] = {
+    "tournaments": (2, 2),
+    "every game": (6, [2]),
+    "maps": 6,
+    "placement": 2.5,
+    "roles": 2,
+    "tournament list": 2,
+    "encounters": 2,
+    "opponents": 2,
+    "map games": (2, 2),
+    "map characters": [2],
+    "character": (2, 1200),
+    "teammates": 1,
+    "rivals": (2, 2),
+    "achievements": 4,
+    "compare": (2, 6, 2, 2.5),
+    "head to head": 2,
+    "compare characters": 1200,
 }
 
 
@@ -103,7 +146,7 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
     async def _seed(self) -> None:
         self.tag = uuid.uuid4().hex[:10]
         self.secret = f"secret-{self.tag}"
-        entities = {}
+        entities = self.entities = {}
         for kind in ("character", "map"):
             statement = sa.insert(models.CatalogEntity).values(
                 discipline=OW, kind=kind, name=f"{kind} {self.tag}", slug=f"{kind}-{self.tag}", image_path=""
@@ -112,19 +155,67 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         self.users = {
             key: (await self._add(models.User(name=f"zz{self.tag}-{key}"))).id for key in ("player", "mate", "rival")
         }
-        self.public, _ = await self._community(f"open-{self.tag}", entities, placement=1)
-        self.hidden, self.hidden_tournament = await self._community(self.secret, entities, placement=4, is_hidden=True)
+        self.public, self.public_tournament = await self._community(f"open-{self.tag}", placement=1)
+        self.hidden, self.hidden_tournament = await self._community(self.secret, placement=4, is_hidden=True)
         await self.session.commit()
 
-    async def _community(
-        self, name: str, entities: dict[str, int], *, placement: int, is_hidden: bool = False
-    ) -> tuple[int, int]:
+    async def _community(self, name: str, *, placement: int, is_hidden: bool = False) -> tuple[int, int]:
         workspace = await self._add(models.Workspace(slug=name, name=name, is_hidden=is_hidden))
         members = {}
         for key, slot in (("player", 1), ("mate", 1), ("rival", 2)):
             member = await self._add(models.WorkspaceMember(workspace_id=workspace.id, player_id=self.users[key]))
             members[key] = (member.id, slot)
-        tournament, teams, encounter = await self._duel(workspace.id, name, list(members.values()))
+        tournament_id, match_id = await self._event(workspace.id, name, members, placement=placement)
+        for kind in ("earned", "locked"):
+            rule_id = await self._rule(workspace.id, f"{name}-{kind}", [])
+            if kind == "earned":
+                await self._award(rule_id, members["player"][0], tournament_id, match_id)
+        return workspace.id, tournament_id
+
+    async def _award(self, rule_id: int, member_id: int, tournament_id: int, match_id: int) -> None:
+        await self._add(
+            AchievementEvaluationResult(
+                achievement_rule_id=rule_id,
+                workspace_member_id=member_id,
+                tournament_id=tournament_id,
+                match_id=match_id,
+                qualified_at=datetime.now(UTC),
+                rule_version=1,
+            )
+        )
+
+    async def _observed(self, encounter_id: int, members: dict[str, tuple[int, int]]) -> int:
+        """One observed 600 s map of the encounter; the id of its match."""
+        await self.session.run_sync(
+            lambda sync: add_observed_game(
+                sync,
+                encounter_id=encounter_id,
+                map_entity_id=self.entities["map"],
+                position=1,
+                duration_s=600,
+                scores=(1, 0),
+                observations=[
+                    (member, slot, entity, Stat.HeroTimePlayed, 600)
+                    for member, slot in members.values()
+                    for entity in (None, self.entities["character"])
+                ],
+            )
+        )
+        return await self.session.scalar(
+            sa.select(models.StatsMatch.id).where(models.StatsMatch.encounter_id == encounter_id)
+        )
+
+    async def _event(
+        self,
+        workspace_id: int,
+        name: str,
+        members: dict[str, tuple[int, int]],
+        *,
+        placement: int,
+        is_hidden: bool = False,
+    ) -> tuple[int, int]:
+        """A tournament of one duel with everything a profile counts; its id and its match's."""
+        tournament, teams, encounter = await self._duel(workspace_id, name, list(members.values()), is_hidden=is_hidden)
         player = members["player"][0]
         await self._add(
             models.ParticipantResult(
@@ -135,24 +226,7 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
                 field_size=8,
             )
         )
-        await self.session.run_sync(
-            lambda sync: add_observed_game(
-                sync,
-                encounter_id=encounter.id,
-                map_entity_id=entities["map"],
-                position=1,
-                duration_s=600,
-                scores=(1, 0),
-                observations=[
-                    (member, slot, entity, Stat.HeroTimePlayed, 600)
-                    for member, slot in members.values()
-                    for entity in (None, entities["character"])
-                ],
-            )
-        )
-        match_id = await self.session.scalar(
-            sa.select(models.StatsMatch.id).where(models.StatsMatch.encounter_id == encounter.id)
-        )
+        match_id = await self._observed(encounter.id, members)
         seats = (
             await self.session.scalars(
                 sa.select(models.EncounterTeam.id)
@@ -175,39 +249,16 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
                 target_team_id=seats[1],
             )
         )
-        for kind in ("earned", "locked"):
-            rule = await self._add(
-                AchievementRule(
-                    workspace_id=workspace.id,
-                    slug=f"{name}-{kind}",
-                    name=f"{name}-{kind}",
-                    description_ru="ru",
-                    description_en="en",
-                    discipline=OW,
-                    category="overall",
-                    scope="global",
-                    grain="user",
-                    condition_tree={},
-                    depends_on=[],
-                    enabled=True,
-                    rule_version=1,
-                )
-            )
-            if kind == "earned":
-                await self._add(
-                    AchievementEvaluationResult(
-                        achievement_rule_id=rule.id,
-                        workspace_member_id=player,
-                        tournament_id=tournament.id,
-                        match_id=match_id,
-                        qualified_at=datetime.now(UTC),
-                        rule_version=1,
-                    )
-                )
-        return workspace.id, tournament.id
+        return tournament.id, match_id
 
     async def _duel(
-        self, workspace_id: int, name: str, members: list[tuple[int, int]], preset: str = "wins"
+        self,
+        workspace_id: int,
+        name: str,
+        members: list[tuple[int, int]],
+        preset: str = "wins",
+        *,
+        is_hidden: bool = False,
     ) -> tuple[models.Tournament, list[models.Team], models.Encounter]:
         """A finished tournament of one 2-1 duel; ``members`` are ``(member id, slot)``. Its maps are undecided under
         a ``points`` preset: the score counts points."""
@@ -219,6 +270,7 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
                 slug=name,
                 status=enums.TournamentStatus.COMPLETED,
                 is_finished=True,
+                is_hidden=is_hidden,
             )
         )
         teams = [
@@ -254,17 +306,17 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
             data["identity"] = identity
         return await self.rpc.call(f"rpc.stats.{name}", data)
 
-    async def _numbers(self, identity: dict | None = None) -> dict[str, Any]:
-        """What the all-communities reads count of the player, one figure per aggregate."""
+    async def _numbers(self, identity: dict | None = None, scope: object = "all") -> dict[str, Any]:
+        """What the reads of the scope count of the player, one figure per aggregate."""
         found: dict[str, Any] = {}
         for name in READS:
-            response = await self._read(name, "all", identity)
+            response = await self._read(name, scope, identity)
             assert response["ok"], (name, response)
             found[name] = response["data"]
         self.all_scope = json.dumps(found)
         profile, compare = found["users.get_profile"], found["users.compare"]
-        target = (await self._read("users.compare", "all", identity, baseline="target_user"))["data"]
-        every_game = (await self._read("users.get_profile", "all", identity, discipline="all"))["data"]
+        target = (await self._read("users.compare", scope, identity, baseline="target_user"))["data"]
+        every_game = (await self._read("users.get_profile", scope, identity, discipline="all"))["data"]
         metrics = {row["key"]: row["subject_value"] for row in compare["metrics"]}
         assert metrics == {row["key"]: row["subject_value"] for row in target["metrics"]}
         [character] = found["users.characters"]["results"]
@@ -292,28 +344,9 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         }
 
     async def test_all_communities_reads_leave_the_hidden_one_out_until_it_opens(self) -> None:
-        outside = {
-            "tournaments": (1, 1),
-            "every game": (3, [1]),
-            "maps": 3,
-            "placement": 1,
-            "roles": 1,
-            "tournament list": 1,
-            "encounters": 1,
-            "opponents": 1,
-            "map games": (1, 1),
-            "map characters": [1],
-            "character": (1, 600),
-            "teammates": 0,  # a teammate shares at least two tournaments
-            "rivals": (1, 1),
-            "achievements": 2,
-            "compare": (1, 3, 1, 1),
-            "head to head": 1,
-            "compare characters": 600,
-        }
         member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
         for identity in (None, member, {"user_id": 1, "is_active": True, "is_superuser": True}):
-            self.assertEqual(await self._numbers(identity), outside)
+            self.assertEqual(await self._numbers(identity), ONE_TOURNAMENT)
             self.assertNotIn(self.secret, self.all_scope)
 
         # What app-service does when an admin opens the workspace: the cached answers above miss at once.
@@ -322,30 +355,151 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         )
         await self.session.commit()
         await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_DETAIL))
-        self.assertEqual(
-            await self._numbers(),
-            {
-                "tournaments": (2, 2),
-                "every game": (6, [2]),
-                "maps": 6,
-                "placement": 2.5,
-                "roles": 2,
-                "tournament list": 2,
-                "encounters": 2,
-                "opponents": 2,
-                "map games": (2, 2),
-                "map characters": [2],
-                "character": (2, 1200),
-                "teammates": 1,
-                "rivals": (2, 2),
-                "achievements": 4,
-                "compare": (2, 6, 2, 2.5),
-                "head to head": 2,
-                "compare characters": 1200,
-            },
-        )
+        self.assertEqual(await self._numbers(), TWO_TOURNAMENTS)
         for name in (*READS, "users.draft_card"):
             self.assertTrue((await self._read(name, self.hidden))["ok"], name)
+
+    async def _seed_out_of_sight(self) -> int:
+        """In the public community: a hidden preview of the same shape, a scrim and a mix of the same players. The
+        player's first award is earned again in the preview, and a second one only there. Returns the preview's id."""
+        members = {
+            key: (
+                await self.session.scalar(
+                    sa.select(models.WorkspaceMember.id).where(
+                        models.WorkspaceMember.workspace_id == self.public,
+                        models.WorkspaceMember.player_id == self.users[key],
+                    )
+                ),
+                slot,
+            )
+            for key, slot in (("player", 1), ("mate", 1), ("rival", 2))
+        }
+        preview, match_id = await self._event(
+            self.public, f"{self.secret}-preview", members, placement=4, is_hidden=True
+        )
+        self.earned = await self.session.scalar(
+            sa.select(AchievementRule.id).where(AchievementRule.slug == f"open-{self.tag}-earned")
+        )
+        self.preview_only = await self._rule(self.public, f"open-{self.tag}-preview", [])
+        for rule_id in (self.earned, self.preview_only):
+            await self._award(rule_id, members["player"][0], preview, match_id)
+
+        # A scrim: two teams without a roster in a hidden container, the players known from its log alone.
+        _, _, scrim = await self._duel(self.public, f"{self.secret}-scrims", [], is_hidden=True)
+        await self._observed(scrim.id, members)
+
+        rule_id = await seed_scoring_rule(self.session, self.public)
+        mix = await self._add(
+            models.CustomGame(workspace_id=self.public, name=f"Mix {self.tag}", scoring_rule_id=rule_id)
+        )
+        game = await self._add(
+            models.Encounter(
+                workspace_id=self.public,
+                discipline=OW,
+                custom_game_id=mix.id,
+                scoring_rule_id=rule_id,
+                name=f"Mix {self.tag}",
+                slot_count=2,
+                best_of=1,
+                status=enums.EncounterStatus.OPEN,
+            )
+        )
+        for slot in (1, 2):
+            await self._add(models.EncounterTeam(encounter_id=game.id, slot=slot, name=f"Side {slot}", score=0))
+        await self._observed(game.id, members)
+        self.mix_encounter = game.id
+        await self.session.commit()
+        return preview
+
+    async def test_a_hidden_tournament_stays_out_of_a_players_history_until_it_is_shown(self) -> None:
+        preview = await self._seed_out_of_sight()
+        in_public = {"user_id": 1, "is_active": True}
+        member = in_public | {"workspaces": [{"workspace_id": self.public}]}
+        organizer = in_public | {"workspaces": [{"workspace_id": self.public, "rbac_roles": ["admin"]}]}
+        # The award earned only in the preview is there, not earned.
+        alone = ONE_TOURNAMENT | {"achievements": 3}
+
+        for scope in ("all", self.public):
+            # Cached for everybody, so the organizer, who reads first, gets what anybody gets.
+            for identity in (organizer, member, None):
+                with self.subTest(scope=scope, identity=identity):
+                    self.assertEqual(await self._numbers(identity, scope), alone)
+                    self.assertNotIn(self.secret, self.all_scope)
+            awards = (await self._read("achievements.user", scope))["data"]
+            self.assertEqual(
+                {row["slug"].rsplit("-", 1)[1]: row["count"] for row in awards if self.tag in row["slug"]},
+                {"earned": 1, "locked": 0, "preview": 0},
+            )
+        card = (await self._read("users.draft_card", self.public))["data"]
+        self.assertEqual((card["tournaments"], card["maps"], card["characters"][0]["maps"]), (1, 3, 1))
+
+        # By its id the preview answers whoever may see it.
+        for name in ("users.characters", "users.maps", "achievements.user"):
+            self.assertTrue((await self._read(name, "all", organizer, tournament_id=preview))["data"], name)
+            for identity in (member, None):
+                refused = await self._read(name, "all", identity, tournament_id=preview)
+                self.assertEqual((refused.get("error") or {}).get("code"), "not_found", name)
+        characters = await self._read("users.characters", "all", organizer, tournament_id=preview)
+        self.assertEqual([row["games"] for row in characters["data"]["results"]], [1])
+
+        # What tournament-service does when an organizer shows it: the cached answers above miss at once.
+        await self.session.execute(
+            sa.update(models.Tournament).where(models.Tournament.id == preview).values(is_hidden=False)
+        )
+        await self.session.commit()
+        await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_STRUCTURE))
+        for scope in ("all", self.public):
+            self.assertEqual(await self._numbers(scope=scope), TWO_TOURNAMENTS | {"achievements": 3})
+            self.assertNotIn(f"{self.secret}-scrims", self.all_scope)
+
+    async def test_the_lists_count_nothing_of_a_hidden_tournament(self) -> None:
+        await self._seed_out_of_sight()
+        for scope in ("all", self.public):
+            rows = await self._list("users.overview", scope, query=self.tag)
+            player = next(row for row in rows["results"] if row["id"] == self.users["player"])
+            self.assertEqual(
+                (
+                    player["tournaments_count"],
+                    player["achievements_count"],
+                    player["maps_won"],
+                    player["best_placement"],
+                    [character["playtime_seconds"] for character in player["top_characters"]],
+                ),
+                (1, 1, 2, 1, [600]),
+            )
+            stats = await self._list("users.overview_stats", scope, query=self.tag)
+            self.assertEqual(stats["avg_tournaments_per_player"], 1)
+
+            board = await self.rpc.call(
+                "rpc.stats.statistics.character_leaderboard",
+                {
+                    "discipline": OW,
+                    "id": self.entities["character"],
+                    "query": build_query({"workspace_id": scope, "stat": "eliminations"}),
+                },
+            )
+            self.assertEqual(
+                {row["team"] for row in board["data"]["results"]}, {f"open-{self.tag} won", f"open-{self.tag} lost"}
+            )
+
+        for rule_id, earners in ((self.earned, [f"open-{self.tag}"]), (self.preview_only, [])):
+            data = {"id": rule_id, "query": build_query({"entities": ["count"]})}
+            listed = (await self.rpc.call("rpc.stats.achievements.users", data))["data"]
+            self.assertEqual([row["last_tournament"]["name"] for row in listed["results"]], earners)
+            self.assertEqual(listed["total"], len(earners))
+
+    async def test_the_scope_of_a_history_keeps_a_mix(self) -> None:
+        await self._seed_out_of_sight()
+        encounter = models.Encounter
+        found = await self.session.execute(
+            sa.select(encounter.tournament_id, encounter.id).where(
+                encounter.workspace_id == self.public,
+                community_history_scope(encounter.workspace_id, encounter.tournament_id, None),
+            )
+        )
+        by_tournament = dict(found.all())
+        self.assertEqual(set(by_tournament), {self.public_tournament, None})
+        self.assertEqual(by_tournament[None], self.mix_encounter)
 
     async def test_the_hidden_community_itself_reads_for_its_members_only(self) -> None:
         reads = (*READS, "users.draft_card")
@@ -599,7 +753,9 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
 
         async def lists(identity: dict | None = None) -> dict[str, Any]:
             rows = await self._list("users.overview", "all", identity, query=self.tag, sort="name", order="asc")
-            by_count = await self._list("users.overview", "all", identity, sort="tournaments_count", per_page=100)
+            by_count = await self._list(
+                "users.overview", "all", identity, sort="tournaments_count", order="desc", per_page=100
+            )
             stats = await self._list("users.overview_stats", "all", identity, query=self.tag)
             logged = await self._list("users.overview", "all", identity, query=self.tag, has_logs=True)
             catalog = await self._list("users.overview_catalog", "all", identity, query=self.tag)
@@ -661,12 +817,15 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
             },
         )
 
-    async def _seed_facts_of(self, key: str, workspace_id: int) -> None:
-        """A member of the public community whose one ranked tank entry and one logged game are in ``workspace_id``."""
+    async def _seed_facts_of(self, key: str, workspace_id: int, *, is_hidden: bool = False) -> None:
+        """A member of the public community whose one ranked tank entry and one logged game are in a tournament of
+        ``workspace_id``."""
         self.users[key] = (await self._add(models.User(name=f"zz{self.tag}-via{key}"))).id
         await self._add(models.WorkspaceMember(workspace_id=self.public, player_id=self.users[key]))
         member = await self._add(models.WorkspaceMember(workspace_id=workspace_id, player_id=self.users[key]))
-        tournament, _, encounter = await self._duel(workspace_id, f"{self.tag}-{key}", [(member.id, 1)])
+        tournament, _, encounter = await self._duel(
+            workspace_id, f"{self.tag}-{key}", [(member.id, 1)], is_hidden=is_hidden
+        )
         seat = await self.session.scalar(sa.select(models.Player).where(models.Player.tournament_id == tournament.id))
         seat.rank = 3000
         tank = (await CatalogRoleRepository().rated_rows(self.session, discipline=OW, workspace_id=None))["tank"]
@@ -690,11 +849,12 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         other = await self._add(models.Workspace(slug=f"other-{self.tag}", name=f"other-{self.tag}"))
         await self._seed_facts_of("open", other.id)
         await self._seed_facts_of("hidden", self.hidden)
+        await self._seed_facts_of("preview", other.id, is_hidden=True)
         await self.session.commit()
         ids = {user_id: key for key, user_id in self.users.items()}
         via = {"query": f"zz{self.tag}-via"}
         ranked = await self._list("users.overview", other.id, **via)
-        division = ranked["results"][0]["roles"][0]["division"]
+        division = next(row["roles"] for row in ranked["results"] if row["roles"])[0]["division"]
         filters = {
             "has_logs": {"has_logs": True},
             "role": {"role": json.dumps({"dimension": "player_role", "role": "tank"})},
@@ -718,7 +878,7 @@ class HiddenCommunityProfilesTest(IsolatedAsyncioTestCase):
         member = {"user_id": 1, "is_active": True, "workspaces": [{"workspace_id": self.hidden}]}
         for scope in (self.public, "all"):
             with self.subTest(scope=scope, filter=None):
-                self.assertEqual(await found(scope), [["hidden", "open"], 1, one])
+                self.assertEqual(await found(scope), [["hidden", "open", "preview"], 1, one])
             # A visible community's facts still count in another's list.
             for name, params in filters.items():
                 with self.subTest(scope=scope, filter=name):

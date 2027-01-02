@@ -97,6 +97,8 @@ _ROLE_MODULES = {
 _ROLE_MODULES["all"] = _ROLE_MODULES["credentials"] + _ROLE_MODULES["core"]
 # Schedulers and startup jobs run in "core" / "all" only.
 _RUNS_JOBS = settings.IDENTITY_RPC_ROLE != "credentials"
+# The compose service this process runs as: its metrics' ``service`` label, which the alerts name.
+_METRICS_SERVICE = "identity-auth-svc" if settings.IDENTITY_RPC_ROLE == "credentials" else "identity-svc"
 
 for _module in _ROLE_MODULES[settings.IDENTITY_RPC_ROLE]:
     _module.register(broker, logger)
@@ -153,7 +155,12 @@ async def setup_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        settings.worker_metrics_port,
+        service=_METRICS_SERVICE,
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     await init_redis()
     await s3_client.start()
     if _RUNS_JOBS:
@@ -164,7 +171,7 @@ async def setup_worker() -> None:
         # Seals Discord/Twitch tokens still stored in clear and drops the rest; refuses to start without the key.
         async with db.async_session_maker() as session:
             await oauth_accounts.seal_stored_tokens(session)
-        _purge_scheduler.start(purge_expired_refresh_tokens, seconds=24 * 60 * 60)
+        _purge_scheduler.start(purge_expired_refresh_tokens, seconds=24 * 60 * 60, run_now=True)
         # ponytail: unlocked, every replica refreshes (idempotent writes, ~1 request per 100 accounts each); add a
         # leader lock if identity scales out far.
         _steam_names_scheduler.start(refresh_steam_display_names, seconds=24 * 60 * 60, run_now=True)

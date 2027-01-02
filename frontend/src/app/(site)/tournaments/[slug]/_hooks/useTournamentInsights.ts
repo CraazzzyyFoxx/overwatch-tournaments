@@ -24,7 +24,7 @@ const NO_MAP_BANS: TournamentInsights["mapBans"] = [];
  * empty state. `isPending`: the stats or the bans are still on their way.
  */
 export function useTournamentInsights(
-  tournament: Pick<Tournament, "id" | "status">
+  tournament: Pick<Tournament, "id" | "status" | "flow_nodes">
 ): TournamentInsights & { isPending: boolean } {
   const stats = useQuery(tournamentPlayerStatsQueryOptions(tournament));
   const bans = useQuery(tournamentPickBanOutcomesQueryOptions(tournament));

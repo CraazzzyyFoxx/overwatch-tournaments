@@ -62,7 +62,7 @@ export interface StageForm {
   ffaFormula: string;
 }
 
-const numberOrEmpty = (value: number | null) => (value != null ? String(value) : "");
+const numberOrEmpty = (value: number | null | undefined) => (value != null ? String(value) : "");
 const emptyOrNumber = (value: string) => (value !== "" ? Number(value) : null);
 
 /** What an FFA league scores by when its stage saved none: the `points` preset's single raw score. */
@@ -89,8 +89,8 @@ export function stageFormFromStage(stage: Stage): StageForm {
     scoringDraw: numberOrEmpty(stage.scoring.draw),
     scoringLoss: numberOrEmpty(stage.scoring.loss),
     swissByePoints: numberOrEmpty(stage.swiss_bye_points),
-    swissQualifyWins: stage.swiss_qualify_wins,
-    swissEliminateLosses: stage.swiss_eliminate_losses,
+    swissQualifyWins: stage.swiss_qualify_wins ?? null,
+    swissEliminateLosses: stage.swiss_eliminate_losses ?? null,
     bestOf: stage.best_of,
     ffaPlacementPoints: stage.scoring.placement_points ?? defaultRule.placementPoints,
     ffaColumns: ffaColumnsOf(stage),

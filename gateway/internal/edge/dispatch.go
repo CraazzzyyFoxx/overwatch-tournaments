@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/apierr"
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/auth"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/clientip"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/httplog"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/rpc"
@@ -93,8 +94,10 @@ func (d *Dispatcher) Register(mux *http.ServeMux, specs []RouteSpec) {
 	}
 }
 
-// Handler builds the http handler for one RouteSpec (ServeMux path params).
+// Handler builds the http handler for one RouteSpec (ServeMux path params). Every
+// registration goes through it or Subtree; both panic on a spec without an Auth mode.
 func (d *Dispatcher) Handler(spec RouteSpec) http.HandlerFunc {
+	spec.mustDeclareAuth()
 	return func(w http.ResponseWriter, r *http.Request) {
 		pp := map[string]string{}
 		if spec.IDParam != "" {
@@ -109,6 +112,9 @@ func (d *Dispatcher) Handler(spec RouteSpec) http.HandlerFunc {
 
 // serve builds the RPC request from a RouteSpec + resolved path params and calls it.
 func (d *Dispatcher) serve(w http.ResponseWriter, r *http.Request, spec RouteSpec, pp map[string]string) {
+	if spec.SessionOnly && RefuseAPIKey(w, r) {
+		return
+	}
 	data := map[string]any{}
 	if spec.Entity != "" {
 		data["entity"] = spec.Entity
@@ -208,6 +214,18 @@ func (d *Dispatcher) serve(w http.ResponseWriter, r *http.Request, spec RouteSpe
 	d.call(w, r, spec.Queue, raw, spec.successStatus(), spec.callTimeout())
 }
 
+// RefuseAPIKey enforces RouteSpec.SessionOnly: a request made with an API key is
+// answered 403 session_required and true is returned. The handlers main.go
+// registers by hand call it themselves. It goes by the credential's prefix, the
+// test identity-svc itself applies, so a refusal costs no identity lookup.
+func RefuseAPIKey(w http.ResponseWriter, r *http.Request) bool {
+	if !auth.IsAPIKey(auth.BearerToken(r)) {
+		return false
+	}
+	writeDetail(w, http.StatusForbidden, "This action needs a user session, not an API key", "session_required")
+	return true
+}
+
 // readPayload returns the request's JSON body verbatim for data["payload"],
 // or writes the error response itself and returns false.
 //
@@ -244,6 +262,9 @@ func readPayload(w http.ResponseWriter, r *http.Request, limit int64) (json.RawM
 // patterns are ambiguous under the stdlib ServeMux (e.g. /{id}/x vs /literal/{y}).
 // Register it on the mux at the subtree prefix, e.g. mux.Handle("/api/v1/x/", h).
 func (d *Dispatcher) Subtree(routes []RouteSpec) http.Handler {
+	for _, s := range routes {
+		s.mustDeclareAuth()
+	}
 	return &subtree{d: d, routes: routes}
 }
 

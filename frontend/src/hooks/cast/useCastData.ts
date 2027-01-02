@@ -320,10 +320,10 @@ function toTeam(
   grid: DivisionGridVersion | null
 ): CastTeam {
   const captainId = seat.team?.captain_id;
-  const captainHero = captainId === undefined ? undefined : heroes[captainId]?.[0];
+  const captainHero = captainId == null ? undefined : heroes[captainId]?.[0];
   return {
     id: seat.id,
-    teamId: seat.team_id,
+    teamId: seat.team_id ?? null,
     name: seat.team?.name ?? seat.name,
     logoUrl: seat.team?.image_url ?? null,
     captainHeroUrl: captainHero?.url ?? null,
@@ -334,8 +334,8 @@ function toTeam(
       captain: player.user_id === captainId,
       role: player.role?.role ?? null,
       roleIconUrl: roleIcon(player, metadata),
-      rank: player.rank,
-      rankIconUrl: grid && getDivisionIconSrc(grid, player.division),
+      rank: player.rank ?? null,
+      rankIconUrl: grid && getDivisionIconSrc(grid, player.division ?? null),
       heroUrls: (heroes[player.user_id] ?? []).flatMap((hero) => hero.url ?? [])
     }))
   };
@@ -451,7 +451,7 @@ export function useCastData(
   const cardUserIds = [
     ...new Set(
       (encounter?.teams ?? []).flatMap((seat) => [
-        ...(seat.team ? [seat.team.captain_id] : []),
+        ...(seat.team?.captain_id ? [seat.team.captain_id] : []),
         ...(needRosters ? activePlayers(seat).map((player) => player.user_id) : [])
       ])
     )
@@ -587,7 +587,7 @@ export function useCastData(
   const drawn = useMemo((): Omit<CastData, "result" | "draft"> | null => {
     if (!complete || !workspace) return null;
 
-    const stageMatches = (id: number | null) => (encounters.data?.results ?? []).filter((match) => match.stage_id === id);
+    const stageMatches = (id: number | null | undefined) => (encounters.data?.results ?? []).filter((match) => match.stage_id === id);
     const roundOf = (match: Encounter) => {
       if (match.is_third_place) return tBracket("thirdPlace");
       const type = match.stage?.stage_type;
@@ -687,8 +687,8 @@ export function useCastData(
         ? {
             id: tournament.id,
             name: tournament.name,
-            logoUrl: tournament.logo_url,
-            coverUrl: tournament.cover_image_url,
+            logoUrl: tournament.logo_url ?? null,
+            coverUrl: tournament.cover_image_url ?? null,
             sponsors: [...(tournament.sponsors ?? [])]
               .sort((left, right) => left.sort_order - right.sort_order)
               .map(({ id, name, logo_url }) => ({ id, name, logoUrl: logo_url ?? null }))

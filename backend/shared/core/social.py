@@ -23,7 +23,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Final, Literal
+from typing import Final, Literal, Protocol
+
+import re2
 
 __all__ = (
     "GAME_PROVIDERS",
@@ -32,6 +34,7 @@ __all__ = (
     "PROVIDERS",
     "SOCIAL_PROVIDERS",
     "VERIFIABLE_PROVIDERS",
+    "HandlePattern",
     "InvalidHandlePattern",
     "ProviderSpec",
     "SocialProvider",
@@ -258,6 +261,12 @@ GAME_PROVIDERS: Final[tuple[str, ...]] = tuple(
 #: us by whoever can edit a registration form.
 MAX_HANDLE_PATTERN_LENGTH: Final = 256
 
+#: Ours, so safe to run on Python's ``re``; kept there because their ``\d`` and ``\s`` cover all of Unicode.
+_PROVIDER_PATTERNS: Final = frozenset(spec.handle_pattern for spec in PROVIDERS.values())
+_RE2_OPTIONS: Final = re2.Options()
+# The caller gets the reason as an exception; RE2 would also print it to stderr.
+_RE2_OPTIONS.log_errors = False
+
 _BATTLE_TAG_HASH = re.compile(r"\s*#\s*")
 
 _STEAM_ID64_BASE: Final = 76561197960265728
@@ -372,19 +381,36 @@ def handle_pattern_for(provider: str, override: str | None = None) -> str | None
     return spec.handle_pattern if spec is not None else None
 
 
+class HandlePattern(Protocol):
+    """A compiled handle grammar: a pattern always names the whole value."""
+
+    def fullmatch(self, value: str, /) -> object | None: ...
+
+
 @lru_cache(maxsize=256)
-def compile_handle_pattern(pattern: str) -> re.Pattern[str]:
-    """Compile a handle grammar, bounded and cached.
+def compile_handle_pattern(pattern: str) -> HandlePattern:
+    """Compile a handle grammar or an organizer's answer pattern, bounded and cached.
+
+    Anything but our own provider patterns runs on RE2, which matches in time linear in the value: Python's ``re``
+    backtracks, and one nested quantifier (``(a+)+b``) froze the event loop of the whole worker. RE2 has no lookaround
+    and no backreferences (an invalid pattern here), and its ``\\w`` / ``\\d`` / ``\\s`` are ASCII, as in the browser
+    that checks the same pattern first. A pattern only RE2 knows (``\\p{L}+``) is refused: a browser reads it as
+    something else.
 
     Cached because organizer overrides are per-form and re-compiled on every
     submission otherwise; bounded because the cache key is attacker-influenced.
     """
     if len(pattern) > MAX_HANDLE_PATTERN_LENGTH:
         raise InvalidHandlePattern(f"Handle pattern exceeds {MAX_HANDLE_PATTERN_LENGTH} characters")
-    try:
+    if pattern.removeprefix("^").removesuffix("$") in _PROVIDER_PATTERNS:
         return re.compile(pattern)
-    except re.error as exc:
-        raise InvalidHandlePattern(f"Invalid handle pattern: {exc}") from exc
+    try:
+        compiled = re2.compile(pattern, _RE2_OPTIONS)
+        re.compile(pattern)
+        return compiled
+    except (re2.error, re.error, UnicodeEncodeError) as exc:
+        reason = exc.args[0].decode(errors="replace") if isinstance(exc.args[0], bytes) else exc
+        raise InvalidHandlePattern(f"Invalid handle pattern: {reason}") from exc
 
 
 def matches_handle_pattern(provider: str, value: str, override: str | None = None) -> bool:

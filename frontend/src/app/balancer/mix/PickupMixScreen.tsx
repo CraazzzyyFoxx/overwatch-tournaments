@@ -15,6 +15,7 @@ import { LobbyVoiceMenu } from "@/app/balancer/mix/_components/LobbyVoiceMenu";
 import { MatchHistoryList } from "@/app/balancer/mix/_components/MatchHistoryList";
 import { useMixIngest } from "@/app/balancer/mix/_hooks/useMixIngest";
 import { useRoomAutoOpen } from "@/app/balancer/mix/_hooks/useRoomAutoOpen";
+import { useScoreboardPollMs } from "@/app/balancer/mix/_hooks/useScoreboardPollMs";
 import { useSeatTransition } from "@/app/balancer/mix/_hooks/useSeatTransition";
 import { navigateRoom } from "@/app/balancer/mix/_room/room-navigation";
 import { mixPicture } from "@/app/balancer/mix/mix-activity";
@@ -216,6 +217,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
     queryKey: customGameKeys.stats(workspaceId, null, discipline),
     queryFn: ({ signal }) => customGameService.stats(workspaceId, null, discipline, { signal }),
     staleTime: 60_000,
+    refetchInterval: useScoreboardPollMs(workspaceId),
   });
   const rows = game.players ?? [];
   const { lobbies, lobby_count: lobbyCount } = game;

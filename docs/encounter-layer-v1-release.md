@@ -1,5 +1,8 @@
 # Encounter layer V1: release note and cutover runbook
 
+> Production passed this cutover on 2026-10-23 ([release note](./releases/2026-10-23-prod-cutover.md)). The scripts and
+> migration proofs this page names left the repository afterwards; the last tag that has them is `v2.22.26`.
+
 V1 replaces the encounter's `home` / `away` pair with N participations (`encounter.team`), moves the
 encounter tables into the `encounter` schema, and gives games, claims and reports one shape for a duel
 and for a lobby. The data cutover is the `enclayer01` revision, followed by `enclayer01b`. This page is
@@ -135,9 +138,7 @@ upgrade again.
 
 ## Tests that pin this
 
-- `backend/tests/test_enclayer01_upgrade.py` upgrades a legacy-shaped, populated database through the whole
-  chain, then runs the pre-flight, the lobby recompute and the reconcile on it.
-- `backend/tests/test_enclayer01_convert.py` and `backend/tests/test_enclayer01_preflight_sql.py` pin the
-  converters and keep the operator's SQL identical to the revision's queries.
+- The tests of the revision itself (`backend/tests/test_enclayer01_*.py`) and the revision are gone since the
+  migrations were squashed in v2.22.27. v2.22.26 is the last tag with the revision.
 - `backend/shared/tests/test_encounter_layer_constraints.py` pins the schema guarantees, including that
   deleting a team keeps a migrated encounter and its matches.

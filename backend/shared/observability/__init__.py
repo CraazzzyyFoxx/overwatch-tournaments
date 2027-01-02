@@ -36,8 +36,6 @@ from .worker import (
     observe_message_processing,
     observe_scheduled_job,
     publish_message,
-    register_db_pool_metrics,
-    start_loop_lag_monitor,
     start_worker_metrics_server,
 )
 
@@ -70,7 +68,5 @@ __all__ = [
     "publish_message",
     "start_worker_metrics_server",
     "Readiness",
-    "start_loop_lag_monitor",
-    "register_db_pool_metrics",
     "instrument_scheduler",
 ]

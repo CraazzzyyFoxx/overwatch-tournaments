@@ -37,6 +37,7 @@ class PlayerCreate(BaseModel):
     role: RoleRef | None = None
     #: ``None`` = rank not specified (e.g. a 1v1 duel).
     rank: int | None = Field(default=None, ge=1)
+    #: Omitted = worked out from the tournaments played before this one; a sent value is stored as is.
     is_newcomer: bool = False
     is_newcomer_role: bool = False
     is_substitution: bool = False

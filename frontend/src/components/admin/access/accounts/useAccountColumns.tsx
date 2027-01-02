@@ -104,7 +104,7 @@ export function useAccountColumns({
             }
           ];
         },
-        { rowLabel: (row) => row.email }
+        { rowLabel: (row) => row.email ?? row.username }
       )
     ],
     [canReadPeople, currentUserId, isSuperuser, onDelete, t]

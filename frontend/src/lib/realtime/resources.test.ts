@@ -9,6 +9,7 @@ import {
   resourceQueryKeys,
 } from "@/lib/realtime/resources";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { customGameKeys } from "@/services/custom-game.service";
 
 type Manifest = {
   version: number;
@@ -56,6 +57,13 @@ describe("realtime resource registry", () => {
     ]);
   });
 
+  // The standings job rewrites the flow's results and publishes one of these two, never `tournament.flow`.
+  it("stales the flow's results with the standings they are computed from", () => {
+    for (const resource of ["tournament.standings", "tournament.structure"] as const) {
+      expect(resourceQueryKeys([resource], 42)).toContainEqual(tournamentQueryKeys.flow(42));
+    }
+  });
+
   it("stales the FFA lobbies and the pre-game rules when the tournament's structure moves", () => {
     const keys = resourceQueryKeys(["tournament.structure"], 42);
     expect(keys).toContainEqual(["ffa", 42]);
@@ -92,6 +100,16 @@ describe("realtime resource registry", () => {
     ] as const) {
       expect(resourceQueryKeys([resource], 42)).toContainEqual(tournamentQueryKeys.playerStats(42));
     }
+  });
+
+  // Every host click publishes the resource: these two are an all-time aggregate and a call to Discord.
+  it("leaves the scoreboard and the voice list alone on a mix edit", () => {
+    const stale = (key: readonly unknown[]) =>
+      resourceQueryKeys(["workspace.pickup_mix"], 7).some((prefix) => prefix.every((part, index) => part === key[index]));
+
+    expect(stale(customGameKeys.one(7, 12))).toBe(true);
+    expect(stale(customGameKeys.stats(7, null, "overwatch"))).toBe(false);
+    expect(stale(customGameKeys.voiceOptions(7, 12))).toBe(false);
   });
 
   it("de-duplicates keys shared by two resources in one event", () => {

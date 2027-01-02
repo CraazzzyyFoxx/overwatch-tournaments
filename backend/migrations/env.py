@@ -4,7 +4,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, event, pool
 
 from shared.core import db
 from shared.models import *  # noqa
@@ -86,9 +86,16 @@ def run_migrations_online():
             version_table_schema="public",
         )
 
-        with context.begin_transaction():
+        # On every transaction, as an ``autocommit_block`` ends the one before it; inside the block itself SET LOCAL
+        # does nothing. A revision's own SET LOCAL comes later and wins.
+        @event.listens_for(connection, "begin")
+        def set_transaction_defaults(conn):
             # The transaction is idle while the revisions are read, on a busy disk longer than the server's 30 s.
-            connection.exec_driver_sql("SET LOCAL idle_in_transaction_session_timeout = 0")
+            conn.exec_driver_sql("SET LOCAL idle_in_transaction_session_timeout = 0")
+            # An ALTER waiting for a busy table queues every reader behind it: give up instead.
+            conn.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
+
+        with context.begin_transaction():
             context.run_migrations()
 
 

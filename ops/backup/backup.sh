@@ -2,6 +2,7 @@
 # Logical backup of every database in db_postgres -> Timeweb S3.
 #   backup.sh          daily:  s3://$BUCKET/pg/<host>/<YYYY-MM-DD>/<db>-<stamp>.dump, kept 30 days
 #   backup.sh hourly   the same under pg-hourly/, kept 3 days
+# The daily run adds config-<stamp>.tar.gz.cms: what a new host needs besides the data (config_archive below).
 #
 # Prod (Moscow) crontab, both with >> /var/log/pg-backup.log 2>&1:
 #   30 4 * * *         /root/pg-backup/backup.sh
@@ -24,6 +25,11 @@ TMP="${TMP:-$SCRIPT_DIR/tmp}"
 TEXTFILE_DIR="${TEXTFILE_DIR:-/var/lib/node_exporter/textfile}"
 # shellcheck disable=SC1090
 set -a; . "$ENVFILE"; set +a
+CONFIG_CERT="${CONFIG_CERT:-$SCRIPT_DIR/config-backup.crt}"
+REPO_DIR="${REPO_DIR:-/root/overwatch-tournaments}"
+# Files, directories and globs, separated by spaces. One that is not there is named in the log and left out.
+CONFIG_PATHS="${CONFIG_PATHS:-$REPO_DIR/.env $REPO_DIR/backend/env/*.env $REPO_DIR/proxy/xray.json $ENVFILE
+	/etc/haproxy/haproxy.cfg /root/edge /root/postgres /var/spool/cron/crontabs}"
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 DAY=$(date -u +%Y-%m-%d)
 mkdir -p "$TMP"
@@ -35,6 +41,7 @@ prev_metric() {
 	awk -v k="$1" '$1 == k { print $2 }' "$PROM_FILE" | tail -1 | grep -E '^[0-9.]+$' || echo 0
 }
 LAST_SUCCESS="$(prev_metric "${METRIC}_last_success_timestamp_seconds")"
+CONFIG_LAST_SUCCESS="$(prev_metric owt_backup_config_last_success_timestamp_seconds)"
 STARTED_AT="$(date +%s)"
 STATUS=0
 BYTES_TOTAL=0
@@ -58,7 +65,36 @@ ${METRIC}_last_duration_seconds $(( now - STARTED_AT ))
 # TYPE ${METRIC}_last_bytes gauge
 ${METRIC}_last_bytes $BYTES_TOTAL
 EOF
+	[[ "$PREFIX" != pg ]] || cat >> "$PROM_FILE.tmp" <<EOF
+# HELP owt_backup_config_last_success_timestamp_seconds Time of the last upload of the host's configuration, 0 if never.
+# TYPE owt_backup_config_last_success_timestamp_seconds gauge
+owt_backup_config_last_success_timestamp_seconds $CONFIG_LAST_SUCCESS
+EOF
 	mv "$PROM_FILE.tmp" "$PROM_FILE"
+}
+
+# The host's configuration, which no dump carries: secrets, proxies, Compose files, the crontab. Encrypted to a
+# certificate whose private key is on no server, so this host and the bucket can write archives but not read them.
+# tar writes straight into openssl: nothing unencrypted reaches the disk. Left out: PostgreSQL data directories, dumps,
+# and any file of a megabyte or more.
+config_archive() { # <file to write>
+	local path found=()
+	for path in $CONFIG_PATHS; do
+		if [[ -e "$path" ]]; then found+=("$path"); else echo "configuration: $path is not there" >&2; fi
+	done
+	((${#found[@]})) || return 1
+	find -L "${found[@]}" -type d -exec test -e '{}/PG_VERSION' \; -prune -o \
+		-type f -size -1024k ! -name '*.dump' ! -name '*.sql' ! -name '*.sql.gz' -print0 |
+		tar --create --gzip --dereference --absolute-names --null --files-from=- |
+		openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out "$1" "$CONFIG_CERT"
+}
+
+# In a directory of its own, so that it is never part of the dumps' upload. The time limit: the lock is still held.
+config_backup() {
+	local dir="$TMP/config"
+	mkdir "$dir" && config_archive "$dir/config-$STAMP.tar.gz.cms" &&
+		timeout 300 docker run --rm --env-file "$ENVFILE" -v "$dir:/data" "$RCLONE" \
+			copy /data "tw:$BUCKET/$PREFIX/$HOSTTAG/$DAY/" --s3-no-check-bucket --stats-one-line
 }
 
 cleanup() {
@@ -99,4 +135,16 @@ docker run --rm --env-file "$ENVFILE" "$RCLONE" \
   delete "tw:$BUCKET/$PREFIX/$HOSTTAG/" --min-age "$RETENTION" --rmdirs --stats-one-line
 LAST_SUCCESS="$(date +%s)"
 STATUS=1
+write_metrics # now: nothing that happens to the configuration below may cost the dumps their success
 echo "=== $(date -u +%FT%TZ) backup ok ($PREFIX/$HOSTTAG)"
+
+# Only once the dumps are safe, and never fatal: BackupConfigMissing tells of a failure.
+[[ "$PREFIX" == pg ]] || exit 0
+if [[ ! -r "$CONFIG_CERT" ]]; then
+	echo "WARNING: the host's configuration is NOT backed up: no certificate at $CONFIG_CERT (docs/backup-rustfs.md#host-configuration)" >&2
+elif config_backup; then
+	CONFIG_LAST_SUCCESS="$(date +%s)"
+	echo "=== $(date -u +%FT%TZ) configuration ok"
+else
+	echo "WARNING: the host's configuration is NOT backed up: see above" >&2
+fi

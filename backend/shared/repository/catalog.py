@@ -208,10 +208,6 @@ class CatalogAliasMissRepository(BaseRepository[models.CatalogAliasMiss]):
     def __init__(self) -> None:
         super().__init__(models.CatalogAliasMiss)
 
-    async def clear_ingest_job_references(self, session: AsyncSession, ids: Sequence[int]) -> None:
-        if ids:
-            await session.execute(sa.update(self.model).where(self.model.id.in_(ids)).values(last_ingest_job_id=None))
-
     async def resolve_by_raw_name(self, session: AsyncSession, *, discipline: str, kind: str, raw_name: str) -> None:
         """Close a miss, which may legitimately be absent (an alias attached before any log missed on it)."""
         miss = models.CatalogAliasMiss
@@ -229,7 +225,6 @@ class CatalogAliasMissRepository(BaseRepository[models.CatalogAliasMiss]):
         *,
         ingest_job_id: int | None = None,
         name_max_length: int = 128,
-        ids: typing.Mapping[str, int] | None = None,
     ):
         """The upsert statement, so SQL can be asserted without a database."""
         _require_miss_kind(kind)
@@ -237,7 +232,6 @@ class CatalogAliasMissRepository(BaseRepository[models.CatalogAliasMiss]):
         statement = pg_insert(self.model).values(
             [
                 {
-                    **({"id": ids[name]} if ids is not None else {}),
                     "discipline": discipline,
                     "kind": kind,
                     "raw_name": name[:name_max_length],
@@ -266,60 +260,17 @@ class CatalogAliasMissRepository(BaseRepository[models.CatalogAliasMiss]):
         ingest_job_id: int | None = None,
         name_max_length: int = 128,
     ) -> None:
-        """Upsert bounded breadcrumb owners with their before/after evidence."""
+        """Count the names as missed once more; sorted, so two logs upserting the same names lock them in one order."""
         _require_miss_kind(kind)
-        from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
-
         names = sorted({name.strip()[:name_max_length] for name in raw_names if name and name.strip()})
-        for offset in range(0, len(names), 100):
-            batch = names[offset : offset + 100]
-            ids = {}
-            for name in batch:
-                await session.execute(
-                    sa.text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-                    {
-                        "key": f"catalog.alias_miss:{discipline}:{kind}:{name}",
-                    },
-                )
-                row_id = await session.scalar(
-                    sa.select(self.model.id)
-                    .where(
-                        self.model.discipline == discipline,
-                        self.model.kind == kind,
-                        self.model.raw_name == name,
-                    )
-                    .with_for_update()
-                )
-                ids[name] = (
-                    row_id
-                    if row_id is not None
-                    else await session.scalar(
-                        sa.text(
-                            "SELECT nextval(pg_get_serial_sequence('catalog.alias_miss', 'id'))",
-                        )
-                    )
-                )
-            scopes = [scope for row_id in ids.values() for scope in owner_scopes("alias", (row_id,))]
-            before = await capture_stats_evidence(session, scopes=scopes)
+        # Batched: asyncpg caps one statement at 32767 bind parameters.
+        for offset in range(0, len(names), 1000):
             await session.execute(
                 self.build_miss_upsert(
                     discipline,
                     kind,
-                    batch,
+                    names[offset : offset + 1000],
                     ingest_job_id=ingest_job_id,
                     name_max_length=name_max_length,
-                    ids=ids,
                 )
             )
-            await session.flush()
-            after = await capture_stats_evidence(session, scopes=scopes)
-            if before != after:
-                await stage_stats_evidence(
-                    session,
-                    operation="stats.reference_update",
-                    before=before,
-                    after=after,
-                    workspace_id=None,
-                    entity_type="catalog_alias_miss",
-                    entity_id=next(iter(ids.values())),
-                )

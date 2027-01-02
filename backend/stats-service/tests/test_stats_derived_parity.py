@@ -35,11 +35,9 @@ from shared.disciplines import discipline
 from shared.disciplines.overwatch import baselines as baseline_module
 from shared.disciplines.overwatch import impact_weights, rank_quintiles
 from shared.disciplines.overwatch.backfill import BackfillService
-from shared.models import AuditLog
 from shared.repository.baselines import StatBaselineRepository
 from shared.repository.stats import StatDefRepository
 from shared.repository.stats_queries import player_facts, round_facts, team_scores
-from shared.services.stats_evidence import owner_scopes
 from src.services.match_logs.objectiveless import resolve_encounter_maps
 
 GOLDEN = Path(__file__).parent / "fixtures" / "stats_derived_parity.json"
@@ -143,31 +141,6 @@ def _kills(rows, players) -> list[dict]:
     return sorted(
         records, key=lambda row: (row["match_id"], row["time"], row["round"], json.dumps(row, sort_keys=True))
     )
-
-
-async def _assert_match_audit(session, match_id, operation, *, unchanged):
-    row = await session.scalar(
-        sa.select(AuditLog)
-        .where(
-            AuditLog.entity_id == match_id,
-            AuditLog.action == operation,
-        )
-        .order_by(AuditLog.id.desc())
-    )
-    assert row is not None
-    before = row.before_json["stats_evidence"]
-    after = row.after_json["stats_evidence"]
-    expected = set(owner_scopes("match", (match_id,)))
-    for envelope in (before, after):
-        assert envelope["operation"] == operation
-        assert {
-            (state["owner_kind"], tuple(state["owner_key"]), state["subset"]) for state in envelope["states"]
-        } == expected
-    old = {state["subset"]: state for state in before["states"]}
-    new = {state["subset"]: state for state in after["states"]}
-    for subset in unchanged:
-        assert old[subset] == new[subset]
-    return row.id
 
 
 async def _load_players(session: AsyncSession, match_id: int):
@@ -299,7 +272,7 @@ def synthetic_inputs(hero_id: int) -> baseline_module.BaselineInputs:
 
 
 async def seed_synthetic_baselines(session: AsyncSession, ids: dict[str, int]) -> int:
-    """The production recompute (persistence, evidence, validation) over hand-built inputs; no data is scanned."""
+    """The production recompute (persistence, validation) over hand-built inputs; no data is scanned."""
     # The stat_defs of the current vocabulary (the contribution and badge codes) are projected at service start.
     await StatDefRepository().project_module(session, discipline("overwatch"))
     inputs = synthetic_inputs(ids["hero"])
@@ -322,26 +295,11 @@ async def _backfill_case(session: AsyncSession, match_id: int, service: Backfill
     session.expire_all()
     after_first = await _facts(session, [match_id])
     first_kills = _kills(await service._load_kills(session, match_id), players)
-    first_audit = await _assert_match_audit(
-        session,
-        match_id,
-        "stats.derived_backfill",
-        unchanged=("raw_facts", "event_body", "players", "team_scores"),
-    )
     second_result = await service.backfill_match(session, match_id)
     await session.commit()
     session.expire_all()
     after_second = await _facts(session, [match_id])
     second_kills = _kills(await service._load_kills(session, match_id), players)
-    assert (
-        await _assert_match_audit(
-            session,
-            match_id,
-            "stats.derived_backfill",
-            unchanged=("raw_facts", "event_body", "players", "team_scores"),
-        )
-        == first_audit
-    ), "an idempotent backfill must not append a false transition"
     assert first_result is True and second_result is True
     assert after_first == after_second, "backfill accumulates or changes semantic rows on rerun"
     assert first_kills == second_kills, "fight assignments did not persist idempotently"
@@ -548,13 +506,6 @@ async def _scores(session: AsyncSession, ids: dict[str, int]) -> dict:
             await session.flush()
             session.expire_all()
             after = await _score_state(session, ids["encounter"])
-            if changed:
-                await _assert_match_audit(
-                    session,
-                    ids["match_reversed"],
-                    "stats.score_edit",
-                    unchanged=("raw_facts", "event_body", "event_fight", "players"),
-                )
             repeated = await resolve_encounter_maps(session, ids["encounter"], producers=producers)
             await session.flush()
             session.expire_all()

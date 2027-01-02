@@ -128,7 +128,7 @@ _PLAYER_READ_RESOURCES = frozenset(
         "tournament_link",
     )
 )
-# Reads behind the organizer's pages: members' emails, registrations with organizers-only answers and staff notes,
+# Reads behind the organizer's pages: members' roles, registrations with organizers-only answers and staff notes,
 # draft fit and suggestions, the pre-game rooms board and history, the flow and stages of a hidden tournament.
 _STAFF_READ_RESOURCES = frozenset(
     (

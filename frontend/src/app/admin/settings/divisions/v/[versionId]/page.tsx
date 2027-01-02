@@ -132,7 +132,7 @@ export default function DivisionDraftEditorPage() {
   // its reducer from these props once, so a base that arrives a render later
   // would leave the Changes view comparing the draft against nothing.
   const awaitingParent =
-    version?.created_from_version_id !== null && version !== null && parentQuery.isPending;
+    version?.created_from_version_id != null && parentQuery.isPending;
   if (versionQuery.isLoading || gridsQuery.isLoading || !version || awaitingParent) {
     return <Skeleton className="h-[32rem] w-full rounded-xl" />;
   }

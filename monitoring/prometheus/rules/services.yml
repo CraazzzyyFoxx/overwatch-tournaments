@@ -118,8 +118,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Outbox events gave up after 20 failed publishes"
-          description: "{{ $labels.job }} parked {{ $value }} event_outbox rows as dead in the last hour; they are kept (status='dead') and never retried."
+          summary: "Outbox events gave up after 20 refused publishes"
+          description: "{{ $labels.job }} parked {{ $value }} event_outbox rows as dead in the last hour: the exchange does not exist or the message itself is refused (see last_error). They are kept (status='dead') and never retried."
 
       - alert: SchedulerJobsSkipped
         expr: sum by (job, job_id, reason) (increase(scheduler_job_skipped_total[10m])) > 10
@@ -130,14 +130,17 @@ groups:
           summary: "Scheduled job {{ $labels.job_id }} keeps skipping runs ({{ $labels.reason }})"
           description: "{{ $labels.job }} skipped {{ $labels.job_id }} {{ $value }} times in 10 minutes: its runs outlast their interval or the event loop is starved."
 
+      # Each sample is the worst lag since the previous scrape, so a lone stall (a deploy, one big request) raises it for
+      # 5 minutes and stays silent: only stalls that keep coming last the 10. analytics-worker is left out: it
+      # builds frames and scores models on its loop, and no request waits for it.
       - alert: EventLoopLagHigh
-        expr: max_over_time(event_loop_lag_seconds[2m]) > 0.5
-        for: 5m
+        expr: max_over_time(event_loop_lag_seconds{service!="analytics-worker"}[5m]) > 1
+        for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.service }} event loop lags more than 0.5 s"
-          description: "A 0.5 s sleep on {{ $labels.service }}'s event loop woke {{ $value | humanizeDuration }} late: CPU-bound or blocking work is delaying every handler."
+          summary: "{{ $labels.service }} event loop keeps stalling for more than 1 s"
+          description: "{{ $labels.service }}'s event loop stopped for up to {{ $value | humanizeDuration }} within 5 minutes, again and again for 10: CPU-bound or blocking work is delaying every handler."
 
       - alert: DbPoolNearMax
         expr: db_pool_checked_out / clamp_min(db_pool_size + db_pool_max_overflow, 1) > 0.9
@@ -145,5 +148,5 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.service }} DB pool is above 90% checked out"
-          description: "{{ $labels.service }} holds {{ $value | humanizePercentage }} of pool_size + max_overflow; further checkouts queue up to pool_timeout."
+          summary: "{{ $labels.service }} {{ $labels.engine }} DB pool is above 90% checked out"
+          description: "{{ $labels.service }} ({{ $labels.engine }} engine) holds {{ $value | humanizePercentage }} of pool_size + max_overflow; further checkouts queue up to pool_timeout."

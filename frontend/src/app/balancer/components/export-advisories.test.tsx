@@ -20,9 +20,6 @@ vi.mock("next-intl", async (importOriginal) => {
 });
 vi.mock("@tanstack/react-query", () => ({ useMutation: (options: unknown) => options }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn() } }));
-vi.mock("@/components/balancer/workspace-helpers", () => ({
-  buildVariantFromSavedBalance: () => ({ id: "saved", source: "saved" })
-}));
 vi.mock("@craazzzyyfoxx/admin-kit/ui/dialog", () => {
   const Part = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return { Dialog: Part, DialogContent: Part, DialogDescription: Part, DialogFooter: Part, DialogHeader: Part, DialogTitle: Part };
@@ -42,9 +39,9 @@ describe("balancer export advisories", () => {
       setVariants: vi.fn(), setActiveVariantId: vi.fn()
     } as unknown as Parameters<typeof useBalancerMutations>[0]);
     const callback = exportToTournamentMutation as unknown as {
-      onSuccess: (data: { savedBalance: object; exportResult: typeof result }) => void
+      onSuccess: (data: { exportResult: typeof result }) => void
     };
-    callback.onSuccess({ savedBalance: {}, exportResult: result });
+    callback.onSuccess({ exportResult: result });
     if (hasAdvisories) {
       expect(notify.warning).toHaveBeenCalledWith("Teams exported to tournament", expect.objectContaining({
         description: expect.stringContaining(advisories.join("\n"))

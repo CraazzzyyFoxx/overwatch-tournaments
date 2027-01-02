@@ -296,7 +296,7 @@ export function buildGroupRows(
       const own = tally.get(row.team_id);
       return {
         teamId: row.team_id,
-        team: row.team,
+        team: row.team ?? null,
         groupKey: group.key,
         groupName: group.name,
         position: row.position,

@@ -98,9 +98,9 @@ export function owMatchView(match: MatchWithStats): OwMatchView | null {
     return {
       id: participant.encounter_team_id,
       slot: participant.slot,
-      team_id: participant.tournament_team_id,
+      team_id: participant.tournament_team_id ?? null,
       name: participant.name,
-      team: seat?.team ? { name: seat.team.name, image_url: seat.team.image_url } : null,
+      team: seat?.team ? { name: seat.team.name, image_url: seat.team.image_url ?? null } : null,
       live: seats ? seat !== undefined : null,
       players: teams.get(participant.encounter_team_id) ?? []
     };

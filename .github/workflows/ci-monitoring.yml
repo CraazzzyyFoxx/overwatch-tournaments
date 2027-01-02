@@ -40,6 +40,10 @@ jobs:
         run: >-
           docker compose -f docker-compose.monitoring.yml run --rm --no-deps -T --entrypoint promtool
           prometheus test rules /etc/prometheus/tests/backup.yml
+      - name: The event-loop and DB-pool alerts tell a lasting problem from a lone stall
+        run: >-
+          docker compose -f docker-compose.monitoring.yml run --rm --no-deps -T --entrypoint promtool
+          prometheus test rules /etc/prometheus/tests/services.yml
       - name: Alloy reads the production agent's config
         run: |
           image=$(sed -n 's/^ *image: *\(.*grafana\/alloy:.*\)$/\1/p' docker-compose.production.yml)

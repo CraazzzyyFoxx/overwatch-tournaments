@@ -93,6 +93,8 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   ],
   "tournament.standings": (id, ctx) => [
     tournamentQueryKeys.standings(id),
+    // Every node's results are recomputed with the standings, and no `tournament.flow` names that.
+    tournamentQueryKeys.flow(id),
     ...predictionsAndOdds(id),
     ...allTimePredictions(ctx),
     tournamentQueryKeys.characterPlaytime(id),
@@ -114,6 +116,8 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
     tournamentQueryKeys.teams(id),
     tournamentQueryKeys.standings(id),
+    // A result that draws the next Swiss round publishes this instead of `tournament.standings`.
+    tournamentQueryKeys.flow(id),
     tournamentQueryKeys.characterPlaytime(id),
     tournamentQueryKeys.playerStats(id),
     tournamentQueryKeys.encounters(id),

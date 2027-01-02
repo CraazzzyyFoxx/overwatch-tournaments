@@ -1,15 +1,11 @@
 import type { Schema } from "@/types/api";
 import type { AuthUser, LinkedPlayer, OAuthProviderAvailability, OAuthProviderName, TokenPair } from "@/types/auth.types";
 import { apiFetch } from "@/lib/api/fetch";
-import { parseApiError } from "@/lib/api/error";
+import { type ApiError, parseApiError } from "@/lib/api/error";
 
 type OAuthCallbackMode = "cookie" | "ticket";
 
-type OAuthUrlResponse = {
-  provider: string;
-  url: string;
-  state: string;
-};
+type OAuthUrlResponse = Schema<"identity.OAuthURL">;
 
 type ForwardedAuthHeaders = Record<string, string>;
 
@@ -110,10 +106,14 @@ export class OAuthLinkAuthRequiredError extends Error {
 
 // The `?auth_error=` codes the OAuth routes redirect with for a refused link.
 // `link_taken` is the only one specific to linking (409: this exact provider
-// account already belongs to a different site account); the other two are the
+// account already belongs to a different site account); the others are the
 // codes the login flow already uses, reused so one localized message covers
 // both flows.
-export type OAuthLinkErrorCode = "link_taken" | "invalid_state" | "exchange_failed";
+export type OAuthLinkErrorCode = "link_taken" | "invalid_state" | "invalid_origin" | "exchange_failed";
+
+/** identity-svc mints no cross-domain ticket for a custom domain whose workspace has not been reviewed. */
+export const isUnreviewedDomain = (error: ApiError) =>
+  error.details.some((detail) => detail.code === "custom_domain_unreviewed");
 
 // Thrown by linkOAuth / completeLink when identity-svc REFUSED the link (as
 // opposed to OAuthLinkAuthRequiredError above, which means "log in first, then
@@ -182,7 +182,7 @@ export const authService = {
       body: { code, state, csrf },
       throwOnError: false
     });
-    if (!res.ok) throw new Error(`Failed to complete ${provider} OAuth`);
+    if (!res.ok) throw await parseApiError(res, "POST");
     return res.json();
   },
 
@@ -214,6 +214,8 @@ export const authService = {
     });
 
     if (!res.ok) {
+      const parsed = await parseApiError(res, "POST");
+      if (isUnreviewedDomain(parsed)) throw new OAuthLinkFailedError("invalid_origin", parsed.message);
       // "Not authenticated" for the platform-host branch (missing/invalid apex
       // bearer) -- the same signal a missing accessToken produced client-side
       // before Task 10R. The gateway now answers 401 for a missing bearer (403
@@ -225,7 +227,6 @@ export const authService = {
       // Everything else is a refusal with a REASON worth showing (409: the
       // provider account belongs to someone else's site account) -- keep
       // identity-svc's detail instead of flattening it into "link failed".
-      const parsed = await parseApiError(res, "POST");
       throw new OAuthLinkFailedError(
         linkErrorCode(res.status),
         parsed.message || `Failed to link ${provider} OAuth account`

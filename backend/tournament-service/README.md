@@ -20,7 +20,7 @@ layering.
 - **Transport:** RabbitMQ request/reply (`rpc.tournament.*`, `rpc.tournament.admin.*`); no HTTP
 - **Metrics:** Prometheus on `WORKER_METRICS_PORT` (dev 9103, prod 9103), including
   `event_loop_lag_seconds`, `db_pool_checked_out|overflow|size|max_overflow` and
-  `scheduler_job_skipped_total` with `service="tournament-svc"`. The same port serves `GET /health`:
+  `scheduler_job_skipped_total` with `service="tournament-svc"` (the first two come from every worker). The same port serves `GET /health`:
   200 once the broker connection is up and the consumers and scheduler run, 503 before that and from
   the start of shutdown (the compose healthcheck probes it)
 
@@ -162,6 +162,12 @@ Rules per area. `/api/docs` has them per subject:
     approved) or `registration.reject` (to rejected or banned). `reg_restore` lands `approved`, so it
     needs `registration.approve` too. `reg_user_rank_history` checks its permission (403) before it
     validates (422).
+  - An admin player create that omits `is_newcomer` / `is_newcomer_role` stores what the balancer's export
+    would (`shared.services.newcomer_status`: who played a tournament before this one); a sent value wins.
+  - An organizer's answer pattern runs on RE2 (linear time; no lookaround or backreferences, ASCII `\w` `\d` `\s`).
+    Saving a form or a template with one that RE2 or Python's `re` cannot compile (`\p{L}` is RE2's alone) is 422 on
+    the field's `validation.regex`. One saved earlier still loads and can be repaired; until then the answer to
+    that field is refused as `schema_invalid`.
   - Sheet sync re-applies only rows whose hash changed. An unchanged run counts nothing and sends no
     invalidation. It keeps ranks the sheet does not map, and one feed never syncs twice at once (the
     second run returns zero counts).
@@ -187,9 +193,15 @@ Rules per area. `/api/docs` has them per subject:
   - A standings job diff-writes its rows, so standing ids survive a recompute. A job that changed
     nothing publishes no invalidation and no achievement event. A refused Swiss round or
     requalification is logged and never fails the job.
+  - The next individual Swiss round is a second `tournament_standings_jobs` job (operation
+    `generate_individual_swiss_round`), queued in the commit of the standings. It holds no lock while
+    `balancer-service` forms the teams, and starts over when a corrected result moved the pool meanwhile.
+    A correction that arrives while the round is being written waits for it. While a recalculation
+    is due it ends as `superseded`: that recalculation queues the round again.
   - A Swiss search out of budget pairs the round with the fewest rematches instead of stopping
     (under 1 s per call).
-  - A job that was redelivered 3 times while running is marked `failed`.
+  - A job that lost its worker 3 times while running is marked `failed`. A second message of a job another worker
+    started under 5 minutes ago does nothing unless the broker marks it redelivered.
 - **Integrations.**
   - Challonge import and export answer real errors, never a 200 with `{error}`: 404 for an unknown
     tournament, 422 when it has no Challonge source, 409 while an import or export of it is
@@ -257,7 +269,7 @@ which is derived from game-bound `stats.match` observations (only duels count: a
 | Queue | Exchange | Payload |
 | --- | --- | --- |
 | `tournament_bracket_jobs` | `tournament.compute` | Bracket generation / regeneration job |
-| `tournament_standings_jobs` | `tournament.compute` | Standings computation job |
+| `tournament_standings_jobs` | `tournament.compute` | Standings computation job, or the individual Swiss round it makes due |
 | `division_grid_import_jobs` | `tournament.compute` | Marketplace grid import job |
 | `cache_invalidation_tournament_service` | `cache.invalidation` | A `CacheInvalidatedEvent` from any service's outbox (`cache.invalidated.#`): re-bumps only the shared cache generations whose commit-time bump was lost (5 min message TTL, own DLQ) |
 | `tournament_standings_invalidated` | `tournament.events` | The other services' door into the standings path (`stats-service`: a parsed log landed; `balancer-service`: ranks were re-exported): requests the same coalesced standings job an in-service write requests |
@@ -308,6 +320,7 @@ stage items, seeds or rosters, and recalculating one invents standings rows for 
 | `encounter:{id}:map-veto` | yes | `map_veto.updated` — a bare signal; subscribers refetch the pool |
 | `encounter:{id}:pick-ban:hero` | yes | `pick_ban.updated` — same shape, separate topic so a hero-only change never wakes map-veto subscribers |
 | `workspace:{id}:subscriptions` | no | `subscription.updated` from the shared admission resolver when a gate flips a verdict — a Redis-only signal with `event_id=0`, so clients refetch on subscribe rather than replay |
+| `workspace:{id}:visibility` | no | `workspace.visibility_changed` when a tournament's `is_hidden` changes (`emit_visibility_changed`, also sent by app-service for the workspace's own flag): the gateway re-checks everyone watching a tournament, encounter or draft topic and drops who may no longer |
 
 Durable means the event is persisted as a `realtime.workspace_event` row inside the same transaction
 as the change that caused it, then published to Redis after commit for the gateway to relay to
@@ -360,6 +373,7 @@ lands. Paused steps still never expire.
 | `registration_google_sheet_sync` | 5 min | Pulls due Google Sheets registration feeds |
 | `challonge_active_sync` | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` (default 5); off unless `CHALLONGE_AUTO_SYNC_ENABLED=true` | Pulls Challonge → local for active tournaments |
 | `division_grid_import_recovery` | 5 min (plus once at startup) | Requeues import jobs still `running` 15 minutes after they started (their worker was lost to a restart) |
+| `computation_job_recovery` | 5 min (plus once at startup) | Sends a new message for every `computation_job` still `pending` or `running` that nobody wrote for 5 minutes and no worker is executing (`SKIP LOCKED`) |
 | `realtime_workspace_event_purge` | daily, 04:00 | Deletes `realtime.workspace_event` rows on `tournament:%:bracket`, `%:invalidation` and `%:chat` older than 7 days |
 | `chat_purge` | daily, 04:00 | Deletes `chat_message` rows older than 90 days and `chat_mute` rows whose `muted_until` elapsed over 90 days ago |
 | `event_outbox_purge` | daily, 04:00 | Deletes `published` `public.event_outbox` rows older than 7 days. The table is shared and only this service schedules it; `dead` rows are kept |
@@ -449,11 +463,12 @@ other service that writes outbox rows) is one tick of the relay:
    take a row this one already published; a crash between a publish and the commit replays the batch.
    The batch starts no publish after 20 s, and its first publish timeout ends it, so the commit lands within 30 s,
    inside pgBouncer's 60 s `idle_transaction_timeout`; rows it did not try stay `pending` for the next tick.
-3. On a publish failure (a timeout included), marks the row `failed`, increments `attempts`, records
-   `last_error` and sets `next_attempt_at` to now plus an exponential backoff of `2^(attempts-1)`
-   seconds, capped at 300 s. The 20th failure marks the row `dead` instead: no drain takes it again,
-   it stays in the table for inspection, and it counts in `outbox_dead_total` (alert
-   `OutboxDeadEvents`) with an ERROR log.
+3. On a publish failure, marks the row `failed`, records `last_error` and sets `next_attempt_at` with a
+   backoff that doubles up to 300 s. Only a failure of the event itself (the exchange does not exist, the
+   message is refused or cannot be encoded) increments `attempts`; the 20th marks the row `dead` instead:
+   no drain takes it again, it stays in the table for inspection, and it counts in `outbox_dead_total`
+   (alert `OutboxDeadEvents`) with an ERROR log. A timeout, a lost connection, a closed channel or a nack
+   is the broker's failure: it is retried for as long as it takes and never parks a row.
 
 Published rows are kept 7 days, then deleted by the daily `event_outbox_purge` (see
 [Scheduled work](#scheduled-work)); `pending`, `failed` and `dead` rows are never purged.
@@ -639,13 +654,20 @@ and 4 at `large` (`Makefile`).
   failing match), so an interrupted one rolls back whole and the next tick re-runs it. In-flight RPC
   and compute handlers get the broker's 20 s to finish.
 - **Dead-letter queues** exist for every consumed queue and are declared at startup. There is no
-  automatic DLQ replay; stuck jobs and dead-lettered Challonge pushes need manual inspection (the
-  organizer's manual "push result" re-sends one).
-- **Outbox retries stop at 20.** A permanently unroutable event backs off to one attempt every 300 s,
-  then turns `dead` and leaves the drain's working set; dead rows stay in `event_outbox` for
-  inspection. Alerts: `OutboxBacklogOld` (oldest pending row over 5 minutes), `OutboxDeadEvents`.
+  automatic DLQ replay; dead-lettered Challonge pushes need manual inspection (the organizer's manual
+  "push result" re-sends one). A message in a compute DLQ needs no replay: its job is either `failed`, and the
+  next request creates a new one, or still active, and the recovery below sends it again.
+- **Outbox retries of a bad event stop at 20.** An event no broker would take (an unknown exchange, an
+  oversized message) backs off to one attempt every 300 s, then turns `dead` and leaves the drain's working
+  set; dead rows stay in `event_outbox` for inspection. A broker outage never counts toward the 20. Alerts:
+  `OutboxBacklogOld` (oldest pending row over 5 minutes), `OutboxDeadEvents`.
 - **Stale import-job recovery** runs at startup and every 5 minutes, so a restart mid-import does not
   strand a marketplace grid import for more than 15 minutes.
+- **Stuck computation jobs recover by themselves.** A job whose message or worker is gone (the database dropped
+  while it ran, so nothing could mark it) used to stay `running` and swallow every later request of its scope.
+  `computation_job_recovery` sends it again at startup and every 5 minutes, so it runs within about 10. Each run
+  spends one of its 3 attempts, and the claim after the third marks it `failed`, so a job that kills its worker does
+  not loop. A bracket command over a day old is marked `failed` instead of run.
 - **Cache invalidation.** A write's commit bumps the shared cache generation of every resource it
   staled (Redis `cachegen:*`) before `commit()` returns, so neither the reply nor a client's refetch
   can read the old entry; the realtime publish after it is fire-and-forget, on background tasks

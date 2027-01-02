@@ -15,7 +15,8 @@ surface under `/api/auth`.
 - **Run command:** `faststream run serve:app`
 - **Transport:** RabbitMQ request/reply (`rpc.identity.<method>`); no HTTP
 - **Metrics:** Prometheus on `WORKER_METRICS_PORT` (dev 9100 — the compose block sets no
-  override, so it inherits `common.env`; prod 9107, `identity-auth-svc` 9112)
+  override, so it inherits `common.env`; prod 9107, `identity-auth-svc` 9112). The event-loop and DB-pool
+  metrics carry the compose service's name in `service`, picked from `IDENTITY_RPC_ROLE`
 
 See [`../../docs/architecture.md`](../../docs/architecture.md) for the system overview and
 request flow, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the `rpc → services → domain →
@@ -58,12 +59,15 @@ ORM/kernel this service builds on.
   refuses to start without it while either is enabled, and a startup job seals rows still in
   clear and drops every other provider's token). Unlinking the last sign-in method locks the
   account row first, so concurrent unlinks cannot both pass the guard. The OAuth handoff to custom
-  domains is completed via single-use, browser-bound Redis tickets.
+  domains is completed via single-use, browser-bound Redis tickets, minted only for the DNS-proven
+  domain of a `verified` or `trusted` workspace (403 `custom_domain_unreviewed` otherwise); platform
+  subdomains sign in for every workspace.
 - **SSO exchange** — redeems a one-time SSO ticket so a custom-domain OAuth callback can hand
   the session back to the tenant origin without exposing tokens in the redirect.
 - **RBAC** — permissions, roles, role↔permission grants, user↔role assignments, and a
   workspace-scoped `user_permission_deny` overlay (grant-only catalog + deny overrides),
-  administered through the `rpc.identity.rbac.*` method group.
+  administered through the `rpc.identity.rbac.*` method group. A role is created, changed or assigned
+  only with permissions the actor holds (`shared.rbac.bootstrap.ensure_can_grant`).
 - **Workspace membership authz** — resolves and authorizes a user's membership within a
   workspace (tenant), feeding the gateway's ACL decisions.
 - **Multitenancy** — custom-domain / subdomain tenancy: signed OAuth `state`, single-use Redis
@@ -74,7 +78,8 @@ ORM/kernel this service builds on.
 - **Player linking** — attach in-game player profiles to an auth user, unlink, list linked
   players, and set the primary player. A self-service link needs a connected identity whose unique
   handle matches the player's: Discord `username`, BattleTag, Riot ID or Steam account id (display
-  names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
+  names and emails prove nothing). Every link/unlink drops the account's RBAC cache; an unlink also
+  clears the verified marks and provider pins of the player's social accounts.
 - **Duplicate profiles** — a proven BattleTag that another player carries unproven makes the service ask the person
   whether that profile is theirs too (`OAuthAccountService._ask_about_duplicates`); `player.request_merge` passes a
   "yes" to the superusers, after a second "yes" from that profile's own account when it has one. It never merges
@@ -267,7 +272,7 @@ process. Every role logs `JWT public key …` at startup — it must equal the g
   within 15 minutes lock it for 15 minutes: 429 before the password is checked; success
   clears the count. A Redis outage disables the lock (logged, `identity_redis_degraded_total`),
   never sign-in. Outcomes: `identity_login_total`, `identity_refresh_total`.
-- **Refresh-token purge.** Daily, tokens expired more than 30 days ago are deleted 5000 rows
+- **Refresh-token purge.** At startup and then daily, tokens expired more than 30 days ago are deleted 5000 rows
   per transaction over the `expires_at` index.
 - **Cross-domain tickets.** SSO tickets live 60s, pending-link tickets 120s, both in Redis,
   both single-use via `GETDEL`, and both bound to a hashed host-only guard cookie so a ticket

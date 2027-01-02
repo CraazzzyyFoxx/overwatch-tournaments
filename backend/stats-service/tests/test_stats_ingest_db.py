@@ -30,7 +30,6 @@ from shared.models.stats.match import fact_rows
 from shared.repository.catalog import CatalogAliasMissRepository
 from shared.repository.stats import IngestJobRepository, StatsMatchRepository
 from shared.rpc.identity import rehydrate_user
-from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from shared.testing.stats_parity import (
     seed_native_sentinel,
 )
@@ -328,9 +327,34 @@ async def match_for_game(env):
         return await session.scalar(sa.select(models.StatsMatch).where(models.StatsMatch.encounter_game_id == env.game))
 
 
+async def observations(session, match_id):
+    """Every native row of one match by table, events without their serial id (a replacement writes new ones)."""
+    state = {
+        "match": [
+            repr(row)
+            for row in await session.execute(
+                sa.select(models.StatsMatch.__table__).where(models.StatsMatch.id == match_id)
+            )
+        ]
+    }
+    for model in (
+        models.StatsMatchTeam,
+        models.StatsMatchPlayer,
+        models.StatsSegment,
+        models.StatsMatchLine,
+        models.StatsRoundLine,
+        models.StatsEvent,
+    ):
+        table = model.__table__
+        columns = [column for column in table.columns if column.name != "id"]
+        rows = await session.execute(sa.select(*columns).where(table.c.match_id == match_id))
+        state[table.name] = sorted(repr(row) for row in rows)
+    return state
+
+
 async def snapshot(env, match_id):
     async with env.sf() as session:
-        return await capture_stats_evidence(session, scopes=owner_scopes("match", (match_id,)))
+        return await observations(session, match_id)
 
 
 async def success_events(env):
@@ -754,9 +778,7 @@ def test_history_reports_real_owner_binding_and_raw_state_for_historical_referen
 
 
 @pytest.mark.parametrize("failure", ["line_insert", "job_success"])
-def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
-    stats_parity_database, monkeypatch, failure
-):
+def test_reparse_failure_rolls_back_observations_and_success_outbox(stats_parity_database, monkeypatch, failure):
     async def run():
         async with environment(stats_parity_database, monkeypatch) as env:
             first = await upload(env)
@@ -781,17 +803,6 @@ def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
                 failed = await session.get(models.IngestJob, second.id)
                 assert failed.status == STATUS.FAILED and failed.error_message and failed.attempts == 1
                 assert (await session.get(models.StatsMatch, match.id)).ingest_job_id == first.id
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(models.AuditLog)
-                        .where(
-                            models.AuditLog.action == "stats.reparse",
-                            models.AuditLog.entity_id == match.id,
-                        )
-                    )
-                    == 1
-                )
             async with env.admin.begin() as connection:
                 await connection.execute(sa.text(f"ALTER TABLE {table} DROP CONSTRAINT ingest_force_failure"))
             async with env.sf() as session:
@@ -800,17 +811,6 @@ def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
             replaced = await match_for_game(env)
             assert (replaced.id, replaced.revision, replaced.ingest_job_id) == (match.id, 2, second.id)
             async with env.sf() as session:
-                assert (
-                    await session.scalar(
-                        sa.select(sa.func.count())
-                        .select_from(models.AuditLog)
-                        .where(
-                            models.AuditLog.action == "stats.reparse",
-                            models.AuditLog.entity_id == match.id,
-                        )
-                    )
-                    == 2
-                )
                 assert set(
                     await session.scalars(
                         sa.select(fact_rows.c.value)
@@ -900,7 +900,8 @@ def test_recovered_retry_claim_rejects_same_attempt_number_from_old_worker(
                     new_claim = (current.attempts, current.started_at)
                     assert new_claim[0] == old_claim[0] == 1
                     assert new_claim[1] != old_claim[1]
-                    before = await capture_stats_evidence(session, scopes=owner_scopes("job", (job.id,)))
+                    row = sa.select(models.IngestJob.__table__).where(models.IngestJob.id == job.id)
+                    before = (await session.execute(row)).one()
 
                 # This is a real second delivery while B owns the claim: it
                 # must neither start another raw read nor publish a completion.
@@ -919,22 +920,11 @@ def test_recovered_retry_claim_rejects_same_attempt_number_from_old_worker(
                     # A superseded attempt changes nothing and just acknowledges: the job is still being processed.
                     assert await asyncio.wait_for(old_worker, 10) == STATUS.PROCESSING
                 async with env.sf() as session:
-                    assert await capture_stats_evidence(session, scopes=owner_scopes("job", (job.id,))) == before
+                    assert (await session.execute(row)).one() == before
                     assert not await session.scalar(
                         sa.select(models.StatsMatch.id).where(
                             models.StatsMatch.workspace_id == env.workspace,
                         )
-                    )
-                    assert (
-                        await session.scalar(
-                            sa.select(sa.func.count())
-                            .select_from(models.AuditLog)
-                            .where(
-                                models.AuditLog.workspace_id == env.workspace,
-                                models.AuditLog.action == "stats.reparse",
-                            )
-                        )
-                        == 0
                     )
                 assert await success_events(env) == 0
 

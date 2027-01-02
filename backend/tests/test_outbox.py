@@ -11,6 +11,16 @@ from unittest.mock import AsyncMock, patch
 backend_root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(backend_root))
 
+from aio_pika.exceptions import (  # noqa: E402
+    AMQPConnectionError,
+    ChannelClosed,
+    ChannelInvalidStateError,
+    ChannelNotFoundEntity,
+    ChannelPreconditionFailed,
+    DeliveryError,
+)
+from pamqp.commands import Basic  # noqa: E402
+
 from shared.messaging import outbox  # noqa: E402
 from shared.messaging.outbox import enqueue_outbox_event, publish_pending_outbox_events  # noqa: E402
 from shared.schemas.events import EncounterCompletedEvent  # noqa: E402
@@ -152,7 +162,7 @@ class OutboxTests(IsolatedAsyncioTestCase):
         row = _row(1, now=now)
         session = _Session(_Db([row], now=now))
         broker = SimpleNamespace(
-            publish=AsyncMock(side_effect=RuntimeError("broker down")), declare_exchange=AsyncMock()
+            publish=AsyncMock(side_effect=ChannelNotFoundEntity("no exchange")), declare_exchange=AsyncMock()
         )
 
         published = await publish_pending_outbox_events(session, broker, now=now, commit=True)
@@ -160,7 +170,7 @@ class OutboxTests(IsolatedAsyncioTestCase):
         self.assertEqual(0, published)
         self.assertEqual("failed", row.status)
         self.assertEqual(1, row.attempts)
-        self.assertEqual("broker down", row.last_error)
+        self.assertEqual("no exchange", row.last_error)
         self.assertGreater(row.next_attempt_at, now)
         self.assertEqual(1, session.committed)
 
@@ -192,7 +202,7 @@ class OutboxTests(IsolatedAsyncioTestCase):
         """A blocked broker (resource alarm) sits on every publish: the first timeout ends the batch.
 
         Waiting one timeout per row kept the transaction idle past pgBouncer's idle_transaction_timeout, which then
-        killed the connection: the failure counts were lost and the 20-attempt rule never ran.
+        killed the connection and lost the batch's bookkeeping.
         """
         rows = [_row(1), _row(2), _row(3)]
         calls: list[str] = []
@@ -209,7 +219,7 @@ class OutboxTests(IsolatedAsyncioTestCase):
 
         self.assertLess(asyncio.get_running_loop().time() - started, 1)
         self.assertEqual((0, ["event-1"]), (published, calls))
-        self.assertEqual(("failed", 1, "TimeoutError"), (rows[0].status, rows[0].attempts, rows[0].last_error))
+        self.assertEqual(("failed", 0, "TimeoutError"), (rows[0].status, rows[0].attempts, rows[0].last_error))
         self.assertEqual([("pending", 0)] * 2, [(row.status, row.attempts) for row in rows[1:]])
         self.assertEqual(1, session.committed)
 
@@ -230,14 +240,44 @@ class OutboxTests(IsolatedAsyncioTestCase):
         self.assertEqual(0, rows[2].attempts)
         self.assertEqual(1, session.committed)
 
-    async def test_the_last_allowed_failure_parks_the_row_as_dead(self) -> None:
+    async def test_an_unreachable_broker_never_parks_a_row(self) -> None:
+        """A day without RabbitMQ: each way it fails backs the row off, up to 300 s, and the event survives."""
+        faults = (
+            TimeoutError(),
+            AMQPConnectionError("connection refused"),
+            ChannelClosed(None, None),
+            ChannelInvalidStateError("1 closed"),
+            DeliveryError(None, Basic.Nack(delivery_tag=1)),
+            RuntimeError("Connection was not opened"),
+        )
+        for fault in faults:
+            with self.subTest(fault=type(fault).__name__):
+                start = now = datetime.now(UTC)
+                row = _row(1, now=start)
+                row.attempts = outbox.MAX_ATTEMPTS - 1  # one more refusal of the event itself would park it
+                db = _Db([row], now=now)
+                broker = SimpleNamespace(publish=AsyncMock(side_effect=fault), declare_exchange=AsyncMock())
+                waits: list[float] = []
+                while now < start + timedelta(days=1):
+                    await publish_pending_outbox_events(_Session(db), broker, now=now)
+                    waits.append((row.next_attempt_at - now).total_seconds())
+                    now = db.now = row.next_attempt_at
+
+                self.assertEqual(("failed", outbox.MAX_ATTEMPTS - 1), (row.status, row.attempts))
+                self.assertEqual(str(fault) or "TimeoutError", row.last_error)
+                self.assertEqual([1, 1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300], waits[:12])
+                self.assertEqual(300, max(waits))
+
+                broker.publish.side_effect = None
+                self.assertEqual(1, await publish_pending_outbox_events(_Session(db), broker, now=now))
+
+    async def test_the_last_allowed_refusal_of_the_event_parks_the_row_as_dead(self) -> None:
         now = datetime.now(UTC)
         row = _row(1, now=now)
         row.status, row.attempts = "failed", outbox.MAX_ATTEMPTS - 1
         db = _Db([row], now=now)
-        broker = SimpleNamespace(
-            publish=AsyncMock(side_effect=RuntimeError("broker down")), declare_exchange=AsyncMock()
-        )
+        refusal = ChannelPreconditionFailed("message size 200000000 is larger than configured max size 134217728")
+        broker = SimpleNamespace(publish=AsyncMock(side_effect=refusal), declare_exchange=AsyncMock())
         dead_before = outbox.OUTBOX_DEAD_TOTAL._value.get()
 
         await publish_pending_outbox_events(_Session(db), broker, now=now)

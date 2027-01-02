@@ -13,6 +13,7 @@ import asyncio
 import importlib
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
@@ -31,13 +32,14 @@ class WorkerRuntimeTests(IsolatedAsyncioTestCase):
         running = 0
         peak = 0
 
-        async def job(_job_id: int) -> None:
+        async def job(_job_id: int, *, redelivered: bool = False) -> None:
             nonlocal running, peak
             running += 1
             peak = max(peak, running)
             await release.wait()
             running -= 1
 
+        message = SimpleNamespace(headers={}, message_id=None, raw_message=SimpleNamespace(redelivered=False))
         with (
             patch.object(worker, "process_bracket_job", job),
             patch.object(worker, "process_standings_job", job),
@@ -48,7 +50,7 @@ class WorkerRuntimeTests(IsolatedAsyncioTestCase):
                 worker.consume_standings_job,
                 worker.consume_division_grid_import_job,
             )
-            tasks = [asyncio.create_task(consume({"job_id": n}, None)) for n in range(4) for consume in consumers]
+            tasks = [asyncio.create_task(consume({"job_id": n}, message)) for n in range(4) for consume in consumers]
             for _ in range(20):
                 await asyncio.sleep(0)
             self.assertEqual(4, running)

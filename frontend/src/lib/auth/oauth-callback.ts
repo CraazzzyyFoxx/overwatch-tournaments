@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { authService, OAuthLinkAuthRequiredError, OAuthLinkFailedError } from "@/services/auth.service";
+import {
+  authService,
+  isUnreviewedDomain,
+  OAuthLinkAuthRequiredError,
+  OAuthLinkFailedError
+} from "@/services/auth.service";
+import { ApiError } from "@/lib/api/error";
 import { getForwardedClientHeaders } from "@/lib/auth/forward-client-headers";
 import { getTokenMaxAgeSeconds } from "@/lib/auth/jwt";
 import { resolveHost, PLATFORM_ZONE } from "@/lib/site/host";
@@ -425,6 +431,6 @@ export async function handleOAuthCallback(request: Request): Promise<NextRespons
     return response;
   } catch (err) {
     console.error("OAuth callback error:", err);
-    return errorRedirect("exchange_failed");
+    return errorRedirect(err instanceof ApiError && isUnreviewedDomain(err) ? "invalid_origin" : "exchange_failed");
   }
 }

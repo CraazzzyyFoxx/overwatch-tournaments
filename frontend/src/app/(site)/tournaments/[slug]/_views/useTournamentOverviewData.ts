@@ -15,6 +15,7 @@ import { tournamentStandingsQueryOptions } from "@/lib/tournament/standings-quer
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 
 import { useFfaStageLobbies } from "../_hooks/useFfaStageLobbies";
+import { useLivePollMs } from "../_hooks/useLivePollMs";
 import { useTournamentStreamsQuery } from "../_hooks/useTournamentStreams";
 import { bracketEncountersQueryOptions } from "../bracket/bracketData";
 import { countLiveTeamChannels } from "../bracket/bracketLiveStreams";
@@ -45,7 +46,7 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
     workspace_id: tournament?.workspace_id ?? 0,
     discipline: tournament?.discipline ?? "",
     status: tournament?.status ?? "announcement",
-    flow_nodes: tournament?.flow_nodes
+    flow_nodes: tournament?.flow_nodes ?? []
   } as const;
 
   // Memoised for its identity, not its cost: `stageId`/`stageType` below are
@@ -72,6 +73,7 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
 
   const encountersQuery = useQuery({
     ...bracketEncountersQueryOptions(scope),
+    refetchInterval: useLivePollMs(scope.status),
     enabled: tournament !== undefined && variant !== "registration"
   });
 

@@ -64,8 +64,8 @@ def _account(user_id: int = 9) -> SimpleNamespace:
         id=user_id,
         email="ada@example.com",
         username="ada",
-        first_name=None,
-        last_name=None,
+        first_name="Ada",
+        last_name="Lovelace",
         is_active=True,
         is_superuser=True,
         is_verified=True,
@@ -80,13 +80,22 @@ def _list(service, user, **params):
     return asyncio.run(service.list(object(), user, schemas.AuthUserListParams(**params)))
 
 
-def test_workspace_listing_without_search_is_members_only() -> None:
+def test_workspace_listing_without_search_is_members_only_and_keeps_their_contacts_back() -> None:
+    """An owner adds any account to their workspace by id, so being a member there is no consent to be read."""
     users = _Users([_account()])
-    response = _list(AuthUserAdminService(users=users), _scoped_reader(), workspace_id=5)
+    response = _list(AuthUserAdminService(users=users), _scoped_reader(), workspace_id=5, sort="email")
 
-    ((kind, _params, filters),) = users.calls
+    ((kind, params, filters),) = users.calls
     assert kind == "list_with_rbac" and filters["member_of_workspace_id"] == 5
-    assert response["results"][0].email == "ada@example.com"  # members get full rows
+    assert params.sort == "username"
+    row = response["results"][0].model_dump()
+    assert (row["username"], row["email"], row["first_name"], row["last_name"]) == ("ada", None, None, None)
+
+
+def test_a_global_reader_gets_the_members_contacts() -> None:
+    users = _Users([_account()])
+    response = _list(AuthUserAdminService(users=users), make_root_actor(), workspace_id=5)
+    assert (response["results"][0].email, response["results"][0].first_name) == ("ada@example.com", "Ada")
 
 
 def test_scoped_search_returns_capped_identity_only_rows() -> None:

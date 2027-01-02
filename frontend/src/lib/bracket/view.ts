@@ -17,7 +17,7 @@ import type { EncounterResultStatus, StageType } from "@/types/tournament.types"
  */
 interface BracketSeat {
   slot: number;
-  team_id: number | null;
+  team_id?: number | null;
   name: string;
   /** The standing inside the match: wins under a series. */
   score: number;
@@ -37,7 +37,7 @@ export interface BracketMatch {
   /** The live seats, in slot order; an empty seat is absent. */
   teams: BracketSeat[];
   /** Only read by the interactive footer, which a preview does not render. */
-  tournament_id?: number;
+  tournament_id?: number | null;
   result_status?: EncounterResultStatus | null;
   scheduled_at?: Date | string | null;
   started_at?: Date | string | null;
@@ -312,7 +312,7 @@ export function activeRoundNumber(groups: RoundGroup[]): number | null {
 
 /** The encounter fields `stageRoundShape` reads. */
 export interface StageScopedRound {
-  stage_id: number | null;
+  stage_id?: number | null;
   round: number;
   is_third_place?: boolean;
 }
@@ -334,7 +334,7 @@ function stageFinalRounds(
 
   const matchesPerRound = new Map<number, number>();
   for (const encounter of encounters ?? []) {
-    if (encounter.stage_id !== stageId || encounter.is_third_place) continue;
+    if ((encounter.stage_id ?? null) !== stageId || encounter.is_third_place) continue;
     matchesPerRound.set(encounter.round, (matchesPerRound.get(encounter.round) ?? 0) + 1);
   }
   return getFinalRounds(true, rounds, matchesPerRound.size > 0 ? matchesPerRound : undefined);

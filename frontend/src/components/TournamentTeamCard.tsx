@@ -84,7 +84,7 @@ export function RosterRole({
   inline,
   ontology = null
 }: Readonly<{
-  role: RoleRef | null;
+  role: RoleRef | null | undefined;
   position?: RosterSlotPosition<SortableRosterPlayer & { display: PersonDisplay }>;
   inline?: boolean;
   /** The roster's own game's scoped ontology. Absent, the role renders neutral — never another game's glyph. */
@@ -205,8 +205,8 @@ export function RosterRank({
   dimmed,
   className
 }: Readonly<{
-  division: number | null;
-  rank: number | null;
+  division: number | null | undefined;
+  rank: number | null | undefined;
   tournamentGrid?: DivisionGridVersion | null;
   discipline?: string;
   dimmed?: boolean;

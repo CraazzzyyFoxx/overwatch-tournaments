@@ -133,6 +133,7 @@ class StatusWritePermissionTests(IsolatedAsyncioTestCase):
             patch.object(service, "create_manual_registration", write),
             patch.object(service, "restore_registration", restore),
             patch.object(registration_admin, "get_status_metas_map", no_metas),
+            patch.object(registration_admin.form_service, "get_form", nothing),
             patch.object(registration_admin, "emit_balancer_registrations_changed", nothing),
             patch.object(registration_admin, "serialize_registration", lambda *a, **k: {}),
             patch.object(registration_admin.roster_engine, "resolve", no_rosters),

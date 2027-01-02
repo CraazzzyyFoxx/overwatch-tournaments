@@ -155,8 +155,6 @@ let tournament: Tournament = TOURNAMENT;
 function team(id: number, name: string): Team {
   return {
     id,
-    created_at: new Date(0),
-    updated_at: null,
     name,
     image_url: null,
     avg_sr: 3000,
@@ -266,7 +264,7 @@ function encounter(
     games: [],
     teams: [seat(1, one, 2), seat(2, two, 0)],
     tournament: TOURNAMENT,
-    stage: { ...stageSummary, items: [] },
+    stage: { ...stageSummary },
     stage_item: options.group
       ? {
           id: stageSummary.id * 100,

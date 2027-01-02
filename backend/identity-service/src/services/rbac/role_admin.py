@@ -10,7 +10,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
 from shared.models.identity.rbac import Permission, Role
 from shared.rbac import ensure_workspace_system_roles, user_has_only_workspace_owner_role
-from shared.rbac.bootstrap import ensure_can_change_owner_role
+from shared.rbac.bootstrap import ensure_can_change_owner_role, ensure_can_grant
 from shared.repository import (
     AuthUserRepository,
     PermissionRepository,
@@ -125,7 +125,7 @@ class RoleAdminService:
         if role_data.permission_ids:
             permissions = list(await self._permissions.bulk_get(session, role_data.permission_ids))
             # Privilege ceiling: cannot mint a role more powerful than the actor.
-            self._policy.require_can_grant(current_user, permissions, role_data.workspace_id)
+            ensure_can_grant(current_user, permissions, role_data.workspace_id)
 
         role = Role(
             name=role_data.name,
@@ -210,7 +210,7 @@ class RoleAdminService:
         if role_data.permission_ids is not None:
             permissions = list(await self._permissions.bulk_get(session, role_data.permission_ids))
             # Privilege ceiling: cannot raise a role above the actor's own permissions.
-            self._policy.require_can_grant(current_user, permissions, role.workspace_id)
+            ensure_can_grant(current_user, permissions, role.workspace_id)
             role.permissions = permissions
             permissions_changed = True
 
@@ -321,7 +321,7 @@ class RoleAdminService:
 
         # Privilege ceiling: never hand out a role carrying permissions the actor
         # does not themselves hold.
-        self._policy.require_can_grant(current_user, role.permissions, role.workspace_id)
+        ensure_can_grant(current_user, role.permissions, role.workspace_id)
 
         if role in user.roles:
             raise HTTPException(

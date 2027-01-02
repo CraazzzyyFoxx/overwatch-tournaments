@@ -224,6 +224,17 @@ class FakeOAuthConnections:
         return len(gone)
 
 
+class FakeDomainWorkspaces:
+    """Stands in for ``WorkspaceRepository``: the DNS-proven custom domains, each with its workspace's tier."""
+
+    def __init__(self, tiers: dict[str, str]) -> None:
+        self._tiers = tiers
+
+    async def get_by_verified_custom_domain(self, session: Any, domain: str) -> models.Workspace | None:
+        tier = self._tiers.get(domain)
+        return models.Workspace(custom_domain=domain, verification_status=tier) if tier else None
+
+
 class FakeSocialAccounts:
     """Stands in for ``SocialAccountRepository``."""
 
@@ -236,7 +247,7 @@ class FakeSocialAccounts:
         return list(self._handles.get(provider, []))
 
     async def unverify_for_player(
-        self, session: Any, *, user_id: int, provider: str, provider_user_id: str | None = None
+        self, session: Any, *, user_id: int, provider: str | None = None, provider_user_id: str | None = None
     ) -> int:
         self.calls.append(SimpleNamespace(user_id=user_id, provider=provider, provider_user_id=provider_user_id))
         return self._unverified

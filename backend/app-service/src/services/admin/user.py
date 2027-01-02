@@ -29,7 +29,7 @@ from shared.services.social_identity import (
 from shared.services.social_identity import (
     social_identity_service as socials,
 )
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.stats_owner_delete import lock_owner_delete
 from src import schemas
 
 __all__ = ("UserAdminService", "users")
@@ -183,16 +183,8 @@ class UserAdminService:
         if user.auth_user_id is not None:
             # The player's workspace memberships go with it, out of the linked account's RBAC payload.
             await stage_rbac_change(session, [user.auth_user_id], change="player_deleted")
-        captures = await capture_owner_delete(session, user_id=user_id)
+        await lock_owner_delete(session, user_id=user_id)
         await self.players.delete(session, user)
-        await stage_owner_delete(
-            session,
-            captures,
-            workspace_id=None,
-            entity_type="user",
-            entity_id=user_id,
-            source="admin",
-        )
         await session.commit()
 
     # ─── Social identities ───────────────────────────────────────────────────

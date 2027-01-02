@@ -44,6 +44,10 @@ RESOURCES = {
     models.TournamentPreviewAccess.__table__: ("auth_user_id", ("tournament_id", "auth_user_id"), ()),
     # No payload: the planner first drops the donor's whole prediction where the survivor has one of the round.
     models.Prediction.__table__: ("auth_user_id", ("tournament_id", "auth_user_id", "round", "place"), ()),
+    # The ledger of the once-a-season notice: told on either account is told.
+    models.RecapInvitation.__table__: ("owner_id", ("owner_id", "year"), ()),
+    # No payload: a published card is a consent of its own, so the survivor's stays and the donor's link stops working.
+    models.RecapShare.__table__: ("owner_id", ("owner_id", "year", "scope", "kind"), ()),
     models.CustomGameCoHost.__table__: ("user_id", ("custom_game_id", "user_id"), ()),
     models.ScrimRoom.__table__: ("created_by_auth_user_id", ("id",), ()),
     models.NotificationRead.__table__: ("auth_user_id", ("auth_user_id", "notification_id"), ("read_at", "deleted_at")),
@@ -189,7 +193,7 @@ async def resolve_merge_memberships(
     """Prefer target anchors, then retained source ids, without granting roles.
 
     The enclosing player merge changes a retained source anchor's player_id
-    afterward, inside its own native identity evidence boundary.
+    afterward.
     """
     if not workspace_ids:
         return {}

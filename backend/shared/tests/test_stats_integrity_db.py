@@ -22,8 +22,6 @@ from shared.repository import CatalogRoleRepository
 from shared.repository.stats import EventTypeRepository, IngestJobRepository, StatDefRepository, StatsMatchRepository
 from shared.repository.stats_queries import match_context, player_facts, team_scores
 from shared.repository.stats_reads import get_match_facts, get_match_reads
-from shared.services.stats_evidence import EvidenceError, capture_stats_evidence, owner_scopes, stage_stats_evidence
-from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.testing import create_test_async_engine
 from shared.testing.db import ensure_test_postgres
 from shared.testing.facts import put_facts
@@ -701,7 +699,7 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
             )
         )
 
-    async def test_game_deletion_preserves_unbound_reads_and_owner_deletion_captures_them(self) -> None:
+    async def test_game_deletion_preserves_unbound_reads_and_owner_deletion_removes_them(self) -> None:
         match = self.mine["match"]
         first, second = [team.id for team in self.mine["participants"]]
         await self.repo.set_team_scores(
@@ -715,13 +713,9 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         )
         await self.session.flush()
         before = await self._snapshot()
-        captures = await capture_owner_delete(self.session, game_id=match.encounter_game_id)
-        game_id = match.encounter_game_id
-        await self.session.execute(sa.delete(models.EncounterGame).where(models.EncounterGame.id == game_id))
-        audits = await stage_owner_delete(
-            self.session, captures, workspace_id=match.workspace_id, entity_type="encounter_game", entity_id=game_id
+        await self.session.execute(
+            sa.delete(models.EncounterGame).where(models.EncounterGame.id == match.encounter_game_id)
         )
-        self.assertTrue(audits)
         await self.session.refresh(match)
         self.assertIsNone(match.encounter_game_id)
         self.assertEqual(before, await self._snapshot())
@@ -764,26 +758,13 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         # No duel-score requirement: a non-integral observed value is a fact like any other.
         read = (await get_match_reads(self.session, match_ids=[match.id]))[match.id]
         self.assertEqual({first: 4.5, second: 1.0}, {p.seat.id: p.team_facts["score"] for p in read.participants})
-        for model, root, root_id in (
-            (models.Encounter, "encounter_id", match.encounter_id),
-            (models.Tournament, "tournament_id", self.mine["tournament"].id),
+        for model, root_id in (
+            (models.Encounter, match.encounter_id),
+            (models.Tournament, self.mine["tournament"].id),
         ):
             nested = await self.session.begin_nested()
             try:
-                captures = await capture_owner_delete(self.session, **{root: root_id})
-                self.assertTrue(
-                    any(
-                        state["owner_kind"] == "match" and state["owner_key"] == [match.id]
-                        for capture in captures
-                        for state in capture
-                    )
-                )
                 await self.session.execute(sa.delete(model).where(model.id == root_id))
-                self.assertTrue(
-                    await stage_owner_delete(
-                        self.session, captures, workspace_id=match.workspace_id, entity_type=root, entity_id=root_id
-                    )
-                )
                 self.assertIsNone(
                     await self.session.scalar(sa.select(models.StatsMatch.id).where(models.StatsMatch.id == match.id))
                 )
@@ -791,7 +772,7 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
             finally:
                 await nested.rollback()
 
-    async def test_raw_verification_preserves_known_hash_and_rejects_unaudited_metadata_changes(self) -> None:
+    async def test_raw_verification_preserves_known_hash_and_changes_nothing_else(self) -> None:
         digest = hashlib.sha256(b"actually inspected fixture bytes").hexdigest()
         job = models.IngestJob(
             workspace_id=self.mine["workspace"].id,
@@ -806,7 +787,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         self.session.add(job)
         await self.session.flush()
         repo = IngestJobRepository()
-        scopes = owner_scopes("job", (job.id,))
         for status, inspected in (
             (models.RawSourceStatus.AVAILABLE, None),
             (models.RawSourceStatus.MISSING, digest),
@@ -829,7 +809,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
                 raw_status=models.RawSourceStatus.AVAILABLE,
                 inspected_sha256=digest,
             )
-        before = await capture_stats_evidence(self.session, scopes=scopes)
         original = dict(
             (await self.session.execute(sa.select(models.IngestJob.__table__).where(models.IngestJob.id == job.id)))
             .mappings()
@@ -844,29 +823,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         )
         self.assertTrue(job.raw_available)
         self.assertEqual(digest, job.content_hash)
-        after = await capture_stats_evidence(self.session, scopes=scopes)
-        with self.assertRaises(EvidenceError):
-            await stage_stats_evidence(
-                self.session,
-                operation="stats.raw_verification",
-                before=before,
-                after=after,
-                workspace_id=job.workspace_id,
-                entity_type="ingest_job",
-                entity_id=job.id,
-            )
-        evidence = [{"job_id": job.id, "raw_ref": job.raw_ref, "inspected_sha256": digest}]
-        audit = await stage_stats_evidence(
-            self.session,
-            operation="stats.raw_verification",
-            before=before,
-            after=after,
-            workspace_id=job.workspace_id,
-            entity_type="ingest_job",
-            entity_id=job.id,
-            raw_verification=evidence,
-        )
-        self.assertEqual(evidence, audit.after_json["stats_evidence"]["raw_verification"])
         persisted = dict(
             (await self.session.execute(sa.select(models.IngestJob.__table__).where(models.IngestJob.id == job.id)))
             .mappings()
@@ -876,15 +832,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
             {k: v for k, v in original.items() if k not in {"content_hash", "raw_status"}},
             {k: v for k, v in persisted.items() if k not in {"content_hash", "raw_status"}},
         )
-        before = after
-        await repo.verify_raw_source(
-            self.session,
-            job_id=job.id,
-            workspace_id=job.workspace_id,
-            raw_status=models.RawSourceStatus.AVAILABLE,
-            inspected_sha256=digest,
-        )
-        self.assertEqual(before, await capture_stats_evidence(self.session, scopes=scopes))
         conflicting = hashlib.sha256(b"different inspected bytes").hexdigest()
         with self.assertRaises(ValueError):
             await repo.verify_raw_source(
@@ -908,35 +855,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
             )
             self.assertFalse(job.raw_available)
             self.assertEqual(digest, job.content_hash)
-            after = await capture_stats_evidence(self.session, scopes=scopes)
-            await stage_stats_evidence(
-                self.session,
-                operation="stats.raw_verification",
-                before=before,
-                after=after,
-                workspace_id=job.workspace_id,
-                entity_type="ingest_job",
-                entity_id=job.id,
-                raw_verification=[{"job_id": job.id, "raw_ref": job.raw_ref, "inspected_sha256": inspected}],
-            )
-            before = after
-        await self.session.execute(
-            sa.update(models.IngestJob)
-            .where(models.IngestJob.id == job.id)
-            .values(filename="unauthorized.txt", updated_at=job.updated_at)
-        )
-        after = await capture_stats_evidence(self.session, scopes=scopes)
-        with self.assertRaises(EvidenceError):
-            await stage_stats_evidence(
-                self.session,
-                operation="stats.raw_verification",
-                before=before,
-                after=after,
-                workspace_id=job.workspace_id,
-                entity_type="ingest_job",
-                entity_id=job.id,
-                raw_verification=evidence,
-            )
 
     async def test_raw_verification_preserves_hash_case_and_refuses_shared_source_availability(self) -> None:
         digest = hashlib.sha256(b"inspected shared fixture").hexdigest()
@@ -956,24 +874,12 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         self.session.add_all(jobs)
         await self.session.flush()
         repo = IngestJobRepository()
-        before = await capture_stats_evidence(self.session, scopes=owner_scopes("job", (jobs[0].id,)))
         await repo.verify_raw_source(
             self.session,
             job_id=jobs[0].id,
             workspace_id=jobs[0].workspace_id,
             raw_status=models.RawSourceStatus.AVAILABLE,
             inspected_sha256=digest,
-        )
-        after = await capture_stats_evidence(self.session, scopes=owner_scopes("job", (jobs[0].id,)))
-        await stage_stats_evidence(
-            self.session,
-            operation="stats.raw_verification",
-            before=before,
-            after=after,
-            workspace_id=jobs[0].workspace_id,
-            entity_type="ingest_job",
-            entity_id=jobs[0].id,
-            raw_verification=[{"job_id": jobs[0].id, "raw_ref": jobs[0].raw_ref, "inspected_sha256": digest}],
         )
         self.assertEqual(digest.upper(), jobs[0].content_hash)
         self.mine["match"].ingest_job_id = jobs[0].id

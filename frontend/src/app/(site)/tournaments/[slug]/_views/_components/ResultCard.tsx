@@ -157,7 +157,7 @@ export function ResultCard({
                 </span>
                 <span className="aqt-tnum mt-0.5 flex items-center gap-1.5 text-label text-[color:var(--aqt-fg-dim)]">
                   <PlayerRoleIcon role={player.role} ontology={ontology} size={12} decorative />
-                  {player.rank === null ? "—" : format.number(player.rank)}
+                  {player.rank == null ? "—" : format.number(player.rank)}
                 </span>
               </span>
             </li>

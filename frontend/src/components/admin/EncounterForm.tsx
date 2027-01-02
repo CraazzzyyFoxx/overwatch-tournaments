@@ -88,7 +88,7 @@ export function encounterFormOf(encounter: Encounter): EncounterFormState {
     second_team_id: second?.team_id ?? null,
     round: encounter.round,
     status: editableEncounterStatus(encounter.status),
-    closeness: encounter.closeness
+    closeness: encounter.closeness ?? null
   };
 }
 

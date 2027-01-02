@@ -103,7 +103,7 @@ function isSupplied(graph: Graph, stages: readonly Stage[], nodeId: number): boo
   if (kind === "registration" || (isLifecycle(kind) && node.status !== "draft")) return true;
   if (incoming.length === 0) {
     const stage = stages.find((each) => each.node_id === nodeId);
-    return kind === "formation" || (stage?.items.some((item) => item.inputs.some((seat) => seat.team_id !== null)) ?? false);
+    return kind === "formation" || (stage?.items.some((item) => item.inputs.some((seat) => seat.team_id != null)) ?? false);
   }
   return incoming.every((edge) => isSupplied(graph, stages, edge.source_node_id));
 }
@@ -170,7 +170,7 @@ const isSplit = (rule: FeedRule | null) =>
 /** What `stage` holds that a new input may not fit. `teams` are those of the formation that will feed it, if one will. */
 function occupied(stage: Stage, matches: ReadonlySet<number>, teams: ReadonlySet<number>): Obstacle | null {
   const seats = stage.items.flatMap((item) => item.inputs);
-  const byHand = seats.filter((seat) => seat.team_id !== null && seat.seat_source !== "flow");
+  const byHand = seats.filter((seat) => seat.team_id != null && seat.seat_source !== "flow");
   // The platform seats the formation's other teams around these, each in a seat of its own.
   const keeps = byHand.length === 0 || (byHand.every((seat) => teams.has(seat.team_id!)) && seats.length >= teams.size);
   const by = matches.has(stage.id) ? "matches" : stage.has_custom_bracket ? "layout" : keeps ? null : "teams";

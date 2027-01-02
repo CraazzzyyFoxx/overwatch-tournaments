@@ -159,6 +159,16 @@ def test_coerce_text_regex_warning():
     assert bad.value == "ab" and bad.warning == "need 3 digits"
 
 
+def test_coerce_text_runs_an_organizers_pattern_in_linear_time_and_skips_an_unusable_one():
+    def coerce(regex: str, value: str):
+        field_def = FormField(key="code", label="Code", kind="text", validation={"regex": "x"})
+        field_def.validation.regex = regex
+        return catalog.coerce_custom_field_value(field_def, value)
+
+    assert coerce("(a+)+b", "a" * 5000).warning is not None
+    assert coerce("(?!0).+", "012").warning is None
+
+
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------

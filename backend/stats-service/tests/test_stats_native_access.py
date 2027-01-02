@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 
+import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -44,6 +45,7 @@ async def _native_session(url):
             await engine.dispose()
 
 
+@pytest.mark.usefixtures("frozen_history_scope")
 def test_app_full_golden_without_legacy_access(stats_parity_database):
     """Any changed reader/enrichment output fails, under a non-owner role."""
     url, ids = stats_parity_database

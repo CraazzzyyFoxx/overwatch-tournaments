@@ -18,7 +18,8 @@ import { displaySocialHandle, normalizeSocialHandle } from "@/lib/social/provide
 import type { Answers, FormField } from "@/types/forms.types";
 
 /**
- * Patterns applied when a field declares no `validation.regex`, mirroring
+ * Patterns applied when a field declares no `validation.regex` — and, for an
+ * `identity_*` field, next to the one it declares — mirroring
  * `shared.domain.forms.builtins.DEFAULT_PATTERNS`. Keyed by field key first,
  * then by kind — exactly like `default_pattern`.
  */
@@ -92,15 +93,13 @@ function patternTargets(field: FormField, value: unknown): string[] {
 }
 
 /**
- * The field's pattern as a FULL-match regex.
+ * A pattern as a FULL-match regex.
  *
  * Python matches with `fullmatch`; JS has no such mode, so the pattern is
  * wrapped. The group is non-capturing so a top-level alternation still anchors
  * as a whole, and stored `^…$` anchors survive the wrapping unchanged.
  */
-function compilePattern(field: FormField): RegExp | null {
-  const pattern =
-    field.validation?.regex || DEFAULT_PATTERNS[field.key] || DEFAULT_PATTERNS[field.kind];
+function compilePattern(pattern: string | null | undefined): RegExp | null {
   if (!pattern) return null;
   try {
     return new RegExp(`^(?:${pattern})$`);
@@ -223,10 +222,17 @@ export function validateAnswer(
       break;
   }
 
-  const compiled = compilePattern(field);
-  if (compiled) {
-    const bad = patternTargets(field, value).some((target) => !compiled.test(target));
-    if (bad) return field.validation?.error_message || t("invalid_format");
-  }
-  return null;
+  // An organizer's regex narrows an account's own format, never replaces it. Mirrors `_check_pattern`.
+  const explicit = compilePattern(field.validation?.regex);
+  const builtin =
+    identityProvider(field.key) || !field.validation?.regex
+      ? compilePattern(DEFAULT_PATTERNS[field.key] ?? DEFAULT_PATTERNS[field.kind])
+      : null;
+  const bad = patternTargets(field, value).find(
+    (target) => builtin?.test(target) === false || explicit?.test(target) === false
+  );
+  if (bad === undefined) return null;
+  // Their message explains their regex, so it is no help on a handle that meets it.
+  const message = explicit?.test(bad) ? null : field.validation?.error_message;
+  return message || t("invalid_format");
 }

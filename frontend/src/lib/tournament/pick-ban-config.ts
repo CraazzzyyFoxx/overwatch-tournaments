@@ -424,7 +424,7 @@ export function decodeScope(value: string): number | null {
 
 /** The encounter fields the round list and the series length read. */
 export interface PickBanScopeEncounter {
-  stage_id: number | null;
+  stage_id?: number | null;
   stage_item_id?: number | null;
   round: number;
   best_of: number;
@@ -521,7 +521,7 @@ export function roundBestOf(
   const usual = projected?.bestOf ?? resolveBestOf(stage.best_of, round, { isFinal: round === stage.max_rounds });
   // A Swiss match that can put a team through or out has a length of its own, from the round one can happen in.
   const { swiss_qualify: qualify, swiss_eliminate: eliminate } = stage.best_of;
-  const decidesFrom = (count: number | null) => count != null && round >= count;
+  const decidesFrom = (count: number | null | undefined) => count != null && round >= count;
   return Math.max(
     usual,
     decidesFrom(stage.swiss_qualify_wins) ? (qualify ?? 0) : 0,

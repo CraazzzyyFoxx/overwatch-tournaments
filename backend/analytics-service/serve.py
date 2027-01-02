@@ -79,7 +79,12 @@ async def start_worker() -> None:
         engine=db.async_engine,
     )
     readiness.bind()
-    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
+    start_worker_metrics_server(
+        config.settings.worker_metrics_port,
+        service="analytics-worker",
+        engines={"main": db.async_engine},
+        ready=readiness,
+    )
     scheduler.start()
     logger.info("Analytics worker started")
 

@@ -26,7 +26,12 @@ Reads about PLAYERS (one, or a list of them) span tournaments and are cached
 without the viewer too, so they never filter by viewer: ``community_scope`` leaves
 hidden workspaces out of the all-communities scope for everyone, and a read scoped
 to one workspace is gated first: a player's by ``ensure_workspace_viewable`` (404),
-a list by ``workspace_viewable`` (an empty list).
+a list by ``workspace_viewable`` (an empty list). In either scope
+``community_history_scope`` leaves hidden tournaments (previews and scrim containers)
+out for everyone, organizers and the player included: they read one by its id, behind
+``ensure_tournament_viewable``. Showing or hiding a tournament emits
+``tournament.structure``, which misses all of these caches
+(``shared.services.user_cache.TOURNAMENT_DATA``).
 """
 
 from __future__ import annotations
@@ -57,8 +62,10 @@ __all__ = (
     "workspace_viewable",
     "visible_facts_scope",
     "admin_visible_workspace_ids",
+    "community_history_scope",
     "community_scope",
     "community_tournament_ids_subquery",
+    "outside_hidden_tournaments",
     "visible_tournaments_predicate",
     "visible_tournament_ids_subquery",
     "completed_encounters_clauses",
@@ -230,6 +237,13 @@ def _outside_hidden_workspaces(
     return workspace_id_column != sa.all_(sa.func.array(hidden_workspaces.scalar_subquery()))
 
 
+def outside_hidden_tournaments(tournament_id_column: sa.ColumnElement[int | None]) -> sa.ColumnElement[bool]:
+    """The row is not of a hidden tournament. One of no tournament at all (NULL, no id is 0) stays: a mix's."""
+    hidden_tournaments = sa.select(Tournament.id).where(Tournament.is_hidden.is_(True))
+    # An array for the reason above: a filter on the scan, which leaves the plan around it alone.
+    return sa.func.coalesce(tournament_id_column, 0) != sa.all_(sa.func.array(hidden_tournaments.scalar_subquery()))
+
+
 def community_scope(
     workspace_id_column: sa.ColumnElement[int], workspace_id: int | None, tournament_id: int | None = None
 ) -> sa.ColumnElement[bool]:
@@ -237,7 +251,8 @@ def community_scope(
 
     One workspace's when ``workspace_id`` is given, else every workspace's that is not hidden. A read of one
     ``tournament_id`` is not the all-communities scope: ``ensure_tournament_viewable`` decides it. The caller gates
-    both ids and filters by the tournament itself.
+    both ids and filters by the tournament itself. Rows that belong to a tournament need
+    :func:`community_history_scope`: this one alone lets hidden tournaments through.
     """
     if workspace_id is not None:
         return workspace_id_column == workspace_id
@@ -246,10 +261,30 @@ def community_scope(
     return _outside_hidden_workspaces(workspace_id_column)
 
 
-def visible_facts_scope(workspace_id_column: sa.ColumnElement[int], workspace_id: int | None) -> sa.ColumnElement[bool]:
+def community_history_scope(
+    workspace_id_column: sa.ColumnElement[int],
+    tournament_id_column: sa.ColumnElement[int | None],
+    workspace_id: int | None,
+    tournament_id: int | None = None,
+) -> sa.ColumnElement[bool]:
+    """``community_scope`` of rows that belong to tournaments, without the hidden tournaments' (see the cache note
+    above). A read of one ``tournament_id`` keeps them: its gate decided."""
+    scope = community_scope(workspace_id_column, workspace_id, tournament_id)
+    return scope if tournament_id is not None else sa.and_(scope, outside_hidden_tournaments(tournament_id_column))
+
+
+def visible_facts_scope(
+    workspace_id_column: sa.ColumnElement[int],
+    tournament_id_column: sa.ColumnElement[int | None],
+    workspace_id: int | None,
+) -> sa.ColumnElement[bool]:
     """The rows that may qualify a player for a list: every workspace's that is not hidden, and those of the list's own
-    ``workspace_id``, which the caller gates. A filter may match a member of one visible workspace by another's rows."""
-    return _outside_hidden_workspaces(workspace_id_column, () if workspace_id is None else (workspace_id,))
+    ``workspace_id``, which the caller gates; never a hidden tournament's. A filter may match a member of one visible
+    workspace by another's rows."""
+    return sa.and_(
+        _outside_hidden_workspaces(workspace_id_column, () if workspace_id is None else (workspace_id,)),
+        outside_hidden_tournaments(tournament_id_column),
+    )
 
 
 def community_tournament_ids_subquery(workspace_id: int | None) -> sa.Select[tuple[int]]:

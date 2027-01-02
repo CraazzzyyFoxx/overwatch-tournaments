@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
 from shared.core.social import InvalidHandlePattern, SocialProvider, compile_handle_pattern
 from shared.domain.forms.builtins import IDENTITY_KEY_PREFIX, builtin_spec, identity_key, is_builtin_key
@@ -27,6 +27,7 @@ __all__ = (
     "FormSchema",
     "FormSection",
     "Visibility",
+    "WrittenFormSchema",
     "default_schema",
     "schema_from_form",
 )
@@ -138,14 +139,6 @@ class FormSchema(BaseModel):
                     target = field.visible_when.field
                     if target == field.key or target not in seen_fields:
                         raise ValueError(f"{path}.visible_when: must reference an earlier field")
-                regex = field.validation.regex if field.validation else None
-                if regex:
-                    # Compiled here, at save time, so a pattern that cannot run --
-                    # or is long enough to be a ReDoS -- never reaches a submission.
-                    try:
-                        compile_handle_pattern(regex)
-                    except InvalidHandlePattern as exc:
-                        raise ValueError(f"{path}.validation.regex: {exc}") from exc
                 seen_fields[field.key] = order
                 order += 1
         return self
@@ -174,6 +167,23 @@ class FormSchema(BaseModel):
 
     def canonical_json(self) -> str:
         return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+
+
+def _usable_patterns(schema: FormSchema) -> FormSchema:
+    for si, section in enumerate(schema.sections):
+        for fi, field in enumerate(section.fields):
+            if field.validation and field.validation.regex:
+                try:
+                    compile_handle_pattern(field.validation.regex)
+                except InvalidHandlePattern as exc:
+                    raise ValueError(f"sections[{si}].fields[{fi}].validation.regex: {exc}") from exc
+    return schema
+
+
+#: What a client may save: a ``FormSchema`` whose every pattern runs here. Write models take this and read models take
+#: ``FormSchema``, because a form saved under older rules must still load to be repaired; until then
+#: ``normalize_answers`` refuses the answer to that one field (``schema_invalid``).
+WrittenFormSchema = Annotated[FormSchema, AfterValidator(_usable_patterns)]
 
 
 def default_schema(identity_provider: str) -> FormSchema:
