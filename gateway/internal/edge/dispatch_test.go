@@ -692,3 +692,47 @@ func TestRegistrationPanicsWithoutAuth(t *testing.T) {
 		})
 	}
 }
+
+// TestDispatch_SessionOnly: a SessionOnly route acts as the person, which a key's
+// scopes do not bound, so a key never reaches the worker. A session does, and a
+// key still reaches every other route.
+func TestDispatch_SessionOnly(t *testing.T) {
+	const session, key, legacyKey = "eyJ.session.jwt", "owt_sk_pub_secret", "aqt_sk_pub_secret"
+	for _, tc := range []struct {
+		name, token string
+		auth        AuthMode
+		sessionOnly bool
+		status      int
+	}{
+		{"session", session, AuthRequired, true, http.StatusOK},
+		{"key", key, AuthRequired, true, http.StatusForbidden},
+		{"key from before the rename", legacyKey, AuthRequired, true, http.StatusForbidden},
+		{"key where auth is optional", key, AuthOptional, true, http.StatusForbidden},
+		{"nobody where auth is optional", "", AuthOptional, true, http.StatusOK},
+		{"key on an ordinary route", key, AuthRequired, false, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &mockCaller{reply: []byte(`{"ok":true,"data":{}}`)}
+			d := newTestDispatcher(m, func(r *http.Request) (map[string]any, bool, error) {
+				return map[string]any{"user_id": 7}, r.Header.Get("Authorization") != "", nil
+			})
+			r := httptest.NewRequest(http.MethodPost, "/x", nil)
+			if tc.token != "" {
+				r.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			w := httptest.NewRecorder()
+			d.Handler(RouteSpec{Method: "POST", Pattern: "/x", Queue: "q", Auth: tc.auth, SessionOnly: tc.sessionOnly})(w, r)
+
+			if w.Code != tc.status || (m.calls == 1) != (tc.status == http.StatusOK) {
+				t.Fatalf("status=%d calls=%d, want %d", w.Code, m.calls, tc.status)
+			}
+			if tc.status != http.StatusForbidden {
+				return
+			}
+			var body struct{ Detail, Code string }
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Code != "session_required" || body.Detail == "" {
+				t.Fatalf("body = %s, want the error envelope with code session_required", w.Body)
+			}
+		})
+	}
+}

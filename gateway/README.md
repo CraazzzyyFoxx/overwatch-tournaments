@@ -117,8 +117,8 @@ The WebSocket is the one exception to the rewrite. `/ws`, `/api/realtime/ws` and
 
 ## Authentication
 
-Two credential types share the `Authorization: Bearer` header, and every authenticated REST
-route accepts either one.
+Two credential types share the `Authorization: Bearer` header. Every authenticated REST route
+accepts a session, and every one but the [session-only routes](#session-only-routes) an API key too.
 
 | | Session JWT | API key |
 |---|---|---|
@@ -174,13 +174,37 @@ resolves the key itself, requires `application/json`, caps the body at 25 MiB (`
 forwards the original bytes base64-encoded next to the identity. `GET /api/v1/stats/ingest-jobs/{id}` is an ordinary
 route.
 
-### Session-only surfaces
+### Session-only routes
 
-`/api/v1/auth` operations that act on the caller's own account or session — logout, session list
-and revoke, `/api/v1/auth/me`, password changes, and creating/updating/revoking API keys — resolve
-the caller by JWT-decoding the bearer inside identity-svc, so an API key is rejected there with
-401. A key can therefore neither mint another key nor extend a session. `DELETE /api/v1/auth/me`
-forwards an optional JSON body (`{"current_password": ...}`, the re-auth proof identity-svc asks a
+A key's scopes only bound a handler that checks a workspace permission. A route whose worker
+authorizes the account itself (`workspace.owner_id == user.id`, "the captain of this team", "my
+inbox") would let any key act as its owner, so it carries `RouteSpec.SessionOnly`: the dispatcher
+answers an API key 403 with code `session_required`, and the specs list the session JWT alone.
+These are:
+
+- `/api/v1/auth`: logout, sessions, profile changes, password, avatar, linked providers and players,
+  API-key management, RBAC administration. identity-svc decodes those bearers as a JWT, so it would
+  refuse a key too. `GET /api/v1/auth/me` and `GET /api/v1/auth/api-keys/self` (and `/self/quota`)
+  take a key;
+- `/api/v1/me/*`, the inbox (`/api/v1/notifications*`), a host's own mix settings;
+- creating a workspace and transferring its ownership;
+- a captain's match, pick-ban and draft actions, writing in a match or draft chat, a registered
+  team's management and invites, scrim rooms;
+- the player's own registration (after signing up), subscription, mix seat, prediction, saved
+  encounter views and recap.
+
+`internal/apidocs/auth_policy_test.go` pins the full list. A handler registered by hand in
+`main.go` calls `edge.RefuseAPIKey` itself and sets the flag in its `*DocRoutes` mirror; a test in
+`cmd/gateway` compares the two.
+
+Some account checks stay open to keys, and there a key acts with its owner's standing whatever its
+scopes. Signing up (`POST /api/v1/tournaments/{id}/registration`) and running a mix as its host are
+offered to integrators by the API documentation. Other handlers accept either a permission or the
+person, and a key needs the permission half: match-log uploads and mix match imports (`log.create` or
+the captain/host), the live match report, closing or listing scrim rooms, deleting a chat message,
+roster ranks (the workspace's or the caller's own book).
+
+`DELETE /api/v1/auth/me` forwards an optional JSON body (`{"current_password": ...}`, the re-auth proof identity-svc asks a
 password account for); an empty body stays valid.
 `GET /api/v1/auth/api-keys/self` is the inverse: it describes the calling key, so it needs one.
 

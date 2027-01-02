@@ -40,6 +40,7 @@ type RouteSpec struct {
 	Body            bool          // merge the JSON request body into data["payload"]
 	BodyOptional    bool          // documentation only: the JSON body may be omitted (OpenAPI requestBody not required)
 	Auth            AuthMode      // identity requirement; mandatory (an unset one panics at registration)
+	SessionOnly     bool          // the worker authorizes by account id, which an API key's scopes do not bound: a key is 403 (RefuseAPIKey)
 	Success         int           // success HTTP status (0 -> 200)
 	Timeout         time.Duration // per-route RPC timeout (0 -> the 120s edge default)
 	MaxBody         int64         // JSON body cap in bytes (0 -> the 12 MiB edge default)

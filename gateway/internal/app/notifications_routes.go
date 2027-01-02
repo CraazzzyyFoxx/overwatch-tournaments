@@ -16,17 +16,17 @@ import (
 // DELETE is the part of HTTP that caches, proxies and fetch polyfills disagree
 // about. It is the same shape as the sibling /read write.
 var NotificationRoutes = []edge.RouteSpec{
-	{Method: "GET", Pattern: "/api/v1/notifications", Queue: "rpc.app.notifications_list", AllQuery: true, Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/notifications/read", Queue: "rpc.app.notifications_mark_read", Body: true, Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/notifications/delete", Queue: "rpc.app.notifications_delete", Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/notifications", Queue: "rpc.app.notifications_list", AllQuery: true, Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/notifications/read", Queue: "rpc.app.notifications_mark_read", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/notifications/delete", Queue: "rpc.app.notifications_delete", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Discord-DM opt-outs, three group switches. Self-service: the worker edits
 	// the row belonging to the injected identity and reads no id from the body.
-	{Method: "GET", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_get", Auth: edge.AuthRequired},
-	{Method: "PUT", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_update", Body: true, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_get", Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "PUT", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_update", Body: true, Auth: edge.AuthRequired, SessionOnly: true},
 	// Whether Discord lets the bot DM the caller, and one more try at the message
 	// it refused.
-	{Method: "GET", Pattern: "/api/v1/notifications/discord-dm", Queue: "rpc.app.notification_discord_dm_get", Auth: edge.AuthRequired},
-	{Method: "POST", Pattern: "/api/v1/notifications/discord-dm/check", Queue: "rpc.app.notification_discord_dm_check", Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/notifications/discord-dm", Queue: "rpc.app.notification_discord_dm_get", Auth: edge.AuthRequired, SessionOnly: true},
+	{Method: "POST", Pattern: "/api/v1/notifications/discord-dm/check", Queue: "rpc.app.notification_discord_dm_check", Auth: edge.AuthRequired, SessionOnly: true},
 }
 
 // NotificationAdminRoutes is the operator screen for the notifications a

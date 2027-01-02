@@ -11,11 +11,12 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/apierr"
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/auth"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/clientip"
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/httplog"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/rpc"
 )
@@ -141,7 +142,7 @@ func (h *Handler) ValidateService(w http.ResponseWriter, r *http.Request) {
 
 // validateBearer forwards a bearer token to a validation RPC method.
 func (h *Handler) validateBearer(w http.ResponseWriter, r *http.Request, queue string) {
-	token := bearerToken(r)
+	token := auth.BearerToken(r)
 	if token == "" {
 		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
 		return
@@ -166,7 +167,7 @@ func (h *Handler) ServiceToken(w http.ResponseWriter, r *http.Request) {
 // request re-reads permissions from the database. It does NOT revoke a token or
 // end a session -- see ServiceTokenService.invalidate_rbac in identity-service.
 func (h *Handler) InvalidateSession(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
+	token := auth.BearerToken(r)
 	if token == "" {
 		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
 		return
@@ -206,9 +207,8 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 // Logout mirrors POST /logout -> 204. Requires a bearer access token plus the
 // refresh token in the body.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := bodyWithMeta(w, r, map[string]any{"access_token": token})
@@ -220,17 +220,17 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 
 // LogoutAll mirrors POST /logout-all -> 204 (revoke all refresh tokens).
 func (h *Handler) LogoutAll(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueLogoutAll, http.StatusNoContent)
+	h.authedFields(w, r, queueLogoutAll, http.StatusNoContent, nil)
 }
 
 // Sessions mirrors GET /sessions -> 200 [SessionRead].
 func (h *Handler) Sessions(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueListSessions, http.StatusOK)
+	h.authedFields(w, r, queueListSessions, http.StatusOK, nil)
 }
 
 // Me mirrors GET /me -> 200 AuthUser.
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueGetMe, http.StatusOK)
+	h.anyCredential(w, r, queueGetMe)
 }
 
 // DeleteMe mirrors DELETE /me -> 204: the user deletes their OWN account.
@@ -244,9 +244,8 @@ func (h *Handler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 
 // RevokeSession mirrors DELETE /sessions/{id} -> 204.
 func (h *Handler) RevokeSession(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"access_token": token, "session_id": r.PathValue("id")})
@@ -255,9 +254,8 @@ func (h *Handler) RevokeSession(w http.ResponseWriter, r *http.Request) {
 
 // UpdateMe mirrors PATCH /me -> 200 AuthUser.
 func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token})
@@ -269,9 +267,8 @@ func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 
 // SetPassword mirrors POST /set-password -> 204.
 func (h *Handler) SetPassword(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token})
@@ -329,8 +326,10 @@ func (h *Handler) OAuthCallbackPost(w http.ResponseWriter, r *http.Request) {
 // including as "" when there is none -- so a client-supplied body
 // access_token can never survive mergeBody's overwrite either way.
 func (h *Handler) OAuthLink(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	extra := map[string]any{"access_token": token, "provider": r.PathValue("provider")}
+	if edge.RefuseAPIKey(w, r) {
+		return
+	}
+	extra := map[string]any{"access_token": auth.BearerToken(r), "provider": r.PathValue("provider")}
 	body, ok := mergeBody(w, r, extra)
 	if !ok {
 		return
@@ -354,9 +353,8 @@ func (h *Handler) OAuthLink(w http.ResponseWriter, r *http.Request) {
 // identity-svc's rpc.identity.link_complete alongside "ticket" with no
 // per-field wiring needed here.
 func (h *Handler) LinkComplete(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token})
@@ -386,14 +384,13 @@ func (h *Handler) SsoExchange(w http.ResponseWriter, r *http.Request) {
 
 // OAuthConnections mirrors GET /oauth/connections (authenticated).
 func (h *Handler) OAuthConnections(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueOAuthConnections, http.StatusOK)
+	h.authedFields(w, r, queueOAuthConnections, http.StatusOK, nil)
 }
 
 // OAuthUnlink mirrors DELETE /oauth/{provider}/unlink (authenticated) -> 204.
 func (h *Handler) OAuthUnlink(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"access_token": token, "provider": r.PathValue("provider")})
@@ -409,9 +406,8 @@ func (h *Handler) ListApiKeys(w http.ResponseWriter, r *http.Request) {
 
 // CreateApiKey mirrors POST /api-keys -> 201.
 func (h *Handler) CreateApiKey(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token})
@@ -423,9 +419,8 @@ func (h *Handler) CreateApiKey(w http.ResponseWriter, r *http.Request) {
 
 // UpdateApiKey mirrors PATCH /api-keys/{id}.
 func (h *Handler) UpdateApiKey(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token, "api_key_id": r.PathValue("id")})
@@ -437,9 +432,8 @@ func (h *Handler) UpdateApiKey(w http.ResponseWriter, r *http.Request) {
 
 // RevokeApiKey mirrors DELETE /api-keys/{id} -> 204.
 func (h *Handler) RevokeApiKey(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"access_token": token, "api_key_id": r.PathValue("id")})
@@ -450,22 +444,19 @@ func (h *Handler) RevokeApiKey(w http.ResponseWriter, r *http.Request) {
 // is presenting (name, scopes, expiry), so a scripted client can discover its
 // own authority without an admin token.
 //
-// Deliberately not gated by credential type here. identity-svc resolves the
-// bearer itself and answers 403 "API key credential required" for a browser
-// session (which has no current key), the same way every other api-key RPC
-// decides its own eligibility — the gateway stays credential-agnostic on this
-// namespace.
+// Not gated by credential type here: identity-svc resolves the bearer itself and
+// answers 403 "API key credential required" for a browser session, which has no
+// current key.
 func (h *Handler) SelfApiKey(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueSelfApiKey, http.StatusOK)
+	h.anyCredential(w, r, queueSelfApiKey)
 }
 
 // ApiKeyQuota mirrors GET /api-keys/{id}/quota: the key's effective ceilings
 // next to what has been spent, at both scopes it is subject to -- its own and
 // its workspace's. Management credential, like the other admin-side key reads.
 func (h *Handler) ApiKeyQuota(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{"access_token": token, "api_key_id": r.PathValue("id")})
@@ -480,9 +471,8 @@ func (h *Handler) ApiKeyQuota(w http.ResponseWriter, r *http.Request) {
 // workspace manager may only lower it below what the plan grants, and the
 // refusal is a 422 the client renders on the offending field.
 func (h *Handler) SetApiKeyQuota(w http.ResponseWriter, r *http.Request) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body, ok := mergeBody(w, r, map[string]any{"access_token": token, "api_key_id": r.PathValue("id")})
@@ -494,10 +484,10 @@ func (h *Handler) SetApiKeyQuota(w http.ResponseWriter, r *http.Request) {
 
 // SelfApiKeyQuota mirrors GET /api-keys/self/quota: the budget of the key the
 // CALLER is presenting, so a scripted client can pace itself without an admin
-// token. Same credential-agnostic stance as SelfApiKey above -- identity-svc
-// answers 403 for a browser session, which holds no key.
+// token. As with SelfApiKey above, identity-svc answers 403 for a browser
+// session, which holds no key.
 func (h *Handler) SelfApiKeyQuota(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queueSelfApiKeyQuota, http.StatusOK)
+	h.anyCredential(w, r, queueSelfApiKeyQuota)
 }
 
 // --- RBAC admin (authenticated; permission checks enforced in identity-svc) ---
@@ -641,7 +631,7 @@ func (h *Handler) PlayerUnlink(w http.ResponseWriter, r *http.Request) {
 
 // PlayerLinked mirrors GET /player/linked -> 200 [LinkedPlayer].
 func (h *Handler) PlayerLinked(w http.ResponseWriter, r *http.Request) {
-	h.authedNoBody(w, r, queuePlayerLinked, http.StatusOK)
+	h.authedFields(w, r, queuePlayerLinked, http.StatusOK, nil)
 }
 
 // PlayerRequestMerge mirrors POST /player/merge-request/{player_id} -> 200 PlayerMergeRequestResult.
@@ -656,9 +646,8 @@ func (h *Handler) PlayerRequestMerge(w http.ResponseWriter, r *http.Request) {
 // forwarding the access token plus fixed extra fields (path params) and the
 // trusted client metadata (see setClientMeta) to identity-svc.
 func (h *Handler) authedFields(w http.ResponseWriter, r *http.Request, queue string, successStatus int, extra map[string]any) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body := map[string]any{"access_token": token}
@@ -673,9 +662,8 @@ func (h *Handler) authedFields(w http.ResponseWriter, r *http.Request, queue str
 // authedQuery handles a bearer-authenticated GET, forwarding the access token plus
 // the named query params (omitting any that are absent) to identity-svc.
 func (h *Handler) authedQuery(w http.ResponseWriter, r *http.Request, queue string, successStatus int, params ...string) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	body := map[string]any{"access_token": token}
@@ -693,9 +681,8 @@ func (h *Handler) authedQuery(w http.ResponseWriter, r *http.Request, queue stri
 // mirroring edge.AllQuery). identity-svc rebuilds its query-params model via
 // shared.rpc.query.build_query_model — pagination, sort, and filters all ride here.
 func (h *Handler) authedAllQuery(w http.ResponseWriter, r *http.Request, queue string, successStatus int) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	// The metadata rides at the TOP level, never inside "query":
@@ -714,9 +701,8 @@ func (h *Handler) authedAllQuery(w http.ResponseWriter, r *http.Request, queue s
 // merging the access token plus fixed extra fields (path params) and the trusted
 // client metadata before forwarding.
 func (h *Handler) authedMerge(w http.ResponseWriter, r *http.Request, queue string, successStatus int, extra map[string]any) {
-	token := bearerToken(r)
-	if token == "" {
-		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+	token, ok := sessionToken(w, r)
+	if !ok {
 		return
 	}
 	merged := map[string]any{"access_token": token}
@@ -735,17 +721,11 @@ func (h *Handler) authedMerge(w http.ResponseWriter, r *http.Request, queue stri
 	h.callIdentity(w, r, queue, body, successStatus)
 }
 
-// A MISSING bearer is 401, never 403: 401 means "not authenticated" and invites
-// the caller to refresh, 403 means "authenticated but not allowed". These
-// handlers answered 403, which the frontend's refresh path (it only reacts to
-// 401) read as a hard permission error — so an expired access cookie silently
-// presented a still-valid 30-day session as logged out. edge/dispatch.go and the
-// OpenAPI generator have always documented 401 here; keep every guard aligned.
-
-// authedNoBody handles a bearer-authenticated endpoint with no request body,
-// forwarding just the access token plus the trusted client metadata to identity-svc.
-func (h *Handler) authedNoBody(w http.ResponseWriter, r *http.Request, queue string, successStatus int) {
-	token := bearerToken(r)
+// anyCredential handles a GET an API key may make too: it describes the caller
+// (the account, or the key itself) and changes nothing. Every other bearer route
+// of this handler acts as the person and goes through sessionToken.
+func (h *Handler) anyCredential(w http.ResponseWriter, r *http.Request, queue string) {
+	token := auth.BearerToken(r)
 	if token == "" {
 		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
 		return
@@ -753,7 +733,7 @@ func (h *Handler) authedNoBody(w http.ResponseWriter, r *http.Request, queue str
 	body := map[string]any{"access_token": token}
 	setClientMeta(r, body)
 	b, _ := json.Marshal(body)
-	h.callIdentity(w, r, queue, b, successStatus)
+	h.callIdentity(w, r, queue, b, http.StatusOK)
 }
 
 // callIdentity performs the RPC and maps the reply envelope to an HTTP response.
@@ -849,13 +829,26 @@ func mergeBody(w http.ResponseWriter, r *http.Request, extra map[string]any) ([]
 	return b, true
 }
 
-// bearerToken extracts credentials from an "Authorization: Bearer <x>" header.
-func bearerToken(r *http.Request) string {
-	scheme, creds, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	if found && strings.EqualFold(scheme, "bearer") {
-		return strings.TrimSpace(creds)
+// sessionToken returns the bearer of a route that acts as the signed-in person,
+// or answers the refusal itself. An API key is 403 session_required; the doc
+// tables flag the same routes SessionOnly.
+//
+// A MISSING bearer is 401, never 403: 401 means "not authenticated" and invites
+// the caller to refresh, 403 means "authenticated but not allowed". These
+// handlers answered 403, which the frontend's refresh path (it only reacts to
+// 401) read as a hard permission error — so an expired access cookie silently
+// presented a still-valid 30-day session as logged out. edge/dispatch.go and the
+// OpenAPI generator have always documented 401 here; keep every guard aligned.
+func sessionToken(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if edge.RefuseAPIKey(w, r) {
+		return "", false
 	}
-	return ""
+	token := auth.BearerToken(r)
+	if token == "" {
+		writeDetail(w, http.StatusUnauthorized, "Not authenticated")
+		return "", false
+	}
+	return token, true
 }
 
 // clientMeta extracts the original user-agent and the trusted client IP written

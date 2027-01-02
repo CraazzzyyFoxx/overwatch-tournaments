@@ -70,7 +70,7 @@ Other rules:
 
 - `assign_default_member_role_if_roleless` fires only when the account has **zero** roles in that workspace; it never downgrades.
 - The last owner cannot be removed.
-- API-key scopes **are** permission names; they are intersected with the owner's real RBAC and baked into the JWT. There is no second scope-check path.
+- API-key scopes **are** permission names; they are intersected with the owner's real RBAC and baked into the JWT. There is no second scope-check path: a route that authorizes the account itself (an owner, a captain, "my inbox") refuses keys at the gateway (`RouteSpec.SessionOnly`, 403 `session_required`).
 - Host ≠ admin panel: `custom_game` is carved out of admin-panel access.
 
 ---

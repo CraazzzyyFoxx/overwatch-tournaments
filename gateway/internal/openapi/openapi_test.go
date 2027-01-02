@@ -215,8 +215,8 @@ func TestBuild_Operations(t *testing.T) {
 
 // TestBuild_EveryAuthedOperationAcceptsBothCredentials walks the whole document
 // instead of sampling one operation: the invariant clients depend on is that no
-// authenticated operation ever offers the session JWT alone, since the same
-// header also carries a workspace-scoped API key.
+// authenticated operation but a SessionOnly one (none here) offers the session JWT
+// alone, since the same header also carries a workspace-scoped API key.
 func TestBuild_EveryAuthedOperationAcceptsBothCredentials(t *testing.T) {
 	doc := buildDoc(t, sampleGroups())
 	paths := asMap(t, doc["paths"], "paths")
@@ -248,6 +248,16 @@ func TestBuild_EveryAuthedOperationAcceptsBothCredentials(t *testing.T) {
 	}
 	if authed != 4 {
 		t.Errorf("checked %d authenticated operations, want 4 (1 optional + 3 required)", authed)
+	}
+}
+
+// A SessionOnly route refuses API keys, so it must not offer one.
+func TestSecurity_SessionOnlyOffersNoAPIKey(t *testing.T) {
+	for auth, want := range map[edge.AuthMode]int{edge.AuthRequired: 1, edge.AuthOptional: 2} {
+		sec := security(edge.RouteSpec{Auth: auth, SessionOnly: true})
+		if len(sec) != want || asMap(t, sec[want-1], "last scheme")["bearerAuth"] == nil {
+			t.Errorf("auth mode %d: security = %v, want the session JWT as the only credential", auth, sec)
+		}
 	}
 }
 

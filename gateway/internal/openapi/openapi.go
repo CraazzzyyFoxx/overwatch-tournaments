@@ -138,8 +138,8 @@ const versionsNote = "\n\n## Versions\n\n" +
 	"deliberately — it describes the versions."
 
 const authNote = "\n\n## Authentication\n\n" +
-	"Two credential types share the `Authorization: Bearer` header, and every authenticated " +
-	"operation below accepts either one (its `security` list is a logical OR).\n\n" +
+	"Two credential types share the `Authorization: Bearer` header. Each operation's `security` " +
+	"list names the ones it accepts (a logical OR).\n\n" +
 	"A **session JWT** is the browser credential: short-lived, minted by `POST /api/v1/auth/login` " +
 	"and refreshed via `POST /api/v1/auth/refresh`, carrying the caller's full RBAC — global roles " +
 	"and permissions plus every workspace they belong to.\n\n" +
@@ -151,10 +151,11 @@ const authNote = "\n\n## Authentication\n\n" +
 	"checked against; the catalog lives in `backend/shared/rbac/catalog.py`. A key carries no " +
 	"global permissions and no role names by design, so role-based shortcuts (workspace owner, " +
 	"admin) never apply to it.\n\n" +
-	"Session-only surfaces: the `/api/v1/auth` operations that act on the caller's own account or " +
-	"session — logout, session list and revoke, `/api/v1/auth/me`, password changes, and API-key " +
-	"management (creating, updating and revoking keys) — resolve the caller by decoding the " +
-	"bearer as a JWT, so an API key is rejected there with 401. " +
+	"Session-only operations act as the signed-in person rather than within a workspace " +
+	"permission, so an API key's scopes could not bound them: the account and its sessions, API-key " +
+	"management, `/me`, notifications, workspace creation and ownership transfer, captain and team " +
+	"actions, a player's own registration. They list `bearerAuth` alone, and an API key gets 403 " +
+	"`session_required`. " +
 	"`GET /api/v1/auth/api-keys/self` is the inverse: it describes the calling key, so it needs a " +
 	"key. WebSocket connections (`/ws`, `/api/v1/realtime/ws`) accept either credential, but a key " +
 	"only authenticates the socket if it holds at least one grant in its workspace; a " +
@@ -189,8 +190,8 @@ type errDoc struct {
 // so this table cannot drift from the gateway mapping.
 var errorCatalog = []errDoc{
 	{"bad_request", "Bad request", "Malformed JSON or a request the gateway rejects before RPC."},
-	{"unauthorized", "Not authenticated", "Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key."},
-	{"forbidden", "Not authorized", "Authenticated, but the credential lacks the permission, workspace, or scope."},
+	{"unauthorized", "Not authenticated", "Missing, invalid, or expired bearer."},
+	{"forbidden", "Not authorized", "Authenticated, but the credential lacks the permission, workspace, or scope. An API key on a session-only operation gets `session_required` as the code instead."},
 	{"not_found", "Not found", "Unknown id, or an id outside this credential's workspace (no existence leak)."},
 	{"conflict", "Conflict", "The current state does not allow the write (already confirmed, duplicate, concurrent update)."},
 	{"gone", "Gone", "The resource existed and has been permanently removed."},
@@ -740,7 +741,8 @@ func operationID(route edge.RouteSpec) string {
 //
 // An authenticated route lists both schemes: the security array is a logical OR,
 // and the gateway accepts either credential on the same header, so a generated
-// client must know a key is as valid as a session JWT here.
+// client must know a key is as valid as a session JWT here. A SessionOnly route
+// lists the session JWT alone.
 //
 // The requirement arrays are intentionally EMPTY rather than carrying the
 // route's required permission as an OAuth-style scope list. The permission a
@@ -755,14 +757,19 @@ func operationID(route edge.RouteSpec) string {
 func security(route edge.RouteSpec) []any {
 	bearer := map[string]any{"bearerAuth": []any{}}
 	apiKey := map[string]any{"apiKeyAuth": []any{}}
+	var schemes []any
 	switch route.Auth {
 	case edge.AuthRequired:
-		return []any{bearer, apiKey}
+		schemes = []any{bearer}
 	case edge.AuthOptional:
-		return []any{map[string]any{}, bearer, apiKey}
+		schemes = []any{map[string]any{}, bearer}
 	default:
 		return []any{}
 	}
+	if route.SessionOnly {
+		return schemes
+	}
+	return append(schemes, apiKey)
 }
 
 // convertPattern turns a ServeMux pattern into an OpenAPI path template: the

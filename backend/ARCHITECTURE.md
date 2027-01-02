@@ -560,11 +560,19 @@ zero permissions — there is no implicit default.
 Key and session management stay JWT-only, and structurally so rather than by an explicit check:
 those handlers resolve the caller through `src/rpc/_common.py::with_active_user` →
 `TokenValidationService.resolve_active_user` → `_resolve_bearer`, which JWT-decodes the bearer
-(`services/token_validation.py:99-102`). An `owt_sk_` string is not a JWT, so it 401s. That
+(`services/token_validation.py:99-102`). An `owt_sk_` string is not a JWT, so it would 401 (the
+gateway already refuses it with 403 `session_required`). That
 covers creating/updating/revoking keys, logout and logout-all, session list and revoke, and the
 `/api/auth/me` family (profile read/update, delete, password change) — a key can neither mint
 another key nor extend a session. Login and refresh never see a bearer at all: they take
 credentials or a refresh token from the request body.
+
+The same problem exists outside identity: a handler that authorizes by `user.id` (a workspace's
+owner, a team's captain, "my inbox") never consults `rbac_permissions`, so a key's scopes do not
+bound it. Such a route is marked `SessionOnly` in the gateway's route table, which refuses an API key
+with 403 `session_required` before the RPC. The worker needs no branch of its own. Adding a handler
+like that means setting the flag; see [`../gateway/README.md`](../gateway/README.md) § "Session-only
+routes".
 
 A third payload never rides a bearer at all: **`credential_type="discord"`**, the bot acting for
 the account that linked the Discord user who pressed a button on a notification card.
