@@ -342,6 +342,8 @@ def test_a_step_is_kept_per_change_and_only_results_are_credited_to_a_series() -
                 changed = await now()
                 assert changed != one
                 assert await _steps(session, field) == [(2, [(first.id, a)], one), (generation, [], changed)]
+            await _tick(session, field)
+            assert await _steps(session, field) == [(2, [(first.id, a)], one), (5, [], changed)]
 
             # Two results before the next run are one step.
             await field.confirm(second, 2, 1)
@@ -350,7 +352,7 @@ def test_a_step_is_kept_per_change_and_only_results_are_credited_to_a_series() -
             assert await _steps(session, field) == [
                 (2, [(first.id, a)], one),
                 (5, [], changed),
-                (6, [(second.id, c), (third.id, None)], await now()),
+                (7, [(second.id, c), (third.id, None)], await now()),
             ]
 
             # A correction keeps the change before it, or takes it along with the result it came after.
@@ -358,15 +360,15 @@ def test_a_step_is_kept_per_change_and_only_results_are_credited_to_a_series() -
             await _tick(session, field)
             steps = await _steps(session, field)
             assert steps[:2] == [(2, [(first.id, a)], one), (5, [], changed)]
-            assert steps[2:] == [(7, [(third.id, None)], await now())]
+            assert steps[2:] == [(8, [(third.id, None)], await now())]
             await reopen(session, first, actor_user_id=None, reason="not played")
             await _tick(session, field)
-            assert await _steps(session, field) == [(8, [(third.id, None)], await now())]
+            assert await _steps(session, field) == [(9, [(third.id, None)], await now())]
 
             # Without a result only the change is left, and with it undone the start alone.
             await reopen(session, third, actor_user_id=None, reason="not played")
             await _tick(session, field)
-            assert await _steps(session, field) == [(9, [], await now())]
+            assert await _steps(session, field) == [(10, [], await now())]
             last.best_of = 3
             await _tick(session, field)
             assert await _steps(session, field) == []
