@@ -66,7 +66,8 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | Runbook | When |
 | --- | --- |
 | [`production-host.md`](./production-host.md) | Sizing a production host (minimum 4 vCPU / 8 GB / 80 GB SSD); [rolling back a release](./production-host.md#roll-back-a-release); what a new RabbitMQ container costs; running the host with the bundled Postgres + pgBouncer (`db` profile); a minor PostgreSQL upgrade on a host with an external one |
-| [`backup-rustfs.md`](./backup-rustfs.md) | Daily and hourly PostgreSQL dumps to S3, the second copy, the WAL stream to the monitoring host (install, restore to the last change or a chosen moment), alerts, restore |
+| [A new host](./production-host.md#a-new-host) | The production server is lost: from an empty machine to a running site |
+| [`backup-rustfs.md`](./backup-rustfs.md) | Daily and hourly PostgreSQL dumps to S3, the encrypted archive of the host's configuration, the second copy, the WAL stream to the monitoring host (install, restore to the last change or a chosen moment), alerts, restore |
 | [`disk-cleanup.md`](./disk-cleanup.md) | Daily disk cleanup on a production host: stale docker images, build cache, compose-level log caps |
 | [`dev-site.md`](./dev-site.md) | A second deployment of the stack (dev/staging): what differs from production, deploy, data refresh |
 | [`workspace-domains.md`](./workspace-domains.md) | Workspace subdomains and custom domains: DNS, certificates, verification |

@@ -134,6 +134,45 @@ Then delete the directories of earlier containers. `rabbit@rabbitmq` and its com
 $C exec -T rabbitmq sh -c 'cd /var/lib/rabbitmq/mnesia && ls -d rabbit@* | grep -v "^rabbit@rabbitmq" | xargs -r rm -rf; ls'
 ```
 
+## A new host
+
+The server is gone and everything has to run on another one. You need the private key of the
+[configuration archive](./backup-rustfs.md#host-configuration), the S3 credentials and access to the DNS zone. Nobody has
+timed the whole way; write the time here when somebody does.
+
+1. **The machine.** [Requirements](#host-requirements) above. Install Docker Engine with Compose v2, `git`, `make`, `python3`,
+   `openssl`, and the TLS proxy the old host had (HAProxy).
+2. **The configuration.** On your own machine fetch the newest `config-*.tar.gz.cms`, decrypt it and copy the files over
+   ([commands](./backup-rustfs.md#restore-the-configuration)). Put each file where it was: paths in the archive are absolute.
+   Keep `/var/spool/cron/crontabs/root` for step 7.
+3. **The code.**
+
+   ```bash
+   git clone https://github.com/CraazzzyyFoxx/overwatch-tournaments.git /root/overwatch-tournaments
+   cd /root/overwatch-tournaments && git checkout --detach <the tag that was running>
+   mkdir -p logs/gateway && chmod 777 logs/gateway
+   ```
+
+   Then put `.env`, `backend/env/*.env` and `proxy/xray.json` from the archive into it. The running tag is the newest GitHub
+   Release.
+4. **The database.** Restore `/root/postgres` with its Compose file and pgBouncer's configuration, then the data: to the last
+   change from the [WAL stream](./backup-rustfs.md#restore-the-database-is-gone), or the [newest dump](./backup-rustfs.md#restore).
+   With the bundled Postgres instead: [First boot](#first-boot).
+5. **The stack.** Log in to GHCR if the packages are private, then
+
+   ```bash
+   export IMAGE_TAG=<the tag>
+   make prod-pull && make prod-up PROD_SIZE=medium
+   ```
+6. **The way in.** Start the TLS proxy with its configuration, point DNS (and DDoS-Guard, if it is in front) to the new
+   address, and check `https://<site>/health`, signing in and one tournament page. Certificates:
+   [`workspace-domains.md`](./workspace-domains.md#2-tls--https). Uploaded files are in S3 and need nothing.
+7. **What ran beside it.** The crontab (`crontab <file>`), `/root/pg-backup` with `s3.env` and `config-backup.crt`, the
+   [WAL stream's account and slot](./backup-rustfs.md#install), OverFast (`/root/overfast-api`, not in the archive unless added
+   to `CONFIG_PATHS`). Set the secrets `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` of the GitHub environment to the new
+   host, and `SOURCE_HOST` and `known_hosts` on the monitoring host.
+8. **Run one backup** by hand and see that it ends with `backup ok`.
+
 ## Bundled Postgres (profile `db`)
 
 | Service     | Image                          | Reached as                    |

@@ -76,6 +76,19 @@ groups:
             The last daily or hourly run did not finish. See /var/log/pg-backup.log.
             Previous daily success: {{ with query "max(owt_backup_last_success_timestamp_seconds)" }}{{ . | first | value | humanizeTimestamp }}{{ end }}.
 
+      - alert: BackupConfigMissing
+        # Written by the daily run, 0 until the first archive is uploaded. 50 hours = one miss plus slack.
+        expr: time() - max(owt_backup_config_last_success_timestamp_seconds) > 50 * 3600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The host's configuration has no fresh backup"
+          description: >-
+            The env files, the proxies' configuration and the crontab were not uploaded with the last two daily dumps.
+            /var/log/pg-backup.log says why: no certificate on the host, or the archive failed.
+            Setup: docs/backup-rustfs.md, "Host configuration".
+
       - alert: BackupDumpSuspiciouslySmall
         # A dump that suddenly halves in size is a silent broken dump
         # (wrong database, truncated pg_dump, empty schema) — not "a small backup".
